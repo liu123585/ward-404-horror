@@ -106,10 +106,24 @@ function getLogicalTouchPoint(touch) {
   return { x: touch.clientX, y: touch.clientY };
 }
 
+function isNaturallyLandscapeNow() {
+  return window.innerWidth > window.innerHeight || Boolean(window.matchMedia?.('(orientation: landscape)').matches);
+}
+
+function clearForceLandscape() {
+  if (mobileState.forceLandscape || document.body.classList.contains('force-landscape')) {
+    mobileState.forceLandscape = false;
+    document.body.classList.remove('force-landscape');
+  }
+}
+
 function updateLandscapeUI() {
-  const isNaturallyLandscape = window.innerWidth > window.innerHeight;
+  const isNaturallyLandscape = isNaturallyLandscapeNow();
   const isNowLandscape = isNaturallyLandscape || mobileState.forceLandscape;
-  const label = mobileState.forceLandscape || (document.fullscreenElement && isNaturallyLandscape) ? '✕ 退出横屏' : '↻ 一键横屏';
+  let label = '↻ 一键横屏';
+  if (mobileState.forceLandscape) label = '✕ 退出横屏';
+  else if (isNaturallyLandscape) label = document.fullscreenElement ? '✕ 退出全屏' : '⛶ 全屏横屏';
+
   if (btnMobileLandscape) btnMobileLandscape.textContent = label;
   if (btnTitleLandscape) btnTitleLandscape.textContent = isNowLandscape ? '✓ 已处于横屏' : '↻ 一键横屏（推荐）';
   if (portraitTip) {
@@ -120,26 +134,27 @@ function updateLandscapeUI() {
 function syncDeviceMode() {
   mobileState.isMobile = detectMobileOrTablet();
   document.body.classList.toggle('is-mobile', mobileState.isMobile);
-  if (!mobileState.isMobile && mobileState.forceLandscape) {
-    mobileState.forceLandscape = false;
-    document.body.classList.remove('force-landscape');
-  }
-  // 如果手机已经物理横屏，则自动关闭 CSS 强制旋转避免画面转歪
-  if (mobileState.forceLandscape && window.innerWidth > window.innerHeight) {
-    mobileState.forceLandscape = false;
-    document.body.classList.remove('force-landscape');
+  // 铁律：只要非移动设备，或手机/浏览器本身已经处于物理/原生横屏，立刻彻底清除 CSS 旋转，绝不二重旋转！
+  if (!mobileState.isMobile || isNaturallyLandscapeNow()) {
+    clearForceLandscape();
   }
   updateLandscapeUI();
 }
 
+let landscapeFallbackTimer = null;
+
 async function toggleLandscapeMode() {
   if (!mobileState.isMobile) return;
-  const isNaturallyLandscape = window.innerWidth > window.innerHeight;
+  if (landscapeFallbackTimer) {
+    clearTimeout(landscapeFallbackTimer);
+    landscapeFallbackTimer = null;
+  }
 
-  // 若已处于强制横屏或全屏横屏，则退出
-  if (mobileState.forceLandscape || (document.fullscreenElement && isNaturallyLandscape)) {
-    mobileState.forceLandscape = false;
-    document.body.classList.remove('force-landscape');
+  const isNaturallyLandscape = isNaturallyLandscapeNow();
+
+  // 情况 1：当前已启用 CSS 强制横屏 -> 退出强制横屏
+  if (mobileState.forceLandscape) {
+    clearForceLandscape();
     try {
       screen.orientation?.unlock?.();
     } catch (_) {}
@@ -147,11 +162,25 @@ async function toggleLandscapeMode() {
       if (document.fullscreenElement) await document.exitFullscreen();
     } catch (_) {}
     resizeViewport();
-    updateLandscapeUI();
     return;
   }
 
-  // 1) 优先尝试原生全屏 + 屏幕方向锁定（Android Chrome / Edge 等支持真横屏全屏）
+  // 情况 2：当前手机本身已经是物理/原生横屏 -> 仅切换全屏（绝不叠加 CSS 旋转！）
+  if (isNaturallyLandscape) {
+    try {
+      if (document.fullscreenElement) {
+        await document.exitFullscreen();
+      } else {
+        const docEl = document.documentElement;
+        const reqFs = docEl.requestFullscreen || docEl.webkitRequestFullscreen;
+        if (reqFs) await reqFs.call(docEl);
+      }
+    } catch (_) {}
+    setTimeout(resizeViewport, 120);
+    return;
+  }
+
+  // 情况 3：当前处于竖屏 -> 优先尝试原生全屏 + 方向锁定横屏
   let nativeLocked = false;
   try {
     const docEl = document.documentElement;
@@ -167,15 +196,17 @@ async function toggleLandscapeMode() {
     nativeLocked = false;
   }
 
-  // 2) 若浏览器不支持原生锁横屏（如 iOS Safari / 微信内置浏览器），自动降级为 CSS 90° 强制横屏！
-  setTimeout(() => {
-    if (!nativeLocked && window.innerHeight >= window.innerWidth) {
+  // 给原生旋转留足 380ms 动画时间；仅当 380ms 后依然死锁在竖屏（如手机开了竖屏锁或 iOS/微信）才启用 CSS 强制横屏
+  landscapeFallbackTimer = setTimeout(() => {
+    landscapeFallbackTimer = null;
+    if (!nativeLocked && !isNaturallyLandscapeNow()) {
       mobileState.forceLandscape = true;
       document.body.classList.add('force-landscape');
+    } else {
+      clearForceLandscape();
     }
     resizeViewport();
-    updateLandscapeUI();
-  }, 120);
+  }, 380);
 }
 
 // === Three.js 核心初始化（极速流畅模式：手机 0.9x / 桌面 1.0x + 动态降帧保护 + 精简远裁面） ===
@@ -1336,9 +1367,17 @@ function resizeViewport() {
   renderer.setSize(w, h);
 }
 
+function scheduleOrientationSync() {
+  resizeViewport();
+  setTimeout(resizeViewport, 180);
+  setTimeout(resizeViewport, 420);
+}
+
 window.addEventListener('resize', resizeViewport);
-window.addEventListener('orientationchange', () => setTimeout(resizeViewport, 150));
-document.addEventListener('fullscreenchange', () => setTimeout(resizeViewport, 100));
+window.addEventListener('orientationchange', scheduleOrientationSync);
+screen.orientation?.addEventListener?.('change', scheduleOrientationSync);
+window.matchMedia?.('(orientation: landscape)')?.addEventListener?.('change', scheduleOrientationSync);
+document.addEventListener('fullscreenchange', scheduleOrientationSync);
 
 function toggleFlashlightAction() {
   if (state.mode !== 'PLAYING') return;
