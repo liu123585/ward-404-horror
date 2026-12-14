@@ -1746,6 +1746,16 @@ function startPlay() {
   btnTouchFlash?.classList.add('active');
   if (mobileState.isMobile) {
     questTracker.classList.add('hidden');
+    // 安卓 / 鸿蒙浏览器：点「开始游戏」同步顺带请求原生真全屏（隐藏网址栏）并锁定横屏，一步到位！
+    if (!isIOSDevice && !document.fullscreenElement) {
+      const docEl = document.documentElement;
+      const reqFs = docEl.requestFullscreen || docEl.webkitRequestFullscreen;
+      if (reqFs) {
+        Promise.resolve(reqFs.call(docEl))
+          .then(() => screen.orientation?.lock?.('landscape'))
+          .catch(() => {});
+      }
+    }
   }
   updateLandscapeUI();
 
