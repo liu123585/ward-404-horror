@@ -903,7 +903,7 @@ export class LevelMap {
         x: container.position.x,
         z: container.position.z
       });
-      this.cullableProps.push({ obj: container, x: container.position.x, z: container.position.z, maxDistSq: 10.5 * 10.5 });
+      this.cullableProps.push({ obj: container, x: container.position.x, z: container.position.z, maxDistSq: 16 * 16 });
 
       this.walls.push({
         minX: container.position.x - 0.3,
@@ -1210,28 +1210,18 @@ export class LevelMap {
       if (this.cullTimer <= 0) {
         this.cullTimer = 0.18;
 
-        // 1. O(N) 找离玩家最近的 2 盏吸顶灯（不产生临时数组排序 GC！）
-        let best1 = null;
-        let best2 = null;
-        let d1 = Infinity;
-        let d2 = Infinity;
-        for (const c of this.ceilingLights) {
-          const dx = c.light.position.x - focusPos.x;
-          const dz = c.light.position.z - focusPos.z;
-          const d = dx * dx + dz * dz;
-          c._distSq = d;
-          if (d < d1) {
-            d2 = d1;
-            best2 = best1;
-            d1 = d;
-            best1 = c;
-          } else if (d < d2) {
-            d2 = d;
-            best2 = c;
-          }
-        }
-        for (const c of this.ceilingLights) {
-          const active = (c === best1 || c === best2) && c._distSq < 150;
+        // 1. 启用离玩家最近的 4 盏吸顶灯，立体光影更通透细腻
+        const sorted = this.ceilingLights
+          .map((c) => {
+            const dx = c.light.position.x - focusPos.x;
+            const dz = c.light.position.z - focusPos.z;
+            c._distSq = dx * dx + dz * dz;
+            return c;
+          })
+          .sort((a, b) => a._distSq - b._distSq);
+        for (let i = 0; i < sorted.length; i++) {
+          const c = sorted[i];
+          const active = i < 4 && c._distSq < 260;
           c.light.visible = active;
           if (!active) continue;
           if (emergencyMode) {
@@ -1247,8 +1237,8 @@ export class LevelMap {
           }
         }
 
-        // 2. 道具与高模 NPC 视距裁剪（普通家具 11.5m，骨骼蒙皮 NPC 10.5m）
-        const defaultMaxSq = 11.5 * 11.5;
+        // 2. 高清大视距裁剪（普通家具 18m，骨骼蒙皮 NPC 16m）
+        const defaultMaxSq = 18 * 18;
         for (const item of this.cullableProps) {
           const dx = item.x - focusPos.x;
           const dz = item.z - focusPos.z;

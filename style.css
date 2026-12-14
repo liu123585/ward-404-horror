@@ -811,9 +811,11 @@ body.is-mobile .mobile-only-landscape {
   background: rgba(76, 29, 149, 0.55);
 }
 
-/* 手机端自动隐藏 PC 键盘提示与鼠标锁定提示 */
+/* 手机端自动隐藏 PC 键盘提示、鼠标锁定提示、重复手电状态行与任务快捷键提示 */
 body.is-mobile .hud-bottom-right,
-body.is-mobile .lock-hint {
+body.is-mobile .lock-hint,
+body.is-mobile .pc-only-stat,
+body.is-mobile .tutorial-sub {
   display: none !important;
 }
 
@@ -1131,9 +1133,11 @@ body.is-mobile .hud-bottom-left {
 }
 
 body.is-mobile #interact-prompt {
-  bottom: 36%;
+  bottom: 34%;
   font-size: 12px;
-  padding: 6px 12px;
+  padding: 5px 12px;
+  pointer-events: auto;
+  cursor: pointer;
 }
 
 body.is-mobile #subtitle-box {

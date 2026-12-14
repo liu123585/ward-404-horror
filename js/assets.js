@@ -49,7 +49,7 @@ export class AssetManager {
     this.materials = {};
     this.models = {};
     this.gltfRaw = {}; // 保存带 animations 的原始 gltf 数据
-    this.maxAnisotropy = Math.min(2, renderer.capabilities.getMaxAnisotropy());
+    this.maxAnisotropy = Math.min(16, renderer.capabilities.getMaxAnisotropy());
   }
 
   loadTexture(url, isColor = false, repeatX = 1, repeatY = 1) {
@@ -252,9 +252,10 @@ function drawHaustCrest(ctx, cx, cy, r, strokeColor = '#e2c57e', fillBg = '#431a
  */
 export function createSignMaterial(text, subText = '', bgColor = '#2b1b42', textColor = '#f4ebd4') {
   const canvas = document.createElement('canvas');
-  canvas.width = 512;
-  canvas.height = 176;
+  canvas.width = 1024;
+  canvas.height = 352;
   const ctx = canvas.getContext('2d');
+  ctx.scale(2, 2);
 
   // 河科大官方紫底渐变
   const grad = ctx.createLinearGradient(0, 0, 512, 176);
@@ -270,10 +271,10 @@ export function createSignMaterial(text, subText = '', bgColor = '#2b1b42', text
   }
 
   // 双层鎏金边框
-  ctx.strokeStyle = 'rgba(226, 197, 126, 0.72)';
+  ctx.strokeStyle = 'rgba(226, 197, 126, 0.78)';
   ctx.lineWidth = 5;
   ctx.strokeRect(8, 8, 496, 160);
-  ctx.strokeStyle = 'rgba(167, 139, 250, 0.45)';
+  ctx.strokeStyle = 'rgba(167, 139, 250, 0.5)';
   ctx.lineWidth = 2;
   ctx.strokeRect(16, 16, 480, 144);
 
@@ -289,24 +290,26 @@ export function createSignMaterial(text, subText = '', bgColor = '#2b1b42', text
   ctx.fillText(text, 292, subText ? 68 : 88);
 
   if (subText) {
-    ctx.fillStyle = 'rgba(226, 212, 245, 0.85)';
+    ctx.fillStyle = 'rgba(232, 222, 248, 0.92)';
     ctx.font = '22px Consolas, "Microsoft YaHei", monospace';
     ctx.fillText(subText, 292, 126);
   }
 
   const tex = new THREE.CanvasTexture(canvas);
   tex.colorSpace = THREE.SRGBColorSpace;
-  return new THREE.MeshStandardMaterial({ map: tex, roughness: 0.58, metalness: 0.22 });
+  tex.anisotropy = 8;
+  return new THREE.MeshStandardMaterial({ map: tex, roughness: 0.52, metalness: 0.22 });
 }
 
 /**
- * 生成河南科技大学开元校区官方墙面导览牌（写实展示公教1-5、农医教、工科1-6、文科1-2）
+ * 生成河南科技大学开元校区官方墙面导览牌（2x 超清 1536×1024，汉字锐利如印刷品）
  */
 export function createCampusGuideMaterial(title, subtitle, sections = []) {
   const canvas = document.createElement('canvas');
-  canvas.width = 768;
-  canvas.height = 512;
+  canvas.width = 1536;
+  canvas.height = 1024;
   const ctx = canvas.getContext('2d');
+  ctx.scale(2, 2);
 
   // 官方深紫底板
   const bg = ctx.createLinearGradient(0, 0, 0, 512);
@@ -372,7 +375,8 @@ export function createCampusGuideMaterial(title, subtitle, sections = []) {
 
   const tex = new THREE.CanvasTexture(canvas);
   tex.colorSpace = THREE.SRGBColorSpace;
-  return new THREE.MeshStandardMaterial({ map: tex, roughness: 0.62, metalness: 0.18 });
+  tex.anisotropy = 8;
+  return new THREE.MeshStandardMaterial({ map: tex, roughness: 0.56, metalness: 0.18 });
 }
 
 export function createBloodDecalMaterial(mode = 'splatter', text = '') {

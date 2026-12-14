@@ -243,20 +243,20 @@ async function toggleLandscapeMode() {
   }, 380);
 }
 
-// === Three.js 核心初始化（极速流畅模式：手机 0.9x / 桌面 1.0x + 动态降帧保护 + 精简远裁面） ===
-const renderer = new THREE.WebGLRenderer({ canvas, antialias: false, powerPreference: 'high-performance' });
-let currentPixelRatio = Math.min(window.devicePixelRatio, detectMobileOrTablet() ? 0.9 : 1.0);
+// === Three.js 核心初始化（超清锐利画质模式：开启硬件抗锯齿 + 最高 2.0x Retina 清晰度 + 36m 宽阔视野） ===
+const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' });
+let currentPixelRatio = Math.min(window.devicePixelRatio || 1, 2.0);
 renderer.setPixelRatio(currentPixelRatio);
 renderer.setSize(window.innerWidth, window.innerHeight);
 renderer.shadowMap.enabled = false;
 renderer.toneMapping = THREE.ACESFilmicToneMapping;
-renderer.toneMappingExposure = 1.2;
+renderer.toneMappingExposure = 1.22;
 
 const scene = new THREE.Scene();
 scene.background = new THREE.Color(0x06080a);
-scene.fog = new THREE.FogExp2(0x070a0c, 0.056);
+scene.fog = new THREE.FogExp2(0x070a0c, 0.042);
 
-const camera = new THREE.PerspectiveCamera(68, window.innerWidth / window.innerHeight, 0.05, 22);
+const camera = new THREE.PerspectiveCamera(68, window.innerWidth / window.innerHeight, 0.05, 36);
 scene.add(camera);
 
 // 第一人称手持真实 3D 复古手电筒容器（绑定在摄像机右下角）
@@ -397,17 +397,26 @@ function renderQuestTracker() {
     showSubtitle('【最终阶段 6/6】4 枚保险丝集齐！冲向西北【开元总配电房】合闸，再逃回门卫室出口！', 5.5);
   }
 
+  const isMob = mobileState.isMobile;
   let title = '';
   let items = [];
-  let tipHtml = '保命法则：开元门卫室是绝对安全屋！遇青铜【鼎宝】立刻按 <span class="key-badge">F</span> 关手电隐身，它看不到光就会环绕走开！';
+  let tipHtml = isMob
+    ? '保命法则：公教1楼是绝对安全屋！遇紫金【鼎宝】立刻点右下角【手电】关灯隐身，它看不到光就会绕开！'
+    : '保命法则：公教1楼是绝对安全屋！遇紫金【鼎宝】立刻按 <span class="key-badge">F</span> 关手电隐身，它看不到光就会环绕走开！';
 
   if (q.stage === 1) {
     title = '任务 1/6 · 熟悉公教1楼与开元导览';
-    items = [
-      { done: q.moved, html: '<span class="key-badge">WASD</span> 移动 · 按 <span class="key-badge">E</span> 与门口保卫处赵处长对话' },
-      { done: q.readFirstNote, html: '到公教1楼展示台按 <span class="key-badge">E</span> 阅读《午夜断电通知》' },
-      { done: q.openedLobbyDoor, html: '推开公教1楼木门进入开元教学楼群连廊' }
-    ];
+    items = isMob
+      ? [
+          { done: q.moved, html: '用左摇杆移动 · 靠近门口保卫处赵处长点【对话】' },
+          { done: q.readFirstNote, html: '到公教1楼展示台点【阅读】查看《午夜断电通知》' },
+          { done: q.openedLobbyDoor, html: '面对公教1楼木门点【开门】进入教学楼连廊' }
+        ]
+      : [
+          { done: q.moved, html: '<span class="key-badge">WASD</span> 移动 · 按 <span class="key-badge">E</span> 与门口保卫处赵处长对话' },
+          { done: q.readFirstNote, html: '到公教1楼展示台按 <span class="key-badge">E</span> 阅读《午夜断电通知》' },
+          { done: q.openedLobbyDoor, html: '推开公教1楼木门进入开元教学楼群连廊' }
+        ];
   } else if (q.stage === 2) {
     title = '任务 2/6 · 搜寻公教与工科楼工具';
     items = [
@@ -961,10 +970,10 @@ function ensureMinimapStaticCache(cellPx) {
     sctx.fillRect(l.gx * cellPx + 5, l.gz * cellPx + 5, cellPx - 10, cellPx - 10);
   }
 
-  sctx.font = 'bold 10px "Microsoft YaHei", sans-serif';
+  sctx.font = 'bold 20px "Microsoft YaHei", sans-serif';
   sctx.textAlign = 'center';
   sctx.textBaseline = 'middle';
-  sctx.fillStyle = 'rgba(235, 238, 232, 0.8)';
+  sctx.fillStyle = 'rgba(242, 245, 240, 0.92)';
   for (const r of ROOMS_META) {
     const cx = ((r.x1 + r.x2 + 1) / 2) * cellPx;
     const cz = ((r.z1 + r.z2 + 1) / 2) * cellPx;
@@ -973,7 +982,7 @@ function ensureMinimapStaticCache(cellPx) {
 }
 
 /**
- * 渲染《穿越火线》/《绝地求生》风格局部跟随战术雷达：
+ * 渲染《穿越火线》/《绝地求生》风格 2x 超清 Retina 局部跟随战术雷达：
  * - 北方向上固定（顶部仅一个 N，无多余 E/S/W 文字）
  * - 玩家始终居中，周围走廊/房间放大清晰跟随滚动
  */
@@ -984,7 +993,7 @@ function renderMinimap() {
   const H = minimapCanvas.height;
   const halfW = W / 2;
   const halfH = H / 2;
-  const cellPx = 20;
+  const cellPx = 40;
 
   ensureMinimapStaticCache(cellPx);
 
@@ -1006,24 +1015,24 @@ function renderMinimap() {
   for (const d of levelMap.doors) {
     ctx.fillStyle = d.isOpen ? '#50b575' : '#cf8a3c';
     if (d.horizontalPass) {
-      ctx.fillRect(d.gx * cellPx + cellPx * 0.35, d.gz * cellPx + 2, cellPx * 0.3, cellPx - 4);
+      ctx.fillRect(d.gx * cellPx + cellPx * 0.35, d.gz * cellPx + 4, cellPx * 0.3, cellPx - 8);
     } else {
-      ctx.fillRect(d.gx * cellPx + 2, d.gz * cellPx + cellPx * 0.35, cellPx - 4, cellPx * 0.3);
+      ctx.fillRect(d.gx * cellPx + 4, d.gz * cellPx + cellPx * 0.35, cellPx - 8, cellPx * 0.3);
     }
   }
 
   if (levelMap.breakerBox) {
     ctx.fillStyle = levelMap.breakerBox.activated ? '#48c778' : '#ebb949';
-    ctx.fillRect(levelMap.breakerBox.gx * cellPx + 4, levelMap.breakerBox.gz * cellPx + 4, cellPx - 8, cellPx - 8);
+    ctx.fillRect(levelMap.breakerBox.gx * cellPx + 8, levelMap.breakerBox.gz * cellPx + 8, cellPx - 16, cellPx - 16);
   }
   if (levelMap.exitGate) {
     ctx.fillStyle = state.powerRestored ? '#48c778' : '#e04848';
-    ctx.fillRect(levelMap.exitGate.gx * cellPx + 3, levelMap.exitGate.gz * cellPx + 5, cellPx - 6, cellPx - 8);
+    ctx.fillRect(levelMap.exitGate.gx * cellPx + 6, levelMap.exitGate.gz * cellPx + 10, cellPx - 12, cellPx - 16);
   }
 
   ctx.restore();
 
-  // 5. 中心玩家方向箭头 + 视野扇形（始终在雷达中心）
+  // 5. 中心玩家方向箭头 + 视野扇形（2x 高清坐标）
   const dirX = -Math.sin(player.yaw);
   const dirZ = -Math.cos(player.yaw);
   const angle = Math.atan2(dirZ, dirX);
@@ -1032,22 +1041,22 @@ function renderMinimap() {
   ctx.translate(halfW, halfH);
   ctx.beginPath();
   ctx.moveTo(0, 0);
-  ctx.arc(0, 0, 34, angle - 0.52, angle + 0.52);
+  ctx.arc(0, 0, 68, angle - 0.52, angle + 0.52);
   ctx.closePath();
   ctx.fillStyle = state.flashlightOn ? 'rgba(255, 240, 180, 0.28)' : 'rgba(180, 215, 225, 0.16)';
   ctx.fill();
 
   ctx.rotate(angle);
   ctx.beginPath();
-  ctx.moveTo(7.5, 0);
-  ctx.lineTo(-5, -4.5);
-  ctx.lineTo(-2.5, 0);
-  ctx.lineTo(-5, 4.5);
+  ctx.moveTo(15, 0);
+  ctx.lineTo(-10, -9);
+  ctx.lineTo(-5, 0);
+  ctx.lineTo(-10, 9);
   ctx.closePath();
   ctx.fillStyle = '#f5f2e6';
   ctx.fill();
   ctx.strokeStyle = '#090d10';
-  ctx.lineWidth = 1.2;
+  ctx.lineWidth = 2.4;
   ctx.stroke();
   ctx.restore();
 }
@@ -1069,8 +1078,8 @@ function animate(now) {
     fpsAccum += dt;
     if (fpsAccum >= 2.0) {
       const avgFps = fpsFrames / fpsAccum;
-      if (avgFps < 48 && currentPixelRatio > 0.72) {
-        currentPixelRatio = Math.max(0.72, currentPixelRatio * 0.8);
+      if (avgFps < 32 && currentPixelRatio > 1.25) {
+        currentPixelRatio = Math.max(1.25, currentPixelRatio * 0.85);
         renderer.setPixelRatio(currentPixelRatio);
         const { w, h } = getLogicalViewportSize();
         renderer.setSize(w, h);
@@ -1312,7 +1321,9 @@ function animate(now) {
         currentTarget = found;
         if (found) {
           crosshair.classList.add('active');
-          interactPrompt.textContent = found.getPrompt(state);
+          const rawPrompt = found.getPrompt(state);
+          // 手机端去掉冗余的电脑 [E] 按键前缀，只保留干净利落的目标说明，且点击提示条本身也可直接交互！
+          interactPrompt.textContent = mobileState.isMobile ? rawPrompt.replace(/^\[E\]\s*/i, '') : rawPrompt;
           interactPrompt.classList.remove('hidden');
           if (btnTouchInteract) {
             btnTouchInteract.classList.add('ready');
@@ -1478,7 +1489,14 @@ function setupMobileTouchControls() {
     if (e.target === iosFsModal) iosFsModal.classList.add('hidden');
   });
 
-  // 右下角弧形按钮组
+  // 右下角弧形按钮组 & 屏幕中间交互提示条均可一键触发交互
+  interactPrompt?.addEventListener('touchstart', (e) => {
+    if (!mobileState.isMobile) return;
+    e.preventDefault();
+    e.stopPropagation();
+    handleInteract();
+  }, { passive: false });
+
   btnTouchInteract?.addEventListener('touchstart', (e) => {
     e.preventDefault();
     e.stopPropagation();
