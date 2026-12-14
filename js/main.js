@@ -62,8 +62,16 @@ const scene = new THREE.Scene();
 scene.background = new THREE.Color(0x06080a);
 scene.fog = new THREE.FogExp2(0x070a0c, 0.052);
 
-const camera = new THREE.PerspectiveCamera(68, window.innerWidth / window.innerHeight, 0.08, 24);
+const camera = new THREE.PerspectiveCamera(68, window.innerWidth / window.innerHeight, 0.05, 24);
 scene.add(camera);
+
+// 第一人称手持真实 3D 复古手电筒容器（绑定在摄像机右下角）
+const handGroup = new THREE.Group();
+handGroup.position.set(0.25, -0.21, -0.42);
+handGroup.visible = false;
+camera.add(handGroup);
+let flashlightLensMat = null;
+let handEquipLift = 0; // 开灯抬起 / 关灯压低平滑过渡值
 
 // 单束宽光锥强光手电（合并原双 SpotLight 为单束高性能强光，片元计算直降一半！）
 const flashlight = new THREE.SpotLight(0xfff6e5, 82.0, 26, Math.PI / 3.4, 0.62, 1.0);
@@ -121,11 +129,13 @@ const state = {
   }
 };
 
-// 第一人称控制器变量
+// 第一人称控制器变量（引入 targetYaw/targetPitch 丝滑插值，彻底根治高轮询率鼠标转视角卡顿感！）
 const player = {
   pos: new THREE.Vector3(),
   yaw: 0,
   pitch: 0,
+  targetYaw: 0,
+  targetPitch: 0,
   eyeHeight: 1.66,
   bobPhase: 0,
   stepTimer: 0,
@@ -141,6 +151,7 @@ let currentTarget = null;
 let subtitleTimer = 0;
 let jumpscareTimer = 0;
 let minimapAccum = 0;
+let raycastAccum = 0;
 
 function showSubtitle(text, duration = 4.2) {
   subtitleBox.textContent = text;
@@ -298,10 +309,13 @@ function resetGame() {
   player.pos.set(spawn.x, 0, spawn.z);
   player.yaw = -Math.PI / 2; // 朝东面向值班门
   player.pitch = 0;
+  player.targetYaw = player.yaw;
+  player.targetPitch = 0;
   player.swayYaw = player.yaw;
   player.swayPitch = 0;
   player.eyeHeight = 1.66;
   player.cameraShake = 0;
+  handGroup.visible = true;
   camera.fov = 68;
   camera.updateProjectionMatrix();
 
@@ -449,6 +463,8 @@ function handleInteract() {
       state.currentLocker = currentTarget;
       player.yaw = currentTarget.lookYaw;
       player.pitch = 0;
+      player.targetYaw = currentTarget.lookYaw;
+      player.targetPitch = 0;
       lockerOverlay.classList.remove('hidden');
       audio.playDoorSound(false, player.pos);
       if (state.flashlightOn) {
@@ -628,6 +644,7 @@ function handleKeypadInput(key) {
 function triggerFatalJumpscare() {
   state.mode = 'JUMPSCARE';
   jumpscareTimer = 0;
+  handGroup.visible = false;
   lockerOverlay.classList.add('hidden');
   hud.classList.add('hidden');
   audio.playJumpscare(true);
@@ -928,6 +945,11 @@ function animate(now) {
       camera.position.set(player.pos.x + bobX, player.eyeHeight + bobY, player.pos.z);
     }
 
+    // 丝滑视角插值（指数阻尼跟手零延迟，彻底消除转头阶梯感与微卡顿！）
+    const lookSmooth = 1 - Math.exp(-34 * dt);
+    player.yaw += (player.targetYaw - player.yaw) * lookSmooth;
+    player.pitch += (player.targetPitch - player.pitch) * lookSmooth;
+
     // 摄像机震动衰减
     let shakePitch = 0;
     let shakeYaw = 0;
@@ -941,9 +963,29 @@ function animate(now) {
     camera.rotation.y = player.yaw + shakeYaw;
     camera.rotation.x = player.pitch + shakePitch;
 
-    // 2. 手电筒惯性滞后 Sway（无限续航，随时开关无电量焦虑！）
-    player.swayYaw += (player.yaw - player.swayYaw) * Math.min(1, dt * 11);
-    player.swayPitch += (player.pitch - player.swayPitch) * Math.min(1, dt * 11);
+    // 2. 第一人称手持 3D 复古手电筒惯性摆动、呼吸起伏与开关压低动画
+    player.swayYaw += (player.yaw - player.swayYaw) * Math.min(1, dt * 12);
+    player.swayPitch += (player.pitch - player.swayPitch) * Math.min(1, dt * 12);
+
+    handGroup.visible = !state.isHiding;
+    if (handGroup.visible) {
+      const targetLift = state.flashlightOn ? 0 : -0.075;
+      handEquipLift += (targetLift - handEquipLift) * Math.min(1, dt * 12);
+      const swayX = THREE.MathUtils.clamp((player.swayYaw - player.yaw) * 0.22, -0.05, 0.05);
+      const swayY = THREE.MathUtils.clamp((player.pitch - player.swayPitch) * 0.22, -0.04, 0.04);
+      const handBobX = isMoving ? Math.cos(player.bobPhase * 0.5) * (isSprinting ? 0.022 : 0.009) : 0;
+      const handBobY = isMoving ? Math.abs(Math.sin(player.bobPhase)) * (isSprinting ? -0.02 : -0.009) : Math.sin(elapsed * 1.8) * 0.004;
+
+      handGroup.position.set(0.24 + swayX + handBobX, -0.21 + handEquipLift + swayY + handBobY, -0.41);
+      handGroup.rotation.set(
+        (state.flashlightOn ? 0.04 : -0.18) + swayY * 1.4,
+        0.09 + swayX * 1.8,
+        -0.06 - swayX * 1.2
+      );
+      if (flashlightLensMat) {
+        flashlightLensMat.color.setHex(state.flashlightOn ? 0xfff6dd : 0x222628);
+      }
+    }
 
     const flashDir = new THREE.Vector3(0, 0, -1).applyEuler(new THREE.Euler(player.swayPitch, player.swayYaw, 0, 'YXZ'));
     flashlight.position.copy(camera.position).addScaledVector(flashDir, 0.14);
@@ -985,32 +1027,36 @@ function animate(now) {
     const pulse = 0.72 + 0.28 * Math.sin(elapsed * (aiRes.isChasing ? 11 : 5));
     fearOverlay.style.opacity = (aiRes.fear * pulse * 0.92).toFixed(3);
 
-    // 5. 射线检测可交互物体
+    // 5. 射线检测可交互物体（节流至每 75ms 执行一次，大幅减少转视角 CPU 抖动）
     if (state.isHiding) {
       currentTarget = null;
       crosshair.classList.remove('active');
       interactPrompt.textContent = '[E] 离开铁皮柜';
       interactPrompt.classList.remove('hidden');
     } else {
-      raycaster.setFromCamera(centerNDC, camera);
-      raycaster.far = 2.85;
-      const hits = raycaster.intersectObjects(levelMap.interactables, false);
-      let found = null;
-      for (const h of hits) {
-        const obj = h.object.userData.interactable;
-        if (obj && !obj.collected) {
-          found = obj;
-          break;
+      raycastAccum += dt;
+      if (raycastAccum >= 0.075) {
+        raycastAccum = 0;
+        raycaster.setFromCamera(centerNDC, camera);
+        raycaster.far = 2.85;
+        const hits = raycaster.intersectObjects(levelMap.interactables, false);
+        let found = null;
+        for (const h of hits) {
+          const obj = h.object.userData.interactable;
+          if (obj && !obj.collected) {
+            found = obj;
+            break;
+          }
         }
-      }
-      currentTarget = found;
-      if (found) {
-        crosshair.classList.add('active');
-        interactPrompt.textContent = found.getPrompt(state);
-        interactPrompt.classList.remove('hidden');
-      } else {
-        crosshair.classList.remove('active');
-        interactPrompt.classList.add('hidden');
+        currentTarget = found;
+        if (found) {
+          crosshair.classList.add('active');
+          interactPrompt.textContent = found.getPrompt(state);
+          interactPrompt.classList.remove('hidden');
+        } else {
+          crosshair.classList.remove('active');
+          interactPrompt.classList.add('hidden');
+        }
       }
     }
 
@@ -1120,23 +1166,22 @@ window.addEventListener('keyup', (e) => {
 
 window.addEventListener('mousemove', (e) => {
   if (state.mode !== 'PLAYING' || document.pointerLockElement !== canvas) return;
-  // 彻底过滤 Windows Chrome/Edge PointerLock 偶发的大脉冲跳变，根治视角莫名重置/甩飞 Bug！
   if (Math.abs(e.movementX) > 180 || Math.abs(e.movementY) > 180) return;
 
   const sens = 0.0021 * state.mouseSensitivity;
-  player.yaw -= e.movementX * sens;
-  player.pitch -= e.movementY * sens;
+  player.targetYaw -= e.movementX * sens;
+  player.targetPitch -= e.movementY * sens;
 
   if (state.isHiding && state.currentLocker) {
     const base = state.currentLocker.lookYaw;
-    let rel = player.yaw - base;
+    let rel = player.targetYaw - base;
     while (rel > Math.PI) rel -= Math.PI * 2;
     while (rel < -Math.PI) rel += Math.PI * 2;
     rel = Math.max(-0.58, Math.min(0.58, rel));
-    player.yaw = base + rel;
-    player.pitch = Math.max(-0.35, Math.min(0.35, player.pitch));
+    player.targetYaw = base + rel;
+    player.targetPitch = Math.max(-0.35, Math.min(0.35, player.targetPitch));
   } else {
-    player.pitch = Math.max(-Math.PI * 0.44, Math.min(Math.PI * 0.44, player.pitch));
+    player.targetPitch = Math.max(-Math.PI * 0.44, Math.min(Math.PI * 0.44, player.targetPitch));
   }
 });
 
@@ -1211,9 +1256,33 @@ async function bootstrap() {
     loadingText.textContent = label;
   });
 
-  loadingText.textContent = '正在构建废弃疗养院 B2 层场景与寻路网格...';
+  loadingText.textContent = '正在装配手持手电筒与预编译 3D 着色器（消除转视角卡顿）...';
   levelMap = new LevelMap(scene, assets);
   entity = new StalkerEntity(scene, assets, levelMap, audio);
+
+  // 装配第一人称真实 3D 复古手电筒（Poly Haven vintage_flashlight）
+  const flModel = assets.cloneProp('vintage_flashlight', 0.14);
+  flModel.position.set(0, -0.06, 0);
+  // 禁用视锥剔除避免紧贴镜头被裁切
+  flModel.traverse((o) => {
+    if (o.isMesh) o.frustumCulled = false;
+  });
+  handGroup.add(flModel);
+
+  // 手电筒前端亮起灯面（开灯暖白发光 / 关灯熄灭）
+  flashlightLensMat = new THREE.MeshBasicMaterial({ color: 0xfff6dd });
+  const lens = new THREE.Mesh(new THREE.CircleGeometry(0.036, 16), flashlightLensMat);
+  lens.position.set(0, 0.002, -0.148);
+  lens.rotation.y = Math.PI;
+  handGroup.add(lens);
+
+  // GPU Shader 预编译与全场景纹理预热：彻底消灭游玩时第一次转头看到新家具的瞬间卡顿！
+  entity.root.visible = true;
+  handGroup.visible = true;
+  renderer.compile(scene, camera);
+  renderer.render(scene, camera);
+  entity.root.visible = false;
+  handGroup.visible = false;
 
   state.mode = 'TITLE';
   loadingBox.classList.add('hidden');

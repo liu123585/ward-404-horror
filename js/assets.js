@@ -29,7 +29,8 @@ const MODEL_IDS = [
   'ArmChair_01',
   'desk_lamp_arm_01',
   'wall_clock',
-  'crowbar_01'
+  'crowbar_01',
+  'vintage_flashlight'
 ];
 
 const GLB_MODELS = {
@@ -45,7 +46,7 @@ export class AssetManager {
     this.materials = {};
     this.models = {};
     this.gltfRaw = {}; // 保存带 animations 的原始 gltf 数据
-    this.maxAnisotropy = Math.min(4, renderer.capabilities.getMaxAnisotropy());
+    this.maxAnisotropy = Math.min(2, renderer.capabilities.getMaxAnisotropy());
   }
 
   loadTexture(url, isColor = false, repeatX = 1, repeatY = 1) {

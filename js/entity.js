@@ -43,6 +43,7 @@ export class StalkerEntity {
     this.bones = {};
     this.walkPhase = 0;
     this.lastStepSign = 1;
+    this.groundSnapFrame = 0;
     this._tmpVecL = new THREE.Vector3();
     this._tmpVecR = new THREE.Vector3();
 
@@ -180,7 +181,11 @@ export class StalkerEntity {
       b.jaw_065.rotation.x += isJumpscare ? 0.35 + Math.sin(time * 36) * 0.1 : 0.22;
     }
     if (!isJumpscare) {
-      this.snapFeetToGround();
+      // 每 2 帧校准一次脚底贴地，省去一半 80 骨骼世界矩阵重算，显著提升转视角帧率稳定性
+      this.groundSnapFrame = (this.groundSnapFrame + 1) & 1;
+      if (this.groundSnapFrame === 0) {
+        this.snapFeetToGround();
+      }
     }
   }
 

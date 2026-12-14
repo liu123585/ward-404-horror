@@ -983,11 +983,11 @@ export class LevelMap {
         }
       }
 
-      // 2. 道具视距裁剪：每 0.12 秒隐藏 16 米外已被浓雾遮挡的 3D 高模家具（减少 75%~80% 三角面与 Draw Call！）
+      // 2. 道具视距裁剪：每 0.16 秒隐藏 14.5 米外已被浓雾遮挡的 3D 高模家具
       this.cullTimer -= dt;
       if (this.cullTimer <= 0) {
-        this.cullTimer = 0.12;
-        const maxDistSq = 16.0 * 16.0;
+        this.cullTimer = 0.16;
+        const maxDistSq = 14.5 * 14.5;
         for (const item of this.cullableProps) {
           const dx = item.x - focusPos.x;
           const dz = item.z - focusPos.z;
