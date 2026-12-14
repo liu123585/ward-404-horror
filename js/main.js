@@ -945,11 +945,15 @@ function updateScriptedHorrorEvents() {
   }
 }
 
-// 静态小地图离屏缓存（把 19×17 墙体、地板、房间名预渲染一次，运行期仅贴图 + 画门与玩家箭头，CPU 开销直降 95%！）
+// 静态小地图离屏缓存（按 cellPx 与移动端字体自动区分缓存，兼顾极速与高清晰度！）
 let minimapStaticCanvas = null;
+let minimapCachedKey = '';
 
-function ensureMinimapStaticCache(cellPx) {
-  if (minimapStaticCanvas || !levelMap) return;
+function ensureMinimapStaticCache(cellPx, isMob) {
+  const key = `${cellPx}_${isMob ? 1 : 0}`;
+  if (minimapStaticCanvas && minimapCachedKey === key) return;
+  if (!levelMap) return;
+  minimapCachedKey = key;
   minimapStaticCanvas = document.createElement('canvas');
   minimapStaticCanvas.width = levelMap.cols * cellPx;
   minimapStaticCanvas.height = levelMap.rows * cellPx;
@@ -958,25 +962,31 @@ function ensureMinimapStaticCache(cellPx) {
   for (let z = 0; z < levelMap.rows; z++) {
     for (let x = 0; x < levelMap.cols; x++) {
       const cell = LEVEL_GRID[z][x];
-      if (cell === '#') sctx.fillStyle = '#182024';
-      else if (cell === 't') sctx.fillStyle = '#33444b';
-      else sctx.fillStyle = '#26343a';
-      sctx.fillRect(x * cellPx, z * cellPx, cellPx - 0.5, cellPx - 0.5);
+      if (cell === '#') sctx.fillStyle = '#12171c';
+      else if (cell === 't') sctx.fillStyle = '#3b4f59';
+      else sctx.fillStyle = '#2a3b45';
+      sctx.fillRect(x * cellPx, z * cellPx, cellPx - 1, cellPx - 1);
     }
   }
 
   sctx.fillStyle = '#48c778';
+  const lPad = Math.max(4, Math.round(cellPx * 0.22));
   for (const l of levelMap.lockers) {
-    sctx.fillRect(l.gx * cellPx + 5, l.gz * cellPx + 5, cellPx - 10, cellPx - 10);
+    sctx.fillRect(l.gx * cellPx + lPad, l.gz * cellPx + lPad, cellPx - lPad * 2, cellPx - lPad * 2);
   }
 
-  sctx.font = 'bold 20px "Microsoft YaHei", sans-serif';
+  // 高对比度加粗房间名 + 纯黑外描边，保证手机小屏也字字清晰绝不马赛克！
+  const fontSize = isMob ? 23 : 19;
+  sctx.font = `bold ${fontSize}px "Microsoft YaHei", sans-serif`;
   sctx.textAlign = 'center';
   sctx.textBaseline = 'middle';
-  sctx.fillStyle = 'rgba(242, 245, 240, 0.92)';
+  sctx.lineWidth = isMob ? 4 : 3;
+  sctx.strokeStyle = 'rgba(6, 9, 12, 0.95)';
+  sctx.fillStyle = '#f8f5e8';
   for (const r of ROOMS_META) {
     const cx = ((r.x1 + r.x2 + 1) / 2) * cellPx;
     const cz = ((r.z1 + r.z2 + 1) / 2) * cellPx;
+    sctx.strokeText(r.name, cx, cz);
     sctx.fillText(r.name, cx, cz);
   }
 }
@@ -984,7 +994,7 @@ function ensureMinimapStaticCache(cellPx) {
 /**
  * 渲染《穿越火线》/《绝地求生》风格 2x 超清 Retina 局部跟随战术雷达：
  * - 北方向上固定（顶部仅一个 N，无多余 E/S/W 文字）
- * - 玩家始终居中，周围走廊/房间放大清晰跟随滚动
+ * - 玩家始终居中，手机端自动扩大视野范围并加大高对比度描边字体，彻底清晰易读
  */
 function renderMinimap() {
   if (!levelMap || !minimapCtx) return;
@@ -993,9 +1003,11 @@ function renderMinimap() {
   const H = minimapCanvas.height;
   const halfW = W / 2;
   const halfH = H / 2;
-  const cellPx = 40;
+  const isMob = mobileState.isMobile;
+  // 手机端视野更广（约 12.8×12.8 格），桌面端细节更精细（10×10 格）
+  const cellPx = isMob ? 28 : 36;
 
-  ensureMinimapStaticCache(cellPx);
+  ensureMinimapStaticCache(cellPx, isMob);
 
   ctx.fillStyle = '#090d10';
   ctx.fillRect(0, 0, W, H);
@@ -1006,33 +1018,33 @@ function renderMinimap() {
   ctx.save();
   ctx.translate(halfW - pGridX * cellPx, halfH - pGridZ * cellPx);
 
-  // 1. 一次 drawImage 贴入静态地图底图与房间名（极速！）
+  // 1. 一次 drawImage 贴入静态地图底图与描边房间名
   if (minimapStaticCanvas) {
     ctx.drawImage(minimapStaticCanvas, 0, 0);
   }
 
   // 2. 仅重绘动态元素：门、配电闸、出口灯
   for (const d of levelMap.doors) {
-    ctx.fillStyle = d.isOpen ? '#50b575' : '#cf8a3c';
+    ctx.fillStyle = d.isOpen ? '#52e085' : '#f5a642';
     if (d.horizontalPass) {
-      ctx.fillRect(d.gx * cellPx + cellPx * 0.35, d.gz * cellPx + 4, cellPx * 0.3, cellPx - 8);
+      ctx.fillRect(d.gx * cellPx + cellPx * 0.32, d.gz * cellPx + 3, cellPx * 0.36, cellPx - 6);
     } else {
-      ctx.fillRect(d.gx * cellPx + 4, d.gz * cellPx + cellPx * 0.35, cellPx - 8, cellPx * 0.3);
+      ctx.fillRect(d.gx * cellPx + 3, d.gz * cellPx + cellPx * 0.32, cellPx - 6, cellPx * 0.36);
     }
   }
 
   if (levelMap.breakerBox) {
-    ctx.fillStyle = levelMap.breakerBox.activated ? '#48c778' : '#ebb949';
-    ctx.fillRect(levelMap.breakerBox.gx * cellPx + 8, levelMap.breakerBox.gz * cellPx + 8, cellPx - 16, cellPx - 16);
+    ctx.fillStyle = levelMap.breakerBox.activated ? '#52e085' : '#ffd24d';
+    ctx.fillRect(levelMap.breakerBox.gx * cellPx + 6, levelMap.breakerBox.gz * cellPx + 6, cellPx - 12, cellPx - 12);
   }
   if (levelMap.exitGate) {
-    ctx.fillStyle = state.powerRestored ? '#48c778' : '#e04848';
-    ctx.fillRect(levelMap.exitGate.gx * cellPx + 6, levelMap.exitGate.gz * cellPx + 10, cellPx - 12, cellPx - 16);
+    ctx.fillStyle = state.powerRestored ? '#52e085' : '#ff4d4d';
+    ctx.fillRect(levelMap.exitGate.gx * cellPx + 5, levelMap.exitGate.gz * cellPx + 8, cellPx - 10, cellPx - 16);
   }
 
   ctx.restore();
 
-  // 5. 中心玩家方向箭头 + 视野扇形（2x 高清坐标）
+  // 5. 中心玩家方向箭头 + 视野扇形
   const dirX = -Math.sin(player.yaw);
   const dirZ = -Math.cos(player.yaw);
   const angle = Math.atan2(dirZ, dirX);
@@ -1041,22 +1053,22 @@ function renderMinimap() {
   ctx.translate(halfW, halfH);
   ctx.beginPath();
   ctx.moveTo(0, 0);
-  ctx.arc(0, 0, 68, angle - 0.52, angle + 0.52);
+  ctx.arc(0, 0, isMob ? 56 : 64, angle - 0.52, angle + 0.52);
   ctx.closePath();
-  ctx.fillStyle = state.flashlightOn ? 'rgba(255, 240, 180, 0.28)' : 'rgba(180, 215, 225, 0.16)';
+  ctx.fillStyle = state.flashlightOn ? 'rgba(255, 240, 180, 0.32)' : 'rgba(180, 215, 225, 0.18)';
   ctx.fill();
 
   ctx.rotate(angle);
   ctx.beginPath();
-  ctx.moveTo(15, 0);
-  ctx.lineTo(-10, -9);
+  ctx.moveTo(16, 0);
+  ctx.lineTo(-10, -10);
   ctx.lineTo(-5, 0);
-  ctx.lineTo(-10, 9);
+  ctx.lineTo(-10, 10);
   ctx.closePath();
-  ctx.fillStyle = '#f5f2e6';
+  ctx.fillStyle = '#ffffff';
   ctx.fill();
   ctx.strokeStyle = '#090d10';
-  ctx.lineWidth = 2.4;
+  ctx.lineWidth = 2.6;
   ctx.stroke();
   ctx.restore();
 }

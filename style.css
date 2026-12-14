@@ -1078,9 +1078,10 @@ body.is-mobile .hud-top-right {
 }
 
 body.is-mobile .minimap-radar {
-  width: 82px;
-  height: 82px;
+  width: 112px;
+  height: 112px;
   flex-shrink: 0;
+  border-color: rgba(196, 181, 253, 0.55);
 }
 
 body.is-mobile .stat-panel {
