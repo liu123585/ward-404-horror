@@ -3,7 +3,13 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
-  <title>河科大夜谭：鼎宝归来 | HAUST NIGHT SHIFT</title>
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+  <meta name="apple-mobile-web-app-title" content="河科大夜谭" />
+  <meta name="theme-color" content="#2e1650" />
+  <link rel="manifest" href="./manifest.json" />
+  <title>河科大夜谭：紫金鼎宝归来 | HAUST NIGHT SHIFT</title>
   <link rel="stylesheet" href="./style.css" />
 </head>
 <body>
@@ -218,6 +224,22 @@
         <div><span>Alt / C / Ctrl</span> 静步监听（耗体力·自身无脚步声）</div>
         <div><span>F</span> 开关手电筒（强光会暴露位置）</div>
         <div><span>E</span> 开门 / 拾取 / 躲进铁皮柜</div>
+      </div>
+    </div>
+  </div>
+
+  <!-- iPhone Safari 无网址栏真全屏引导弹窗（解决苹果禁用网页 requestFullscreen 限制） -->
+  <div id="ios-fs-modal" class="modal hidden">
+    <div class="modal-card">
+      <h2>iPhone 无网址栏真全屏</h2>
+      <p class="modal-desc">
+        苹果 Safari 限制普通网页直接隐藏地址栏。只需 1 次操作即可像原生 App 一样 <b>100% 全屏横屏（连网址栏都没有）</b>：<br /><br />
+        1. 点击 Safari 底部中间的 <b>「分享 ↑」</b> 按钮；<br />
+        2. 向下滑点击 <b>「添加到主屏幕」</b>；<br />
+        3. 从手机桌面点击 <b>「河科大夜谭」</b> 图标打开，立刻享受无边框真全屏！
+      </p>
+      <div class="btn-row">
+        <button id="btn-ios-fs-close" class="btn-primary" type="button">我知道了</button>
       </div>
     </div>
   </div>

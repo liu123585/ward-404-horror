@@ -1,0 +1,10 @@
+{
+  "name": "河科大夜谭：紫金鼎宝归来",
+  "short_name": "河科大夜谭",
+  "description": "河南科技大学开元校区3D第一人称校园悬疑逃生游戏",
+  "start_url": "./",
+  "display": "fullscreen",
+  "orientation": "landscape",
+  "background_color": "#050607",
+  "theme_color": "#2e1650"
+}

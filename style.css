@@ -910,14 +910,14 @@ body.is-mobile .lock-hint {
 
 .joy-base {
   position: absolute;
-  left: max(22px, env(safe-area-inset-left, 22px));
-  bottom: max(22px, env(safe-area-inset-bottom, 22px));
-  width: 128px;
-  height: 128px;
+  left: max(18px, env(safe-area-inset-left, 18px));
+  bottom: max(14px, env(safe-area-inset-bottom, 14px));
+  width: 112px;
+  height: 112px;
   border-radius: 50%;
-  background: radial-gradient(circle, rgba(35, 22, 56, 0.42) 0%, rgba(16, 12, 24, 0.62) 100%);
+  background: radial-gradient(circle, rgba(35, 22, 56, 0.38) 0%, rgba(16, 12, 24, 0.58) 100%);
   border: 2px solid rgba(196, 181, 253, 0.42);
-  box-shadow: 0 0 22px rgba(0, 0, 0, 0.45), inset 0 0 18px rgba(139, 92, 246, 0.16);
+  box-shadow: 0 0 20px rgba(0, 0, 0, 0.45), inset 0 0 16px rgba(139, 92, 246, 0.16);
   display: flex;
   align-items: center;
   justify-content: center;
@@ -949,10 +949,10 @@ body.is-mobile .lock-hint {
 /* 右下角：大厂手游弧形功能按钮组 */
 .mobile-action-pad {
   position: absolute;
-  right: max(18px, env(safe-area-inset-right, 18px));
-  bottom: max(18px, env(safe-area-inset-bottom, 18px));
-  width: 196px;
-  height: 186px;
+  right: max(14px, env(safe-area-inset-right, 14px));
+  bottom: max(12px, env(safe-area-inset-bottom, 12px));
+  width: 176px;
+  height: 168px;
   pointer-events: none;
   z-index: 20;
 }
@@ -991,20 +991,20 @@ body.is-mobile .lock-hint {
 
 /* 最大号主交互钮（右下主位，类似和平精英开火/我的世界交互大按钮） */
 .mob-btn-interact {
-  right: 8px;
-  bottom: 10px;
-  width: 78px;
-  height: 78px;
+  right: 6px;
+  bottom: 6px;
+  width: 72px;
+  height: 72px;
   border-color: rgba(217, 182, 103, 0.72);
   background: rgba(59, 28, 90, 0.76);
 }
 
 .mob-btn-interact .mob-icon {
-  font-size: 23px;
+  font-size: 21px;
 }
 
 .mob-btn-interact .mob-label {
-  font-size: 12px;
+  font-size: 11px;
   font-weight: 700;
 }
 
@@ -1022,24 +1022,24 @@ body.is-mobile .lock-hint {
 
 /* 弧形排列的 3 个常用功能钮：手电、静步、冲刺 */
 .mob-btn-flash {
-  right: 104px;
-  bottom: 16px;
-  width: 58px;
-  height: 58px;
+  right: 92px;
+  bottom: 12px;
+  width: 52px;
+  height: 52px;
 }
 
 .mob-btn-silent {
-  right: 92px;
-  bottom: 88px;
-  width: 58px;
-  height: 58px;
+  right: 84px;
+  bottom: 76px;
+  width: 52px;
+  height: 52px;
 }
 
 .mob-btn-sprint {
-  right: 18px;
-  bottom: 104px;
-  width: 58px;
-  height: 58px;
+  right: 14px;
+  bottom: 90px;
+  width: 52px;
+  height: 52px;
 }
 
 .mob-btn.active {
@@ -1067,19 +1067,24 @@ body.is-mobile .objective {
 }
 
 body.is-mobile .hud-top-right {
-  top: 10px;
-  right: 12px;
+  top: 8px;
+  right: max(10px, env(safe-area-inset-right, 10px));
+  display: flex;
+  flex-direction: row-reverse;
+  align-items: flex-start;
   gap: 6px;
 }
 
 body.is-mobile .minimap-radar {
-  width: 104px;
-  height: 104px;
+  width: 82px;
+  height: 82px;
+  flex-shrink: 0;
 }
 
 body.is-mobile .stat-panel {
   padding: 5px 8px;
-  min-width: 104px;
+  min-width: 108px;
+  margin-top: 0;
 }
 
 body.is-mobile .stat-item {
@@ -1092,11 +1097,14 @@ body.is-mobile .inv-chip {
 }
 
 body.is-mobile .tutorial-card {
-  top: 64px;
-  left: 12px;
-  width: 215px;
-  padding: 8px 10px;
-  font-size: 11px;
+  top: 48px;
+  left: max(12px, env(safe-area-inset-left, 12px));
+  width: 220px;
+  max-height: 44%;
+  overflow-y: auto;
+  padding: 7px 9px;
+  font-size: 10px;
+  z-index: 21;
 }
 
 body.is-mobile .tutorial-title {
@@ -1169,15 +1177,12 @@ body.is-mobile .note-body {
 }
 
 /* =========================================================
-   CSS 强制横屏模式（兼容 iOS Safari / 微信内置浏览器等不支持
-   原生 screen.orientation.lock 的移动端环境）
+   CSS 强制横屏模式（动态精确匹配 innerHeight × innerWidth，
+   彻底避免 iPhone Safari 底部地址栏裁切右侧按钮与小地图！）
    ========================================================= */
 body.force-landscape {
   position: fixed;
   top: 0;
-  left: 100vw;
-  width: 100vh !important;
-  height: 100vw !important;
   transform: rotate(90deg);
   transform-origin: top left;
   overflow: hidden;

@@ -67,6 +67,11 @@ const btnTouchSilent = document.getElementById('btn-touch-silent');
 const btnTouchSprint = document.getElementById('btn-touch-sprint');
 const btnTouchInteract = document.getElementById('btn-touch-interact');
 const mobInteractLabel = document.getElementById('mob-interact-label');
+const iosFsModal = document.getElementById('ios-fs-modal');
+const btnIosFsClose = document.getElementById('btn-ios-fs-close');
+
+const isIOSDevice = /iPhone|iPad|iPod/i.test(navigator.userAgent);
+const isStandalonePWA = Boolean(window.navigator.standalone || window.matchMedia?.('(display-mode: fullscreen)').matches || window.matchMedia?.('(display-mode: standalone)').matches);
 
 const mobileState = {
   isMobile: false,
@@ -110,10 +115,24 @@ function isNaturallyLandscapeNow() {
   return window.innerWidth > window.innerHeight || Boolean(window.matchMedia?.('(orientation: landscape)').matches);
 }
 
+function applyForceLandscapeBounds() {
+  if (mobileState.forceLandscape) {
+    document.body.classList.add('force-landscape');
+    document.body.style.left = `${window.innerWidth}px`;
+    document.body.style.width = `${window.innerHeight}px`;
+    document.body.style.height = `${window.innerWidth}px`;
+  } else {
+    document.body.classList.remove('force-landscape');
+    document.body.style.left = '';
+    document.body.style.width = '';
+    document.body.style.height = '';
+  }
+}
+
 function clearForceLandscape() {
   if (mobileState.forceLandscape || document.body.classList.contains('force-landscape')) {
     mobileState.forceLandscape = false;
-    document.body.classList.remove('force-landscape');
+    applyForceLandscapeBounds();
   }
 }
 
@@ -122,9 +141,12 @@ function updateLandscapeUI() {
   const isNowLandscape = isNaturallyLandscape || mobileState.forceLandscape;
   let label = '↻ 一键横屏';
   if (mobileState.forceLandscape) label = '✕ 退出横屏';
-  else if (isNaturallyLandscape) label = document.fullscreenElement ? '✕ 退出全屏' : '⛶ 全屏横屏';
+  else if (isNaturallyLandscape) label = isStandalonePWA ? '✓ 真全屏' : document.fullscreenElement ? '✕ 退出全屏' : '⛶ 真全屏';
 
-  if (btnMobileLandscape) btnMobileLandscape.textContent = label;
+  if (btnMobileLandscape) {
+    btnMobileLandscape.textContent = label;
+    btnMobileLandscape.classList.toggle('hidden', isStandalonePWA && isNaturallyLandscape);
+  }
   if (btnTitleLandscape) btnTitleLandscape.textContent = isNowLandscape ? '✓ 已处于横屏' : '↻ 一键横屏（推荐）';
   if (portraitTip) {
     portraitTip.classList.toggle('hidden', !mobileState.isMobile || isNowLandscape);
@@ -137,6 +159,8 @@ function syncDeviceMode() {
   // 铁律：只要非移动设备，或手机/浏览器本身已经处于物理/原生横屏，立刻彻底清除 CSS 旋转，绝不二重旋转！
   if (!mobileState.isMobile || isNaturallyLandscapeNow()) {
     clearForceLandscape();
+  } else if (mobileState.forceLandscape) {
+    applyForceLandscapeBounds();
   }
   updateLandscapeUI();
 }
@@ -165,18 +189,28 @@ async function toggleLandscapeMode() {
     return;
   }
 
-  // 情况 2：当前手机本身已经是物理/原生横屏 -> 仅切换全屏（绝不叠加 CSS 旋转！）
+  // 情况 2：当前手机本身已经是物理/原生横屏 -> 切换无网址栏全屏（安卓原生全屏，iPhone 弹出添加到主屏幕真全屏引导！）
   if (isNaturallyLandscape) {
-    try {
-      if (document.fullscreenElement) {
+    const docEl = document.documentElement;
+    const reqFs = docEl.requestFullscreen || docEl.webkitRequestFullscreen;
+    if (document.fullscreenElement) {
+      try {
         await document.exitFullscreen();
-      } else {
-        const docEl = document.documentElement;
-        const reqFs = docEl.requestFullscreen || docEl.webkitRequestFullscreen;
-        if (reqFs) await reqFs.call(docEl);
-      }
-    } catch (_) {}
-    setTimeout(resizeViewport, 120);
+      } catch (_) {}
+      setTimeout(resizeViewport, 120);
+      return;
+    }
+    if (reqFs && !isIOSDevice) {
+      try {
+        await reqFs.call(docEl);
+        setTimeout(resizeViewport, 120);
+        return;
+      } catch (_) {}
+    }
+    // iPhone Safari 禁止普通网页隐藏网址栏 -> 弹出 2 步添加到主屏幕真全屏指引
+    if (iosFsModal && !isStandalonePWA) {
+      iosFsModal.classList.remove('hidden');
+    }
     return;
   }
 
@@ -196,12 +230,12 @@ async function toggleLandscapeMode() {
     nativeLocked = false;
   }
 
-  // 给原生旋转留足 380ms 动画时间；仅当 380ms 后依然死锁在竖屏（如手机开了竖屏锁或 iOS/微信）才启用 CSS 强制横屏
+  // 给原生旋转留足 380ms 动画时间；仅当 380ms 后依然死锁在竖屏才启用精准像素级 CSS 强制横屏
   landscapeFallbackTimer = setTimeout(() => {
     landscapeFallbackTimer = null;
     if (!nativeLocked && !isNaturallyLandscapeNow()) {
       mobileState.forceLandscape = true;
-      document.body.classList.add('force-landscape');
+      applyForceLandscapeBounds();
     } else {
       clearForceLandscape();
     }
@@ -1437,6 +1471,13 @@ function setupMobileTouchControls() {
     }
   });
 
+  btnIosFsClose?.addEventListener('click', () => {
+    iosFsModal?.classList.add('hidden');
+  });
+  iosFsModal?.addEventListener('click', (e) => {
+    if (e.target === iosFsModal) iosFsModal.classList.add('hidden');
+  });
+
   // 右下角弧形按钮组
   btnTouchInteract?.addEventListener('touchstart', (e) => {
     e.preventDefault();
@@ -1697,12 +1738,15 @@ function startPlay() {
   hud.classList.remove('hidden');
   resetGame();
   state.mode = 'PLAYING';
-  // 重置手机端开关状态
+  // 重置手机端开关状态，且手机端进游戏默认折叠任务栏以免遮挡左下角摇杆（点顶部「任务」随时展开）
   mobileState.silentToggle = false;
   mobileState.sprintToggle = false;
   btnTouchSilent?.classList.remove('active');
   btnTouchSprint?.classList.remove('active');
   btnTouchFlash?.classList.add('active');
+  if (mobileState.isMobile) {
+    questTracker.classList.add('hidden');
+  }
   updateLandscapeUI();
 
   if (!mobileState.isMobile) {
