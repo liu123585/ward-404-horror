@@ -1289,17 +1289,21 @@ async function bootstrap() {
     } else if (size.y >= size.x && size.y >= size.z) {
       holder.rotation.x = -Math.PI / 2;
     }
+    // 彻底替换掉原模型带 KHR_materials_transmission / alphaMode:BLEND 的透明材质，
+    // 保留真实高精度金属滚花法线贴图，转为 100% 实心深枪黑磨砂战术金属材质！
     holder.traverse((o) => {
       if (o.isMesh) {
         o.frustumCulled = false;
-        if (o.material) {
-          o.material.transparent = false;
-          o.material.opacity = 1.0;
-          if ('transmission' in o.material) o.material.transmission = 0;
-          o.material.roughness = 0.42;
-          o.material.metalness = 0.55;
-          o.material.needsUpdate = true;
-        }
+        const oldMat = o.material;
+        o.material = new THREE.MeshStandardMaterial({
+          color: 0x2a2f34,
+          normalMap: oldMat?.normalMap || null,
+          roughness: 0.38,
+          metalness: 0.76,
+          transparent: false,
+          opacity: 1.0,
+          depthWrite: true
+        });
       }
     });
     handGroup.add(holder);
