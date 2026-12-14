@@ -2,7 +2,7 @@
 <html lang="zh-CN">
 <head>
   <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
   <title>河科大夜谭：鼎宝归来 | HAUST NIGHT SHIFT</title>
   <link rel="stylesheet" href="./style.css" />
 </head>
@@ -85,9 +85,59 @@
     <!-- 点击画面锁定鼠标提示条（仅在未锁定时出现） -->
     <div id="lock-hint" class="lock-hint hidden">点击画面任意位置隐藏并锁定鼠标 · 按 [ESC] 呼出鼠标</div>
 
-    <!-- 右下角极简按键提示 -->
+    <!-- 右下角极简按键提示（PC 端显示，手机/平板端自动隐藏） -->
     <div class="hud-bottom-right">
       WASD 移动 · Shift 冲刺 · Alt/C/Ctrl 静步监听 · F 手电 · E 交互/躲藏 · H 任务 · ESC 暂停/鼠标
+    </div>
+
+    <!-- 手机 / 平板专属手游触控层（仅自动检测到触控小屏设备时显示，PC 端完全隐藏） -->
+    <div id="mobile-controls" class="mobile-controls">
+      <!-- 顶部手机快捷栏：一键横屏 + 任务折叠 + 暂停 -->
+      <div class="mobile-top-bar">
+        <button id="btn-mobile-landscape" class="mob-pill mob-pill-accent" type="button">↻ 一键横屏</button>
+        <button id="btn-mobile-quest" class="mob-pill" type="button">任务</button>
+        <button id="btn-mobile-pause" class="mob-pill" type="button">暂停</button>
+      </div>
+
+      <!-- 竖屏温和提示条（手机竖屏时提醒一键横屏获得更大视野） -->
+      <div id="portrait-tip" class="portrait-tip hidden">
+        <span>竖屏视野较窄，推荐点击上方</span>
+        <button id="btn-portrait-landscape" class="portrait-tip-btn" type="button">↻ 一键横屏</button>
+      </div>
+
+      <!-- 右半屏空白区域：第一人称划屏转视角触控板 -->
+      <div id="mobile-look-pad" class="mobile-look-pad"></div>
+
+      <!-- 左下角：经典手游虚拟摇杆（《我的世界》/《和平精英》双指手感，上推满自动冲刺） -->
+      <div id="mobile-joystick-zone" class="mobile-joystick-zone">
+        <div id="joy-base" class="joy-base">
+          <div class="joy-dir joy-up">▲</div>
+          <div class="joy-dir joy-down">▼</div>
+          <div class="joy-dir joy-left">◀</div>
+          <div class="joy-dir joy-right">▶</div>
+          <div id="joy-knob" class="joy-knob"></div>
+        </div>
+      </div>
+
+      <!-- 右下角：大厂手游弧形功能按钮组 -->
+      <div class="mobile-action-pad">
+        <button id="btn-touch-flash" class="mob-btn mob-btn-flash active" type="button">
+          <span class="mob-icon">🔦</span>
+          <span class="mob-label">手电</span>
+        </button>
+        <button id="btn-touch-silent" class="mob-btn mob-btn-silent" type="button">
+          <span class="mob-icon">🤫</span>
+          <span class="mob-label">静步</span>
+        </button>
+        <button id="btn-touch-sprint" class="mob-btn mob-btn-sprint" type="button">
+          <span class="mob-icon">🏃</span>
+          <span class="mob-label">冲刺</span>
+        </button>
+        <button id="btn-touch-interact" class="mob-btn mob-btn-interact" type="button">
+          <span class="mob-icon">✋</span>
+          <span id="mob-interact-label" class="mob-label">交互</span>
+        </button>
+      </div>
     </div>
   </div>
 
@@ -144,7 +194,10 @@
       </div>
 
       <div id="start-actions" class="start-actions hidden">
-        <button id="btn-start" class="btn-primary">进入开元教学楼群</button>
+        <div class="start-btn-group">
+          <button id="btn-start" class="btn-primary">进入开元教学楼群</button>
+          <button id="btn-title-landscape" class="btn-secondary mobile-only-landscape" type="button">↻ 一键横屏（推荐）</button>
+        </div>
         <div class="warning-note">⚠ 建议佩戴耳机体验官方合唱《河南科技大学校歌》午夜广播与紫金鼎宝 3D 脚步声（含贴脸惊吓）。</div>
       </div>
 

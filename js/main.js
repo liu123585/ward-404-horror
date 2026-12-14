@@ -49,6 +49,133 @@ const lockHint = document.getElementById('lock-hint');
 const minimapCanvas = document.getElementById('minimap-canvas');
 const minimapCtx = minimapCanvas.getContext('2d');
 
+// === 手机 / 平板触控 DOM 引用与状态 ===
+const btnMobileLandscape = document.getElementById('btn-mobile-landscape');
+const btnTitleLandscape = document.getElementById('btn-title-landscape');
+const btnPortraitLandscape = document.getElementById('btn-portrait-landscape');
+const portraitTip = document.getElementById('portrait-tip');
+const btnMobileQuest = document.getElementById('btn-mobile-quest');
+const btnMobilePause = document.getElementById('btn-mobile-pause');
+const mobileLookPad = document.getElementById('mobile-look-pad');
+const mobileJoyZone = document.getElementById('mobile-joystick-zone');
+const joyBase = document.getElementById('joy-base');
+const joyKnob = document.getElementById('joy-knob');
+const btnTouchFlash = document.getElementById('btn-touch-flash');
+const btnTouchSilent = document.getElementById('btn-touch-silent');
+const btnTouchSprint = document.getElementById('btn-touch-sprint');
+const btnTouchInteract = document.getElementById('btn-touch-interact');
+const mobInteractLabel = document.getElementById('mob-interact-label');
+
+const mobileState = {
+  isMobile: false,
+  forceLandscape: false,
+  joyX: 0,
+  joyY: 0,
+  joyTouchId: null,
+  joyCenterX: 0,
+  joyCenterY: 0,
+  lookTouchId: null,
+  lookLastX: 0,
+  lookLastY: 0,
+  silentToggle: false,
+  sprintToggle: false
+};
+
+function detectMobileOrTablet() {
+  const coarse = window.matchMedia?.('(pointer: coarse)').matches;
+  const hasTouch = 'ontouchstart' in window || navigator.maxTouchPoints > 0;
+  const minDim = Math.min(window.innerWidth, window.innerHeight);
+  const mobileUA = /Android|iPhone|iPad|iPod|HarmonyOS|Mobile|Tablet/i.test(navigator.userAgent);
+  return Boolean(coarse || (hasTouch && (minDim <= 1024 || mobileUA)));
+}
+
+function getLogicalViewportSize() {
+  if (mobileState.forceLandscape) {
+    return { w: window.innerHeight, h: window.innerWidth };
+  }
+  return { w: window.innerWidth, h: window.innerHeight };
+}
+
+function getLogicalTouchPoint(touch) {
+  if (mobileState.forceLandscape) {
+    // 页面顺时针旋转 90° 后的精准触摸坐标重映射
+    return { x: touch.clientY, y: window.innerWidth - touch.clientX };
+  }
+  return { x: touch.clientX, y: touch.clientY };
+}
+
+function updateLandscapeUI() {
+  const isNaturallyLandscape = window.innerWidth > window.innerHeight;
+  const isNowLandscape = isNaturallyLandscape || mobileState.forceLandscape;
+  const label = mobileState.forceLandscape || (document.fullscreenElement && isNaturallyLandscape) ? '✕ 退出横屏' : '↻ 一键横屏';
+  if (btnMobileLandscape) btnMobileLandscape.textContent = label;
+  if (btnTitleLandscape) btnTitleLandscape.textContent = isNowLandscape ? '✓ 已处于横屏' : '↻ 一键横屏（推荐）';
+  if (portraitTip) {
+    portraitTip.classList.toggle('hidden', !mobileState.isMobile || isNowLandscape);
+  }
+}
+
+function syncDeviceMode() {
+  mobileState.isMobile = detectMobileOrTablet();
+  document.body.classList.toggle('is-mobile', mobileState.isMobile);
+  if (!mobileState.isMobile && mobileState.forceLandscape) {
+    mobileState.forceLandscape = false;
+    document.body.classList.remove('force-landscape');
+  }
+  // 如果手机已经物理横屏，则自动关闭 CSS 强制旋转避免画面转歪
+  if (mobileState.forceLandscape && window.innerWidth > window.innerHeight) {
+    mobileState.forceLandscape = false;
+    document.body.classList.remove('force-landscape');
+  }
+  updateLandscapeUI();
+}
+
+async function toggleLandscapeMode() {
+  if (!mobileState.isMobile) return;
+  const isNaturallyLandscape = window.innerWidth > window.innerHeight;
+
+  // 若已处于强制横屏或全屏横屏，则退出
+  if (mobileState.forceLandscape || (document.fullscreenElement && isNaturallyLandscape)) {
+    mobileState.forceLandscape = false;
+    document.body.classList.remove('force-landscape');
+    try {
+      screen.orientation?.unlock?.();
+    } catch (_) {}
+    try {
+      if (document.fullscreenElement) await document.exitFullscreen();
+    } catch (_) {}
+    resizeViewport();
+    updateLandscapeUI();
+    return;
+  }
+
+  // 1) 优先尝试原生全屏 + 屏幕方向锁定（Android Chrome / Edge 等支持真横屏全屏）
+  let nativeLocked = false;
+  try {
+    const docEl = document.documentElement;
+    const reqFs = docEl.requestFullscreen || docEl.webkitRequestFullscreen;
+    if (reqFs && !document.fullscreenElement) {
+      await reqFs.call(docEl);
+    }
+    if (screen.orientation && typeof screen.orientation.lock === 'function') {
+      await screen.orientation.lock('landscape');
+      nativeLocked = true;
+    }
+  } catch (_) {
+    nativeLocked = false;
+  }
+
+  // 2) 若浏览器不支持原生锁横屏（如 iOS Safari / 微信内置浏览器），自动降级为 CSS 90° 强制横屏！
+  setTimeout(() => {
+    if (!nativeLocked && window.innerHeight >= window.innerWidth) {
+      mobileState.forceLandscape = true;
+      document.body.classList.add('force-landscape');
+    }
+    resizeViewport();
+    updateLandscapeUI();
+  }, 120);
+}
+
 // === Three.js 核心初始化（极速流畅模式：1.0x 原生分辨率 + 动态降帧保护 + 精简远裁面） ===
 const renderer = new THREE.WebGLRenderer({ canvas, antialias: false, powerPreference: 'high-performance' });
 let currentPixelRatio = Math.min(window.devicePixelRatio, 1.0);
@@ -579,6 +706,7 @@ function openNote(data) {
 }
 
 function requestLockSafe() {
+  if (mobileState.isMobile) return;
   try {
     const p = canvas.requestPointerLock?.();
     if (p && typeof p.catch === 'function') p.catch(() => {});
@@ -851,7 +979,8 @@ function animate(now) {
       if (avgFps < 40 && currentPixelRatio > 0.72) {
         currentPixelRatio = Math.max(0.72, currentPixelRatio * 0.8);
         renderer.setPixelRatio(currentPixelRatio);
-        renderer.setSize(window.innerWidth, window.innerHeight);
+        const { w, h } = getLogicalViewportSize();
+        renderer.setSize(w, h);
       } else {
         autoScaleDone = true;
       }
@@ -863,9 +992,18 @@ function animate(now) {
   if (state.mode === 'PLAYING') {
     state.playTime += dt;
 
-    // 1. 第一人称移动与物理滑动碰撞（新增耗体力“静步监听”，与奔跑共用同一体力条！）
-    const wantSilentWalk = !!(keys['AltLeft'] || keys['AltRight'] || keys['ControlLeft'] || keys['ControlRight'] || keys['KeyC']) && !state.exhausted && !state.isHiding;
-    const wantSprint = !!(keys['ShiftLeft'] || keys['ShiftRight']) && !wantSilentWalk && !state.exhausted && !state.isHiding;
+    // 1. 第一人称移动与物理滑动碰撞（支持 PC 键鼠 + 手机/平板虚拟摇杆与触控按钮！）
+    const wantSilentWalk =
+      (!!(keys['AltLeft'] || keys['AltRight'] || keys['ControlLeft'] || keys['ControlRight'] || keys['KeyC']) ||
+        mobileState.silentToggle) &&
+      !state.exhausted &&
+      !state.isHiding;
+    const joyAutoSprint = mobileState.isMobile && mobileState.joyY < -0.88 && Math.abs(mobileState.joyX) < 0.55;
+    const wantSprint =
+      (!!(keys['ShiftLeft'] || keys['ShiftRight']) || mobileState.sprintToggle || joyAutoSprint) &&
+      !wantSilentWalk &&
+      !state.exhausted &&
+      !state.isHiding;
 
     let moveX = 0;
     let moveZ = 0;
@@ -874,9 +1012,17 @@ function animate(now) {
       if (keys['KeyS']) moveZ += 1;
       if (keys['KeyA']) moveX -= 1;
       if (keys['KeyD']) moveX += 1;
+      if (mobileState.joyX !== 0 || mobileState.joyY !== 0) {
+        moveX += mobileState.joyX;
+        moveZ += mobileState.joyY;
+      }
     }
 
-    const isMoving = moveX !== 0 || moveZ !== 0;
+    const isMoving = Math.hypot(moveX, moveZ) > 0.08;
+    if (isMoving && !state.quest.moved) {
+      state.quest.moved = true;
+      renderQuestTracker();
+    }
     const isSprinting = isMoving && wantSprint && state.stamina > 1;
     const isSilentWalking = isMoving && wantSilentWalk && state.stamina > 1;
 
@@ -1048,8 +1194,12 @@ function animate(now) {
     if (state.isHiding) {
       currentTarget = null;
       crosshair.classList.remove('active');
-      interactPrompt.textContent = '[E] 离开铁皮柜';
+      interactPrompt.textContent = mobileState.isMobile ? '点击【离开】走出铁皮柜' : '[E] 离开铁皮柜';
       interactPrompt.classList.remove('hidden');
+      if (btnTouchInteract) {
+        btnTouchInteract.classList.add('ready');
+        mobInteractLabel.textContent = '离开';
+      }
     } else {
       raycastAccum += dt;
       if (raycastAccum >= 0.075) {
@@ -1070,9 +1220,27 @@ function animate(now) {
           crosshair.classList.add('active');
           interactPrompt.textContent = found.getPrompt(state);
           interactPrompt.classList.remove('hidden');
+          if (btnTouchInteract) {
+            btnTouchInteract.classList.add('ready');
+            const shortMap = {
+              door: found.isOpen ? '关门' : '开门',
+              npc: '对话',
+              note: '阅读',
+              fuse: '拾取',
+              item: '拾取',
+              locker: '躲藏',
+              breaker: '合闸',
+              exit: '逃离'
+            };
+            mobInteractLabel.textContent = shortMap[found.type] || '交互';
+          }
         } else {
           crosshair.classList.remove('active');
           interactPrompt.classList.add('hidden');
+          if (btnTouchInteract) {
+            btnTouchInteract.classList.remove('ready');
+            mobInteractLabel.textContent = '交互';
+          }
         }
       }
     }
@@ -1130,12 +1298,232 @@ function animate(now) {
   renderer.render(scene, camera);
 }
 
-// === 事件绑定 ===
-window.addEventListener('resize', () => {
-  camera.aspect = window.innerWidth / window.innerHeight;
+// === 视口自适应与事件绑定 ===
+function resizeViewport() {
+  syncDeviceMode();
+  const { w, h } = getLogicalViewportSize();
+  camera.aspect = w / Math.max(1, h);
   camera.updateProjectionMatrix();
-  renderer.setSize(window.innerWidth, window.innerHeight);
-});
+  renderer.setSize(w, h);
+}
+
+window.addEventListener('resize', resizeViewport);
+window.addEventListener('orientationchange', () => setTimeout(resizeViewport, 150));
+document.addEventListener('fullscreenchange', () => setTimeout(resizeViewport, 100));
+
+function toggleFlashlightAction() {
+  if (state.mode !== 'PLAYING') return;
+  state.flashlightOn = !state.flashlightOn;
+  updateFlashlightUI();
+  if (btnTouchFlash) btnTouchFlash.classList.toggle('active', state.flashlightOn);
+  audio.playClick(state.flashlightOn ? 1.15 : 0.8);
+  if (!state.flashlightOn && entity) {
+    const evaded = entity.onPlayerFlashlightOff(player.pos);
+    if (evaded) {
+      showSubtitle('你关掉了手电筒进入黑暗隐身……紫金鼎宝失去了你的踪迹，转身朝远处环绕走开了。', 3.8);
+    }
+  }
+}
+
+function applyLookDelta(dx, dy, sensScale = 0.0021) {
+  const sens = sensScale * state.mouseSensitivity;
+  player.targetYaw -= dx * sens;
+  player.targetPitch -= dy * sens;
+
+  if (state.isHiding && state.currentLocker) {
+    const base = state.currentLocker.lookYaw;
+    let rel = player.targetYaw - base;
+    while (rel > Math.PI) rel -= Math.PI * 2;
+    while (rel < -Math.PI) rel += Math.PI * 2;
+    rel = Math.max(-0.58, Math.min(0.58, rel));
+    player.targetYaw = base + rel;
+    player.targetPitch = Math.max(-0.35, Math.min(0.35, player.targetPitch));
+  } else {
+    player.targetPitch = Math.max(-Math.PI * 0.44, Math.min(Math.PI * 0.44, player.targetPitch));
+  }
+}
+
+// === 手机 / 平板多点触控：虚拟摇杆 + 划屏转视角 + 弧形功能按钮组 ===
+function setupMobileTouchControls() {
+  syncDeviceMode();
+
+  // 三个一键横屏入口（标题页、游戏内顶栏、竖屏提醒条）
+  [btnMobileLandscape, btnTitleLandscape, btnPortraitLandscape].forEach((btn) => {
+    btn?.addEventListener('click', (e) => {
+      e.preventDefault();
+      e.stopPropagation();
+      toggleLandscapeMode();
+    });
+  });
+
+  // 顶部任务栏折叠 / 暂停按钮
+  btnMobileQuest?.addEventListener('click', (e) => {
+    e.stopPropagation();
+    questTracker.classList.toggle('hidden');
+  });
+  btnMobilePause?.addEventListener('click', (e) => {
+    e.stopPropagation();
+    if (state.mode === 'PLAYING') {
+      state.mode = 'PAUSED';
+      pauseScreen.classList.remove('hidden');
+    }
+  });
+
+  // 右下角弧形按钮组
+  btnTouchInteract?.addEventListener('touchstart', (e) => {
+    e.preventDefault();
+    e.stopPropagation();
+    handleInteract();
+  }, { passive: false });
+  btnTouchInteract?.addEventListener('click', (e) => {
+    e.stopPropagation();
+    if (!('ontouchstart' in window)) handleInteract();
+  });
+
+  btnTouchFlash?.addEventListener('touchstart', (e) => {
+    e.preventDefault();
+    e.stopPropagation();
+    toggleFlashlightAction();
+  }, { passive: false });
+
+  btnTouchSilent?.addEventListener('touchstart', (e) => {
+    e.preventDefault();
+    e.stopPropagation();
+    mobileState.silentToggle = !mobileState.silentToggle;
+    if (mobileState.silentToggle) {
+      mobileState.sprintToggle = false;
+      btnTouchSprint?.classList.remove('active');
+    }
+    btnTouchSilent.classList.toggle('active', mobileState.silentToggle);
+    audio.playClick(mobileState.silentToggle ? 0.72 : 1.0);
+  }, { passive: false });
+
+  btnTouchSprint?.addEventListener('touchstart', (e) => {
+    e.preventDefault();
+    e.stopPropagation();
+    mobileState.sprintToggle = !mobileState.sprintToggle;
+    if (mobileState.sprintToggle) {
+      mobileState.silentToggle = false;
+      btnTouchSilent?.classList.remove('active');
+    }
+    btnTouchSprint.classList.toggle('active', mobileState.sprintToggle);
+    audio.playClick(mobileState.sprintToggle ? 1.25 : 0.9);
+  }, { passive: false });
+
+  // 左下角虚拟摇杆（独立追踪 touch.identifier，完美支持多指同时转视角）
+  const maxJoyR = 44;
+  const resetJoystick = () => {
+    mobileState.joyTouchId = null;
+    mobileState.joyX = 0;
+    mobileState.joyY = 0;
+    if (joyKnob) joyKnob.style.transform = 'translate(0px, 0px)';
+  };
+
+  mobileJoyZone?.addEventListener('touchstart', (e) => {
+    if (state.mode !== 'PLAYING') return;
+    e.preventDefault();
+    for (const t of e.changedTouches) {
+      if (mobileState.joyTouchId !== null) break;
+      mobileState.joyTouchId = t.identifier;
+      const pt = getLogicalTouchPoint(t);
+      const rect = joyBase.getBoundingClientRect();
+      // 若处于 CSS 旋转，直接以手指按下的点为摇杆逻辑中心，跟手度堪比原生手游！
+      if (mobileState.forceLandscape) {
+        mobileState.joyCenterX = pt.x;
+        mobileState.joyCenterY = pt.y;
+      } else {
+        mobileState.joyCenterX = rect.left + rect.width / 2;
+        mobileState.joyCenterY = rect.top + rect.height / 2;
+      }
+      const dx = pt.x - mobileState.joyCenterX;
+      const dy = pt.y - mobileState.joyCenterY;
+      const dist = Math.hypot(dx, dy);
+      if (dist > 6) {
+        const clamped = Math.min(dist, maxJoyR);
+        const nx = (dx / dist) * clamped;
+        const ny = (dy / dist) * clamped;
+        joyKnob.style.transform = `translate(${nx}px, ${ny}px)`;
+        mobileState.joyX = nx / maxJoyR;
+        mobileState.joyY = ny / maxJoyR;
+      }
+    }
+  }, { passive: false });
+
+  mobileJoyZone?.addEventListener('touchmove', (e) => {
+    if (mobileState.joyTouchId === null) return;
+    e.preventDefault();
+    for (const t of e.changedTouches) {
+      if (t.identifier !== mobileState.joyTouchId) continue;
+      const pt = getLogicalTouchPoint(t);
+      const dx = pt.x - mobileState.joyCenterX;
+      const dy = pt.y - mobileState.joyCenterY;
+      const dist = Math.hypot(dx, dy);
+      if (dist < 6) {
+        mobileState.joyX = 0;
+        mobileState.joyY = 0;
+        joyKnob.style.transform = 'translate(0px, 0px)';
+      } else {
+        const clamped = Math.min(dist, maxJoyR);
+        const nx = (dx / dist) * clamped;
+        const ny = (dy / dist) * clamped;
+        joyKnob.style.transform = `translate(${nx}px, ${ny}px)`;
+        mobileState.joyX = nx / maxJoyR;
+        mobileState.joyY = ny / maxJoyR;
+      }
+    }
+  }, { passive: false });
+
+  const endJoy = (e) => {
+    for (const t of e.changedTouches) {
+      if (t.identifier === mobileState.joyTouchId) {
+        resetJoystick();
+      }
+    }
+  };
+  mobileJoyZone?.addEventListener('touchend', endJoy);
+  mobileJoyZone?.addEventListener('touchcancel', endJoy);
+
+  // 右半屏空白区域：第一人称丝滑划屏转视角（Look Pad）
+  mobileLookPad?.addEventListener('touchstart', (e) => {
+    if (state.mode !== 'PLAYING') return;
+    e.preventDefault();
+    for (const t of e.changedTouches) {
+      if (mobileState.lookTouchId !== null) break;
+      mobileState.lookTouchId = t.identifier;
+      const pt = getLogicalTouchPoint(t);
+      mobileState.lookLastX = pt.x;
+      mobileState.lookLastY = pt.y;
+    }
+  }, { passive: false });
+
+  mobileLookPad?.addEventListener('touchmove', (e) => {
+    if (state.mode !== 'PLAYING' || mobileState.lookTouchId === null) return;
+    e.preventDefault();
+    for (const t of e.changedTouches) {
+      if (t.identifier !== mobileState.lookTouchId) continue;
+      const pt = getLogicalTouchPoint(t);
+      const dx = pt.x - mobileState.lookLastX;
+      const dy = pt.y - mobileState.lookLastY;
+      mobileState.lookLastX = pt.x;
+      mobileState.lookLastY = pt.y;
+      if (Math.abs(dx) < 160 && Math.abs(dy) < 160) {
+        applyLookDelta(dx, dy, 0.0052);
+      }
+    }
+  }, { passive: false });
+
+  const endLook = (e) => {
+    for (const t of e.changedTouches) {
+      if (t.identifier === mobileState.lookTouchId) {
+        mobileState.lookTouchId = null;
+      }
+    }
+  };
+  mobileLookPad?.addEventListener('touchend', endLook);
+  mobileLookPad?.addEventListener('touchcancel', endLook);
+}
+
+setupMobileTouchControls();
 
 window.addEventListener('keydown', (e) => {
   if (e.code === 'AltLeft' || e.code === 'AltRight') {
@@ -1163,15 +1551,7 @@ window.addEventListener('keydown', (e) => {
   if (e.code === 'KeyE') {
     handleInteract();
   } else if (e.code === 'KeyF' && state.mode === 'PLAYING') {
-    state.flashlightOn = !state.flashlightOn;
-    updateFlashlightUI();
-    audio.playClick(state.flashlightOn ? 1.15 : 0.8);
-    if (!state.flashlightOn && entity) {
-      const evaded = entity.onPlayerFlashlightOff(player.pos);
-      if (evaded) {
-        showSubtitle('你关掉了手电筒进入黑暗隐身……它失去了你的踪迹，转身朝远处环绕走开了。', 3.8);
-      }
-    }
+    toggleFlashlightAction();
   } else if (e.code === 'Escape' && state.mode === 'NOTE') {
     closeNote();
   }
@@ -1184,22 +1564,7 @@ window.addEventListener('keyup', (e) => {
 window.addEventListener('mousemove', (e) => {
   if (state.mode !== 'PLAYING' || document.pointerLockElement !== canvas) return;
   if (Math.abs(e.movementX) > 180 || Math.abs(e.movementY) > 180) return;
-
-  const sens = 0.0021 * state.mouseSensitivity;
-  player.targetYaw -= e.movementX * sens;
-  player.targetPitch -= e.movementY * sens;
-
-  if (state.isHiding && state.currentLocker) {
-    const base = state.currentLocker.lookYaw;
-    let rel = player.targetYaw - base;
-    while (rel > Math.PI) rel -= Math.PI * 2;
-    while (rel < -Math.PI) rel += Math.PI * 2;
-    rel = Math.max(-0.58, Math.min(0.58, rel));
-    player.targetYaw = base + rel;
-    player.targetPitch = Math.max(-0.35, Math.min(0.35, player.targetPitch));
-  } else {
-    player.targetPitch = Math.max(-Math.PI * 0.44, Math.min(Math.PI * 0.44, player.targetPitch));
-  }
+  applyLookDelta(e.movementX, e.movementY, 0.0021);
 });
 
 document.addEventListener('pointerlockchange', () => {
@@ -1241,13 +1606,23 @@ function startPlay() {
   hud.classList.remove('hidden');
   resetGame();
   state.mode = 'PLAYING';
-  requestLockSafe();
-  // 如果当前浏览器环境未立刻进入锁定，顶部显示点击锁定提示
-  setTimeout(() => {
-    if (state.mode === 'PLAYING' && document.pointerLockElement !== canvas) {
-      lockHint.classList.remove('hidden');
-    }
-  }, 250);
+  // 重置手机端开关状态
+  mobileState.silentToggle = false;
+  mobileState.sprintToggle = false;
+  btnTouchSilent?.classList.remove('active');
+  btnTouchSprint?.classList.remove('active');
+  btnTouchFlash?.classList.add('active');
+  updateLandscapeUI();
+
+  if (!mobileState.isMobile) {
+    requestLockSafe();
+    // 如果当前浏览器环境未立刻进入锁定，顶部显示点击锁定提示
+    setTimeout(() => {
+      if (state.mode === 'PLAYING' && document.pointerLockElement !== canvas) {
+        lockHint.classList.remove('hidden');
+      }
+    }, 250);
+  }
   // 异步初始化音频系统（不阻塞 PointerLock）
   audio.init();
 }

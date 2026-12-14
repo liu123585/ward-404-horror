@@ -12,12 +12,15 @@ html, body {
   background: #050607;
   color: #d7d5ce;
   font-family: "Noto Serif SC", "Songti SC", "Microsoft YaHei", Georgia, serif;
+  touch-action: none;
+  -webkit-user-select: none;
+  -webkit-touch-callout: none;
 }
 
 #game-canvas {
   display: block;
-  width: 100vw;
-  height: 100vh;
+  width: 100%;
+  height: 100%;
 }
 
 .hidden {
@@ -774,4 +777,411 @@ body.pointer-locked, body.pointer-locked * {
   letter-spacing: 2px;
   color: #87a68a;
   margin-bottom: 10px;
+}
+
+/* =========================================================
+   手机 / 平板双端自适应与大厂手游级虚拟触控界面
+   （默认 PC 端完全隐藏，仅在 body.is-mobile 生效！）
+   ========================================================= */
+.mobile-controls,
+.mobile-only-landscape {
+  display: none !important;
+}
+
+.start-btn-group {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+  align-items: center;
+}
+
+body.is-mobile .mobile-controls {
+  display: block !important;
+  position: fixed;
+  inset: 0;
+  z-index: 16;
+  pointer-events: none;
+}
+
+body.is-mobile .mobile-only-landscape {
+  display: inline-flex !important;
+  align-items: center;
+  justify-content: center;
+  border-color: rgba(167, 139, 250, 0.72);
+  color: #efe7ff;
+  background: rgba(76, 29, 149, 0.55);
+}
+
+/* 手机端自动隐藏 PC 键盘提示与鼠标锁定提示 */
+body.is-mobile .hud-bottom-right,
+body.is-mobile .lock-hint {
+  display: none !important;
+}
+
+/* 顶部手机快捷胶囊栏：一键横屏 / 任务 / 暂停 */
+.mobile-top-bar {
+  position: absolute;
+  top: 10px;
+  left: 50%;
+  transform: translateX(-50%);
+  display: flex;
+  gap: 8px;
+  pointer-events: auto;
+  z-index: 22;
+}
+
+.mob-pill {
+  padding: 6px 13px;
+  border-radius: 999px;
+  border: 1px solid rgba(226, 212, 245, 0.35);
+  background: rgba(15, 13, 24, 0.74);
+  color: #f0ebf8;
+  font-size: 12px;
+  font-family: "Microsoft YaHei", sans-serif;
+  letter-spacing: 0.5px;
+  backdrop-filter: blur(4px);
+  cursor: pointer;
+  touch-action: manipulation;
+}
+
+.mob-pill-accent {
+  border-color: rgba(196, 181, 253, 0.8);
+  background: rgba(88, 28, 135, 0.78);
+  color: #fef3c7;
+  font-weight: 700;
+}
+
+.mob-pill:active {
+  transform: scale(0.94);
+}
+
+/* 竖屏温和横屏引导条 */
+.portrait-tip {
+  position: absolute;
+  top: 50px;
+  left: 50%;
+  transform: translateX(-50%);
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 12px;
+  border-radius: 999px;
+  background: rgba(46, 16, 80, 0.86);
+  border: 1px solid rgba(217, 182, 103, 0.65);
+  color: #f8f0dc;
+  font-size: 11px;
+  white-space: nowrap;
+  pointer-events: auto;
+  z-index: 22;
+}
+
+.portrait-tip-btn {
+  padding: 3px 9px;
+  border-radius: 999px;
+  border: 1px solid #d9b667;
+  background: #6d28d9;
+  color: #fff;
+  font-size: 11px;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+/* 右半屏空白区域：第一人称划屏转视角触控板 */
+.mobile-look-pad {
+  position: absolute;
+  top: 0;
+  right: 0;
+  width: 62%;
+  height: 100%;
+  pointer-events: auto;
+  z-index: 16;
+  touch-action: none;
+}
+
+/* 左下角：经典手游虚拟摇杆 */
+.mobile-joystick-zone {
+  position: absolute;
+  left: 0;
+  bottom: 0;
+  width: 42%;
+  height: 54%;
+  pointer-events: auto;
+  z-index: 18;
+  touch-action: none;
+}
+
+.joy-base {
+  position: absolute;
+  left: max(22px, env(safe-area-inset-left, 22px));
+  bottom: max(22px, env(safe-area-inset-bottom, 22px));
+  width: 128px;
+  height: 128px;
+  border-radius: 50%;
+  background: radial-gradient(circle, rgba(35, 22, 56, 0.42) 0%, rgba(16, 12, 24, 0.62) 100%);
+  border: 2px solid rgba(196, 181, 253, 0.42);
+  box-shadow: 0 0 22px rgba(0, 0, 0, 0.45), inset 0 0 18px rgba(139, 92, 246, 0.16);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  pointer-events: none;
+}
+
+.joy-dir {
+  position: absolute;
+  font-size: 10px;
+  color: rgba(226, 212, 245, 0.4);
+  pointer-events: none;
+}
+.joy-up { top: 8px; }
+.joy-down { bottom: 8px; }
+.joy-left { left: 10px; }
+.joy-right { right: 10px; }
+
+.joy-knob {
+  width: 52px;
+  height: 52px;
+  border-radius: 50%;
+  background: radial-gradient(circle at 35% 30%, rgba(235, 225, 255, 0.92), rgba(124, 58, 237, 0.82));
+  border: 2px solid rgba(236, 210, 138, 0.85);
+  box-shadow: 0 4px 14px rgba(0, 0, 0, 0.55);
+  transform: translate(0px, 0px);
+  will-change: transform;
+}
+
+/* 右下角：大厂手游弧形功能按钮组 */
+.mobile-action-pad {
+  position: absolute;
+  right: max(18px, env(safe-area-inset-right, 18px));
+  bottom: max(18px, env(safe-area-inset-bottom, 18px));
+  width: 196px;
+  height: 186px;
+  pointer-events: none;
+  z-index: 20;
+}
+
+.mob-btn {
+  position: absolute;
+  border-radius: 50%;
+  border: 2px solid rgba(215, 204, 240, 0.46);
+  background: rgba(18, 16, 28, 0.68);
+  color: #f4effc;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 1px;
+  pointer-events: auto;
+  touch-action: manipulation;
+  backdrop-filter: blur(4px);
+  box-shadow: 0 4px 16px rgba(0, 0, 0, 0.5);
+  transition: transform 0.08s ease, background 0.15s ease, border-color 0.15s ease;
+}
+
+.mob-btn:active {
+  transform: scale(0.91);
+}
+
+.mob-icon {
+  font-size: 18px;
+  line-height: 1;
+}
+
+.mob-label {
+  font-size: 10px;
+  font-family: "Microsoft YaHei", sans-serif;
+  letter-spacing: 0.4px;
+}
+
+/* 最大号主交互钮（右下主位，类似和平精英开火/我的世界交互大按钮） */
+.mob-btn-interact {
+  right: 8px;
+  bottom: 10px;
+  width: 78px;
+  height: 78px;
+  border-color: rgba(217, 182, 103, 0.72);
+  background: rgba(59, 28, 90, 0.76);
+}
+
+.mob-btn-interact .mob-icon {
+  font-size: 23px;
+}
+
+.mob-btn-interact .mob-label {
+  font-size: 12px;
+  font-weight: 700;
+}
+
+.mob-btn-interact.ready {
+  border-color: #fde68a;
+  background: rgba(109, 40, 217, 0.92);
+  box-shadow: 0 0 22px rgba(167, 139, 250, 0.82);
+  animation: mobInteractPulse 1.1s ease-in-out infinite;
+}
+
+@keyframes mobInteractPulse {
+  0%, 100% { transform: scale(1); }
+  50% { transform: scale(1.06); }
+}
+
+/* 弧形排列的 3 个常用功能钮：手电、静步、冲刺 */
+.mob-btn-flash {
+  right: 104px;
+  bottom: 16px;
+  width: 58px;
+  height: 58px;
+}
+
+.mob-btn-silent {
+  right: 92px;
+  bottom: 88px;
+  width: 58px;
+  height: 58px;
+}
+
+.mob-btn-sprint {
+  right: 18px;
+  bottom: 104px;
+  width: 58px;
+  height: 58px;
+}
+
+.mob-btn.active {
+  border-color: #ecd084;
+  background: rgba(109, 40, 217, 0.85);
+  color: #fef3c7;
+  box-shadow: 0 0 14px rgba(139, 92, 246, 0.65);
+}
+
+/* 手机 / 平板端紧凑 HUD 自适应（防止小屏遮挡 3D 视野） */
+body.is-mobile .hud-top-left {
+  top: 10px;
+  left: 12px;
+  max-width: 34%;
+}
+
+body.is-mobile .rec-line {
+  font-size: 10px;
+  letter-spacing: 0.6px;
+}
+
+body.is-mobile .objective {
+  font-size: 11px;
+  margin-top: 3px;
+}
+
+body.is-mobile .hud-top-right {
+  top: 10px;
+  right: 12px;
+  gap: 6px;
+}
+
+body.is-mobile .minimap-radar {
+  width: 104px;
+  height: 104px;
+}
+
+body.is-mobile .stat-panel {
+  padding: 5px 8px;
+  min-width: 104px;
+}
+
+body.is-mobile .stat-item {
+  font-size: 10px;
+}
+
+body.is-mobile .inv-chip {
+  font-size: 9px;
+  padding: 1px 4px;
+}
+
+body.is-mobile .tutorial-card {
+  top: 64px;
+  left: 12px;
+  width: 215px;
+  padding: 8px 10px;
+  font-size: 11px;
+}
+
+body.is-mobile .tutorial-title {
+  font-size: 11px;
+  margin-bottom: 5px;
+}
+
+body.is-mobile .tutorial-list {
+  font-size: 10px;
+  gap: 4px;
+}
+
+body.is-mobile .quest-tip {
+  font-size: 10px;
+  margin-top: 6px;
+  padding-top: 5px;
+}
+
+body.is-mobile .hud-bottom-left {
+  left: 50%;
+  bottom: 18px;
+  transform: translateX(-50%);
+  align-items: center;
+}
+
+body.is-mobile #interact-prompt {
+  bottom: 36%;
+  font-size: 12px;
+  padding: 6px 12px;
+}
+
+body.is-mobile #subtitle-box {
+  bottom: 24%;
+  font-size: 12px;
+  max-width: 72%;
+  padding: 7px 14px;
+}
+
+body.is-mobile .title-inner {
+  max-height: 92%;
+  overflow-y: auto;
+  padding: 16px 20px;
+}
+
+body.is-mobile .game-title {
+  font-size: clamp(24px, 5vw, 38px);
+  letter-spacing: 3px;
+  margin-bottom: 10px;
+}
+
+body.is-mobile .game-subtitle {
+  font-size: 12px;
+  line-height: 1.55;
+  margin-bottom: 14px;
+}
+
+body.is-mobile .controls-grid {
+  display: none;
+}
+
+body.is-mobile .note-paper {
+  max-height: 86%;
+  overflow-y: auto;
+  padding: 20px 22px;
+}
+
+body.is-mobile .note-body {
+  font-size: 13px;
+  line-height: 1.65;
+}
+
+/* =========================================================
+   CSS 强制横屏模式（兼容 iOS Safari / 微信内置浏览器等不支持
+   原生 screen.orientation.lock 的移动端环境）
+   ========================================================= */
+body.force-landscape {
+  position: fixed;
+  top: 0;
+  left: 100vw;
+  width: 100vh !important;
+  height: 100vw !important;
+  transform: rotate(90deg);
+  transform-origin: top left;
+  overflow: hidden;
 }
