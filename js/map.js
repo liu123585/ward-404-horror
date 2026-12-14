@@ -1102,6 +1102,8 @@ export class LevelMap {
         const nz = cur.gz + dz;
         const nk = key(nx, nz);
         if (closed.has(nk) || this.isWallCell(nx, nz)) continue;
+        // 入口值班大厅 (x <= 5, z >= 13) 为绝对安全屋，怪物寻路永远无法踏入！
+        if (nx <= 5 && nz >= 13) continue;
         let stepCost = 1;
         const door = this.doors.find((d) => d.gx === nx && d.gz === nz);
         if (door && door.lockType) continue; // 怪物不穿未解锁的电子门/木板封门

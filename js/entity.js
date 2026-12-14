@@ -16,12 +16,12 @@ const ROOM_CHECK_WAYPOINTS = [
   { gx: 9, gz: 11, doorKey: null },      // 消毒室内部
   { gx: 2, gz: 10, doorKey: null },      // 西侧观察室内部
   { gx: 2, gz: 2, doorKey: null },       // 配电房内部
-  { gx: 2, gz: 14, doorKey: null },      // 入口大厅内部
   { gx: 15, gz: 14, doorKey: null },     // 东侧维修间内部
   { gx: 15, gz: 2, doorKey: '13,2' },    // 档案室内部（解锁后进房搜查）
   { gx: 3, gz: 6, doorKey: '5,6' },      // 402 观察室内部（撬开后进房搜查）
   { gx: 15, gz: 6, doorKey: '13,6' },    // 403 诊疗室内部（刷卡后进房搜查）
   { gx: 15, gz: 10, doorKey: '13,10' }   // 404 禁闭室内部（密码解锁后进房搜查）
+  // 注：入口值班大厅 (1..4, 13..15) 为绝对安全屋，怪物永远不会进入！
 ];
 
 export class StalkerEntity {
@@ -145,21 +145,26 @@ export class StalkerEntity {
   }
 
   /**
-   * 实时脚底贴地校正（无累积漂移 + 严格范围钳制，彻底杜绝怪物模型飞天/遁地消失 Bug！）
+   * 实时脚底贴地校正：取左右脚踝/脚掌/脚趾最低点，再扣除脚掌/鞋底厚度 (-0.09m)，
+   * 让双脚结结实实踩在地板 y = 0 上，彻底消除“悬浮走路”感！
    */
   snapFeetToGround() {
     const b = this.bones;
-    const footL = b.L_toes_06 || b.L_foot_05;
-    const footR = b.R_toes_011 || b.R_foot_010;
-    if (!footL || !footR) return;
+    const candidates = [b.L_toes_06, b.L_foot_05, b.R_toes_011, b.R_foot_010].filter(Boolean);
+    if (candidates.length === 0) return;
 
     this.modelPivot.position.y = 0;
     this.root.updateMatrixWorld(true);
-    footL.getWorldPosition(this._tmpVecL);
-    footR.getWorldPosition(this._tmpVecR);
-    const minFootY = Math.min(this._tmpVecL.y, this._tmpVecR.y);
+    let minFootY = Infinity;
+    for (const bone of candidates) {
+      bone.getWorldPosition(this._tmpVecL);
+      if (Number.isFinite(this._tmpVecL.y) && this._tmpVecL.y < minFootY) {
+        minFootY = this._tmpVecL.y;
+      }
+    }
     if (Number.isFinite(minFootY)) {
-      const offset = THREE.MathUtils.clamp(0.03 - minFootY, -1.2, 1.2);
+      // 骨骼中心位于脚背/脚趾关节处，往下扣 0.09m 脚掌厚度，确保脚底紧贴地面绝不浮空！
+      const offset = THREE.MathUtils.clamp(-minFootY - 0.09, -1.5, 1.0);
       this.modelPivot.position.y = offset;
     }
   }
@@ -180,7 +185,8 @@ export class StalkerEntity {
   }
 
   reset() {
-    const start = gridToWorld(12, 2);
+    // 出生在最东北角走廊尽头 (12, 1)，距离西南角入口安全屋最远！
+    const start = gridToWorld(12, 1);
     this.root.position.set(start.x, 0, start.z);
     this.root.visible = false;
     this.faceLight.intensity = 0;
@@ -332,8 +338,13 @@ export class StalkerEntity {
     const distToPlayer = Math.hypot(pPos.x - pos.x, pPos.z - pos.z);
     if (this.evadeCooldown > 0) this.evadeCooldown -= dt;
 
-    // 关手电筒 = 绝对隐身无敌，怪物无法看见、无法抓捕，且会环绕走远
-    const playerHiddenInDark = !playerInfo.flashlightOn || playerInfo.isHiding;
+    // 判断玩家是否处于第一个房间（入口值班大厅安全屋：gx <= 4 && gz >= 13）
+    const pGridX = Math.floor(pPos.x / 2.6);
+    const pGridZ = Math.floor(pPos.z / 2.6);
+    const playerInSafeRoom = pGridX <= 4 && pGridZ >= 13;
+
+    // 关手电筒 或 退回入口安全屋 = 绝对安全，怪物无法看见、无法进入安全屋，且会转身环绕走远
+    const playerHiddenInDark = !playerInfo.flashlightOn || playerInfo.isHiding || playerInSafeRoom;
 
     if (playerHiddenInDark) {
       if (this.state === 'CHASE' || this.state === 'INVESTIGATE') {
@@ -380,13 +391,13 @@ export class StalkerEntity {
       }
     }
 
-    // 随着阶段推进，怪物追逐速度更有压迫感
+    // 调优后的真实丧尸压迫步速（比普通步行略快，但绝不像百米飞人那样瞬间秒杀！）
     const speedBase =
       this.state === 'CHASE'
-        ? 4.0 + this.aggressiveness * 0.32
+        ? 2.95 + this.aggressiveness * 0.16
         : this.state === 'INVESTIGATE'
-          ? 2.6
-          : 2.15;
+          ? 1.85
+          : 1.45;
 
     let moving = false;
     if (this.path.length > 0) {
@@ -395,9 +406,13 @@ export class StalkerEntity {
       const dz = next.z - pos.z;
       const d = Math.hypot(dx, dz);
 
-      // 怪物走到已解锁但关闭的房门前，会主动推开门（追逐时撞开门）走进房间搜查！
+      // 怪物走到已解锁但关闭的房门前会主动推开/撞开，但永远不会打开入口安全屋的门 (5,14)！
       const blockingDoor = this.map.doors.find(
-        (door) => !door.isOpen && !door.lockType && Math.hypot(door.wx - pos.x, door.wz - pos.z) < 1.55
+        (door) =>
+          !door.isOpen &&
+          !door.lockType &&
+          !(door.gx === 5 && door.gz === 14) &&
+          Math.hypot(door.wx - pos.x, door.wz - pos.z) < 1.55
       );
 
       if (blockingDoor) {
@@ -449,7 +464,7 @@ export class StalkerEntity {
     }
 
     if (this.mixer && this.root.visible) {
-      const animSpeed = this.state === 'CHASE' ? 1.85 : 1.05;
+      const animSpeed = this.state === 'CHASE' ? 1.5 : 0.92;
       this.mixer.update(dt * animSpeed);
       this.applySafePoseOverlay(time, this.state === 'CHASE', false);
     }
