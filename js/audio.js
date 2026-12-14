@@ -219,49 +219,57 @@ export class HorrorAudio {
   }
 
   /**
-   * 河南科技大学校歌（《滔滔黄河，巍巍嵩岳》）午夜校园广播背景音乐：
-   * 1) 若存在 ./assets/audio/haust_anthem.mp3 则自动循环播放真实校歌并施加老旧广播滤波+走廊混响；
-   * 2) 否则播放空灵阴森的午夜广播八音盒/电钟版《河科大校歌》主题旋律，营造极致校园怪谈氛围！
+   * 河南科技大学官方正版校歌（《滔滔黄河，巍巍嵩岳》合唱版）午夜校园广播背景音乐：
+   * 直接流式循环播放 ./assets/audio/haust_anthem.mp3，施加轻微走廊广播混响与适中音量（绝不遮盖脚步声）
    */
   async startHaustAnthemBGM() {
     if (!this.ctx) return;
-    this.bgmGain = this.ctx.createGain();
-    this.bgmGain.gain.value = 0.22;
+    if (this.anthemAudioEl) {
+      this.anthemAudioEl.play().catch(() => {});
+      return;
+    }
 
-    // 模拟深夜空荡教学楼老旧广播喇叭的带通音色 + 走廊回响
+    this.bgmGain = this.ctx.createGain();
+    this.bgmGain.gain.value = 0.28;
+
+    // 轻度模拟教学楼大厅/走廊校园广播的温润音色（保留清晰人声合唱，不刺耳）
     const radioFilter = this.ctx.createBiquadFilter();
-    radioFilter.type = 'bandpass';
-    radioFilter.frequency.value = 1050;
-    radioFilter.Q.value = 0.85;
+    radioFilter.type = 'lowpass';
+    radioFilter.frequency.value = 4600;
 
     this.bgmGain.connect(radioFilter);
     radioFilter.connect(this.masterGain);
     if (this.reverbNode) {
       const revSend = this.ctx.createGain();
-      revSend.gain.value = 0.65;
+      revSend.gain.value = 0.32;
       radioFilter.connect(revSend).connect(this.reverbNode);
     }
 
-    // 直接播放内置《河南科技大学校歌》（滔滔黄河，巍巍嵩岳，桃李芬芳，根在河洛...）午夜广播八音盒主题循环（零 404 请求）
-    // 音高单位：Hz（G大调缓慢诡异八音盒演绎，带轻微磁带老旧音高漂移）
+    try {
+      const audioEl = new Audio('./assets/audio/haust_anthem.mp3');
+      audioEl.loop = true;
+      audioEl.preload = 'auto';
+      audioEl.crossOrigin = 'anonymous';
+      this.anthemAudioEl = audioEl;
+
+      const mediaSrc = this.ctx.createMediaElementSource(audioEl);
+      mediaSrc.connect(this.bgmGain);
+      await audioEl.play();
+      return;
+    } catch (e) {
+      console.warn('正版校歌 MP3 播放触发降级:', e);
+    }
+
+    // 降级方案：极简八音盒旋律
     const N = {
       D4: 293.66, E4: 329.63, Fs4: 369.99, G4: 392.0, A4: 440.0, B4: 493.88,
       C5: 523.25, D5: 587.33, E5: 659.25, G5: 783.99, R: 0
     };
-    // 对应四句庄严起承转合：“滔滔黄河，巍巍嵩岳，桃李芬芳，根在河洛；踏过商周遗迹，追逐汉唐明月...”
     const melody = [
-      // 滔 滔 黄 河，  巍 巍 嵩 岳
       [N.D4, 0.7], [N.G4, 0.7], [N.B4, 0.85], [N.D5, 1.3],
       [N.E5, 0.7], [N.D5, 0.7], [N.B4, 0.85], [N.A4, 1.3],
-      // 桃 李 芬 芳，  根 在 河 洛
       [N.G4, 0.7], [N.A4, 0.7], [N.B4, 0.85], [N.D5, 1.1],
-      [N.B4, 0.75], [N.A4, 0.75], [N.G4, 1.7], [N.R, 0.6],
-      // 踏 过 商 周 遗 迹，  追 逐 汉 唐 明 月
-      [N.B4, 0.65], [N.D5, 0.65], [N.E5, 0.8], [N.D5, 0.8], [N.B4, 1.1],
-      [N.A4, 0.65], [N.B4, 0.65], [N.D5, 0.8], [N.B4, 0.8], [N.A4, 1.2],
-      // 啊，莘 莘 学 子，  为 我 民 族 振 兴 科 技
-      [N.D5, 1.1], [N.E5, 0.8], [N.D5, 0.7], [N.B4, 0.9], [N.A4, 0.9],
-      [N.G4, 0.7], [N.A4, 0.7], [N.B4, 0.8], [N.A4, 0.8], [N.G4, 2.0], [N.R, 1.6]
+      [N.B4, 0.75], [N.A4, 0.75], [N.G4, 1.7], [N.R, 0.6]
     ];
 
     let step = 0;
@@ -272,17 +280,12 @@ export class HorrorAudio {
 
       if (freq > 0 && this.ctx.state === 'running') {
         const now = this.ctx.currentTime;
-        // 主音：清冷八音盒金属铃声（带极轻微磁带走音 detune）
         const osc = this.ctx.createOscillator();
         osc.type = 'triangle';
         osc.frequency.setValueAtTime(freq, now);
-        osc.detune.setValueAtTime((Math.random() - 0.5) * 14, now);
-
-        // 泛音：高八度极轻钟声
         const bell = this.ctx.createOscillator();
         bell.type = 'sine';
         bell.frequency.setValueAtTime(freq * 2, now);
-
         const g = this.ctx.createGain();
         g.gain.setValueAtTime(0.0001, now);
         g.gain.linearRampToValueAtTime(0.28, now + 0.03);

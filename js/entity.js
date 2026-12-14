@@ -58,140 +58,287 @@ export class StalkerEntity {
   }
 
   /**
-   * 构建河南科技大学专属「青铜鼎宝」3D Boss：
-   * - 商周青铜方鼎身躯 + 鎏金饕餮云雷纹与“河科大·鼎宝”铭文 + 顶部标志性双立耳
-   * - 正面午夜觉醒版铜铃大眼（平时幽青、追逐血红）与可张合青铜大口
-   * - 两侧强健青铜双臂 + 下方精准贴地 y=0 的双腿双脚（正常迈步走路，绝不浮空、绝不倒立！）
+   * 构建河南科技大学专属「校徽紫 · 紫金鼎宝」超高精细度 3D Boss：
+   * - 河科大标志性皇家紫铜（#4b2178）+ 精工鎏金（#d9b667）+ 1024px 凹凸浮雕贴图
+   * - 商周方鼎比例（三层阶梯折沿 + 弧形收腹 + 八条立体齿状扉棱 + ExtrudeGeometry 圆角镂空双立耳）
+   * - 精致五指关节拟人紫金双臂 + 云纹护肩护膝 + 兽蹄纹战靴鼎足（严格 y=0 踩实地面，自然步态！）
    */
   buildDingbaoBoss() {
     const rustNormal = this.assets.materials.rustMetal?.normalMap || null;
     const faceTex = createBronzeDingTexture(true);
     const sideTex = createBronzeDingTexture(false);
 
-    const bronzeFaceMat = new THREE.MeshStandardMaterial({
-      map: faceTex,
+    // 河科大校徽紫铜高浮雕材质
+    const purpleFaceMat = new THREE.MeshStandardMaterial({
+      map: faceTex.map,
+      bumpMap: faceTex.bumpMap,
+      bumpScale: 0.032,
       normalMap: rustNormal,
-      normalScale: new THREE.Vector2(0.85, 0.85),
-      roughness: 0.44,
+      normalScale: new THREE.Vector2(0.45, 0.45),
+      roughness: 0.36,
       metalness: 0.72
     });
-    const bronzeSideMat = new THREE.MeshStandardMaterial({
-      map: sideTex,
+    const purpleSideMat = new THREE.MeshStandardMaterial({
+      map: sideTex.map,
+      bumpMap: sideTex.bumpMap,
+      bumpScale: 0.032,
       normalMap: rustNormal,
-      normalScale: new THREE.Vector2(0.85, 0.85),
-      roughness: 0.46,
+      normalScale: new THREE.Vector2(0.45, 0.45),
+      roughness: 0.38,
       metalness: 0.72
     });
-    const bronzeLimbMat = new THREE.MeshStandardMaterial({
-      color: 0x324b3f,
+    const purpleMetalMat = new THREE.MeshStandardMaterial({
+      color: 0x4b2178,
       normalMap: rustNormal,
-      normalScale: new THREE.Vector2(0.9, 0.9),
-      roughness: 0.42,
+      normalScale: new THREE.Vector2(0.55, 0.55),
+      roughness: 0.34,
       metalness: 0.78
     });
-    const bronzeGoldMat = new THREE.MeshStandardMaterial({
-      color: 0xa98d52,
+    const deepPurpleMat = new THREE.MeshStandardMaterial({
+      color: 0x2c114d,
       normalMap: rustNormal,
-      roughness: 0.34,
-      metalness: 0.86
+      normalScale: new THREE.Vector2(0.5, 0.5),
+      roughness: 0.42,
+      metalness: 0.74
     });
-    const darkMouthMat = new THREE.MeshStandardMaterial({
-      color: 0x110808,
-      roughness: 0.9,
-      metalness: 0.1
+    const goldMat = new THREE.MeshStandardMaterial({
+      color: 0xd9b667,
+      normalMap: rustNormal,
+      normalScale: new THREE.Vector2(0.35, 0.35),
+      roughness: 0.28,
+      metalness: 0.88
+    });
+    const darkCavityMat = new THREE.MeshStandardMaterial({
+      color: 0x100718,
+      roughness: 0.92,
+      metalness: 0.12
+    });
+    const furnaceGlowMat = new THREE.MeshBasicMaterial({
+      color: 0x8b5cf6
     });
 
-    // === 1. 青铜方鼎主躯干（中心位于 y = 1.24m，高 0.92m，总身高约 2.05m 压迫感十足！） ===
+    // === 1. 商周方鼎主躯干（多层次收腹结构，彻底告别单一方块感！） ===
     const torsoMaterials = [
-      bronzeSideMat, // +X
-      bronzeSideMat, // -X
-      bronzeLimbMat, // +Y 鼎口顶面
-      bronzeLimbMat, // -Y 鼎底
-      bronzeFaceMat, // +Z 正面（朝向移动前方）
-      bronzeSideMat  // -Z 背面
+      purpleSideMat, // +X
+      purpleSideMat, // -X
+      deepPurpleMat, // +Y
+      deepPurpleMat, // -Y
+      purpleFaceMat, // +Z 正面
+      purpleSideMat  // -Z 背面
     ];
-    const dingBody = new THREE.Mesh(new THREE.BoxGeometry(0.92, 0.92, 0.72), torsoMaterials);
-    dingBody.position.set(0, 1.24, 0);
+    // 主鼎腹
+    const dingBody = new THREE.Mesh(new THREE.BoxGeometry(0.92, 0.84, 0.72), torsoMaterials);
+    dingBody.position.set(0, 1.26, 0);
     this.bodyGroup.add(dingBody);
 
-    // 鼎口加厚鎏金折沿（标志性方鼎上沿）
-    const rim = new THREE.Mesh(new THREE.BoxGeometry(1.06, 0.11, 0.86), bronzeGoldMat);
-    rim.position.set(0, 1.72, 0);
-    this.bodyGroup.add(rim);
+    // 底部弧形收腰鼎腹底座（让方鼎呈现上宽下敛的真实青铜重器轮廓）
+    const lowerBelly = new THREE.Mesh(new THREE.BoxGeometry(0.84, 0.14, 0.64), deepPurpleMat);
+    lowerBelly.position.set(0, 0.79, 0);
+    this.bodyGroup.add(lowerBelly);
 
-    // 鼎口内部幽暗凹槽
-    const innerHollow = new THREE.Mesh(new THREE.BoxGeometry(0.76, 0.04, 0.56), darkMouthMat);
-    innerHollow.position.set(0, 1.77, 0);
-    this.bodyGroup.add(innerHollow);
+    const bellyTrim = new THREE.Mesh(new THREE.BoxGeometry(0.96, 0.045, 0.76), goldMat);
+    bellyTrim.position.set(0, 0.85, 0);
+    this.bodyGroup.add(bellyTrim);
 
-    // 两侧标志性上翘青铜方环「双鼎耳」（一眼认出是鼎宝！）
-    const createEar = (xSign) => {
-      const ear = new THREE.Group();
-      ear.position.set(xSign * 0.42, 1.88, 0);
-      const leftBar = new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.32, 0.08), bronzeGoldMat);
-      leftBar.position.set(0, 0, -0.14);
-      const rightBar = new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.32, 0.08), bronzeGoldMat);
-      rightBar.position.set(0, 0, 0.14);
-      const topBar = new THREE.Mesh(new THREE.BoxGeometry(0.09, 0.09, 0.38), bronzeGoldMat);
-      topBar.position.set(0, 0.14, 0);
-      ear.add(leftBar, rightBar, topBar);
-      return ear;
+    // 鼎腹四角垂饰小兽足铆钉（呼应传统四足方鼎结构）
+    for (const sx of [-1, 1]) {
+      for (const sz of [-1, 1]) {
+        const stub = new THREE.Mesh(new THREE.CylinderGeometry(0.055, 0.04, 0.16, 10), goldMat);
+        stub.position.set(sx * 0.38, 0.77, sz * 0.28);
+        this.bodyGroup.add(stub);
+      }
+    }
+
+    // 三层阶梯式外翻鎏金折沿鼎口
+    const collar1 = new THREE.Mesh(new THREE.BoxGeometry(0.98, 0.06, 0.78), purpleMetalMat);
+    collar1.position.set(0, 1.69, 0);
+    const collar2 = new THREE.Mesh(new THREE.BoxGeometry(1.06, 0.055, 0.86), goldMat);
+    collar2.position.set(0, 1.745, 0);
+    const collar3 = new THREE.Mesh(new THREE.BoxGeometry(1.12, 0.045, 0.92), purpleMetalMat);
+    collar3.position.set(0, 1.795, 0);
+    this.bodyGroup.add(collar1, collar2, collar3);
+
+    // 鼎口内部幽深凹槽 + 恒定微弱紫色校徽灵火内衬（绝不闪烁）
+    const innerHollow = new THREE.Mesh(new THREE.BoxGeometry(0.82, 0.03, 0.62), darkCavityMat);
+    innerHollow.position.set(0, 1.815, 0);
+    const innerCore = new THREE.Mesh(new THREE.BoxGeometry(0.58, 0.015, 0.4), furnaceGlowMat);
+    innerCore.position.set(0, 1.824, 0);
+    this.bodyGroup.add(innerHollow, innerCore);
+
+    // 八条商周青铜重器标志性立体「齿状扉棱」（四角 + 两侧中脊，精雕细节感拉满）
+    const addFlange = (x, z, rotY) => {
+      const flange = new THREE.Group();
+      flange.position.set(x, 1.26, z);
+      flange.rotation.y = rotY;
+      const spine = new THREE.Mesh(new THREE.BoxGeometry(0.036, 0.82, 0.055), goldMat);
+      flange.add(spine);
+      // 扉棱上的 7 枚锯齿凸起
+      for (let i = -3; i <= 3; i++) {
+        const notch = new THREE.Mesh(new THREE.BoxGeometry(0.048, 0.065, 0.088), goldMat);
+        notch.position.set(0, i * 0.11, 0.02);
+        flange.add(notch);
+      }
+      this.bodyGroup.add(flange);
     };
-    this.bodyGroup.add(createEar(-1), createEar(1));
+    addFlange(-0.46, 0.36, -Math.PI / 4);
+    addFlange(0.46, 0.36, Math.PI / 4);
+    addFlange(-0.46, -0.36, (-Math.PI * 3) / 4);
+    addFlange(0.46, -0.36, (Math.PI * 3) / 4);
+    addFlange(-0.47, 0, -Math.PI / 2);
+    addFlange(0.47, 0, Math.PI / 2);
 
-    // === 2. 鼎宝午夜觉醒面孔（大眼眶 + 发光铜铃瞳孔 + 可张合青铜巨口） ===
-    this.eyeMat = new THREE.MeshBasicMaterial({ color: 0x9cf0cf });
+    // 精雕镂空圆角双立耳（使用 ExtrudeGeometry 打造圆润饱满的博物馆级鼎耳！）
+    const createSculptedEar = (xSign) => {
+      const outer = new THREE.Shape();
+      const w = 0.22;
+      const h = 0.34;
+      const r = 0.065;
+      outer.moveTo(-w + r, 0);
+      outer.lineTo(w - r, 0);
+      outer.quadraticCurveTo(w, 0, w, r);
+      outer.lineTo(w, h - r);
+      outer.quadraticCurveTo(w, h, w - r, h);
+      outer.lineTo(-w + r, h);
+      outer.quadraticCurveTo(-w, h, -w, h - r);
+      outer.lineTo(-w, r);
+      outer.quadraticCurveTo(-w, 0, -w + r, 0);
+
+      const hole = new THREE.Path();
+      const hw = 0.115;
+      const hh = 0.19;
+      const hy = 0.065;
+      hole.moveTo(-hw, hy);
+      hole.lineTo(hw, hy);
+      hole.lineTo(hw, hy + hh);
+      hole.lineTo(-hw, hy + hh);
+      hole.closePath();
+      outer.holes.push(hole);
+
+      const earGeo = new THREE.ExtrudeGeometry(outer, {
+        depth: 0.075,
+        bevelEnabled: true,
+        bevelThickness: 0.016,
+        bevelSize: 0.014,
+        bevelSegments: 3
+      });
+      earGeo.center();
+
+      const earGroup = new THREE.Group();
+      earGroup.position.set(xSign * 0.44, 1.98, 0);
+      earGroup.rotation.y = Math.PI / 2;
+
+      const earMesh = new THREE.Mesh(earGeo, purpleMetalMat);
+      earGroup.add(earMesh);
+
+      // 立耳顶部鎏金浮雕冠饰条
+      const earCrest = new THREE.Mesh(new THREE.BoxGeometry(0.42, 0.035, 0.105), goldMat);
+      earCrest.position.y = 0.175;
+      earGroup.add(earCrest);
+
+      return earGroup;
+    };
+    this.bodyGroup.add(createSculptedEar(-1), createSculptedEar(1));
+
+    // === 2. 鼎宝午夜觉醒威严面孔（立体鎏金云纹眉骨 + 双层眼眶 + 发光河科大紫金瞳孔 + 精雕大口） ===
+    this.eyeMat = new THREE.MeshBasicMaterial({ color: 0xc084fc });
     const createEye = (xSign) => {
       const eyeGroup = new THREE.Group();
-      eyeGroup.position.set(xSign * 0.21, 1.4, 0.37);
-      const socket = new THREE.Mesh(new THREE.TorusGeometry(0.095, 0.026, 10, 20), bronzeGoldMat);
-      const sclera = new THREE.Mesh(new THREE.CircleGeometry(0.088, 16), darkMouthMat);
+      eyeGroup.position.set(xSign * 0.21, 1.43, 0.368);
+
+      // 外圈鎏金眼眶 + 内圈深紫眼窝
+      const outerRing = new THREE.Mesh(new THREE.TorusGeometry(0.102, 0.022, 12, 24), goldMat);
+      const innerRing = new THREE.Mesh(new THREE.TorusGeometry(0.078, 0.012, 10, 20), purpleMetalMat);
+      innerRing.position.z = 0.01;
+      const sclera = new THREE.Mesh(new THREE.CircleGeometry(0.088, 20), darkCavityMat);
       sclera.position.z = 0.005;
-      const pupil = new THREE.Mesh(new THREE.SphereGeometry(0.046, 12, 12), this.eyeMat);
-      pupil.position.z = 0.02;
-      eyeGroup.add(socket, sclera, pupil);
+      const pupil = new THREE.Mesh(new THREE.SphereGeometry(0.044, 14, 14), this.eyeMat);
+      pupil.position.z = 0.024;
+
+      // 威严倾斜鎏金眉骨
+      const brow = new THREE.Mesh(new THREE.BoxGeometry(0.22, 0.036, 0.055), goldMat);
+      brow.position.set(xSign * 0.01, 0.125, 0.02);
+      brow.rotation.z = -xSign * 0.22;
+
+      eyeGroup.add(outerRing, innerRing, sclera, pupil, brow);
       return eyeGroup;
     };
     this.bodyGroup.add(createEye(-1), createEye(1));
 
-    // 诡异张合青铜大口 + 锯齿状铜牙
+    // 立体青铜鼻梁饰件
+    const noseBridge = new THREE.Mesh(new THREE.BoxGeometry(0.055, 0.18, 0.048), goldMat);
+    noseBridge.position.set(0, 1.35, 0.375);
+    this.bodyGroup.add(noseBridge);
+
+    // 威严可张合紫金大口（鎏金上下唇框 + 精细尖牙）
     this.jawMesh = new THREE.Group();
-    this.jawMesh.position.set(0, 1.12, 0.37);
-    const mouthCavity = new THREE.Mesh(new THREE.BoxGeometry(0.42, 0.16, 0.05), darkMouthMat);
-    this.jawMesh.add(mouthCavity);
+    this.jawMesh.position.set(0, 1.15, 0.368);
+    const mouthFrame = new THREE.Mesh(new THREE.BoxGeometry(0.46, 0.19, 0.042), goldMat);
+    const mouthCavity = new THREE.Mesh(new THREE.BoxGeometry(0.4, 0.135, 0.052), darkCavityMat);
+    this.jawMesh.add(mouthFrame, mouthCavity);
     for (let i = -3; i <= 3; i++) {
-      const tooth = new THREE.Mesh(new THREE.ConeGeometry(0.022, 0.055, 4), bronzeGoldMat);
-      tooth.position.set(i * 0.055, 0.05, 0.02);
-      tooth.rotation.x = Math.PI;
-      this.jawMesh.add(tooth);
+      const topTooth = new THREE.Mesh(new THREE.ConeGeometry(0.018, 0.048, 5), goldMat);
+      topTooth.position.set(i * 0.052, 0.044, 0.022);
+      topTooth.rotation.x = Math.PI;
+      this.jawMesh.add(topTooth);
+      if (Math.abs(i) <= 2) {
+        const botTooth = new THREE.Mesh(new THREE.ConeGeometry(0.016, 0.038, 5), goldMat);
+        botTooth.position.set(i * 0.062, -0.046, 0.022);
+        this.jawMesh.add(botTooth);
+      }
     }
     this.bodyGroup.add(this.jawMesh);
 
-    // === 3. 拟人化强健青铜双臂（肩 + 上臂 + 肘 + 前臂 + 青铜手掌） ===
+    // === 3. 精致紫金战甲风拟人双臂（云纹护肩 + 上臂 + 鎏金臂环 + 肘甲 + 护腕 + 真实五指手掌） ===
     const createArm = (xSign) => {
       const shoulder = new THREE.Group();
-      shoulder.position.set(xSign * 0.56, 1.46, 0.02);
+      shoulder.position.set(xSign * 0.56, 1.47, 0.02);
 
-      const shoulderBall = new THREE.Mesh(new THREE.SphereGeometry(0.11, 10, 10), bronzeGoldMat);
-      shoulder.add(shoulderBall);
+      // 球形肩关节 + 层叠云纹护肩甲
+      const shoulderBall = new THREE.Mesh(new THREE.SphereGeometry(0.115, 14, 14), purpleMetalMat);
+      const pauldron = new THREE.Mesh(
+        new THREE.SphereGeometry(0.155, 14, 10, 0, Math.PI * 2, 0, Math.PI * 0.52),
+        goldMat
+      );
+      pauldron.position.set(xSign * 0.02, 0.04, 0);
+      pauldron.rotation.z = -xSign * 0.35;
+      shoulder.add(shoulderBall, pauldron);
 
-      const upperArm = new THREE.Mesh(new THREE.CylinderGeometry(0.08, 0.068, 0.42, 10), bronzeLimbMat);
-      upperArm.position.y = -0.21;
-      shoulder.add(upperArm);
+      const upperArm = new THREE.Mesh(new THREE.CylinderGeometry(0.082, 0.07, 0.4, 14), purpleMetalMat);
+      upperArm.position.y = -0.2;
+      const armBand = new THREE.Mesh(new THREE.TorusGeometry(0.078, 0.014, 8, 16), goldMat);
+      armBand.rotation.x = Math.PI / 2;
+      armBand.position.y = -0.22;
+      shoulder.add(upperArm, armBand);
 
       const elbow = new THREE.Group();
-      elbow.position.y = -0.42;
-      const elbowJoint = new THREE.Mesh(new THREE.SphereGeometry(0.075, 10, 10), bronzeGoldMat);
+      elbow.position.y = -0.4;
+      const elbowJoint = new THREE.Mesh(new THREE.SphereGeometry(0.076, 12, 12), goldMat);
       elbow.add(elbowJoint);
 
-      const foreArm = new THREE.Mesh(new THREE.CylinderGeometry(0.068, 0.056, 0.38, 10), bronzeLimbMat);
-      foreArm.position.y = -0.19;
-      elbow.add(foreArm);
+      const foreArm = new THREE.Mesh(new THREE.CylinderGeometry(0.072, 0.056, 0.36, 14), deepPurpleMat);
+      foreArm.position.y = -0.18;
+      const cuff = new THREE.Mesh(new THREE.CylinderGeometry(0.068, 0.064, 0.07, 14), goldMat);
+      cuff.position.y = -0.32;
+      elbow.add(foreArm, cuff);
 
-      const hand = new THREE.Mesh(new THREE.BoxGeometry(0.11, 0.15, 0.13), bronzeGoldMat);
-      hand.position.set(0, -0.42, 0.02);
-      elbow.add(hand);
+      // 精致五指手掌（掌心 + 拇指 + 四根分节手指）
+      const handGroup = new THREE.Group();
+      handGroup.position.set(0, -0.39, 0.015);
+      const palm = new THREE.Mesh(new THREE.BoxGeometry(0.11, 0.1, 0.055), purpleMetalMat);
+      handGroup.add(palm);
 
+      for (let f = 0; f < 4; f++) {
+        const finger = new THREE.Mesh(new THREE.CylinderGeometry(0.011, 0.008, 0.085, 8), goldMat);
+        finger.position.set((f - 1.5) * 0.026, -0.075, 0.018);
+        finger.rotation.x = 0.25;
+        handGroup.add(finger);
+      }
+      const thumb = new THREE.Mesh(new THREE.CylinderGeometry(0.013, 0.01, 0.068, 8), goldMat);
+      thumb.position.set(-xSign * 0.062, -0.025, 0.028);
+      thumb.rotation.z = xSign * 0.55;
+      handGroup.add(thumb);
+
+      elbow.add(handGroup);
       shoulder.add(elbow);
       return { shoulder, elbow };
     };
@@ -203,28 +350,44 @@ export class StalkerEntity {
     this.rightElbow = rArm.elbow;
     this.bodyGroup.add(this.leftArm, this.rightArm);
 
-    // === 4. 拟人化青铜双腿（髋在 y=0.78 -> 大腿 0.36 -> 膝在 y=0.42 -> 小腿 0.34 -> 脚掌底精确位于 y=0.00！） ===
+    // === 4. 拟人化紫金战甲双腿（髋 y=0.78 -> 大腿 0.36 -> 鎏金护膝 y=0.42 -> 小腿胫甲 0.32 -> 战靴鼎足底严格 y=0.00！） ===
     const createLeg = (xSign) => {
       const hip = new THREE.Group();
       hip.position.set(xSign * 0.25, 0.78, 0);
 
-      const thigh = new THREE.Mesh(new THREE.CylinderGeometry(0.105, 0.088, 0.36, 10), bronzeLimbMat);
+      const hipJoint = new THREE.Mesh(new THREE.SphereGeometry(0.105, 12, 12), deepPurpleMat);
+      const thigh = new THREE.Mesh(new THREE.CylinderGeometry(0.105, 0.088, 0.36, 14), purpleMetalMat);
       thigh.position.y = -0.18;
-      hip.add(thigh);
+      const thighRing = new THREE.Mesh(new THREE.TorusGeometry(0.098, 0.014, 8, 16), goldMat);
+      thighRing.rotation.x = Math.PI / 2;
+      thighRing.position.y = -0.18;
+      hip.add(hipJoint, thigh, thighRing);
 
       const knee = new THREE.Group();
       knee.position.y = -0.36;
-      const kneeCap = new THREE.Mesh(new THREE.SphereGeometry(0.09, 10, 10), bronzeGoldMat);
-      knee.add(kneeCap);
+      const kneeCap = new THREE.Mesh(new THREE.SphereGeometry(0.092, 12, 12), goldMat);
+      const kneeGuard = new THREE.Mesh(new THREE.BoxGeometry(0.13, 0.11, 0.05), goldMat);
+      kneeGuard.position.set(0, 0, 0.075);
+      knee.add(kneeCap, kneeGuard);
 
-      const shin = new THREE.Mesh(new THREE.CylinderGeometry(0.085, 0.075, 0.32, 10), bronzeLimbMat);
+      const shin = new THREE.Mesh(new THREE.CylinderGeometry(0.086, 0.074, 0.32, 14), deepPurpleMat);
       shin.position.y = -0.16;
-      knee.add(shin);
+      const ankleCollar = new THREE.Mesh(new THREE.CylinderGeometry(0.088, 0.096, 0.06, 14), goldMat);
+      ankleCollar.position.y = -0.3;
+      knee.add(shin, ankleCollar);
 
-      // 厚实青铜足底（底面严格 y = 0.78 - 0.36 - 0.37 - 0.05 = 0.00m，100% 实打实踩地绝不悬浮！）
-      const foot = new THREE.Mesh(new THREE.BoxGeometry(0.18, 0.1, 0.3), bronzeGoldMat);
-      foot.position.set(0, -0.37, 0.06);
-      knee.add(foot);
+      // 厚实雕刻兽蹄纹紫金战靴（底面严格 y = 0.78 - 0.36 - 0.37 - 0.05 = 0.00m，100% 实打实踩地！）
+      const bootBody = new THREE.Mesh(new THREE.BoxGeometry(0.175, 0.1, 0.29), purpleMetalMat);
+      bootBody.position.set(0, -0.37, 0.055);
+      const toeCap = new THREE.Mesh(
+        new THREE.SphereGeometry(0.088, 12, 10, 0, Math.PI * 2, 0, Math.PI * 0.5),
+        goldMat
+      );
+      toeCap.position.set(0, -0.415, 0.175);
+      toeCap.scale.set(1.0, 0.75, 0.9);
+      const sole = new THREE.Mesh(new THREE.BoxGeometry(0.19, 0.025, 0.32), goldMat);
+      sole.position.set(0, -0.408, 0.06);
+      knee.add(bootBody, toeCap, sole);
 
       hip.add(knee);
       return { hip, knee };
@@ -243,22 +406,22 @@ export class StalkerEntity {
     shadowCanvas.height = 128;
     const sctx = shadowCanvas.getContext('2d');
     const sg = sctx.createRadialGradient(64, 64, 10, 64, 64, 60);
-    sg.addColorStop(0, 'rgba(0, 0, 0, 0.82)');
-    sg.addColorStop(0.55, 'rgba(0, 0, 0, 0.45)');
+    sg.addColorStop(0, 'rgba(0, 0, 0, 0.86)');
+    sg.addColorStop(0.55, 'rgba(0, 0, 0, 0.48)');
     sg.addColorStop(1, 'rgba(0, 0, 0, 0)');
     sctx.fillStyle = sg;
     sctx.fillRect(0, 0, 128, 128);
     const contactShadow = new THREE.Mesh(
-      new THREE.PlaneGeometry(1.45, 1.45),
+      new THREE.PlaneGeometry(1.5, 1.5),
       new THREE.MeshBasicMaterial({ map: new THREE.CanvasTexture(shadowCanvas), transparent: true, depthWrite: false })
     );
     contactShadow.rotation.x = -Math.PI / 2;
     contactShadow.position.y = 0.016;
     this.root.add(contactShadow);
 
-    // 贴脸杀专用面部强光
-    this.faceLight = new THREE.PointLight(0xffd8c8, 0, 4.4);
-    this.faceLight.position.set(0, 1.38, 0.82);
+    // 贴脸杀专用面部强光（平时强度为 0）
+    this.faceLight = new THREE.PointLight(0xe0b8ff, 0, 4.4);
+    this.faceLight.position.set(0, 1.42, 0.85);
     this.root.add(this.faceLight);
   }
 
@@ -277,7 +440,7 @@ export class StalkerEntity {
       return;
     }
 
-    this.eyeMat.color.setHex(isChasing ? 0xff2626 : 0x9cf0cf);
+    this.eyeMat.color.setHex(isChasing ? 0xff2626 : 0xc084fc);
 
     if (isMoving) {
       const s = Math.sin(this.walkPhase);

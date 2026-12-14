@@ -1,6 +1,6 @@
 import * as THREE from '../vendor/three.module.min.js';
 import { mergeGeometries } from '../vendor/BufferGeometryUtils.js';
-import { createSignMaterial, createBloodDecalMaterial } from './assets.js';
+import { createSignMaterial, createCampusGuideMaterial, createBloodDecalMaterial } from './assets.js';
 
 export const CELL = 2.6;
 export const WALL_H = 3.25;
@@ -27,32 +27,32 @@ export const LEVEL_GRID = [
 ];
 
 export const ROOMS_META = [
-  { id: 'breaker', name: '开元配电', x1: 1, z1: 1, x2: 4, z2: 3, floor: 'rust', wall: 'concrete' },
-  { id: 'archive', name: '教务档案', x1: 14, z1: 1, x2: 17, z2: 3, floor: 'wood', wall: 'concrete' },
-  { id: 'ward402', name: '工科一号', x1: 1, z1: 5, x2: 4, z2: 7, floor: 'tile', wall: 'plaster' },
-  { id: 'ward401', name: '公教101', x1: 8, z1: 4, x2: 10, z2: 6, floor: 'tile', wall: 'plaster' },
-  { id: 'ward403', name: '图书馆', x1: 14, z1: 5, x2: 17, z2: 7, floor: 'tile', wall: 'concrete' },
-  { id: 'obs', name: '琴湖自习', x1: 1, z1: 9, x2: 4, z2: 11, floor: 'concrete', wall: 'plaster' },
-  { id: 'sterile', name: '农医实验', x1: 8, z1: 10, x2: 10, z2: 12, floor: 'tile', wall: 'plaster' },
+  { id: 'breaker', name: '工科4-6配电', x1: 1, z1: 1, x2: 4, z2: 3, floor: 'rust', wall: 'concrete' },
+  { id: 'archive', name: '公教3档案室', x1: 14, z1: 1, x2: 17, z2: 3, floor: 'wood', wall: 'concrete' },
+  { id: 'ward402', name: '工科1-3号楼', x1: 1, z1: 5, x2: 4, z2: 7, floor: 'tile', wall: 'plaster' },
+  { id: 'ward401', name: '公教2-5号楼', x1: 8, z1: 4, x2: 10, z2: 6, floor: 'tile', wall: 'plaster' },
+  { id: 'ward403', name: '工科5图书室', x1: 14, z1: 5, x2: 17, z2: 7, floor: 'tile', wall: 'concrete' },
+  { id: 'obs', name: '文科1-2号楼', x1: 1, z1: 9, x2: 4, z2: 11, floor: 'concrete', wall: 'plaster' },
+  { id: 'sterile', name: '农医教', x1: 8, z1: 10, x2: 10, z2: 12, floor: 'tile', wall: 'plaster' },
   { id: 'ward404', name: '校史馆404', x1: 14, z1: 9, x2: 17, z2: 12, floor: 'concrete', wall: 'ward404' },
-  { id: 'lobby', name: '开元门卫', x1: 1, z1: 13, x2: 4, z2: 15, floor: 'wood', wall: 'plaster' },
-  { id: 'east_bay', name: '后勤维修', x1: 14, z1: 14, x2: 17, z2: 15, floor: 'rust', wall: 'concrete' }
+  { id: 'lobby', name: '公教1楼值班', x1: 1, z1: 13, x2: 4, z2: 15, floor: 'wood', wall: 'plaster' },
+  { id: 'east_bay', name: '工科6后勤间', x1: 14, z1: 14, x2: 17, z2: 15, floor: 'rust', wall: 'concrete' }
 ];
 
-// 每扇门精准绑定的河科大建筑门牌与门锁类型
+// 每扇门精准绑定的河南科技大学开元校区官方建筑门牌与门锁类型
 const DOOR_CONFIGS = {
-  '5,2': { title: '开元总配电房', sub: 'KAIYUAN POWER ROOM', bg: '#382a18', lockType: null },
-  '13,2': { title: '教务处档案室', sub: '需【教务处钥匙】', bg: '#33291d', lockType: 'key_archive' },
-  '5,6': { title: '工科一号楼', sub: '木板封门·需【后勤撬棍】', bg: '#22312e', lockType: 'crowbar' },
-  '7,6': { title: '公教一楼 101', sub: 'HAUST 101 (双门)', bg: '#22312e', lockType: null },
-  '11,6': { title: '公教一楼 101', sub: 'HAUST 101 (双门)', bg: '#22312e', lockType: null },
-  '13,6': { title: '图书馆典藏室', sub: '需【河科大一卡通】', bg: '#22303c', lockType: 'card_403' },
-  '5,10': { title: '琴湖自习室', sub: 'QINHU STUDY HALL', bg: '#2a2e2c', lockType: null },
-  '7,11': { title: '农医实验楼', sub: 'MEDICAL LAB (双门)', bg: '#22312e', lockType: null },
-  '11,11': { title: '农医实验楼', sub: 'MEDICAL LAB (双门)', bg: '#22312e', lockType: null },
-  '13,10': { title: '校史馆 404 厅', sub: '需建校 4 位电子密码', bg: '#4a1717', lockType: 'keypad_404' },
-  '5,14': { title: '开元门卫室 / 出口', sub: '安全屋 · SAFE ROOM', bg: '#1e3828', lockType: null },
-  '13,14': { title: '后勤维修间', sub: 'LOGISTICS ROOM', bg: '#2e2a24', lockType: null }
+  '5,2': { title: '工科4-6号楼·配电房', sub: 'GONGKE 4-6 · POWER ROOM', bg: '#3b1c5a', lockType: null },
+  '13,2': { title: '公教3楼·教务档案室', sub: 'GONGJIAO 3 · 需【教务处钥匙】', bg: '#351954', lockType: 'key_archive' },
+  '5,6': { title: '工科1-3号楼', sub: 'GONGKE 1-3 · 需【后勤撬棍】', bg: '#2f194a', lockType: 'crowbar' },
+  '7,6': { title: '公教2-5号楼', sub: 'GONGJIAO 2-5 (双门互通)', bg: '#331c52', lockType: null },
+  '11,6': { title: '公教2-5号楼', sub: 'GONGJIAO 2-5 (双门互通)', bg: '#331c52', lockType: null },
+  '13,6': { title: '工科5号楼·典藏室', sub: 'GONGKE 5 · 需【河科大一卡通】', bg: '#2c1952', lockType: 'card_403' },
+  '5,10': { title: '文科1-2号楼', sub: 'WENKE BLDG 1-2 · 自习区', bg: '#311b4e', lockType: null },
+  '7,11': { title: '农医教·实验楼', sub: 'NONGYI TEACHING BLDG (双门)', bg: '#2e1b4d', lockType: null },
+  '11,11': { title: '农医教·实验楼', sub: 'NONGYI TEACHING BLDG (双门)', bg: '#2e1b4d', lockType: null },
+  '13,10': { title: '校史馆 404 厅', sub: '紫金鼎宝厅 · 需建校4位密码', bg: '#4e1334', lockType: 'keypad_404' },
+  '5,14': { title: '公教1楼·安全值班室', sub: 'GONGJIAO 1 · 绝对安全屋', bg: '#243447', lockType: null },
+  '13,14': { title: '工科6号楼·后勤间', sub: 'GONGKE 6 · LOGISTICS', bg: '#361f47', lockType: null }
 };
 
 // 河南科技大学建校年份：1952！
@@ -62,114 +62,115 @@ export const NOTES_DATA = [
   {
     id: 'note_1',
     code: '河南科技大学 · 开元校区午夜值班通告',
-    date: '开元大道263号 · 00:15',
-    title: '开元教学楼午夜断电通知',
+    date: '洛阳开元大道263号 · 00:15',
+    title: '开元校区教学楼群午夜断电通知',
     body:
-      '【紧急通知】今晚开元校区教学楼总闸跳闸，一楼防爆玻璃闸门已自动反锁！想要恢复供电离开教学楼，必须集齐散落在教务档案室、工科一号楼、图书馆、校史馆404里的【4 枚校园总闸保险丝】，前往西北角【开元总配电房】合闸。\n\n' +
+      '【河南科技大学保卫处紧急通告】今晚开元校区公教1-5楼、农医教、工科1-6号楼及文科1-2号楼突发总闸跳闸，公教1楼防爆出口闸门已自动反锁！想要恢复供电离开教学楼群，必须集齐散落在【公教3楼档案室】【工科1-3号楼】【工科5号楼典藏室】【校史馆404厅】的【4 枚校园总闸保险丝】，前往西北角【工科4-6号楼·配电房】合闸。\n\n' +
       '重要线索：\n' +
-      '·【教务处钥匙】落在中央【公教一楼 101】教室；\n' +
-      '·【工科一号楼】大门被施工木板钉死了，需先去东南角【后勤维修间】拿撬棍；\n' +
-      '· 校史馆里的青铜吉祥物【鼎宝】今晚不知为何苏醒在楼里巡查！记住：开元门卫室是绝对安全屋它进不来；在外面撞见它立刻按 [F] 关掉手电筒隐身，它看不到光就会转身去别处巡查！'
+      '·【教务处钥匙】落在中央双门通道的【公教2-5号楼】；\n' +
+      '·【工科1-3号楼】大门被施工木板钉死了，需先去东南角【工科6号楼·后勤间】拿撬棍；\n' +
+      '· 校史馆里的校徽紫金吉祥物【鼎宝】今晚突然苏醒在楼群里巡查！记住：【公教1楼安全值班室】是绝对安全屋它进不来；在外面撞见它立刻按 [F] 关掉手电筒隐身，它看不到光就会转身去别栋楼巡查！'
   },
   {
     id: 'note_2',
-    code: '河科大教务处 · 校史馆密码备忘（上）',
-    date: '教务处档案室 · 封存',
+    code: '河科大公教3楼 · 校史馆密码备忘（上）',
+    date: '公教3楼教务档案室 · 封存',
     title: '校史馆 404 门禁密码（前两位）',
     body:
-      '校史馆 404 鼎宝展厅的电子密码锁，采用的是咱们河南科技大学的【建校年份】（4位数字）。\n\n' +
+      '校史馆 404 紫金鼎宝展厅的电子密码锁，采用的是咱们河南科技大学的【建校年份】（4位数字）。\n\n' +
       '备忘录前两位已确认：\n\n' +
       '【 1 9 】\n\n' +
-      '另外两位数字记录在【图书馆典藏室】陈馆长保管的校史年鉴里（刷河科大一卡通即可进入）。'
+      '另外两位数字记录在【工科5号楼·典藏室】陈老师保管的校史年鉴里（刷河科大一卡通即可进入）。'
   },
   {
     id: 'note_3',
-    code: '河科大图书馆 · 校史年鉴摘录（下）',
-    date: '图书馆典藏室 · 珍藏',
+    code: '河科大工科5号楼 · 校史年鉴摘录（下）',
+    date: '工科5号楼典藏室 · 珍藏',
     title: '校史馆 404 门禁密码（后两位）',
     body:
       '校训：明德博学，日新笃行。\n' +
+      '校徽主色：河科大紫（紫气东来，厚重典雅）。\n' +
       '校歌：滔滔黄河，巍巍嵩岳，桃李芬芳，根在河洛。\n\n' +
-      '学校肇始于【1952】年！因此校史馆 404 电子门禁密码的后两位为【 5 2 】，完整密码为【 1952 】。\n\n' +
-      '提示：最后一枚校园总闸保险丝就封存在校史馆 404 展厅里，拿完立刻小心撤离！'
+      '河南科技大学肇始于【1952】年！因此校史馆 404 电子门禁密码的后两位为【 5 2 】，完整密码为【 1952 】。\n\n' +
+      '提示：最后一枚校园总闸保险丝就封存在校史馆 404 紫金鼎宝厅里，拿完立刻小心撤离！'
   },
   {
     id: 'note_4',
-    code: '校史馆 404 · 鼎宝青铜铭文考据手记',
-    date: '校史馆 · 绝密',
-    title: '关于“鼎宝午夜巡查”的真相',
+    code: '校史馆 404 · 紫金鼎宝铭文考据手记',
+    date: '校史馆 404 · 绝密',
+    title: '关于“紫金鼎宝午夜巡查”的真相',
     body:
-      '【手记背面留着校史馆李教授的字迹】\n\n' +
-      '“每当开元校区午夜断电且广播响起校歌《滔滔黄河，巍巍嵩岳》时，镇守校史馆的青铜鼎宝就会苏醒，在各个教学楼之间巡查滞留未归的学生。\n\n' +
-      '拿上最后一枚保险丝去西北角【开元总配电房】合闸吧！合闸声会立刻吸引鼎宝赶来，记住善用关手电 [F] 隐身和静步 [Alt/C] 听它的青铜脚步声，安全跑回【开元门卫室】拉闸离开！”'
+      '【手记背面留着校史馆李教授的亲笔字迹】\n\n' +
+      '“每当开元校区午夜断电且校园广播响起合唱校歌《滔滔黄河，巍巍嵩岳》时，镇守校史馆的紫色大鼎化身【鼎宝】就会苏醒，在公教1-5楼、农医教、工科1-6号楼与文科1-2号楼之间逐间巡查滞留未归的学子。\n\n' +
+      '拿上最后一枚保险丝去西北角【工科4-6号楼·配电房】合闸吧！合闸声会立刻吸引鼎宝赶来，记住善用关手电 [F] 隐身和静步 [Alt/C] 听它的重脚步，安全跑回【公教1楼·安全值班室】拉闸离开！”'
   }
 ];
 
-// 4 位西装革履的河科大校方/教授 3D NPC 对话数据
+// 4 位不同真实穿搭的河科大教职工 3D NPC（东亚写实人物，各自不同服装）
 export const NPCS_DATA = [
   {
     id: 'npc_1',
     modelKey: 'npc_1',
     name: '保卫处 · 赵处长',
-    title: '开元校区安全保卫处',
+    title: '河南科技大学保卫处（公教1楼值班）',
+    height: 1.79,
     gx: 4,
     gz: 14,
     ox: -0.35,
     oz: -0.65,
     rotY: -Math.PI * 0.72,
-    animMatch: 'Wave',
     dialog:
-      '同学！总算看到活人了，别慌——这间【开元门卫室】是绝对安全屋，外面那个活过来的青铜【鼎宝】永远进不来！\n\n' +
-      '今晚开元教学楼突然全楼断电，校园广播自己循环放起了咱们的校歌……你要想离开，必须去各栋楼找齐 4 枚保险丝去西北角【开元总配电房】合闸。\n\n' +
-      '切记保命口诀：鼎宝已经在东北角开始满楼巡查推门了！在外面撞见它，立刻按 [F] 关手电筒隐身，它看不到光就会环绕走开；也可以按住 [Alt / C] 静步听它的青铜重脚步！'
+      '同学！总算看到活人了，别慌——这间【公教1楼·安全值班室】是绝对安全屋，外面那个苏醒过来的紫色大鼎【鼎宝】永远进不来！\n\n' +
+      '今晚开元校区公教1-5楼、农医教、工科1-6号楼和文科1-2号楼突然全线断电，校园广播自己循环放起了咱们的校歌……要想离开，必须集齐 4 枚保险丝去西北角【工科4-6号楼·配电房】合闸。\n\n' +
+      '保命口诀记牢：紫金鼎宝已经在东北角开始满楼群巡查推门了！在外面撞见它，立刻按 [F] 关手电筒隐身，它看不到光就会环绕走开；也可以按住 [Alt / C] 静步听它的沉重脚步声！'
   },
   {
     id: 'npc_2',
     modelKey: 'npc_2',
     name: '教务处 · 张主任',
-    title: '河南科技大学教务处',
+    title: '河南科技大学教务处（公教2-5号楼）',
+    height: 1.66,
     gx: 9,
     gz: 6,
     ox: 0.45,
     oz: 0.45,
     rotY: Math.PI,
-    animMatch: 'Idle',
     dialog:
-      '哎呀同学，这么晚还在公教一楼复习高数呢？我刚才路过走廊，差点被活过来的【鼎宝】追上，赶紧躲进这间双门教室了！\n\n' +
-      '【教务处钥匙】就在这间公教 101 北侧的展示台上，你拿去开东北角的【教务处档案室】，里面有第 1 枚保险丝和校史馆密码线索。\n\n' +
-      '另外，东南角【后勤维修间】有把撬棍，能撬开被木板封死的【工科一号楼】！明天早八别迟到啊，注意安全！'
+      '哎呀同学，这么晚还在公教2-5楼连廊自习呢？我刚才从公教4楼下来，差点被活过来的紫金【鼎宝】追上，赶紧躲进这间双门教室了！\n\n' +
+      '【教务处钥匙】就在这间公教楼北侧的展示台上，你拿去开东北角的【公教3楼·教务档案室】，里面有第 1 枚保险丝和校史馆密码线索。\n\n' +
+      '另外，东南角【工科6号楼·后勤间】有把撬棍，能撬开被施工木板封死的【工科1-3号楼】！路过【农医教】和【文科1-2号楼】时也要小心听脚步啊！'
   },
   {
     id: 'npc_3',
     modelKey: 'npc_3',
-    name: '校史馆 · 李教授',
-    title: '河洛文化与校史研究院',
+    name: '机电学院 · 李教授',
+    title: '河科大工科1-3号楼实验室',
+    height: 1.77,
     gx: 2,
     gz: 5,
     ox: 0.5,
     oz: 0.35,
     rotY: Math.PI * 0.25,
-    animMatch: 'Idle',
     dialog:
-      '你居然用撬棍把工科一号楼的封门木板撬开了！这栋楼的机械实验室平时都是给咱们河科大工科学子做轴承实验的。\n\n' +
-      '我把【河科大校园一卡通】和第 2 枚保险丝放在旁边的展示台上了，你拿去刷开东侧的【图书馆典藏室】。\n\n' +
-      '对了，【鼎宝】虽然样子威严吓人，但只要你不拿强光手电照它，它就完全发现不了你。快去图书馆找陈馆长核对建校密码吧！'
+      '你居然用撬棍把工科1-3号楼的封门木板撬开了！这里平时都是咱们河科大工科学子做轴承与机电实验的重地。\n\n' +
+      '我把【河科大校园一卡通】和第 2 枚保险丝放在旁边的展示台上了，你拿去刷开东侧的【工科5号楼·典藏室】。\n\n' +
+      '对了，紫金【鼎宝】虽然威严吓人，但只要你按 [F] 关掉强光手电筒，它就完全发现不了你。快去工科5号楼找陈老师核对建校年份密码吧！'
   },
   {
     id: 'npc_4',
     modelKey: 'npc_4',
-    name: '图书馆 · 陈馆长',
-    title: '开元图书馆典藏部',
+    name: '农医与校史 · 陈老师',
+    title: '河科大工科5号楼典藏室',
+    height: 1.67,
     gx: 16,
     gz: 5,
     ox: 0.35,
     oz: -0.25,
     rotY: -Math.PI * 0.25,
-    animMatch: 'Idle',
     dialog:
-      '欢迎来到开元图书馆典藏室！闭馆之后这里居然连校史馆的鼎宝都跑出来巡逻了，真是开元校区建校以来头一遭。\n\n' +
-      '第 3 枚保险丝和校史年鉴就在展示台上。咱们河科大建校于【1952】年，所以东南角【校史馆 404 厅】的 4 位电子密码就是【1952】！\n\n' +
-      '拿齐 4 枚保险丝去西北角【开元总配电房】合闸后，鼎宝会彻底加速，赶紧沿着走廊撤回【开元门卫室】拉闸回家！'
+      '总算等到你来了！今晚从农医教一路退守到工科5号楼典藏室，连校史馆的紫金鼎宝都跑出来巡查整个开元校区了。\n\n' +
+      '第 3 枚保险丝和校史年鉴就在展示台上。咱们河南科技大学建校于【1952】年，所以东南侧【校史馆 404 厅】的 4 位电子密码就是【1952】！\n\n' +
+      '拿齐 4 枚保险丝去西北角【工科4-6号楼·配电房】合闸后，鼎宝会加速冲过来，赶紧沿着走廊撤回【公教1楼·安全值班室】拉闸回家！'
   }
 ];
 
@@ -762,11 +763,52 @@ export class LevelMap {
 
     this.buildBreakerBox(2, 1);
     this.buildExitGate(2, 15);
+    this.buildCampusGuideBoards();
   }
 
   /**
-   * 摆放 4 位写实西装革履校方 NPC（完整保留 SkinnedMesh，零穿模！）
-   * 行为参考大型 3A 游戏：平时在原地沉稳静止站立（绝不挥手！），玩家走近时自然缓缓转身面向玩家。
+   * 在公教1楼安全屋及东西主干连廊墙面悬挂「河南科技大学 · 开元校区官方建筑群导览牌」
+   */
+  buildCampusGuideBoards() {
+    const guideMat = createCampusGuideMaterial(
+      '河南科技大学 · 开元校区楼宇导览',
+      'HENAN UNIVERSITY OF SCIENCE AND TECHNOLOGY · KAIYUAN CAMPUS',
+      [
+        ['公教1-5楼', '公教1楼(安全值班) · 公教2-5楼(公共教学) · 公教3楼(教务档案)'],
+        ['农 医 教', '农医实验楼（中央南侧双门通道，连接东西连廊）'],
+        ['工科1-6楼', '工科1-3楼(机电) · 工科4-6楼(总配电) · 工科5楼(典藏) · 工科6楼(后勤)'],
+        ['文科1-2楼', '文科1号楼 / 文科2号楼（西侧南区 · 河洛人文自习厅）'],
+        ['校史馆404', '紫金鼎宝展厅（东南区 · 建校年份 1952 门禁）']
+      ]
+    );
+    const frameMat = new THREE.MeshStandardMaterial({ color: 0x3b1c5a, roughness: 0.45, metalness: 0.5 });
+
+    const mountBoard = (x, y, z, rotY) => {
+      const grp = new THREE.Group();
+      grp.position.set(x, y, z);
+      grp.rotation.y = rotY;
+      const frame = new THREE.Mesh(new THREE.BoxGeometry(2.14, 1.44, 0.045), frameMat);
+      const face = new THREE.Mesh(new THREE.PlaneGeometry(2.04, 1.34), guideMat);
+      face.position.z = 0.025;
+      grp.add(frame, face);
+      this.scene.add(grp);
+    };
+
+    // 1. 入口安全屋（公教1楼）北墙内侧，进游戏抬头可见官方校园导览牌！
+    const lobbyNorth = gridToWorld(3, 13);
+    mountBoard(lobbyNorth.x, 1.78, lobbyNorth.z - CELL / 2 + 0.04, 0);
+
+    // 2. 西侧主干连廊北端墙面
+    const westCorr = gridToWorld(6, 1);
+    mountBoard(westCorr.x + 1.1, 1.85, westCorr.z - CELL / 2 + 0.04, 0);
+
+    // 3. 中央北走廊南面墙体
+    const midCorr = gridToWorld(9, 8);
+    mountBoard(midCorr.x, 1.85, midCorr.z - CELL / 2 + 0.04, 0);
+  }
+
+  /**
+   * 摆放 4 位不同真实穿搭的河科大教职工 3D NPC（东亚写实人物，各自独立服装贴图，绝不浮空、绝不坐姿、绝不挥手！）
    */
   buildNPCs() {
     const sc = document.createElement('canvas');
@@ -774,7 +816,7 @@ export class LevelMap {
     sc.height = 64;
     const sctx = sc.getContext('2d');
     const sg = sctx.createRadialGradient(32, 32, 4, 32, 32, 30);
-    sg.addColorStop(0, 'rgba(0,0,0,0.72)');
+    sg.addColorStop(0, 'rgba(0,0,0,0.78)');
     sg.addColorStop(1, 'rgba(0,0,0,0)');
     sctx.fillStyle = sg;
     sctx.fillRect(0, 0, 64, 64);
@@ -784,48 +826,42 @@ export class LevelMap {
       depthWrite: false
     });
 
-    const tieColors = [0x8c1d1d, 0x1e3f66, 0x2a543c, 0x5c3a21];
-    // suit_clean2 的西装外套使用 Shirt 材质，将其调为沉稳深色西装（炭黑/藏青/深灰/深墨）
-    const suitColors = [0x1f252e, 0x1d2b3a, 0x2b2d30, 0x262926];
-
-    NPCS_DATA.forEach((cfg, idx) => {
+    NPCS_DATA.forEach((cfg) => {
       const gltf = this.assets.gltfRaw[cfg.modelKey];
       if (!gltf || !gltf.scene) return;
 
       const model = gltf.scene;
-      // 精准选用 Man_Idle 原地直立待机姿态（Man_Standing 是起身动作首帧呈坐姿！）并锁定在直立帧绝不挥手
-      if (gltf.animations && gltf.animations.length > 0) {
-        const idleClip =
-          gltf.animations.find((a) => a.name.toLowerCase().includes('man_idle')) ||
-          gltf.animations.find((a) => a.name.toLowerCase().includes('idle')) ||
-          gltf.animations[0];
-        const mixer = new THREE.AnimationMixer(model);
-        const action = mixer.clipAction(idleClip);
-        action.play();
-        mixer.update(0.1);
-      }
 
-      // 调整为深色西装革履质感，避免外套泛白
+      // 完整保留每个 NPC 自身的高精写实穿搭贴图，仅微调粗糙度与金属度让布料在手电光下更真实自然
       model.traverse((o) => {
         if (o.isMesh && o.material) {
           o.frustumCulled = false;
           const mats = Array.isArray(o.material) ? o.material : [o.material];
           mats.forEach((m) => {
-            if (m.metalness !== undefined) m.metalness = Math.min(0.12, m.metalness);
-            if (m.roughness !== undefined) m.roughness = Math.max(0.75, m.roughness);
-            if (m.name === 'TieTexture') m.color.setHex(tieColors[idx % tieColors.length]);
-            if (m.name === 'Shirt') m.color.setHex(suitColors[idx % suitColors.length]);
-            if (m.name === 'Pants') m.color.setHex(0x181c22);
+            if (m.metalness !== undefined) m.metalness = Math.min(0.15, m.metalness);
+            if (m.roughness !== undefined) m.roughness = Math.max(0.68, m.roughness);
           });
         }
       });
 
+      // 将标准 A-Pose 双臂自然放松垂于身侧，呈现沉稳站立的真实人物姿态（绝对不傻挥手！）
+      const lArm = model.getObjectByName('LeftArm');
+      const rArm = model.getObjectByName('RightArm');
+      const lFore = model.getObjectByName('LeftForeArm');
+      const rFore = model.getObjectByName('RightForeArm');
+      if (lArm) lArm.rotation.x += 0.14;
+      if (rArm) rArm.rotation.x += 0.14;
+      if (lFore) lFore.rotation.x += 0.12;
+      if (rFore) rFore.rotation.x += 0.12;
+
+      // 精确按真人身高归一化，并将鞋底最低点严格对齐地面 y = 0.00m（绝不浮空、绝不陷地！）
       model.updateMatrixWorld(true);
       const box = new THREE.Box3().setFromObject(model);
       const size = new THREE.Vector3();
       box.getSize(size);
 
-      const scale = size.y > 0.001 ? 1.8 / size.y : 1.0;
+      const targetH = cfg.height || 1.75;
+      const scale = size.y > 0.001 ? targetH / size.y : 1.0;
       model.scale.setScalar(scale);
 
       model.updateMatrixWorld(true);
@@ -834,19 +870,13 @@ export class LevelMap {
       box2.getCenter(center2);
       model.position.set(-center2.x, -box2.min.y, -center2.z);
 
-      model.traverse((o) => {
-        if (o.isMesh) {
-          o.frustumCulled = false;
-        }
-      });
-
       const p = gridToWorld(cfg.gx, cfg.gz);
       const container = new THREE.Group();
       container.position.set(p.x + cfg.ox, 0, p.z + cfg.oz);
       container.rotation.y = cfg.rotY;
       container.add(model);
 
-      const shadow = new THREE.Mesh(new THREE.PlaneGeometry(0.95, 0.95), shadowMat);
+      const shadow = new THREE.Mesh(new THREE.PlaneGeometry(0.92, 0.92), shadowMat);
       shadow.rotation.x = -Math.PI / 2;
       shadow.position.y = 0.015;
       container.add(shadow);
@@ -976,7 +1006,7 @@ export class LevelMap {
       label: '后勤撬棍',
       group,
       collected: false,
-      getPrompt: () => '[E] 拾取【后勤撬棍】（可撬开工科一号楼封门木板）'
+      getPrompt: () => '[E] 拾取【后勤撬棍】（可撬开工科1-3号楼封门木板）'
     };
     hit.userData.interactable = obj;
     this.interactables.push(hit);
@@ -1009,7 +1039,7 @@ export class LevelMap {
       label,
       group,
       collected: false,
-      getPrompt: () => `[E] 拾取【${label}】（可刷开开元图书馆典藏室门禁）`
+      getPrompt: () => `[E] 拾取【${label}】（可刷开工科5号楼典藏室门禁）`
     };
     hit.userData.interactable = obj;
     this.interactables.push(hit);

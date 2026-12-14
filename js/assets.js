@@ -35,10 +35,10 @@ const MODEL_IDS = [
 const GLB_MODELS = {
   covered_body: './assets/models/monster/covered_body.glb',
   flashlight_real: './assets/models/flashlight_real.glb',
-  npc_1: './assets/models/npc/suit_clean2.glb',
-  npc_2: './assets/models/npc/suit_clean2.glb',
-  npc_3: './assets/models/npc/suit_clean2.glb',
-  npc_4: './assets/models/npc/suit_clean2.glb'
+  npc_1: './assets/models/npc/npc_zhao.glb',
+  npc_2: './assets/models/npc/npc_zhang.glb',
+  npc_3: './assets/models/npc/npc_li.glb',
+  npc_4: './assets/models/npc/npc_chen.glb'
 };
 
 export class AssetManager {
@@ -200,40 +200,179 @@ export class AssetManager {
 }
 
 /**
- * 生成做旧医院门牌与干涸血渍贴图（低饱和度写实质感）
+ * 绘制河南科技大学标志性紫色校徽徽章（供门牌、导览图与鼎宝铭文复用）
  */
-export function createSignMaterial(text, subText = '', bgColor = '#252f2c', textColor = '#dfd8c3') {
+function drawHaustCrest(ctx, cx, cy, r, strokeColor = '#e2c57e', fillBg = '#431a72') {
+  ctx.save();
+  ctx.translate(cx, cy);
+
+  // 外圈紫色底与双金边
+  ctx.fillStyle = fillBg;
+  ctx.beginPath();
+  ctx.arc(0, 0, r, 0, Math.PI * 2);
+  ctx.fill();
+
+  ctx.strokeStyle = strokeColor;
+  ctx.lineWidth = Math.max(2, r * 0.08);
+  ctx.beginPath();
+  ctx.arc(0, 0, r * 0.94, 0, Math.PI * 2);
+  ctx.stroke();
+
+  ctx.lineWidth = Math.max(1.2, r * 0.04);
+  ctx.beginPath();
+  ctx.arc(0, 0, r * 0.7, 0, Math.PI * 2);
+  ctx.stroke();
+
+  // 内圈居中标志性「河科大古鼎」剪影
+  ctx.fillStyle = strokeColor;
+  ctx.fillRect(-r * 0.34, -r * 0.14, r * 0.68, r * 0.34); // 鼎腹
+  ctx.fillRect(-r * 0.42, -r * 0.22, r * 0.84, r * 0.09); // 鼎沿
+  // 双立耳
+  ctx.strokeStyle = strokeColor;
+  ctx.lineWidth = Math.max(2, r * 0.07);
+  ctx.strokeRect(-r * 0.34, -r * 0.38, r * 0.14, r * 0.17);
+  ctx.strokeRect(r * 0.2, -r * 0.38, r * 0.14, r * 0.17);
+  // 三鼎足
+  ctx.fillRect(-r * 0.3, r * 0.18, r * 0.11, r * 0.24);
+  ctx.fillRect(-r * 0.055, r * 0.18, r * 0.11, r * 0.24);
+  ctx.fillRect(r * 0.19, r * 0.18, r * 0.11, r * 0.24);
+
+  // 1952 字样
+  ctx.fillStyle = strokeColor;
+  ctx.font = `bold ${Math.round(r * 0.22)}px Consolas, serif`;
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  ctx.fillText('1952', 0, r * 0.56);
+
+  ctx.restore();
+}
+
+/**
+ * 生成河南科技大学官方视觉风格门牌（带紫色校徽角标与高辨识金属边框）
+ */
+export function createSignMaterial(text, subText = '', bgColor = '#2b1b42', textColor = '#f4ebd4') {
   const canvas = document.createElement('canvas');
   canvas.width = 512;
   canvas.height = 176;
   const ctx = canvas.getContext('2d');
 
-  ctx.fillStyle = bgColor;
+  // 河科大官方紫底渐变
+  const grad = ctx.createLinearGradient(0, 0, 512, 176);
+  grad.addColorStop(0, bgColor);
+  grad.addColorStop(1, '#1a1029');
+  ctx.fillStyle = grad;
   ctx.fillRect(0, 0, 512, 176);
 
-  ctx.fillStyle = 'rgba(0,0,0,0.25)';
-  for (let i = 0; i < 120; i++) {
-    ctx.fillRect(Math.random() * 512, Math.random() * 176, Math.random() * 18, Math.random() * 5);
+  // 轻微金属拉丝质感
+  ctx.fillStyle = 'rgba(255,255,255,0.035)';
+  for (let y = 0; y < 176; y += 4) {
+    ctx.fillRect(0, y, 512, 1);
   }
-  ctx.strokeStyle = 'rgba(220,210,190,0.42)';
-  ctx.lineWidth = 6;
-  ctx.strokeRect(8, 8, 496, 160);
 
+  // 双层鎏金边框
+  ctx.strokeStyle = 'rgba(226, 197, 126, 0.72)';
+  ctx.lineWidth = 5;
+  ctx.strokeRect(8, 8, 496, 160);
+  ctx.strokeStyle = 'rgba(167, 139, 250, 0.45)';
+  ctx.lineWidth = 2;
+  ctx.strokeRect(16, 16, 480, 144);
+
+  // 左侧河科大紫色校徽
+  drawHaustCrest(ctx, 64, 88, 40, '#e2c57e', '#4c1d95');
+
+  // 居中偏右楼宇正式名称
   ctx.fillStyle = textColor;
-  ctx.font = 'bold 58px "Microsoft YaHei", sans-serif';
+  const fontSize = text.length > 7 ? 42 : 50;
+  ctx.font = `bold ${fontSize}px "Microsoft YaHei", sans-serif`;
   ctx.textAlign = 'center';
   ctx.textBaseline = 'middle';
-  ctx.fillText(text, 256, subText ? 68 : 88);
+  ctx.fillText(text, 292, subText ? 68 : 88);
 
   if (subText) {
-    ctx.fillStyle = 'rgba(220, 214, 195, 0.78)';
-    ctx.font = '24px Consolas, "Microsoft YaHei", monospace';
-    ctx.fillText(subText, 256, 128);
+    ctx.fillStyle = 'rgba(226, 212, 245, 0.85)';
+    ctx.font = '22px Consolas, "Microsoft YaHei", monospace';
+    ctx.fillText(subText, 292, 126);
   }
 
   const tex = new THREE.CanvasTexture(canvas);
   tex.colorSpace = THREE.SRGBColorSpace;
-  return new THREE.MeshStandardMaterial({ map: tex, roughness: 0.72, metalness: 0.15 });
+  return new THREE.MeshStandardMaterial({ map: tex, roughness: 0.58, metalness: 0.22 });
+}
+
+/**
+ * 生成河南科技大学开元校区官方墙面导览牌（写实展示公教1-5、农医教、工科1-6、文科1-2）
+ */
+export function createCampusGuideMaterial(title, subtitle, sections = []) {
+  const canvas = document.createElement('canvas');
+  canvas.width = 768;
+  canvas.height = 512;
+  const ctx = canvas.getContext('2d');
+
+  // 官方深紫底板
+  const bg = ctx.createLinearGradient(0, 0, 0, 512);
+  bg.addColorStop(0, '#2e1650');
+  bg.addColorStop(1, '#180c2e');
+  ctx.fillStyle = bg;
+  ctx.fillRect(0, 0, 768, 512);
+
+  ctx.strokeStyle = '#d4b46a';
+  ctx.lineWidth = 6;
+  ctx.strokeRect(14, 14, 740, 484);
+  ctx.strokeStyle = 'rgba(196, 181, 253, 0.35)';
+  ctx.lineWidth = 2;
+  ctx.strokeRect(24, 24, 720, 464);
+
+  // 顶栏校徽 + 标题
+  drawHaustCrest(ctx, 88, 86, 46, '#e5c678', '#4c1d95');
+
+  ctx.fillStyle = '#f8f0dc';
+  ctx.font = 'bold 38px "Microsoft YaHei", sans-serif';
+  ctx.textAlign = 'left';
+  ctx.textBaseline = 'middle';
+  ctx.fillText(title, 152, 72);
+
+  ctx.fillStyle = '#c4b5fd';
+  ctx.font = '20px Consolas, "Microsoft YaHei", sans-serif';
+  ctx.fillText(subtitle, 152, 110);
+
+  // 分隔线
+  ctx.strokeStyle = 'rgba(212, 180, 106, 0.55)';
+  ctx.lineWidth = 2;
+  ctx.beginPath();
+  ctx.moveTo(42, 148);
+  ctx.lineTo(726, 148);
+  ctx.stroke();
+
+  // 分区建筑名录
+  let y = 186;
+  sections.forEach(([tag, desc]) => {
+    ctx.fillStyle = '#5b21b6';
+    ctx.fillRect(46, y - 16, 154, 34);
+    ctx.strokeStyle = '#d4b46a';
+    ctx.lineWidth = 1.5;
+    ctx.strokeRect(46, y - 16, 154, 34);
+
+    ctx.fillStyle = '#fef3c7';
+    ctx.font = 'bold 20px "Microsoft YaHei", sans-serif';
+    ctx.textAlign = 'center';
+    ctx.fillText(tag, 123, y + 1);
+
+    ctx.fillStyle = '#e9e4f5';
+    ctx.font = '21px "Microsoft YaHei", sans-serif';
+    ctx.textAlign = 'left';
+    ctx.fillText(desc, 218, y + 1);
+    y += 52;
+  });
+
+  // 底部校训
+  ctx.fillStyle = '#d4b46a';
+  ctx.font = 'bold 22px "SimSun", serif';
+  ctx.textAlign = 'center';
+  ctx.fillText('明 德 博 学  ·  日 新 笃 行    |    河 南 科 技 大 学 · 开 元 校 区', 384, 466);
+
+  const tex = new THREE.CanvasTexture(canvas);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  return new THREE.MeshStandardMaterial({ map: tex, roughness: 0.62, metalness: 0.18 });
 }
 
 export function createBloodDecalMaterial(mode = 'splatter', text = '') {
@@ -292,75 +431,166 @@ export function createBloodDecalMaterial(mode = 'splatter', text = '') {
 }
 
 /**
- * 生成河南科技大学「鼎宝」商周青铜饕餮纹与“河科大·鼎宝”铭文贴图
+ * 生成河南科技大学校徽紫「紫金鼎宝」1024×1024 高清浮雕贴图 + 凹凸贴图
+ * 配色紧扣河科大校徽主题紫色（皇家紫铜 + 精工鎏金饕餮云雷纹 + 河科大圆形校徽）
  */
 export function createBronzeDingTexture(isFace = false) {
+  const size = 1024;
   const canvas = document.createElement('canvas');
-  canvas.width = 512;
-  canvas.height = 512;
+  canvas.width = size;
+  canvas.height = size;
   const ctx = canvas.getContext('2d');
 
-  // 古青铜底色（氧化铜绿 + 深青铜渐变）
-  const bg = ctx.createLinearGradient(0, 0, 0, 512);
-  bg.addColorStop(0, '#365446');
-  bg.addColorStop(0.5, '#2b4338');
-  bg.addColorStop(1, '#1f3028');
-  ctx.fillStyle = bg;
-  ctx.fillRect(0, 0, 512, 512);
+  // 同步生成凹凸高度图（用于立体浮雕光影质感）
+  const bumpCanvas = document.createElement('canvas');
+  bumpCanvas.width = size;
+  bumpCanvas.height = size;
+  const bctx = bumpCanvas.getContext('2d');
+  bctx.fillStyle = '#505050';
+  bctx.fillRect(0, 0, size, size);
 
-  // 岁月铜锈斑驳颗粒
-  for (let i = 0; i < 650; i++) {
-    const x = Math.random() * 512;
-    const y = Math.random() * 512;
-    const r = 2 + Math.random() * 10;
-    ctx.fillStyle =
-      Math.random() < 0.5
-        ? `rgba(82, 134, 108, ${0.08 + Math.random() * 0.14})`
-        : `rgba(24, 34, 28, ${0.12 + Math.random() * 0.18})`;
+  // 1. 河科大校徽紫铜金属渐变底色
+  const bg = ctx.createLinearGradient(0, 0, 0, size);
+  bg.addColorStop(0, '#5a2a8c');
+  bg.addColorStop(0.42, '#431c70');
+  bg.addColorStop(0.82, '#311354');
+  bg.addColorStop(1, '#230d3d');
+  ctx.fillStyle = bg;
+  ctx.fillRect(0, 0, size, size);
+
+  // 铸造紫铜锻打微颗粒质感
+  for (let i = 0; i < 1600; i++) {
+    const x = Math.random() * size;
+    const y = Math.random() * size;
+    const r = 1.5 + Math.random() * 8;
+    const isLight = Math.random() < 0.48;
+    ctx.fillStyle = isLight
+      ? `rgba(155, 110, 224, ${0.06 + Math.random() * 0.1})`
+      : `rgba(26, 8, 46, ${0.12 + Math.random() * 0.16})`;
     ctx.beginPath();
     ctx.arc(x, y, r, 0, Math.PI * 2);
     ctx.fill();
+
+    bctx.fillStyle = isLight ? 'rgba(130,130,130,0.18)' : 'rgba(40,40,40,0.18)';
+    bctx.beginPath();
+    bctx.arc(x, y, r * 0.8, 0, Math.PI * 2);
+    bctx.fill();
   }
 
-  // 商周回字云雷纹边框（暗金色浮雕感）
-  ctx.strokeStyle = '#9c834c';
-  ctx.lineWidth = 10;
-  ctx.strokeRect(20, 20, 472, 472);
-  ctx.lineWidth = 4;
-  ctx.strokeRect(38, 38, 436, 436);
+  // 2. 双层商周精雕回字云雷纹框（鎏金高浮雕）
+  const drawReliefRect = (x, y, w, h, lw, col = '#dfc074') => {
+    ctx.strokeStyle = col;
+    ctx.lineWidth = lw;
+    ctx.strokeRect(x, y, w, h);
+    bctx.strokeStyle = '#f0f0f0';
+    bctx.lineWidth = lw;
+    bctx.strokeRect(x, y, w, h);
+  };
+  drawReliefRect(28, 28, size - 56, size - 56, 16, '#dfc074');
+  drawReliefRect(56, 56, size - 112, size - 112, 6, '#c49d4f');
+  drawReliefRect(128, 128, size - 256, size - 256, 5, '#b89044');
 
-  // 上下回纹装饰带
-  ctx.fillStyle = '#8b7442';
-  for (let x = 52; x < 460; x += 36) {
-    ctx.strokeRect(x, 52, 24, 24);
-    ctx.strokeRect(x, 436, 24, 24);
+  // 四周连续回纹浮雕带（商周方鼎经典纹饰）
+  const drawLeiwen = (x, y, s) => {
+    ctx.strokeStyle = '#d4b262';
+    ctx.lineWidth = 4;
+    ctx.strokeRect(x, y, s, s);
+    ctx.strokeRect(x + s * 0.24, y + s * 0.24, s * 0.52, s * 0.52);
+    bctx.strokeStyle = '#dddddd';
+    bctx.lineWidth = 4;
+    bctx.strokeRect(x, y, s, s);
+    bctx.strokeRect(x + s * 0.24, y + s * 0.24, s * 0.52, s * 0.52);
+  };
+  for (let p = 74; p <= size - 126; p += 58) {
+    drawLeiwen(p, 72, 42);
+    drawLeiwen(p, size - 114, 42);
+    drawLeiwen(72, p, 42);
+    drawLeiwen(size - 114, p, 42);
   }
+
+  // 四角乳钉纹（青铜方鼎标志性装饰）
+  const corners = [
+    [156, 156],
+    [size - 156, 156],
+    [156, size - 156],
+    [size - 156, size - 156]
+  ];
+  corners.forEach(([cx, cy]) => {
+    ctx.fillStyle = '#e5c678';
+    ctx.beginPath();
+    ctx.arc(cx, cy, 14, 0, Math.PI * 2);
+    ctx.fill();
+    bctx.fillStyle = '#ffffff';
+    bctx.beginPath();
+    bctx.arc(cx, cy, 14, 0, Math.PI * 2);
+    bctx.fill();
+  });
 
   if (isFace) {
-    // 鼎宝正面：神秘饕餮眉纹 + 底部“河科大 · 1952”青铜铭文
-    ctx.strokeStyle = '#b49758';
-    ctx.lineWidth = 7;
-    ctx.beginPath();
-    ctx.moveTo(96, 150);
-    ctx.quadraticCurveTo(165, 112, 225, 165);
-    ctx.moveTo(416, 150);
-    ctx.quadraticCurveTo(347, 112, 287, 165);
-    ctx.stroke();
+    // 鼎宝正面：精致饕餮卷云眉纹 + 对称夔龙鼻梁浮雕
+    ctx.strokeStyle = '#e8ca7e';
+    ctx.lineWidth = 11;
+    bctx.strokeStyle = '#ffffff';
+    bctx.lineWidth = 11;
+    for (const c of [ctx, bctx]) {
+      c.beginPath();
+      c.moveTo(190, 290);
+      c.bezierCurveTo(280, 200, 385, 225, 462, 310);
+      c.moveTo(834, 290);
+      c.bezierCurveTo(744, 200, 639, 225, 562, 310);
+      c.stroke();
 
-    ctx.fillStyle = '#c5aa6c';
-    ctx.font = 'bold 34px "SimSun", "Noto Serif SC", serif';
+      // 鼻梁中脊云纹
+      c.beginPath();
+      c.moveTo(512, 230);
+      c.lineTo(512, 480);
+      c.stroke();
+    }
+
+    // 腹部下沿嵌入河南科技大学校徽浮雕 + “河科大 · 鼎宝 · 1952”铭文
+    drawHaustCrest(ctx, 512, 742, 72, '#ecd084', '#3b1569');
+    bctx.strokeStyle = '#ffffff';
+    bctx.lineWidth = 8;
+    bctx.beginPath();
+    bctx.arc(512, 742, 70, 0, Math.PI * 2);
+    bctx.stroke();
+
+    ctx.fillStyle = '#f0d690';
+    ctx.font = 'bold 46px "SimSun", "Noto Serif SC", serif';
     ctx.textAlign = 'center';
-    ctx.fillText('河 科 大 · 鼎 宝', 256, 405);
+    ctx.fillText('河 南 科 技 大 学 · 鼎 宝', 512, 862);
+    bctx.fillStyle = '#eeeeee';
+    bctx.font = 'bold 46px "SimSun", "Noto Serif SC", serif';
+    bctx.textAlign = 'center';
+    bctx.fillText('河 南 科 技 大 学 · 鼎 宝', 512, 862);
   } else {
-    // 侧面/背面：青铜饕餮纹与校训暗刻“明德博学 日新笃行”
-    ctx.fillStyle = 'rgba(182, 155, 96, 0.72)';
-    ctx.font = 'bold 44px "SimSun", "Noto Serif SC", serif';
+    // 侧面/背面：正中大型河科大紫色校徽浮雕 + 上下校训“明德博学 / 日新笃行”
+    drawHaustCrest(ctx, 512, 468, 148, '#e8ca7e', '#3b1569');
+    bctx.strokeStyle = '#ffffff';
+    bctx.lineWidth = 12;
+    bctx.beginPath();
+    bctx.arc(512, 468, 146, 0, Math.PI * 2);
+    bctx.stroke();
+
+    ctx.fillStyle = '#ebd088';
+    ctx.font = 'bold 64px "SimSun", "Noto Serif SC", serif';
     ctx.textAlign = 'center';
-    ctx.fillText('明 德 博 学', 256, 225);
-    ctx.fillText('日 新 笃 行', 256, 305);
+    ctx.fillText('明  德  博  学', 512, 250);
+    ctx.fillText('日  新  笃  行', 512, 745);
+
+    bctx.fillStyle = '#f2f2f2';
+    bctx.font = 'bold 64px "SimSun", "Noto Serif SC", serif';
+    bctx.textAlign = 'center';
+    bctx.fillText('明  德  博  学', 512, 250);
+    bctx.fillText('日  新  笃  行', 512, 745);
+
+    ctx.fillStyle = 'rgba(220, 196, 255, 0.8)';
+    ctx.font = 'bold 30px Consolas, serif';
+    ctx.fillText('HAUST · EST. 1952 · KAIYUAN', 512, 822);
   }
 
-  const tex = new THREE.CanvasTexture(canvas);
-  tex.colorSpace = THREE.SRGBColorSpace;
-  return tex;
+  const map = new THREE.CanvasTexture(canvas);
+  map.colorSpace = THREE.SRGBColorSpace;
+  const bumpMap = new THREE.CanvasTexture(bumpCanvas);
+  return { map, bumpMap };
 }

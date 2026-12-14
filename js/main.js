@@ -207,43 +207,43 @@ function renderQuestTracker() {
   let tipHtml = '保命法则：开元门卫室是绝对安全屋！遇青铜【鼎宝】立刻按 <span class="key-badge">F</span> 关手电隐身，它看不到光就会环绕走开！';
 
   if (q.stage === 1) {
-    title = '任务 1/6 · 熟悉开元教学楼';
+    title = '任务 1/6 · 熟悉公教1楼与开元导览';
     items = [
-      { done: q.moved, html: '<span class="key-badge">WASD</span> 移动 · 也可按 <span class="key-badge">E</span> 与门口西装赵处长对话' },
-      { done: q.readFirstNote, html: '到门卫室展示台按 <span class="key-badge">E</span> 阅读《午夜断电通知》' },
-      { done: q.openedLobbyDoor, html: '面对门卫室木门按 <span class="key-badge">E</span> 开门进入教学楼走廊' }
+      { done: q.moved, html: '<span class="key-badge">WASD</span> 移动 · 按 <span class="key-badge">E</span> 与门口保卫处赵处长对话' },
+      { done: q.readFirstNote, html: '到公教1楼展示台按 <span class="key-badge">E</span> 阅读《午夜断电通知》' },
+      { done: q.openedLobbyDoor, html: '推开公教1楼木门进入开元教学楼群连廊' }
     ];
   } else if (q.stage === 2) {
-    title = '任务 2/6 · 搜寻校园关键工具';
+    title = '任务 2/6 · 搜寻公教与工科楼工具';
     items = [
-      { done: inv.key_archive, html: '前往中央 <b>公教一楼 101</b>（可与张主任对话），拾取【教务处钥匙】' },
-      { done: inv.crowbar, html: '前往东南 <b>后勤维修间</b> 展示台，拾取【后勤撬棍】' }
+      { done: inv.key_archive, html: '前往中央 <b>公教2-5号楼</b>（可与张主任对话），拾取【教务处钥匙】' },
+      { done: inv.crowbar, html: '前往东南 <b>工科6号楼·后勤间</b> 展示台，拾取【后勤撬棍】' }
     ];
   } else if (q.stage === 3) {
-    title = '任务 3/6 · 教务档案室与工科楼';
+    title = '任务 3/6 · 公教3楼与工科1-3号楼';
     items = [
-      { done: q.fusesGot.fuse_1, html: '用钥匙开东北 <b>教务处档案室</b>，拾取保险丝 #1' },
-      { done: q.readClue1, html: '阅读档案室建校密码备忘（前半段 19）' },
-      { done: q.fusesGot.fuse_2 && inv.card_403, html: '用撬棍撬开西侧 <b>工科一号楼</b>，拿保险丝 #2 与【河科大一卡通】' }
+      { done: q.fusesGot.fuse_1, html: '用钥匙开东北 <b>公教3楼·教务档案室</b>，拾取保险丝 #1' },
+      { done: q.readClue1, html: '阅读教务档案室建校密码备忘（前半段 19）' },
+      { done: q.fusesGot.fuse_2 && inv.card_403, html: '用撬棍撬开西侧 <b>工科1-3号楼</b>，拿保险丝 #2 与【河科大一卡通】' }
     ];
   } else if (q.stage === 4) {
-    title = '任务 4/6 · 深入开元图书馆';
+    title = '任务 4/6 · 深入工科5号楼典藏室';
     items = [
-      { done: q.fusesGot.fuse_3, html: '刷一卡通进入东侧 <b>图书馆典藏室</b>（可与陈馆长对话），拿保险丝 #3' },
-      { done: q.readClue2, html: '阅读图书馆校史年鉴摘录（获取完整密码 1952）' }
+      { done: q.fusesGot.fuse_3, html: '刷一卡通进入东侧 <b>工科5号楼·典藏室</b>（可与陈老师对话），拿保险丝 #3' },
+      { done: q.readClue2, html: '阅读校史年鉴摘录（获取河科大建校密码 1952）' }
     ];
   } else if (q.stage === 5) {
-    title = '任务 5/6 · 解密校史馆 404 厅';
+    title = '任务 5/6 · 解密校史馆 404 紫金鼎宝厅';
     items = [
-      { done: q.unlocked404, html: '前往东南 <b>校史馆 404</b> 门前，按 <span class="key-badge">E</span> 输入建校密码解锁' },
+      { done: q.unlocked404, html: '前往东南 <b>校史馆 404 厅</b> 门前，按 <span class="key-badge">E</span> 输入 1952 解锁' },
       { done: q.fusesGot.fuse_4, html: '进入校史馆 404 拾取最后一枚保险丝 #4' }
     ];
   } else {
-    title = '任务 6/6 · 合闸供电并逃离教学楼！';
+    title = '任务 6/6 · 工科4-6配电房合闸并逃离！';
     items = [
-      { done: state.powerRestored, html: '前往西北角 <b>开元总配电房</b>（小地图黄点）按 <span class="key-badge">E</span> 合闸' },
-      { done: q.reachedLobbyFinal, html: '逃回西南角 <b>开元门卫室</b>（小地图绿色出口）' },
-      { done: false, html: '对准防爆铁门按 <span class="key-badge">E</span> 逃出生天！' }
+      { done: state.powerRestored, html: '前往西北角 <b>工科4-6号楼·配电房</b>（小地图黄点）按 <span class="key-badge">E</span> 合闸' },
+      { done: q.reachedLobbyFinal, html: '沿连廊逃回西南角 <b>公教1楼·安全值班室</b>（小地图绿色出口）' },
+      { done: false, html: '对准防爆铁门按 <span class="key-badge">E</span> 逃离开元教学楼！' }
     ];
   }
 
@@ -264,13 +264,13 @@ function updateObjectiveUI() {
   updateFlashlightUI();
   updateInventoryUI();
   if (state.powerRestored) {
-    objectiveText.textContent = '目标：紧急出口已通电！立刻逃回入口大厅拉开防爆铁门！';
+    objectiveText.textContent = '目标：紧急出口已通电！立刻逃回【公教1楼·安全值班室】拉开防爆门！';
     objectiveText.style.color = '#e69494';
   } else if (state.fuses >= 4) {
-    objectiveText.textContent = '目标：已集齐 4 枚保险丝！前往西北角【配电房】合闸供电';
+    objectiveText.textContent = '目标：已集齐 4 枚保险丝！前往西北角【工科4-6号楼·配电房】合闸供电';
     objectiveText.style.color = '#ecd9a8';
   } else {
-    objectiveText.textContent = `目标：按左侧分阶段指引解谜，集齐 4 枚主保险丝 (${state.fuses}/4)`;
+    objectiveText.textContent = `目标：探索开元校区教学楼群，集齐 4 枚总闸保险丝 (${state.fuses}/4)`;
     objectiveText.style.color = 'rgba(232, 228, 216, 0.86)';
   }
   renderQuestTracker();
@@ -503,7 +503,7 @@ function handleInteract() {
         showSubtitle(`已收集 ${state.fuses}/4 枚保险丝……走廊里的拖行声越来越近了。`, 4.2);
       } else if (state.fuses === 3) {
         entity.activate(2.4);
-        showSubtitle('还差最后 1 枚保险丝！就在上了密码锁的【404禁闭室】里！', 4.5);
+        showSubtitle('还差最后 1 枚保险丝！就在上了建校年份密码锁的【校史馆 404 厅】里！', 4.5);
       } else if (state.fuses === 4) {
         entity.activate(2.8);
         state.events.ward404PhantomArmed = true;
@@ -548,7 +548,7 @@ function handleInteract() {
       audio.playPowerSwitch(true);
       player.cameraShake = 0.45;
       updateObjectiveUI();
-      showSubtitle('总闸已合！出口防爆门通电了，但巨响彻底激怒了怪物——快逃回入口大厅！', 5.5);
+      showSubtitle('总闸已合！公教1楼出口防爆门已通电，但巨响激怒了紫金鼎宝——快逃回公教1楼！', 5.5);
 
       entity.activate(3.4);
       entity.alertSound(player.pos, 99, true, state.flashlightOn);
@@ -558,7 +558,7 @@ function handleInteract() {
     case 'exit': {
       if (!state.powerRestored) {
         audio.playClick(0.5);
-        showSubtitle('防爆门断电锁死了，必须去西北角【配电房】装入 4 枚保险丝合闸。', 3.5);
+        showSubtitle('防爆门断电锁死了，必须去西北角【工科4-6号楼·配电房】装入 4 枚保险丝合闸。', 3.5);
         return;
       }
       triggerWin();
@@ -598,7 +598,7 @@ function openKeypad(doorObj) {
   state.keypadInput = '';
   document.exitPointerLock?.();
   updateKeypadDisplay();
-  keypadMsg.textContent = '请输入 4 位数字密码（线索在档案室与403病历中）';
+  keypadMsg.textContent = '请输入河南科技大学 4 位建校年份密码（线索在公教3楼档案室与工科5号楼）';
   keypadMsg.style.color = '#a6a298';
   keypadModal.classList.remove('hidden');
   audio.playClick(1.0);
