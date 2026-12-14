@@ -183,67 +183,67 @@ function renderQuestTracker() {
 
   if (q.stage === 1 && q.moved && q.readFirstNote && q.openedLobbyDoor) {
     q.stage = 2;
-    showSubtitle('【进入第 2/6 阶段】先去 401 病房拿【档案室钥匙】，去东侧维修间拿【生锈撬棍】！', 5.0);
+    showSubtitle('【进入第 2/6 阶段】先去公教一楼 101 拿【教务处钥匙】，去后勤维修间拿【后勤撬棍】！', 5.0);
   }
   if (q.stage === 2 && inv.key_archive && inv.crowbar) {
     q.stage = 3;
-    showSubtitle('【进入第 3/6 阶段】工具齐备！现在开锁进入东北角【档案室】并撬开西侧【402观察室】！', 5.0);
+    showSubtitle('【进入第 3/6 阶段】开锁进入东北【教务处档案室】，并撬开西侧【工科一号楼】！', 5.0);
   }
   if (q.stage === 3 && q.fusesGot.fuse_1 && q.fusesGot.fuse_2 && inv.card_403) {
     q.stage = 4;
-    showSubtitle('【进入第 4/6 阶段】刷门卡进入东侧【403诊疗室】，拿保险丝 #3 与密码后半段！', 5.0);
+    showSubtitle('【进入第 4/6 阶段】刷河科大一卡通进入东侧【图书馆典藏室】，找陈馆长拿密码与保险丝！', 5.0);
   }
   if (q.stage === 4 && q.fusesGot.fuse_3 && q.readClue2) {
     q.stage = 5;
-    showSubtitle('【进入第 5/6 阶段】密码线索已齐（0419）！前往东南角【404禁闭室】输入密码解锁！', 5.5);
+    showSubtitle('【进入第 5/6 阶段】建校密码已齐（1952）！前往东南【校史馆 404】输入密码解锁！', 5.5);
   }
   if (q.stage <= 5 && state.fuses >= 4) {
     q.stage = 6;
-    showSubtitle('【最终阶段 6/6】4 枚保险丝全部集齐！冲向西北角【配电房】合闸，再逃回大厅出口！', 5.5);
+    showSubtitle('【最终阶段 6/6】4 枚保险丝集齐！冲向西北【开元总配电房】合闸，再逃回门卫室出口！', 5.5);
   }
 
   let title = '';
   let items = [];
-  let tipHtml = '保命法则：手电无限续航！遇到怪物立刻按 <span class="key-badge">F</span> 关手电即隐身无敌，等它环绕走远再开灯！';
+  let tipHtml = '保命法则：开元门卫室是绝对安全屋！遇青铜【鼎宝】立刻按 <span class="key-badge">F</span> 关手电隐身，它看不到光就会环绕走开！';
 
   if (q.stage === 1) {
-    title = '任务 1/6 · 熟悉环境与线索';
+    title = '任务 1/6 · 熟悉开元教学楼';
     items = [
-      { done: q.moved, html: '<span class="key-badge">WASD</span> 移动脚步 · <span class="key-badge">鼠标</span> 环顾四周' },
-      { done: q.readFirstNote, html: '到大厅展示台按 <span class="key-badge">E</span> 阅读《夜班交接警告》' },
-      { done: q.openedLobbyDoor, html: '面对大厅木门按 <span class="key-badge">E</span> 开门进入 B2 走廊' }
+      { done: q.moved, html: '<span class="key-badge">WASD</span> 移动 · 也可按 <span class="key-badge">E</span> 与门口西装赵处长对话' },
+      { done: q.readFirstNote, html: '到门卫室展示台按 <span class="key-badge">E</span> 阅读《午夜断电通知》' },
+      { done: q.openedLobbyDoor, html: '面对门卫室木门按 <span class="key-badge">E</span> 开门进入教学楼走廊' }
     ];
   } else if (q.stage === 2) {
-    title = '任务 2/6 · 搜寻关键工具';
+    title = '任务 2/6 · 搜寻校园关键工具';
     items = [
-      { done: inv.key_archive, html: '前往中央 <b>401 病房</b> 展示台，拾取【档案室钥匙】' },
-      { done: inv.crowbar, html: '前往东南 <b>东侧维修间</b> 展示台，拾取【生锈撬棍】' }
+      { done: inv.key_archive, html: '前往中央 <b>公教一楼 101</b>（可与张主任对话），拾取【教务处钥匙】' },
+      { done: inv.crowbar, html: '前往东南 <b>后勤维修间</b> 展示台，拾取【后勤撬棍】' }
     ];
   } else if (q.stage === 3) {
-    title = '任务 3/6 · 突破档案室与 402';
+    title = '任务 3/6 · 教务档案室与工科楼';
     items = [
-      { done: q.fusesGot.fuse_1, html: '用钥匙开东北 <b>档案室</b>，拾取保险丝 #1' },
-      { done: q.readClue1, html: '阅读档案室密码备忘（获取密码前半段）' },
-      { done: q.fusesGot.fuse_2 && inv.card_403, html: '用撬棍撬开西侧 <b>402 观察室</b>，拿保险丝 #2 与【403门禁卡】' }
+      { done: q.fusesGot.fuse_1, html: '用钥匙开东北 <b>教务处档案室</b>，拾取保险丝 #1' },
+      { done: q.readClue1, html: '阅读档案室建校密码备忘（前半段 19）' },
+      { done: q.fusesGot.fuse_2 && inv.card_403, html: '用撬棍撬开西侧 <b>工科一号楼</b>，拿保险丝 #2 与【河科大一卡通】' }
     ];
   } else if (q.stage === 4) {
-    title = '任务 4/6 · 深入 403 解剖室';
+    title = '任务 4/6 · 深入开元图书馆';
     items = [
-      { done: q.fusesGot.fuse_3, html: '刷卡进入东侧 <b>403 诊疗室</b>，拾取保险丝 #3' },
-      { done: q.readClue2, html: '阅读 403 诊疗室病历残页（获取密码后半段）' }
+      { done: q.fusesGot.fuse_3, html: '刷一卡通进入东侧 <b>图书馆典藏室</b>（可与陈馆长对话），拿保险丝 #3' },
+      { done: q.readClue2, html: '阅读图书馆校史年鉴摘录（获取完整密码 1952）' }
     ];
   } else if (q.stage === 5) {
-    title = '任务 5/6 · 解密 404 禁闭室';
+    title = '任务 5/6 · 解密校史馆 404 厅';
     items = [
-      { done: q.unlocked404, html: '前往东南 <b>404 禁闭室</b> 门前，按 <span class="key-badge">E</span> 输入 4 位密码解锁' },
-      { done: q.fusesGot.fuse_4, html: '进入 404 禁闭室拾取最后一枚保险丝 #4' }
+      { done: q.unlocked404, html: '前往东南 <b>校史馆 404</b> 门前，按 <span class="key-badge">E</span> 输入建校密码解锁' },
+      { done: q.fusesGot.fuse_4, html: '进入校史馆 404 拾取最后一枚保险丝 #4' }
     ];
   } else {
-    title = '任务 6/6 · 合闸供电与最终逃生！';
+    title = '任务 6/6 · 合闸供电并逃离教学楼！';
     items = [
-      { done: state.powerRestored, html: '前往西北角 <b>配电房</b>（小地图黄点）按 <span class="key-badge">E</span> 合闸' },
-      { done: q.reachedLobbyFinal, html: '逃回西南角 <b>入口大厅</b>（小地图绿色出口）' },
-      { done: false, html: '对准紧急出口防爆铁门按 <span class="key-badge">E</span> 逃出生天！' }
+      { done: state.powerRestored, html: '前往西北角 <b>开元总配电房</b>（小地图黄点）按 <span class="key-badge">E</span> 合闸' },
+      { done: q.reachedLobbyFinal, html: '逃回西南角 <b>开元门卫室</b>（小地图绿色出口）' },
+      { done: false, html: '对准防爆铁门按 <span class="key-badge">E</span> 逃出生天！' }
     ];
   }
 
@@ -369,7 +369,7 @@ function resetGame() {
   questTracker.classList.remove('hidden');
   updateObjectiveUI();
 
-  showSubtitle('防爆铁门在我身后反锁了……先看左侧任务指引：阅读大厅记录，再按 [E] 打开木门探索B2层。', 6.0);
+  showSubtitle('【开元校园广播】……滔滔黄河，巍巍嵩岳，桃李芬芳，根在河洛……（先和门口赵处长对话或阅读通知！）', 6.5);
 }
 
 // === 交互逻辑 ===
@@ -508,6 +508,17 @@ function handleInteract() {
         entity.activate(2.8);
         state.events.ward404PhantomArmed = true;
       }
+      break;
+    }
+
+    case 'npc': {
+      const npc = currentTarget.npcData;
+      openNote({
+        code: `河南科技大学 · ${npc.title}`,
+        date: '人物对话',
+        title: npc.name,
+        body: npc.dialog
+      });
       break;
     }
 
@@ -663,7 +674,7 @@ function triggerWin() {
   const mins = Math.floor(state.playTime / 60);
   const secs = Math.floor(state.playTime % 60);
   document.getElementById('win-stats').textContent =
-    `厚重的防爆铁门在你身后彻底合拢。刺耳的抓挠声被隔绝在地下二层，你怀里紧攥着姐姐那份被涂改过的病历……（逃生耗时：${mins}分${secs}秒）`;
+    `厚重的闸门在你身后轰然合拢，广播里的《河南科技大学校歌》渐渐平息。清晨的微光洒在琴湖水面上——明天早八高数课总算不用迟到了！（逃生耗时：${mins}分${secs}秒）`;
   winScreen.classList.remove('hidden');
   audio.playPowerSwitch(true);
 }
@@ -677,11 +688,11 @@ function updateScriptedHorrorEvents() {
     renderQuestTracker();
   }
 
-  // 1. 刚走出入口大厅进入主走廊时，远处传来真实金属撞击声
+  // 1. 刚走出开元门卫室进入主走廊时，走廊广播响起校歌歌词与远处青铜撞击声
   if (!state.events.firstBangTriggered && gx >= 6 && gz <= 13) {
     state.events.firstBangTriggered = true;
     audio.playDistantBang(gridToWorld(6, 5));
-    showSubtitle('……走廊前面刚才是什么声音？', 3.5);
+    showSubtitle('【开元广播】……踏过商周遗迹，追逐汉唐明月……（远处传来沉重的青铜脚步声！）', 4.5);
   }
 
   // 2. 离开 401 病房或再次经过时，废弃轮椅无声地转向直直对着玩家

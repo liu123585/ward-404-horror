@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>404病房：夜班 | WARD 404</title>
+  <title>河科大夜谭：鼎宝归来 | HAUST NIGHT SHIFT</title>
   <link rel="stylesheet" href="./style.css" />
 </head>
 <body>
@@ -25,10 +25,10 @@
 
   <!-- 游戏内极简 HUD（借鉴《逃生》《失忆症》的克制风格） -->
   <div id="hud" class="hidden">
-    <!-- 左上角复古摄像机/夜班记录时间戳 -->
+    <!-- 左上角河科大开元校区时间戳 -->
     <div class="hud-top-left">
-      <div class="rec-line"><span class="rec-dot"></span><span>B2 ARCHIVE // 1997-11-04</span></div>
-      <div id="objective-text" class="objective">目标：调查B2层，寻找 3 枚保险丝恢复出口供电 (0/3)</div>
+      <div class="rec-line"><span class="rec-dot"></span><span>HAUST KAIYUAN // 开元大道263号 · 1952</span></div>
+      <div id="objective-text" class="objective">目标：探索开元教学楼，集齐 4 枚总闸保险丝逃离 (0/4)</div>
     </div>
 
     <!-- 右上角：《穿越火线》/《绝地求生》风格极简雷达小地图（仅显示顶部 N） -->
@@ -48,9 +48,9 @@
           <span id="flash-status" class="flash-status on">已开启</span>
         </div>
         <div class="inv-row">
-          <span id="inv-key" class="inv-chip">钥匙</span>
+          <span id="inv-key" class="inv-chip">教务钥</span>
           <span id="inv-crowbar" class="inv-chip">撬棍</span>
-          <span id="inv-card" class="inv-chip">403卡</span>
+          <span id="inv-card" class="inv-chip">一卡通</span>
         </div>
       </div>
     </div>
@@ -104,12 +104,12 @@
     </div>
   </div>
 
-  <!-- 404 禁闭室复古电子密码键盘弹窗 -->
+  <!-- 404 校史馆复古电子密码键盘弹窗 -->
   <div id="keypad-modal" class="modal hidden">
     <div class="keypad-box">
-      <div class="keypad-header">WARD 404 · 电子门禁锁</div>
+      <div class="keypad-header">河科大校史馆 404 · 电子门禁锁</div>
       <div id="keypad-display" class="keypad-display">_ _ _ _</div>
-      <div id="keypad-msg" class="keypad-msg">请输入 4 位数字密码（线索在档案室与403病历中）</div>
+      <div id="keypad-msg" class="keypad-msg">请输入河南科技大学 4 位建校年份密码（线索在教务档案与图书馆）</div>
       <div class="keypad-grid">
         <button class="kp-btn" data-key="1">1</button>
         <button class="kp-btn" data-key="2">2</button>
@@ -131,21 +131,21 @@
   <!-- 标题主菜单 / 加载界面 -->
   <div id="title-screen" class="overlay-screen">
     <div class="title-inner">
-      <div class="title-eyebrow">ST. MERCY SANATORIUM · BASEMENT LEVEL 2</div>
-      <h1 class="game-title">404病房：夜班</h1>
+      <div class="title-eyebrow">HENAN UNIVERSITY OF SCIENCE AND TECHNOLOGY · 明德博学 日新笃行</div>
+      <h1 class="game-title">河科大夜谭：鼎宝归来</h1>
       <p class="game-subtitle">
-        1997年11月4日 02:14。你潜入已废弃三年的圣慈疗养院地下二层，寻找失踪姐姐的最后一份病历。<br />
-        身后的防爆铁门刚刚自动落锁，而走廊深处……有什么东西被惊醒了。
+        凌晨 00:15，河南科技大学开元校区教学楼突发断电，广播里悠悠响起了校歌《滔滔黄河，巍巍嵩岳》……<br />
+        出口闸门反锁，而校史馆里的青铜吉祥物「鼎宝」竟然苏醒走了出来，正在逐间巡查滞留教学楼的同学！
       </p>
 
       <div id="loading-box" class="loading-box">
-        <div id="loading-text">正在加载真实扫描贴图、3D场景与空间音频...</div>
+        <div id="loading-text">正在加载开元校区3D场景、西装NPC、青铜鼎宝与校歌广播...</div>
         <div class="loading-track"><div id="loading-bar" class="loading-bar"></div></div>
       </div>
 
       <div id="start-actions" class="start-actions hidden">
-        <button id="btn-start" class="btn-primary">进入地下二层</button>
-        <div class="warning-note">⚠ 强烈建议佩戴耳机并调暗室内灯光游玩。包含突发惊吓（贴脸）与高频闪光。</div>
+        <button id="btn-start" class="btn-primary">进入开元教学楼</button>
+        <div class="warning-note">⚠ 建议佩戴耳机体验午夜校园校歌广播与青铜鼎宝 3D 脚步声（含贴脸惊吓）。</div>
       </div>
 
       <div class="controls-grid">
@@ -182,11 +182,11 @@
   <!-- 死亡结算界面 -->
   <div id="death-screen" class="overlay-screen hidden">
     <div class="modal-card death-card">
-      <div class="signal-lost">SIGNAL LOST // 生命体征中断</div>
-      <h2>它找到了你</h2>
-      <p id="death-tip" class="modal-desc">提示：听到沉重拖行声时，立刻关闭手电筒 [F] 并躲入附近的铁皮储物柜，或反手关门阻挡它的追击。</p>
+      <div class="signal-lost">CAUGHT BY DINGBAO // 午夜滞留被抓获</div>
+      <h2>鼎宝抓住了你</h2>
+      <p id="death-tip" class="modal-desc">提示：开元门卫室是绝对安全屋！在走廊听到沉重青铜脚步声时，立刻按 [F] 关手电筒隐身，或按住 [Alt/C] 静步听声避开它。</p>
       <div class="btn-row">
-        <button id="btn-retry" class="btn-primary">再次尝试</button>
+        <button id="btn-retry" class="btn-primary">重新挑战</button>
       </div>
     </div>
   </div>
@@ -194,13 +194,13 @@
   <!-- 逃生结局界面 -->
   <div id="win-screen" class="overlay-screen hidden">
     <div class="modal-card win-card">
-      <div class="win-eyebrow">ESCAPED // B2 封存区</div>
-      <h2>你逃出了404病房</h2>
+      <div class="win-eyebrow">ESCAPED // 开元大道263号</div>
+      <h2>你成功逃出了开元教学楼！</h2>
       <p id="win-stats" class="modal-desc">
-        厚重的防爆铁门在你身后彻底合拢。刺耳的抓挠声被隔绝在地下二层，你怀里紧攥着姐姐那份被涂改过的病历……
+        厚重的闸门在你身后轰然合拢，广播里的校歌渐渐平息。清晨的微光洒在琴湖水面上——明天早八高数课，总算不用迟到了！
       </p>
       <div class="btn-row">
-        <button id="btn-play-again" class="btn-primary">再次挑战</button>
+        <button id="btn-play-again" class="btn-primary">再来一局</button>
       </div>
     </div>
   </div>

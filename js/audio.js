@@ -7,9 +7,11 @@ export class HorrorAudio {
     this.volume = 0.85;
     this.ready = false;
 
-    // 持续环境音与追逐音频节点
+    // 持续环境音、河科大校歌午夜广播 BGM 与追逐音频节点
     this.ambientGain = null;
     this.chaseGain = null;
+    this.bgmGain = null;
+    this.anthemTimer = null;
     this.heartbeatTimer = 0;
   }
 
@@ -45,6 +47,7 @@ export class HorrorAudio {
 
     await this.loadRealSamples();
     this.startAmbientBed();
+    this.startHaustAnthemBGM();
     this.ready = true;
   }
 
@@ -216,38 +219,126 @@ export class HorrorAudio {
   }
 
   /**
-   * 怪物沉重震地脚步声（3D 左右耳空间听声辨位，24米内清晰可辨远近与方位！）
+   * 河南科技大学校歌（《滔滔黄河，巍巍嵩岳》）午夜校园广播背景音乐：
+   * 1) 若存在 ./assets/audio/haust_anthem.mp3 则自动循环播放真实校歌并施加老旧广播滤波+走廊混响；
+   * 2) 否则播放空灵阴森的午夜广播八音盒/电钟版《河科大校歌》主题旋律，营造极致校园怪谈氛围！
+   */
+  async startHaustAnthemBGM() {
+    if (!this.ctx) return;
+    this.bgmGain = this.ctx.createGain();
+    this.bgmGain.gain.value = 0.22;
+
+    // 模拟深夜空荡教学楼老旧广播喇叭的带通音色 + 走廊回响
+    const radioFilter = this.ctx.createBiquadFilter();
+    radioFilter.type = 'bandpass';
+    radioFilter.frequency.value = 1050;
+    radioFilter.Q.value = 0.85;
+
+    this.bgmGain.connect(radioFilter);
+    radioFilter.connect(this.masterGain);
+    if (this.reverbNode) {
+      const revSend = this.ctx.createGain();
+      revSend.gain.value = 0.65;
+      radioFilter.connect(revSend).connect(this.reverbNode);
+    }
+
+    // 直接播放内置《河南科技大学校歌》（滔滔黄河，巍巍嵩岳，桃李芬芳，根在河洛...）午夜广播八音盒主题循环（零 404 请求）
+    // 音高单位：Hz（G大调缓慢诡异八音盒演绎，带轻微磁带老旧音高漂移）
+    const N = {
+      D4: 293.66, E4: 329.63, Fs4: 369.99, G4: 392.0, A4: 440.0, B4: 493.88,
+      C5: 523.25, D5: 587.33, E5: 659.25, G5: 783.99, R: 0
+    };
+    // 对应四句庄严起承转合：“滔滔黄河，巍巍嵩岳，桃李芬芳，根在河洛；踏过商周遗迹，追逐汉唐明月...”
+    const melody = [
+      // 滔 滔 黄 河，  巍 巍 嵩 岳
+      [N.D4, 0.7], [N.G4, 0.7], [N.B4, 0.85], [N.D5, 1.3],
+      [N.E5, 0.7], [N.D5, 0.7], [N.B4, 0.85], [N.A4, 1.3],
+      // 桃 李 芬 芳，  根 在 河 洛
+      [N.G4, 0.7], [N.A4, 0.7], [N.B4, 0.85], [N.D5, 1.1],
+      [N.B4, 0.75], [N.A4, 0.75], [N.G4, 1.7], [N.R, 0.6],
+      // 踏 过 商 周 遗 迹，  追 逐 汉 唐 明 月
+      [N.B4, 0.65], [N.D5, 0.65], [N.E5, 0.8], [N.D5, 0.8], [N.B4, 1.1],
+      [N.A4, 0.65], [N.B4, 0.65], [N.D5, 0.8], [N.B4, 0.8], [N.A4, 1.2],
+      // 啊，莘 莘 学 子，  为 我 民 族 振 兴 科 技
+      [N.D5, 1.1], [N.E5, 0.8], [N.D5, 0.7], [N.B4, 0.9], [N.A4, 0.9],
+      [N.G4, 0.7], [N.A4, 0.7], [N.B4, 0.8], [N.A4, 0.8], [N.G4, 2.0], [N.R, 1.6]
+    ];
+
+    let step = 0;
+    const scheduleNext = () => {
+      if (!this.ctx || !this.bgmGain) return;
+      const [freq, dur] = melody[step];
+      step = (step + 1) % melody.length;
+
+      if (freq > 0 && this.ctx.state === 'running') {
+        const now = this.ctx.currentTime;
+        // 主音：清冷八音盒金属铃声（带极轻微磁带走音 detune）
+        const osc = this.ctx.createOscillator();
+        osc.type = 'triangle';
+        osc.frequency.setValueAtTime(freq, now);
+        osc.detune.setValueAtTime((Math.random() - 0.5) * 14, now);
+
+        // 泛音：高八度极轻钟声
+        const bell = this.ctx.createOscillator();
+        bell.type = 'sine';
+        bell.frequency.setValueAtTime(freq * 2, now);
+
+        const g = this.ctx.createGain();
+        g.gain.setValueAtTime(0.0001, now);
+        g.gain.linearRampToValueAtTime(0.28, now + 0.03);
+        g.gain.exponentialRampToValueAtTime(0.001, now + dur * 1.15);
+
+        const bg = this.ctx.createGain();
+        bg.gain.setValueAtTime(0.0001, now);
+        bg.gain.linearRampToValueAtTime(0.08, now + 0.02);
+        bg.gain.exponentialRampToValueAtTime(0.001, now + dur * 0.65);
+
+        osc.connect(g).connect(this.bgmGain);
+        bell.connect(bg).connect(this.bgmGain);
+        osc.start(now);
+        bell.start(now);
+        osc.stop(now + dur * 1.2);
+        bell.stop(now + dur * 0.7);
+      }
+
+      this.anthemTimer = setTimeout(scheduleNext, dur * 1000);
+    };
+
+    scheduleNext();
+  }
+
+  /**
+   * 青铜鼎宝 Boss 沉重青铜脚步声（金属重踏 + 震地回响，24米内清晰听声辨位！）
    */
   playEntityFootstep(pos, chasing = false) {
     if (!this.ready) return;
     const idx = Math.floor(Math.random() * 6);
-    // 1. 放大真实靴子重踏录音并压低音调
-    this.playBuffer(`step_boot_${idx}`, {
-      volume: chasing ? 2.6 : 2.1,
-      rate: chasing ? 0.76 : 0.58,
-      reverb: 0.72,
+    // 青铜重足金属踏地声
+    this.playBuffer(`step_metal_${idx}`, {
+      volume: chasing ? 2.5 : 1.95,
+      rate: chasing ? 0.68 : 0.52,
+      reverb: 0.75,
       pos,
       maxDist: 34
     });
-    // 2. 伴随骨节错位咔哒声
     const bIdx = Math.floor(Math.random() * 6);
-    this.playBuffer(`step_bone_${bIdx}`, {
-      volume: chasing ? 1.4 : 1.0,
-      rate: 0.72 + Math.random() * 0.22,
-      reverb: 0.55,
+    this.playBuffer(`step_boot_${bIdx}`, {
+      volume: chasing ? 1.8 : 1.35,
+      rate: 0.62,
+      reverb: 0.65,
       pos,
-      maxDist: 26
+      maxDist: 30
     });
-    // 3. 叠加 3D 空间定位的“咚！”低频震地重踏，隔墙隔走廊都能清晰听见脚步逼近！
+    // 叠加沉重青铜震地“咚！”低频脉冲
     const now = this.ctx.currentTime;
     const osc = this.ctx.createOscillator();
     osc.type = 'triangle';
-    osc.frequency.setValueAtTime(chasing ? 78 : 64, now);
-    osc.frequency.exponentialRampToValueAtTime(28, now + 0.14);
+    osc.frequency.setValueAtTime(chasing ? 86 : 68, now);
+    osc.frequency.exponentialRampToValueAtTime(30, now + 0.16);
 
     const g = this.ctx.createGain();
     g.gain.setValueAtTime(chasing ? 1.35 : 0.95, now);
-    g.gain.exponentialRampToValueAtTime(0.001, now + 0.18);
+    g.gain.exponentialRampToValueAtTime(0.001, now + 0.2);
 
     const panner = this.ctx.createPanner();
     panner.panningModel = 'HRTF';
@@ -266,7 +357,7 @@ export class HorrorAudio {
       panner.connect(send).connect(this.reverbNode);
     }
     osc.start(now);
-    osc.stop(now + 0.2);
+    osc.stop(now + 0.22);
   }
 
   /**

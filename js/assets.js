@@ -33,9 +33,12 @@ const MODEL_IDS = [
 ];
 
 const GLB_MODELS = {
-  zombie_real: './assets/models/monster/zombie_real.glb',
   covered_body: './assets/models/monster/covered_body.glb',
-  flashlight_real: './assets/models/flashlight_real.glb'
+  flashlight_real: './assets/models/flashlight_real.glb',
+  npc_1: './assets/models/npc/Businessman.glb',
+  npc_2: './assets/models/npc/ManInSuit.glb',
+  npc_3: './assets/models/npc/Businessman.glb',
+  npc_4: './assets/models/npc/ManInSuit.glb'
 };
 
 export class AssetManager {
@@ -95,7 +98,7 @@ export class AssetManager {
             if (obj.isMesh) {
               obj.castShadow = false;
               obj.receiveShadow = false;
-              obj.frustumCulled = key !== 'zombie_real';
+              obj.frustumCulled = !key.startsWith('npc_');
               if (obj.material) {
                 obj.material.envMapIntensity = 0.35;
               }
@@ -286,4 +289,78 @@ export function createBloodDecalMaterial(mode = 'splatter', text = '') {
     roughness: 0.45,
     metalness: 0.08
   });
+}
+
+/**
+ * 生成河南科技大学「鼎宝」商周青铜饕餮纹与“河科大·鼎宝”铭文贴图
+ */
+export function createBronzeDingTexture(isFace = false) {
+  const canvas = document.createElement('canvas');
+  canvas.width = 512;
+  canvas.height = 512;
+  const ctx = canvas.getContext('2d');
+
+  // 古青铜底色（氧化铜绿 + 深青铜渐变）
+  const bg = ctx.createLinearGradient(0, 0, 0, 512);
+  bg.addColorStop(0, '#365446');
+  bg.addColorStop(0.5, '#2b4338');
+  bg.addColorStop(1, '#1f3028');
+  ctx.fillStyle = bg;
+  ctx.fillRect(0, 0, 512, 512);
+
+  // 岁月铜锈斑驳颗粒
+  for (let i = 0; i < 650; i++) {
+    const x = Math.random() * 512;
+    const y = Math.random() * 512;
+    const r = 2 + Math.random() * 10;
+    ctx.fillStyle =
+      Math.random() < 0.5
+        ? `rgba(82, 134, 108, ${0.08 + Math.random() * 0.14})`
+        : `rgba(24, 34, 28, ${0.12 + Math.random() * 0.18})`;
+    ctx.beginPath();
+    ctx.arc(x, y, r, 0, Math.PI * 2);
+    ctx.fill();
+  }
+
+  // 商周回字云雷纹边框（暗金色浮雕感）
+  ctx.strokeStyle = '#9c834c';
+  ctx.lineWidth = 10;
+  ctx.strokeRect(20, 20, 472, 472);
+  ctx.lineWidth = 4;
+  ctx.strokeRect(38, 38, 436, 436);
+
+  // 上下回纹装饰带
+  ctx.fillStyle = '#8b7442';
+  for (let x = 52; x < 460; x += 36) {
+    ctx.strokeRect(x, 52, 24, 24);
+    ctx.strokeRect(x, 436, 24, 24);
+  }
+
+  if (isFace) {
+    // 鼎宝正面：神秘饕餮眉纹 + 底部“河科大 · 1952”青铜铭文
+    ctx.strokeStyle = '#b49758';
+    ctx.lineWidth = 7;
+    ctx.beginPath();
+    ctx.moveTo(96, 150);
+    ctx.quadraticCurveTo(165, 112, 225, 165);
+    ctx.moveTo(416, 150);
+    ctx.quadraticCurveTo(347, 112, 287, 165);
+    ctx.stroke();
+
+    ctx.fillStyle = '#c5aa6c';
+    ctx.font = 'bold 34px "SimSun", "Noto Serif SC", serif';
+    ctx.textAlign = 'center';
+    ctx.fillText('河 科 大 · 鼎 宝', 256, 405);
+  } else {
+    // 侧面/背面：青铜饕餮纹与校训暗刻“明德博学 日新笃行”
+    ctx.fillStyle = 'rgba(182, 155, 96, 0.72)';
+    ctx.font = 'bold 44px "SimSun", "Noto Serif SC", serif';
+    ctx.textAlign = 'center';
+    ctx.fillText('明 德 博 学', 256, 225);
+    ctx.fillText('日 新 笃 行', 256, 305);
+  }
+
+  const tex = new THREE.CanvasTexture(canvas);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  return tex;
 }

@@ -1,7 +1,7 @@
 import * as THREE from '../vendor/three.module.min.js';
 import { gridToWorld } from './map.js';
+import { createBronzeDingTexture } from './assets.js';
 
-// 巡逻与主动进房搜查目标点：包含走廊关键节点 + 所有可进入的房间内部中心！
 const CORRIDOR_WAYPOINTS = [
   [6, 2],
   [12, 2],
@@ -12,16 +12,16 @@ const CORRIDOR_WAYPOINTS = [
 ];
 
 const ROOM_CHECK_WAYPOINTS = [
-  { gx: 9, gz: 5, doorKey: null },       // 401 病房内部
-  { gx: 9, gz: 11, doorKey: null },      // 消毒室内部
-  { gx: 2, gz: 10, doorKey: null },      // 西侧观察室内部
-  { gx: 2, gz: 2, doorKey: null },       // 配电房内部
-  { gx: 15, gz: 14, doorKey: null },     // 东侧维修间内部
-  { gx: 15, gz: 2, doorKey: '13,2' },    // 档案室内部（解锁后进房搜查）
-  { gx: 3, gz: 6, doorKey: '5,6' },      // 402 观察室内部（撬开后进房搜查）
-  { gx: 15, gz: 6, doorKey: '13,6' },    // 403 诊疗室内部（刷卡后进房搜查）
-  { gx: 15, gz: 10, doorKey: '13,10' }   // 404 禁闭室内部（密码解锁后进房搜查）
-  // 注：入口值班大厅 (1..4, 13..15) 为绝对安全屋，怪物永远不会进入！
+  { gx: 9, gz: 5, doorKey: null },       // 公教一楼 101
+  { gx: 9, gz: 11, doorKey: null },      // 农医实验楼
+  { gx: 2, gz: 10, doorKey: null },      // 琴湖自习室
+  { gx: 2, gz: 2, doorKey: null },       // 开元总配电房
+  { gx: 15, gz: 14, doorKey: null },     // 后勤维修间
+  { gx: 15, gz: 2, doorKey: '13,2' },    // 教务处档案室（解锁后进房）
+  { gx: 3, gz: 6, doorKey: '5,6' },      // 工科一号楼（撬开后进房）
+  { gx: 15, gz: 6, doorKey: '13,6' },    // 图书馆典藏室（刷一卡通后进房）
+  { gx: 15, gz: 10, doorKey: '13,10' }   // 校史馆 404（密码解锁后进房）
+  // 开元门卫室 (1..4, 13..15) 为绝对安全屋，鼎宝永远无法踏入！
 ];
 
 export class StalkerEntity {
@@ -32,198 +32,298 @@ export class StalkerEntity {
     this.audio = audio;
 
     this.root = new THREE.Group();
-    this.modelPivot = new THREE.Group();
-    this.root.add(this.modelPivot);
+    this.bodyGroup = new THREE.Group();
+    this.root.add(this.bodyGroup);
 
-    this.mixer = null;
-    this.animAction = null;
+    // 青铜鼎宝拟人四肢与表情部位引用
+    this.leftLeg = null;
+    this.rightLeg = null;
+    this.leftKnee = null;
+    this.rightKnee = null;
+    this.leftArm = null;
+    this.rightArm = null;
+    this.leftElbow = null;
+    this.rightElbow = null;
+    this.jawMesh = null;
+    this.eyeMat = null;
     this.faceLight = null;
-    this.auraLight = null;
-    this.modelHeight = 2.18;
-    this.bones = {};
+
     this.walkPhase = 0;
     this.lastStepSign = 1;
-    this.groundSnapFrame = 0;
-    this._tmpVecL = new THREE.Vector3();
-    this._tmpVecR = new THREE.Vector3();
 
-    this.buildRealMonsterModel();
+    this.buildDingbaoBoss();
     this.scene.add(this.root);
 
     this.reset();
   }
 
   /**
-   * 接入 4.45MB 写实骨骼丧尸 (zombie_real.glb) 并提取全部关键骨骼，
-   * 实现《生化危机》经典“佝偻前倾 + 双手前伸耷拉摇晃 + 歪头抽搐 + 血盆大口嘶吼”姿态！
+   * 构建河南科技大学专属「青铜鼎宝」3D Boss：
+   * - 商周青铜方鼎身躯 + 鎏金饕餮云雷纹与“河科大·鼎宝”铭文 + 顶部标志性双立耳
+   * - 正面午夜觉醒版铜铃大眼（平时幽青、追逐血红）与可张合青铜大口
+   * - 两侧强健青铜双臂 + 下方精准贴地 y=0 的双腿双脚（正常迈步走路，绝不浮空、绝不倒立！）
    */
-  buildRealMonsterModel() {
-    const gltf = this.assets.gltfRaw.zombie_real;
-    if (gltf && gltf.scene) {
-      const model = gltf.scene;
-      model.updateMatrixWorld(true);
-      const box = new THREE.Box3().setFromObject(model);
-      const size = new THREE.Vector3();
-      box.getSize(size);
+  buildDingbaoBoss() {
+    const rustNormal = this.assets.materials.rustMetal?.normalMap || null;
+    const faceTex = createBronzeDingTexture(true);
+    const sideTex = createBronzeDingTexture(false);
 
-      const scale = size.y > 0.001 ? this.modelHeight / size.y : 1.0;
-      model.scale.setScalar(scale);
+    const bronzeFaceMat = new THREE.MeshStandardMaterial({
+      map: faceTex,
+      normalMap: rustNormal,
+      normalScale: new THREE.Vector2(0.85, 0.85),
+      roughness: 0.44,
+      metalness: 0.72
+    });
+    const bronzeSideMat = new THREE.MeshStandardMaterial({
+      map: sideTex,
+      normalMap: rustNormal,
+      normalScale: new THREE.Vector2(0.85, 0.85),
+      roughness: 0.46,
+      metalness: 0.72
+    });
+    const bronzeLimbMat = new THREE.MeshStandardMaterial({
+      color: 0x324b3f,
+      normalMap: rustNormal,
+      normalScale: new THREE.Vector2(0.9, 0.9),
+      roughness: 0.42,
+      metalness: 0.78
+    });
+    const bronzeGoldMat = new THREE.MeshStandardMaterial({
+      color: 0xa98d52,
+      normalMap: rustNormal,
+      roughness: 0.34,
+      metalness: 0.86
+    });
+    const darkMouthMat = new THREE.MeshStandardMaterial({
+      color: 0x110808,
+      roughness: 0.9,
+      metalness: 0.1
+    });
 
-      model.updateMatrixWorld(true);
-      const box2 = new THREE.Box3().setFromObject(model);
-      const center2 = new THREE.Vector3();
-      box2.getCenter(center2);
-      model.position.set(-center2.x, -box2.min.y, -center2.z);
+    // === 1. 青铜方鼎主躯干（中心位于 y = 1.24m，高 0.92m，总身高约 2.05m 压迫感十足！） ===
+    const torsoMaterials = [
+      bronzeSideMat, // +X
+      bronzeSideMat, // -X
+      bronzeLimbMat, // +Y 鼎口顶面
+      bronzeLimbMat, // -Y 鼎底
+      bronzeFaceMat, // +Z 正面（朝向移动前方）
+      bronzeSideMat  // -Z 背面
+    ];
+    const dingBody = new THREE.Mesh(new THREE.BoxGeometry(0.92, 0.92, 0.72), torsoMaterials);
+    dingBody.position.set(0, 1.24, 0);
+    this.bodyGroup.add(dingBody);
 
-      const targetBones = [
-        'hips_01',
-        'L_leg_02',
-        'L_knee_03',
-        'L_ankle_04',
-        'L_foot_05',
-        'L_toes_06',
-        'R_leg_07',
-        'R_knee_08',
-        'R_ankle_09',
-        'R_foot_010',
-        'R_toes_011',
-        'spine_012',
-        'chest_013',
-        'L_shoulder_014',
-        'L_arm_015',
-        'L_elbow_016',
-        'L_wrist_017',
-        'R_shoulder_038',
-        'R_arm_039',
-        'R_elbow_040',
-        'R_wrist_041',
-        'neck_061',
-        'head_062',
-        'L_eye_063',
-        'R_eye_064',
-        'jaw_065'
-      ];
+    // 鼎口加厚鎏金折沿（标志性方鼎上沿）
+    const rim = new THREE.Mesh(new THREE.BoxGeometry(1.06, 0.11, 0.86), bronzeGoldMat);
+    rim.position.set(0, 1.72, 0);
+    this.bodyGroup.add(rim);
 
-      model.traverse((obj) => {
-        if (obj.isMesh && obj.material) {
-          obj.frustumCulled = false;
-          // 压暗皮肤底色并增强油腻潮湿反光，在手电光下更有《生化危机》血肉腐败压迫感
-          if (obj.material.color) obj.material.color.multiplyScalar(0.86);
-          if (obj.material.roughness !== undefined) obj.material.roughness = 0.58;
-        }
-        if (targetBones.includes(obj.name)) {
-          this.bones[obj.name] = obj;
-        }
-      });
+    // 鼎口内部幽暗凹槽
+    const innerHollow = new THREE.Mesh(new THREE.BoxGeometry(0.76, 0.04, 0.56), darkMouthMat);
+    innerHollow.position.set(0, 1.77, 0);
+    this.bodyGroup.add(innerHollow);
 
-      // 在真实眼眶骨骼上精准绑定极暗惨白混浊瞳孔微光（黑暗中远远扫到令人毛骨悚然！）
-      const eyeGlowMat = new THREE.MeshBasicMaterial({ color: 0xebe6d2 });
-      const eyeGeo = new THREE.SphereGeometry(0.012 / scale, 8, 8);
-      if (this.bones.L_eye_063) {
-        const eL = new THREE.Mesh(eyeGeo, eyeGlowMat);
-        eL.position.set(0, 0, 0.018 / scale);
-        this.bones.L_eye_063.add(eL);
-      }
-      if (this.bones.R_eye_064) {
-        const eR = new THREE.Mesh(eyeGeo, eyeGlowMat);
-        eR.position.set(0, 0, 0.018 / scale);
-        this.bones.R_eye_064.add(eR);
-      }
+    // 两侧标志性上翘青铜方环「双鼎耳」（一眼认出是鼎宝！）
+    const createEar = (xSign) => {
+      const ear = new THREE.Group();
+      ear.position.set(xSign * 0.42, 1.88, 0);
+      const leftBar = new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.32, 0.08), bronzeGoldMat);
+      leftBar.position.set(0, 0, -0.14);
+      const rightBar = new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.32, 0.08), bronzeGoldMat);
+      rightBar.position.set(0, 0, 0.14);
+      const topBar = new THREE.Mesh(new THREE.BoxGeometry(0.09, 0.09, 0.38), bronzeGoldMat);
+      topBar.position.set(0, 0.14, 0);
+      ear.add(leftBar, rightBar, topBar);
+      return ear;
+    };
+    this.bodyGroup.add(createEar(-1), createEar(1));
 
-      this.modelPivot.add(model);
+    // === 2. 鼎宝午夜觉醒面孔（大眼眶 + 发光铜铃瞳孔 + 可张合青铜巨口） ===
+    this.eyeMat = new THREE.MeshBasicMaterial({ color: 0x9cf0cf });
+    const createEye = (xSign) => {
+      const eyeGroup = new THREE.Group();
+      eyeGroup.position.set(xSign * 0.21, 1.4, 0.37);
+      const socket = new THREE.Mesh(new THREE.TorusGeometry(0.095, 0.026, 10, 20), bronzeGoldMat);
+      const sclera = new THREE.Mesh(new THREE.CircleGeometry(0.088, 16), darkMouthMat);
+      sclera.position.z = 0.005;
+      const pupil = new THREE.Mesh(new THREE.SphereGeometry(0.046, 12, 12), this.eyeMat);
+      pupil.position.z = 0.02;
+      eyeGroup.add(socket, sclera, pupil);
+      return eyeGroup;
+    };
+    this.bodyGroup.add(createEye(-1), createEye(1));
 
-      if (gltf.animations && gltf.animations.length > 0) {
-        this.mixer = new THREE.AnimationMixer(model);
-        this.animAction = this.mixer.clipAction(gltf.animations[0]);
-        this.animAction.play();
-      }
+    // 诡异张合青铜大口 + 锯齿状铜牙
+    this.jawMesh = new THREE.Group();
+    this.jawMesh.position.set(0, 1.12, 0.37);
+    const mouthCavity = new THREE.Mesh(new THREE.BoxGeometry(0.42, 0.16, 0.05), darkMouthMat);
+    this.jawMesh.add(mouthCavity);
+    for (let i = -3; i <= 3; i++) {
+      const tooth = new THREE.Mesh(new THREE.ConeGeometry(0.022, 0.055, 4), bronzeGoldMat);
+      tooth.position.set(i * 0.055, 0.05, 0.02);
+      tooth.rotation.x = Math.PI;
+      this.jawMesh.add(tooth);
     }
+    this.bodyGroup.add(this.jawMesh);
 
-    // 脚底接触阴影贴片（Contact Shadow）：0 性能开销，但彻底消除 3D 人物“远看悬浮在空中”的视觉错觉！
+    // === 3. 拟人化强健青铜双臂（肩 + 上臂 + 肘 + 前臂 + 青铜手掌） ===
+    const createArm = (xSign) => {
+      const shoulder = new THREE.Group();
+      shoulder.position.set(xSign * 0.56, 1.46, 0.02);
+
+      const shoulderBall = new THREE.Mesh(new THREE.SphereGeometry(0.11, 10, 10), bronzeGoldMat);
+      shoulder.add(shoulderBall);
+
+      const upperArm = new THREE.Mesh(new THREE.CylinderGeometry(0.08, 0.068, 0.42, 10), bronzeLimbMat);
+      upperArm.position.y = -0.21;
+      shoulder.add(upperArm);
+
+      const elbow = new THREE.Group();
+      elbow.position.y = -0.42;
+      const elbowJoint = new THREE.Mesh(new THREE.SphereGeometry(0.075, 10, 10), bronzeGoldMat);
+      elbow.add(elbowJoint);
+
+      const foreArm = new THREE.Mesh(new THREE.CylinderGeometry(0.068, 0.056, 0.38, 10), bronzeLimbMat);
+      foreArm.position.y = -0.19;
+      elbow.add(foreArm);
+
+      const hand = new THREE.Mesh(new THREE.BoxGeometry(0.11, 0.15, 0.13), bronzeGoldMat);
+      hand.position.set(0, -0.42, 0.02);
+      elbow.add(hand);
+
+      shoulder.add(elbow);
+      return { shoulder, elbow };
+    };
+    const lArm = createArm(-1);
+    const rArm = createArm(1);
+    this.leftArm = lArm.shoulder;
+    this.leftElbow = lArm.elbow;
+    this.rightArm = rArm.shoulder;
+    this.rightElbow = rArm.elbow;
+    this.bodyGroup.add(this.leftArm, this.rightArm);
+
+    // === 4. 拟人化青铜双腿（髋在 y=0.78 -> 大腿 0.36 -> 膝在 y=0.42 -> 小腿 0.34 -> 脚掌底精确位于 y=0.00！） ===
+    const createLeg = (xSign) => {
+      const hip = new THREE.Group();
+      hip.position.set(xSign * 0.25, 0.78, 0);
+
+      const thigh = new THREE.Mesh(new THREE.CylinderGeometry(0.105, 0.088, 0.36, 10), bronzeLimbMat);
+      thigh.position.y = -0.18;
+      hip.add(thigh);
+
+      const knee = new THREE.Group();
+      knee.position.y = -0.36;
+      const kneeCap = new THREE.Mesh(new THREE.SphereGeometry(0.09, 10, 10), bronzeGoldMat);
+      knee.add(kneeCap);
+
+      const shin = new THREE.Mesh(new THREE.CylinderGeometry(0.085, 0.075, 0.32, 10), bronzeLimbMat);
+      shin.position.y = -0.16;
+      knee.add(shin);
+
+      // 厚实青铜足底（底面严格 y = 0.78 - 0.36 - 0.37 - 0.05 = 0.00m，100% 实打实踩地绝不悬浮！）
+      const foot = new THREE.Mesh(new THREE.BoxGeometry(0.18, 0.1, 0.3), bronzeGoldMat);
+      foot.position.set(0, -0.37, 0.06);
+      knee.add(foot);
+
+      hip.add(knee);
+      return { hip, knee };
+    };
+    const lLeg = createLeg(-1);
+    const rLeg = createLeg(1);
+    this.leftLeg = lLeg.hip;
+    this.leftKnee = lLeg.knee;
+    this.rightLeg = rLeg.hip;
+    this.rightKnee = rLeg.knee;
+    this.root.add(this.leftLeg, this.rightLeg);
+
+    // === 5. 脚底接触阴影贴片（彻底根治 3D 人物悬浮错觉） ===
     const shadowCanvas = document.createElement('canvas');
     shadowCanvas.width = 128;
     shadowCanvas.height = 128;
     const sctx = shadowCanvas.getContext('2d');
-    const sg = sctx.createRadialGradient(64, 64, 8, 64, 64, 60);
-    sg.addColorStop(0, 'rgba(0, 0, 0, 0.78)');
-    sg.addColorStop(0.55, 'rgba(0, 0, 0, 0.42)');
+    const sg = sctx.createRadialGradient(64, 64, 10, 64, 64, 60);
+    sg.addColorStop(0, 'rgba(0, 0, 0, 0.82)');
+    sg.addColorStop(0.55, 'rgba(0, 0, 0, 0.45)');
     sg.addColorStop(1, 'rgba(0, 0, 0, 0)');
     sctx.fillStyle = sg;
     sctx.fillRect(0, 0, 128, 128);
-    const shadowTex = new THREE.CanvasTexture(shadowCanvas);
     const contactShadow = new THREE.Mesh(
-      new THREE.PlaneGeometry(1.25, 1.25),
-      new THREE.MeshBasicMaterial({ map: shadowTex, transparent: true, depthWrite: false })
+      new THREE.PlaneGeometry(1.45, 1.45),
+      new THREE.MeshBasicMaterial({ map: new THREE.CanvasTexture(shadowCanvas), transparent: true, depthWrite: false })
     );
     contactShadow.rotation.x = -Math.PI / 2;
-    contactShadow.position.y = 0.018;
+    contactShadow.position.y = 0.016;
     this.root.add(contactShadow);
 
-    // 贴脸杀专用面部强光（移除常驻 auraLight 省掉 1 盏全屏动态点光源，进一步提帧！）
-    this.faceLight = new THREE.PointLight(0xffe0d6, 0, 4.2);
-    this.faceLight.position.set(0, 1.85, 0.62);
+    // 贴脸杀专用面部强光
+    this.faceLight = new THREE.PointLight(0xffd8c8, 0, 4.4);
+    this.faceLight.position.set(0, 1.38, 0.82);
     this.root.add(this.faceLight);
   }
 
   /**
-   * 实时脚底贴地校正：取左右脚踝/脚掌/脚趾最低点，再扣除脚掌/鞋底厚度 (-0.09m)，
-   * 让双脚结结实实踩在地板 y = 0 上，彻底消除“悬浮走路”感！
+   * 正常自然的人形迈步走路动画（腿部前后交替迈步 + 膝盖自然弯曲 + 手臂摆动 + 鼎身沉重晃动）
    */
-  snapFeetToGround() {
-    const b = this.bones;
-    const candidates = [b.L_toes_06, b.L_foot_05, b.R_toes_011, b.R_foot_010].filter(Boolean);
-    if (candidates.length === 0) return;
+  animateWalk(isMoving, isChasing, time, isJumpscare = false) {
+    if (isJumpscare) {
+      this.eyeMat.color.setHex(0xff2020);
+      this.leftArm.rotation.set(-1.55, 0, 0.25);
+      this.rightArm.rotation.set(-1.55, 0, -0.25);
+      this.leftElbow.rotation.x = -0.35;
+      this.rightElbow.rotation.x = -0.35;
+      this.jawMesh.scale.y = 1.6 + Math.sin(time * 38) * 0.4;
+      this.bodyGroup.rotation.z = (Math.random() - 0.5) * 0.2;
+      return;
+    }
 
-    this.modelPivot.position.y = 0;
-    this.root.updateMatrixWorld(true);
-    let minFootY = Infinity;
-    for (const bone of candidates) {
-      bone.getWorldPosition(this._tmpVecL);
-      if (Number.isFinite(this._tmpVecL.y) && this._tmpVecL.y < minFootY) {
-        minFootY = this._tmpVecL.y;
+    this.eyeMat.color.setHex(isChasing ? 0xff2626 : 0x9cf0cf);
+
+    if (isMoving) {
+      const s = Math.sin(this.walkPhase);
+      const c = Math.cos(this.walkPhase);
+      const legAmp = isChasing ? 0.65 : 0.46;
+
+      // 双腿正常前后交替迈步 + 膝盖抬腿弯曲
+      this.leftLeg.rotation.x = s * legAmp;
+      this.rightLeg.rotation.x = -s * legAmp;
+      this.leftKnee.rotation.x = Math.max(0, -c * 0.55);
+      this.rightKnee.rotation.x = Math.max(0, c * 0.55);
+
+      // 双臂自然甩动（追逐时高举前扑！）
+      if (isChasing) {
+        this.leftArm.rotation.x = -1.25 - s * 0.28;
+        this.rightArm.rotation.x = -1.25 + s * 0.28;
+        this.leftElbow.rotation.x = -0.45;
+        this.rightElbow.rotation.x = -0.45;
+      } else {
+        this.leftArm.rotation.x = -s * 0.48;
+        this.rightArm.rotation.x = s * 0.48;
+        this.leftElbow.rotation.x = -0.32;
+        this.rightElbow.rotation.x = -0.32;
       }
-    }
-    if (Number.isFinite(minFootY)) {
-      // 经 4.2m 全身实机截图精准标定：扣除 0.04m 脚掌厚度，双脚严丝合缝踩在地板表层！
-      const offset = THREE.MathUtils.clamp(-minFootY - 0.04, -1.5, 1.0);
-      this.modelPivot.position.y = offset;
-    }
-  }
 
-  /**
-   * 保留 zombie_real.glb 原生 82 轨道专业骨骼行走动画，
-   * 仅使用安全相对增量 (+=) 放大迈步摆幅、佝偻摇晃与双手前伸，彻底告别站桩滑行且绝不翻腿！
-   */
-  applySafePoseOverlay(time, isMoving, isChasing, isJumpscare = false) {
-    const b = this.bones;
-    const stride = isMoving && !isJumpscare ? Math.sin(this.walkPhase) : 0;
-
-    // 使用相对增量 (+=) 在原生正确坐标系上加大步伐与丧尸佝偻感，绝不破坏原始 Bind Pose！
-    if (isMoving && !isJumpscare) {
-      const amp = isChasing ? 0.36 : 0.24;
-      if (b.L_leg_02) b.L_leg_02.rotation.x += stride * amp;
-      if (b.R_leg_07) b.R_leg_07.rotation.x -= stride * amp;
-      if (b.spine_012) {
-        b.spine_012.rotation.x += isChasing ? 0.16 : 0.1;
-        b.spine_012.rotation.z += stride * 0.08;
-      }
-      if (b.L_arm_015) b.L_arm_015.rotation.x -= (isChasing ? 0.62 : 0.38) + stride * 0.12;
-      if (b.R_arm_039) b.R_arm_039.rotation.x -= (isChasing ? 0.62 : 0.38) - stride * 0.12;
-    }
-
-    if (b.jaw_065 && (isChasing || isJumpscare)) {
-      b.jaw_065.rotation.x += isJumpscare ? 0.35 + Math.sin(time * 36) * 0.1 : 0.22;
-    }
-    if (!isJumpscare) {
-      this.groundSnapFrame = (this.groundSnapFrame + 1) & 1;
-      if (this.groundSnapFrame === 0) {
-        this.snapFeetToGround();
-      }
+      // 鼎身随重步微幅起伏与左右摇摆
+      this.bodyGroup.position.y = Math.abs(s) * 0.045;
+      this.bodyGroup.rotation.z = s * (isChasing ? 0.08 : 0.045);
+      this.bodyGroup.rotation.x = isChasing ? 0.14 : 0.05;
+      this.jawMesh.scale.y = isChasing ? 1.35 + Math.abs(s) * 0.3 : 1.0;
+    } else {
+      this.leftLeg.rotation.x *= 0.85;
+      this.rightLeg.rotation.x *= 0.85;
+      this.leftKnee.rotation.x *= 0.85;
+      this.rightKnee.rotation.x *= 0.85;
+      this.leftArm.rotation.x *= 0.85;
+      this.rightArm.rotation.x *= 0.85;
+      this.bodyGroup.position.y = Math.sin(time * 2.2) * 0.012;
+      this.bodyGroup.rotation.z *= 0.85;
+      this.bodyGroup.rotation.x *= 0.85;
+      this.jawMesh.scale.y = 1.0;
     }
   }
 
   reset() {
-    // 开局直接出生在最东北角走廊尽头 (12, 1)，并立刻开始全图巡逻与推门进房搜查！
+    // 开局直接出生在最东北角走廊尽头 (12, 1)，立刻开始全图巡逻与推门进房搜查！
     const start = gridToWorld(12, 1);
     this.root.position.set(start.x, 0, start.z);
     this.root.visible = true;
@@ -233,11 +333,9 @@ export class StalkerEntity {
     this.aggressiveness = 1;
     this.path = [];
     this.pathTimer = 0.2;
-    this.stepTimer = 0;
     this.lostSightTimer = 0;
     this.investigateTarget = null;
     this.doorBreakTimer = 0;
-    this.currentWaypointIdx = 0;
     this.phantomTimer = 0;
     this.savedPosBeforePhantom = null;
     this.evadeCooldown = 0;
@@ -248,7 +346,6 @@ export class StalkerEntity {
     if (this.state === 'DORMANT') {
       this.state = 'PATROL';
       this.root.visible = true;
-      // 延后到下一寻路周期再规划路径，绝不在玩家拾取钥匙/物品的同一帧跑寻路造成卡顿！
       this.path = [];
       this.pathTimer = 0.25;
     }
@@ -262,7 +359,6 @@ export class StalkerEntity {
     if (dist > radius && !forceChase) return;
 
     this.investigateTarget = worldPos.clone();
-    // 延迟到下一更新周期计算 A* 寻路，避免在按 E 开关门同一帧造成主线程掉帧卡顿
     this.pathTimer = Math.min(this.pathTimer, 0.08);
     if (forceChase && playerFlashlightOn) {
       this.state = 'CHASE';
@@ -272,9 +368,6 @@ export class StalkerEntity {
     }
   }
 
-  /**
-   * 关手电筒瞬间：立刻失去目标并强制环绕巡逻走远！
-   */
   onPlayerFlashlightOff(playerPos) {
     if (this.state === 'DORMANT' || this.state === 'JUMPSCARE') return false;
     const wasTracking = this.state === 'CHASE' || this.state === 'INVESTIGATE';
@@ -296,8 +389,8 @@ export class StalkerEntity {
     for (const r of ROOM_CHECK_WAYPOINTS) {
       if (r.doorKey) {
         const [dx, dz] = r.doorKey.split(',').map(Number);
-        const door = this.map.doors.find((d) => d.gx === dx && d.gz === dz);
-        if (door && door.lockType) continue; // 尚未解锁的门暂不进
+        const door = this.map.doorGridMap.get(`${dx},${dz}`);
+        if (door && door.lockType) continue;
       }
       list.push(gridToWorld(r.gx, r.gz));
     }
@@ -324,14 +417,13 @@ export class StalkerEntity {
 
     this.root.visible = true;
     this.root.position.set(
-      camera.position.x + forward.x * 1.08,
+      camera.position.x + forward.x * 1.15,
       0,
-      camera.position.z + forward.z * 1.08
+      camera.position.z + forward.z * 1.15
     );
     this.root.lookAt(camera.position.x, 0, camera.position.z);
     this.faceLight.intensity = 22;
-    this.faceLight.color.setHex(0xffe0d6);
-    this.phantomTimer = 0.4;
+    this.phantomTimer = 0.42;
     this.audio.playJumpscare(false);
   }
 
@@ -340,7 +432,6 @@ export class StalkerEntity {
       this.pickFarPatrolWaypoint(avoidPos);
       return;
     }
-    // 65% 概率主动推门进入某个已解锁房间内部巡视搜查，35% 概率在主走廊巡游
     const all = this.getAllAccessibleWaypoints();
     const roomOnly = all.slice(CORRIDOR_WAYPOINTS.length);
     const pool = Math.random() < 0.65 && roomOnly.length > 0 ? roomOnly : all;
@@ -350,20 +441,13 @@ export class StalkerEntity {
 
   update(dt, time, playerInfo, onCatchPlayer) {
     if (this.phantomTimer > 0) {
-      if (this.mixer && this.root.visible) {
-        this.mixer.update(dt * 2.2);
-        this.applySafePoseOverlay(time, false, true, true);
-      }
+      this.animateWalk(false, true, time, true);
       this.phantomTimer -= dt;
-      this.modelPivot.rotation.z = (Math.random() - 0.5) * 0.16;
       if (this.phantomTimer <= 0) {
-        this.modelPivot.rotation.z = 0;
+        this.bodyGroup.rotation.z = 0;
         this.faceLight.intensity = 0;
         if (this.savedPosBeforePhantom) {
           this.root.position.copy(this.savedPosBeforePhantom);
-        }
-        if (this.state === 'DORMANT') {
-          this.root.visible = false;
         }
       }
       return { fear: 1.0, isChasing: false };
@@ -378,12 +462,11 @@ export class StalkerEntity {
     const distToPlayer = Math.hypot(pPos.x - pos.x, pPos.z - pos.z);
     if (this.evadeCooldown > 0) this.evadeCooldown -= dt;
 
-    // 判断玩家是否处于第一个房间（入口值班大厅安全屋：gx <= 4 && gz >= 13）
+    // 入口开元门卫室 (gx <= 4 && gz >= 13) 为绝对安全屋
     const pGridX = Math.floor(pPos.x / 2.6);
     const pGridZ = Math.floor(pPos.z / 2.6);
     const playerInSafeRoom = pGridX <= 4 && pGridZ >= 13;
 
-    // 关手电筒 或 退回入口安全屋 = 绝对安全，怪物无法看见、无法进入安全屋，且会转身环绕走远
     const playerHiddenInDark = !playerInfo.flashlightOn || playerInfo.isHiding || playerInSafeRoom;
 
     if (playerHiddenInDark) {
@@ -397,7 +480,7 @@ export class StalkerEntity {
         this.pickFarPatrolWaypoint(pPos);
       }
     } else {
-      const sightRange = 19.5;
+      const sightRange = 19.0;
       const canSeeDirectly = distToPlayer < sightRange && this.map.hasLineOfSight(pos, pPos);
 
       if (canSeeDirectly) {
@@ -405,7 +488,7 @@ export class StalkerEntity {
           this.state = 'CHASE';
           this.audio.playSpotScream(pos);
         }
-        this.lostSightTimer = 6.0 + this.aggressiveness * 1.4;
+        this.lostSightTimer = 6.0 + this.aggressiveness * 1.2;
         this.investigateTarget = pPos.clone();
       } else if (this.state === 'CHASE') {
         this.lostSightTimer -= dt;
@@ -423,7 +506,7 @@ export class StalkerEntity {
 
     this.pathTimer -= dt;
     if (this.pathTimer <= 0) {
-      this.pathTimer = this.state === 'CHASE' ? 0.32 : 0.85;
+      this.pathTimer = this.state === 'CHASE' ? 0.35 : 0.85;
       if ((this.state === 'CHASE' || this.state === 'INVESTIGATE') && this.investigateTarget) {
         this.path = this.map.findPath(pos, this.investigateTarget);
       } else if (this.path.length === 0) {
@@ -431,7 +514,6 @@ export class StalkerEntity {
       }
     }
 
-    // 调优后的真实丧尸压迫步速（比普通步行略快，但绝不像百米飞人那样瞬间秒杀！）
     const speedBase =
       this.state === 'CHASE'
         ? 2.95 + this.aggressiveness * 0.16
@@ -446,7 +528,6 @@ export class StalkerEntity {
       const dz = next.z - pos.z;
       const d = Math.hypot(dx, dz);
 
-      // 怪物走到已解锁但关闭的房门前会主动推开/撞开，但永远不会打开入口安全屋的门 (5,14)！
       const blockingDoor = this.map.doors.find(
         (door) =>
           !door.isOpen &&
@@ -469,7 +550,6 @@ export class StalkerEntity {
         }
       } else {
         this.doorBreakTimer = 0;
-        this.modelPivot.rotation.x = 0;
         if (d < 0.28) {
           this.path.shift();
           if (this.path.length === 0 && this.state === 'INVESTIGATE') {
@@ -492,9 +572,8 @@ export class StalkerEntity {
       }
     }
 
-    // 步态相位推进 + 精准踩地同步触发响亮沉重 3D 脚步声！
     if (moving) {
-      const stepFreq = this.state === 'CHASE' ? 9.2 : 5.0;
+      const stepFreq = this.state === 'CHASE' ? 8.6 : 4.8;
       this.walkPhase += dt * stepFreq;
       const sign = Math.sin(this.walkPhase) >= 0 ? 1 : -1;
       if (sign !== this.lastStepSign) {
@@ -503,32 +582,24 @@ export class StalkerEntity {
       }
     }
 
-    if (this.mixer && this.root.visible) {
-      const animSpeed = this.state === 'CHASE' ? 1.5 : 0.92;
-      this.mixer.update(dt * animSpeed);
-      this.applySafePoseOverlay(time, moving, this.state === 'CHASE', false);
-    }
+    this.animateWalk(moving, this.state === 'CHASE', time, false);
 
     const proximityFear = Math.max(0, 1 - distToPlayer / 16.5);
-    const fear = this.state === 'CHASE' ? Math.max(0.75, proximityFear) : proximityFear * (playerHiddenInDark ? 0.5 : 0.88);
+    const fear = this.state === 'CHASE' ? Math.max(0.75, proximityFear) : proximityFear * (playerHiddenInDark ? 0.45 : 0.85);
     return { fear, isChasing: this.state === 'CHASE' };
   }
 
   /**
-   * 致命贴脸杀：张开血盆大口 + 耷拉双臂猛扑到镜头前 + 强光直打腐烂面孔
+   * 鼎宝贴脸杀：青铜大眼血红骤亮、青铜大口猛张扑到镜头前！
    */
   updateJumpscarePose(camera, dt, progress) {
-    this.modelPivot.position.y = 0;
-    if (this.mixer) {
-      this.mixer.update(dt * 2.5);
-      this.applySafePoseOverlay(progress * 10, false, true, true);
-    }
+    this.animateWalk(false, true, progress * 10, true);
 
     const forward = new THREE.Vector3(0, 0, -1).applyQuaternion(camera.quaternion);
     const right = new THREE.Vector3(1, 0, 0).applyQuaternion(camera.quaternion);
     const up = new THREE.Vector3(0, 1, 0).applyQuaternion(camera.quaternion);
 
-    const dist = 0.82 - Math.min(0.24, progress * 0.3);
+    const dist = 1.05 - Math.min(0.28, progress * 0.35);
     const shakeX = (Math.random() - 0.5) * 0.08;
     const shakeY = (Math.random() - 0.5) * 0.08;
 
@@ -537,12 +608,10 @@ export class StalkerEntity {
       .copy(camera.position)
       .addScaledVector(forward, dist)
       .addScaledVector(right, shakeX)
-      .addScaledVector(up, -1.8 + shakeY);
+      .addScaledVector(up, -1.36 + shakeY);
 
     this.root.lookAt(camera.position.x, this.root.position.y, camera.position.z);
-    this.modelPivot.rotation.z = (Math.random() - 0.5) * 0.24;
-
-    this.faceLight.color.setHex(0xffd4cc);
-    this.faceLight.intensity = 24;
+    this.faceLight.color.setHex(0xffd0c4);
+    this.faceLight.intensity = 26;
   }
 }
