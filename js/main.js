@@ -982,11 +982,11 @@ function animate(now) {
       const handBobX = isMoving ? Math.cos(player.bobPhase * 0.5) * (isSprinting ? 0.022 : 0.009) : 0;
       const handBobY = isMoving ? Math.abs(Math.sin(player.bobPhase)) * (isSprinting ? -0.02 : -0.009) : Math.sin(elapsed * 1.8) * 0.004;
 
-      handGroup.position.set(0.24 + swayX + handBobX, -0.21 + handEquipLift + swayY + handBobY, -0.41);
+      handGroup.position.set(0.22 + swayX + handBobX, -0.19 + handEquipLift + swayY + handBobY, -0.4);
       handGroup.rotation.set(
-        (state.flashlightOn ? 0.04 : -0.18) + swayY * 1.4,
-        0.09 + swayX * 1.8,
-        -0.06 - swayX * 1.2
+        (state.flashlightOn ? 0.05 : -0.22) + swayY * 1.4,
+        0.12 + swayX * 1.8,
+        -0.05 - swayX * 1.2
       );
       if (flashlightLensMat) {
         flashlightLensMat.color.setHex(state.flashlightOn ? 0xfff6dd : 0x222628);
@@ -1266,21 +1266,44 @@ async function bootstrap() {
   levelMap = new LevelMap(scene, assets);
   entity = new StalkerEntity(scene, assets, levelMap, audio);
 
-  // 装配第一人称真实 3D 复古手电筒（Poly Haven vintage_flashlight）
-  const flModel = assets.cloneProp('vintage_flashlight', 0.14);
-  flModel.position.set(0, -0.06, 0);
-  // 禁用视锥剔除避免紧贴镜头被裁切
-  flModel.traverse((o) => {
-    if (o.isMesh) o.frustumCulled = false;
-  });
-  handGroup.add(flModel);
+  // 装配第一人称经典圆柱形真实 3D 强光手电筒 (flashlight_real.glb)
+  // 注意：该模型含 SkinnedMesh，必须直接使用原对象，不能 .clone(true) 否则骨架丢失导致不可见！
+  const flModel = assets.models.flashlight_real;
+  if (flModel) {
+    flModel.updateMatrixWorld(true);
+    const box = new THREE.Box3().setFromObject(flModel);
+    const size = new THREE.Vector3();
+    const center = new THREE.Vector3();
+    box.getSize(size);
+    box.getCenter(center);
 
-  // 手电筒前端亮起灯面（开灯暖白发光 / 关灯熄灭）
-  flashlightLensMat = new THREE.MeshBasicMaterial({ color: 0xfff6dd });
-  const lens = new THREE.Mesh(new THREE.CircleGeometry(0.036, 16), flashlightLensMat);
-  lens.position.set(0, 0.002, -0.148);
-  lens.rotation.y = Math.PI;
-  handGroup.add(lens);
+    // 归一化长度至 0.30 米，旋转长轴对准正前方 -Z
+    const maxLen = Math.max(size.x, size.y, size.z) || 1;
+    const s = 0.3 / maxLen;
+    const holder = new THREE.Group();
+    flModel.position.set(-center.x, -center.y, -center.z);
+    holder.add(flModel);
+    holder.scale.setScalar(s);
+    if (size.x >= size.y && size.x >= size.z) {
+      holder.rotation.y = -Math.PI / 2; // 灯头精准朝向正前方 -Z！
+    } else if (size.y >= size.x && size.y >= size.z) {
+      holder.rotation.x = -Math.PI / 2;
+    }
+    holder.traverse((o) => {
+      if (o.isMesh) {
+        o.frustumCulled = false;
+        if (o.material) {
+          o.material.transparent = false;
+          o.material.opacity = 1.0;
+          if ('transmission' in o.material) o.material.transmission = 0;
+          o.material.roughness = 0.42;
+          o.material.metalness = 0.55;
+          o.material.needsUpdate = true;
+        }
+      }
+    });
+    handGroup.add(holder);
+  }
 
   // GPU Shader 预编译与全场景纹理预热：彻底消灭游玩时第一次转头看到新家具的瞬间卡顿！
   entity.root.visible = true;

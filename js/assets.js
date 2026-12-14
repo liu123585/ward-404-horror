@@ -29,13 +29,13 @@ const MODEL_IDS = [
   'ArmChair_01',
   'desk_lamp_arm_01',
   'wall_clock',
-  'crowbar_01',
-  'vintage_flashlight'
+  'crowbar_01'
 ];
 
 const GLB_MODELS = {
   zombie_real: './assets/models/monster/zombie_real.glb',
-  covered_body: './assets/models/monster/covered_body.glb'
+  covered_body: './assets/models/monster/covered_body.glb',
+  flashlight_real: './assets/models/flashlight_real.glb'
 };
 
 export class AssetManager {
