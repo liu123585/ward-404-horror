@@ -1226,7 +1226,6 @@ document.getElementById('vol-slider').addEventListener('input', (e) => {
 });
 
 function startPlay() {
-  // 必须在用户点击的同步调用栈内立刻请求 PointerLock，不能放在 await 后面！
   titleScreen.classList.add('hidden');
   hud.classList.remove('hidden');
   resetGame();

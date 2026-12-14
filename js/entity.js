@@ -139,6 +139,26 @@ export class StalkerEntity {
       }
     }
 
+    // 脚底接触阴影贴片（Contact Shadow）：0 性能开销，但彻底消除 3D 人物“远看悬浮在空中”的视觉错觉！
+    const shadowCanvas = document.createElement('canvas');
+    shadowCanvas.width = 128;
+    shadowCanvas.height = 128;
+    const sctx = shadowCanvas.getContext('2d');
+    const sg = sctx.createRadialGradient(64, 64, 8, 64, 64, 60);
+    sg.addColorStop(0, 'rgba(0, 0, 0, 0.78)');
+    sg.addColorStop(0.55, 'rgba(0, 0, 0, 0.42)');
+    sg.addColorStop(1, 'rgba(0, 0, 0, 0)');
+    sctx.fillStyle = sg;
+    sctx.fillRect(0, 0, 128, 128);
+    const shadowTex = new THREE.CanvasTexture(shadowCanvas);
+    const contactShadow = new THREE.Mesh(
+      new THREE.PlaneGeometry(1.25, 1.25),
+      new THREE.MeshBasicMaterial({ map: shadowTex, transparent: true, depthWrite: false })
+    );
+    contactShadow.rotation.x = -Math.PI / 2;
+    contactShadow.position.y = 0.018;
+    this.root.add(contactShadow);
+
     // 贴脸杀专用面部强光（移除常驻 auraLight 省掉 1 盏全屏动态点光源，进一步提帧！）
     this.faceLight = new THREE.PointLight(0xffe0d6, 0, 4.2);
     this.faceLight.position.set(0, 1.85, 0.62);
@@ -164,24 +184,37 @@ export class StalkerEntity {
       }
     }
     if (Number.isFinite(minFootY)) {
-      // 骨骼中心位于脚背/脚趾关节处，往下扣 0.09m 脚掌厚度，确保脚底紧贴地面绝不浮空！
-      const offset = THREE.MathUtils.clamp(-minFootY - 0.09, -1.5, 1.0);
+      // 经 4.2m 全身实机截图精准标定：扣除 0.04m 脚掌厚度，双脚严丝合缝踩在地板表层！
+      const offset = THREE.MathUtils.clamp(-minFootY - 0.04, -1.5, 1.0);
       this.modelPivot.position.y = offset;
     }
   }
 
   /**
-   * 100% 保留 zombie_real.glb 原生 82 轨道专业骨骼行走动画（绝不覆盖腿骨/臂骨局部旋转，彻底杜绝腿翻到天上的 Bug！）
-   * 仅做安全的小幅度下巴张嘴增量与脚底贴地校正。
+   * 保留 zombie_real.glb 原生 82 轨道专业骨骼行走动画，
+   * 仅使用安全相对增量 (+=) 放大迈步摆幅、佝偻摇晃与双手前伸，彻底告别站桩滑行且绝不翻腿！
    */
-  applySafePoseOverlay(time, isChasing, isJumpscare = false) {
+  applySafePoseOverlay(time, isMoving, isChasing, isJumpscare = false) {
     const b = this.bones;
-    // 仅在追逐/贴脸时叠加轻微下巴张合与头部微颤（使用 += 增量，不破坏原始 Bind Pose）
+    const stride = isMoving && !isJumpscare ? Math.sin(this.walkPhase) : 0;
+
+    // 使用相对增量 (+=) 在原生正确坐标系上加大步伐与丧尸佝偻感，绝不破坏原始 Bind Pose！
+    if (isMoving && !isJumpscare) {
+      const amp = isChasing ? 0.36 : 0.24;
+      if (b.L_leg_02) b.L_leg_02.rotation.x += stride * amp;
+      if (b.R_leg_07) b.R_leg_07.rotation.x -= stride * amp;
+      if (b.spine_012) {
+        b.spine_012.rotation.x += isChasing ? 0.16 : 0.1;
+        b.spine_012.rotation.z += stride * 0.08;
+      }
+      if (b.L_arm_015) b.L_arm_015.rotation.x -= (isChasing ? 0.62 : 0.38) + stride * 0.12;
+      if (b.R_arm_039) b.R_arm_039.rotation.x -= (isChasing ? 0.62 : 0.38) - stride * 0.12;
+    }
+
     if (b.jaw_065 && (isChasing || isJumpscare)) {
       b.jaw_065.rotation.x += isJumpscare ? 0.35 + Math.sin(time * 36) * 0.1 : 0.22;
     }
     if (!isJumpscare) {
-      // 每 2 帧校准一次脚底贴地，省去一半 80 骨骼世界矩阵重算，显著提升转视角帧率稳定性
       this.groundSnapFrame = (this.groundSnapFrame + 1) & 1;
       if (this.groundSnapFrame === 0) {
         this.snapFeetToGround();
@@ -190,16 +223,16 @@ export class StalkerEntity {
   }
 
   reset() {
-    // 出生在最东北角走廊尽头 (12, 1)，距离西南角入口安全屋最远！
+    // 开局直接出生在最东北角走廊尽头 (12, 1)，并立刻开始全图巡逻与推门进房搜查！
     const start = gridToWorld(12, 1);
     this.root.position.set(start.x, 0, start.z);
-    this.root.visible = false;
+    this.root.visible = true;
     this.faceLight.intensity = 0;
 
-    this.state = 'DORMANT';
-    this.aggressiveness = 0;
+    this.state = 'PATROL';
+    this.aggressiveness = 1;
     this.path = [];
-    this.pathTimer = 0;
+    this.pathTimer = 0.2;
     this.stepTimer = 0;
     this.lostSightTimer = 0;
     this.investigateTarget = null;
@@ -319,7 +352,7 @@ export class StalkerEntity {
     if (this.phantomTimer > 0) {
       if (this.mixer && this.root.visible) {
         this.mixer.update(dt * 2.2);
-        this.applySafePoseOverlay(time, true, true);
+        this.applySafePoseOverlay(time, false, true, true);
       }
       this.phantomTimer -= dt;
       this.modelPivot.rotation.z = (Math.random() - 0.5) * 0.16;
@@ -473,7 +506,7 @@ export class StalkerEntity {
     if (this.mixer && this.root.visible) {
       const animSpeed = this.state === 'CHASE' ? 1.5 : 0.92;
       this.mixer.update(dt * animSpeed);
-      this.applySafePoseOverlay(time, this.state === 'CHASE', false);
+      this.applySafePoseOverlay(time, moving, this.state === 'CHASE', false);
     }
 
     const proximityFear = Math.max(0, 1 - distToPlayer / 16.5);
@@ -488,7 +521,7 @@ export class StalkerEntity {
     this.modelPivot.position.y = 0;
     if (this.mixer) {
       this.mixer.update(dt * 2.5);
-      this.applySafePoseOverlay(progress * 10, true, true);
+      this.applySafePoseOverlay(progress * 10, false, true, true);
     }
 
     const forward = new THREE.Vector3(0, 0, -1).applyQuaternion(camera.quaternion);
