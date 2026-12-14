@@ -1,0 +1,1217 @@
+import * as THREE from '../vendor/three.module.min.js';
+import { AssetManager } from './assets.js';
+import { HorrorAudio } from './audio.js';
+import { LevelMap, LEVEL_GRID, ROOMS_META, CELL, KEYPAD_CODE, gridToWorld, worldToGrid, getRoomAtGrid } from './map.js';
+import { StalkerEntity } from './entity.js';
+
+// === DOM 元素 ===
+const canvas = document.getElementById('game-canvas');
+const hud = document.getElementById('hud');
+const titleScreen = document.getElementById('title-screen');
+const pauseScreen = document.getElementById('pause-screen');
+const deathScreen = document.getElementById('death-screen');
+const winScreen = document.getElementById('win-screen');
+const loadingBox = document.getElementById('loading-box');
+const loadingBar = document.getElementById('loading-bar');
+const loadingText = document.getElementById('loading-text');
+const startActions = document.getElementById('start-actions');
+
+const objectiveText = document.getElementById('objective-text');
+const fuseCountEl = document.getElementById('fuse-count');
+const flashStatusEl = document.getElementById('flash-status');
+const invKeyEl = document.getElementById('inv-key');
+const invCrowbarEl = document.getElementById('inv-crowbar');
+const invCardEl = document.getElementById('inv-card');
+const crosshair = document.getElementById('crosshair');
+const interactPrompt = document.getElementById('interact-prompt');
+const subtitleBox = document.getElementById('subtitle-box');
+const stanceTag = document.getElementById('stance-tag');
+const staminaWrap = document.getElementById('stamina-wrap');
+const staminaBar = document.getElementById('stamina-bar');
+const fearOverlay = document.getElementById('fear-overlay');
+const lockerOverlay = document.getElementById('locker-overlay');
+const jumpscareFlash = document.getElementById('jumpscare-flash');
+const staticNoise = document.getElementById('static-noise');
+
+const noteModal = document.getElementById('note-modal');
+const noteCode = document.getElementById('note-code');
+const noteDate = document.getElementById('note-date');
+const noteTitle = document.getElementById('note-title');
+const noteBody = document.getElementById('note-body');
+const keypadModal = document.getElementById('keypad-modal');
+const keypadDisplay = document.getElementById('keypad-display');
+const keypadMsg = document.getElementById('keypad-msg');
+const questTracker = document.getElementById('quest-tracker');
+const questStageTitle = document.getElementById('quest-stage-title');
+const questList = document.getElementById('quest-list');
+const questTip = document.getElementById('quest-tip');
+const lockHint = document.getElementById('lock-hint');
+const minimapCanvas = document.getElementById('minimap-canvas');
+const minimapCtx = minimapCanvas.getContext('2d');
+
+// === Three.js 核心初始化（极速流畅模式：1.0x 原生分辨率 + 动态降帧保护 + 精简远裁面） ===
+const renderer = new THREE.WebGLRenderer({ canvas, antialias: false, powerPreference: 'high-performance' });
+let currentPixelRatio = Math.min(window.devicePixelRatio, 1.0);
+renderer.setPixelRatio(currentPixelRatio);
+renderer.setSize(window.innerWidth, window.innerHeight);
+renderer.shadowMap.enabled = false;
+renderer.toneMapping = THREE.ACESFilmicToneMapping;
+renderer.toneMappingExposure = 1.2;
+
+const scene = new THREE.Scene();
+scene.background = new THREE.Color(0x050708);
+scene.fog = new THREE.FogExp2(0x06080a, 0.062);
+
+const camera = new THREE.PerspectiveCamera(68, window.innerWidth / window.innerHeight, 0.08, 24);
+scene.add(camera);
+
+// 单束宽光锥强光手电（合并原双 SpotLight 为单束高性能强光，片元计算直降一半！）
+const flashlight = new THREE.SpotLight(0xfff6e5, 82.0, 26, Math.PI / 3.4, 0.62, 1.0);
+flashlight.castShadow = false;
+const flashTarget = new THREE.Object3D();
+scene.add(flashlight);
+scene.add(flashTarget);
+flashlight.target = flashTarget;
+
+const flashFill = new THREE.PointLight(0xe5decb, 2.2, 6.8, 1.05);
+scene.add(flashFill);
+
+// === 核心子系统 ===
+const assets = new AssetManager(renderer);
+const audio = new HorrorAudio();
+let levelMap = null;
+let entity = null;
+
+// === 游戏运行状态 ===
+const state = {
+  mode: 'LOADING', // LOADING | TITLE | PLAYING | NOTE | KEYPAD | PAUSED | JUMPSCARE | DEAD | WIN
+  fuses: 0,
+  powerRestored: false,
+  emergencyLights: false,
+  flashlightOn: true,
+  stamina: 100,
+  exhausted: false,
+  isHiding: false,
+  currentLocker: null,
+  mouseSensitivity: 1.0,
+  playTime: 0,
+  inventory: {
+    key_archive: false,
+    crowbar: false,
+    card_403: false
+  },
+  activeKeypadDoor: null,
+  keypadInput: '',
+  events: {
+    firstBangTriggered: false,
+    wheelchairTurned: false,
+    ward404PhantomArmed: false,
+    ward404PhantomTriggered: false
+  },
+  quest: {
+    stage: 1, // 1:大厅起步 -> 2:找钥匙和撬棍 -> 3:探索档案室与402 -> 4:进入403拿密码 -> 5:解密404 -> 6:配电房合闸与逃生
+    moved: false,
+    readFirstNote: false,
+    openedLobbyDoor: false,
+    fusesGot: { fuse_1: false, fuse_2: false, fuse_3: false, fuse_4: false },
+    readClue1: false,
+    readClue2: false,
+    unlocked404: false,
+    reachedLobbyFinal: false
+  }
+};
+
+// 第一人称控制器变量
+const player = {
+  pos: new THREE.Vector3(),
+  yaw: 0,
+  pitch: 0,
+  eyeHeight: 1.66,
+  bobPhase: 0,
+  stepTimer: 0,
+  swayYaw: 0,
+  swayPitch: 0,
+  cameraShake: 0
+};
+
+const keys = {};
+const raycaster = new THREE.Raycaster();
+const centerNDC = new THREE.Vector2(0, 0);
+let currentTarget = null;
+let subtitleTimer = 0;
+let jumpscareTimer = 0;
+let minimapAccum = 0;
+
+function showSubtitle(text, duration = 4.2) {
+  subtitleBox.textContent = text;
+  subtitleBox.classList.remove('hidden');
+  subtitleTimer = duration;
+}
+
+function updateFlashlightUI() {
+  if (!flashStatusEl) return;
+  if (state.flashlightOn) {
+    flashStatusEl.textContent = '已开启';
+    flashStatusEl.className = 'flash-status on';
+  } else {
+    flashStatusEl.textContent = '隐身中';
+    flashStatusEl.className = 'flash-status off';
+  }
+}
+
+function updateInventoryUI() {
+  invKeyEl?.classList.toggle('owned', state.inventory.key_archive);
+  invCrowbarEl?.classList.toggle('owned', state.inventory.crowbar);
+  invCardEl?.classList.toggle('owned', state.inventory.card_403);
+}
+
+function renderQuestTracker() {
+  const q = state.quest;
+  const inv = state.inventory;
+
+  if (q.stage === 1 && q.moved && q.readFirstNote && q.openedLobbyDoor) {
+    q.stage = 2;
+    showSubtitle('【进入第 2/6 阶段】先去 401 病房拿【档案室钥匙】，去东侧维修间拿【生锈撬棍】！', 5.0);
+  }
+  if (q.stage === 2 && inv.key_archive && inv.crowbar) {
+    q.stage = 3;
+    showSubtitle('【进入第 3/6 阶段】工具齐备！现在开锁进入东北角【档案室】并撬开西侧【402观察室】！', 5.0);
+  }
+  if (q.stage === 3 && q.fusesGot.fuse_1 && q.fusesGot.fuse_2 && inv.card_403) {
+    q.stage = 4;
+    showSubtitle('【进入第 4/6 阶段】刷门卡进入东侧【403诊疗室】，拿保险丝 #3 与密码后半段！', 5.0);
+  }
+  if (q.stage === 4 && q.fusesGot.fuse_3 && q.readClue2) {
+    q.stage = 5;
+    showSubtitle('【进入第 5/6 阶段】密码线索已齐（0419）！前往东南角【404禁闭室】输入密码解锁！', 5.5);
+  }
+  if (q.stage <= 5 && state.fuses >= 4) {
+    q.stage = 6;
+    showSubtitle('【最终阶段 6/6】4 枚保险丝全部集齐！冲向西北角【配电房】合闸，再逃回大厅出口！', 5.5);
+  }
+
+  let title = '';
+  let items = [];
+  let tipHtml = '保命法则：手电无限续航！遇到怪物立刻按 <span class="key-badge">F</span> 关手电即隐身无敌，等它环绕走远再开灯！';
+
+  if (q.stage === 1) {
+    title = '任务 1/6 · 熟悉环境与线索';
+    items = [
+      { done: q.moved, html: '<span class="key-badge">WASD</span> 移动脚步 · <span class="key-badge">鼠标</span> 环顾四周' },
+      { done: q.readFirstNote, html: '到大厅展示台按 <span class="key-badge">E</span> 阅读《夜班交接警告》' },
+      { done: q.openedLobbyDoor, html: '面对大厅木门按 <span class="key-badge">E</span> 开门进入 B2 走廊' }
+    ];
+  } else if (q.stage === 2) {
+    title = '任务 2/6 · 搜寻关键工具';
+    items = [
+      { done: inv.key_archive, html: '前往中央 <b>401 病房</b> 展示台，拾取【档案室钥匙】' },
+      { done: inv.crowbar, html: '前往东南 <b>东侧维修间</b> 展示台，拾取【生锈撬棍】' }
+    ];
+  } else if (q.stage === 3) {
+    title = '任务 3/6 · 突破档案室与 402';
+    items = [
+      { done: q.fusesGot.fuse_1, html: '用钥匙开东北 <b>档案室</b>，拾取保险丝 #1' },
+      { done: q.readClue1, html: '阅读档案室密码备忘（获取密码前半段）' },
+      { done: q.fusesGot.fuse_2 && inv.card_403, html: '用撬棍撬开西侧 <b>402 观察室</b>，拿保险丝 #2 与【403门禁卡】' }
+    ];
+  } else if (q.stage === 4) {
+    title = '任务 4/6 · 深入 403 解剖室';
+    items = [
+      { done: q.fusesGot.fuse_3, html: '刷卡进入东侧 <b>403 诊疗室</b>，拾取保险丝 #3' },
+      { done: q.readClue2, html: '阅读 403 诊疗室病历残页（获取密码后半段）' }
+    ];
+  } else if (q.stage === 5) {
+    title = '任务 5/6 · 解密 404 禁闭室';
+    items = [
+      { done: q.unlocked404, html: '前往东南 <b>404 禁闭室</b> 门前，按 <span class="key-badge">E</span> 输入 4 位密码解锁' },
+      { done: q.fusesGot.fuse_4, html: '进入 404 禁闭室拾取最后一枚保险丝 #4' }
+    ];
+  } else {
+    title = '任务 6/6 · 合闸供电与最终逃生！';
+    items = [
+      { done: state.powerRestored, html: '前往西北角 <b>配电房</b>（小地图黄点）按 <span class="key-badge">E</span> 合闸' },
+      { done: q.reachedLobbyFinal, html: '逃回西南角 <b>入口大厅</b>（小地图绿色出口）' },
+      { done: false, html: '对准紧急出口防爆铁门按 <span class="key-badge">E</span> 逃出生天！' }
+    ];
+  }
+
+  questStageTitle.textContent = title;
+  questList.innerHTML = items
+    .map((it) => `<li class="${it.done ? 'done' : ''}">${it.done ? '✓ ' : '☐ '}${it.html}</li>`)
+    .join('');
+  questTip.innerHTML = tipHtml;
+}
+
+function updateObjectiveUI() {
+  fuseCountEl.textContent = `${state.fuses} / 4`;
+  updateFlashlightUI();
+  updateInventoryUI();
+  if (state.powerRestored) {
+    objectiveText.textContent = '目标：紧急出口已通电！立刻逃回入口大厅拉开防爆铁门！';
+    objectiveText.style.color = '#e69494';
+  } else if (state.fuses >= 4) {
+    objectiveText.textContent = '目标：已集齐 4 枚保险丝！前往西北角【配电房】合闸供电';
+    objectiveText.style.color = '#ecd9a8';
+  } else {
+    objectiveText.textContent = `目标：按左侧分阶段指引解谜，集齐 4 枚主保险丝 (${state.fuses}/4)`;
+    objectiveText.style.color = 'rgba(232, 228, 216, 0.86)';
+  }
+  renderQuestTracker();
+}
+
+function resetGame() {
+  // 重置地图上可拾取物与状态
+  if (levelMap) {
+    for (const d of levelMap.doors) {
+      d.isOpen = false;
+      d.angle = 0;
+      d.targetAngle = 0;
+      d.lockType = d.initialLock;
+      if (d.barricadeGroup) d.barricadeGroup.visible = true;
+      if (d.lockLightMat) {
+        d.lockLightMat.color.setHex(0xcc2222);
+        d.lockLightMat.emissive.setHex(0xcc2222);
+      }
+    }
+    for (const mesh of levelMap.interactables) {
+      const it = mesh.userData.interactable;
+      if (it && (it.type === 'fuse' || it.type === 'item')) {
+        it.collected = false;
+        it.group.visible = true;
+      }
+    }
+    if (levelMap.breakerBox) {
+      levelMap.breakerBox.activated = false;
+      levelMap.breakerBox.lampMat.color.setHex(0xb92222);
+      levelMap.breakerBox.lampMat.emissive.setHex(0xb92222);
+    }
+    if (levelMap.exitIndicatorMat) {
+      levelMap.exitIndicatorMat.color.setHex(0xaa1d1d);
+      levelMap.exitIndicatorMat.emissive.setHex(0xaa1d1d);
+    }
+    if (levelMap.spookyWheelchair) {
+      levelMap.spookyWheelchair.rotation.y = -Math.PI / 2;
+    }
+  }
+
+  const spawn = gridToWorld(2, 14);
+  player.pos.set(spawn.x, 0, spawn.z);
+  player.yaw = -Math.PI / 2; // 朝东面向值班门
+  player.pitch = 0;
+  player.swayYaw = player.yaw;
+  player.swayPitch = 0;
+  player.eyeHeight = 1.66;
+  player.cameraShake = 0;
+  camera.fov = 68;
+  camera.updateProjectionMatrix();
+
+  state.fuses = 0;
+  state.powerRestored = false;
+  state.emergencyLights = false;
+  state.flashlightOn = true;
+  state.stamina = 100;
+  state.exhausted = false;
+  state.isHiding = false;
+  state.currentLocker = null;
+  state.playTime = 0;
+  state.inventory = { key_archive: false, crowbar: false, card_403: false };
+  state.activeKeypadDoor = null;
+  state.keypadInput = '';
+  state.events = {
+    firstBangTriggered: false,
+    wheelchairTurned: false,
+    ward404PhantomArmed: false,
+    ward404PhantomTriggered: false
+  };
+  state.quest = {
+    stage: 1,
+    moved: false,
+    readFirstNote: false,
+    openedLobbyDoor: false,
+    fusesGot: { fuse_1: false, fuse_2: false, fuse_3: false, fuse_4: false },
+    readClue1: false,
+    readClue2: false,
+    unlocked404: false,
+    reachedLobbyFinal: false
+  };
+
+  if (entity) entity.reset();
+
+  lockerOverlay.classList.add('hidden');
+  staticNoise.classList.add('hidden');
+  jumpscareFlash.style.opacity = '0';
+  fearOverlay.style.opacity = '0';
+  deathScreen.classList.add('hidden');
+  winScreen.classList.add('hidden');
+  pauseScreen.classList.add('hidden');
+  noteModal.classList.add('hidden');
+  keypadModal.classList.add('hidden');
+  questTracker.classList.remove('hidden');
+  updateObjectiveUI();
+
+  showSubtitle('防爆铁门在我身后反锁了……先看左侧任务指引：阅读大厅记录，再按 [E] 打开木门探索B2层。', 6.0);
+}
+
+// === 交互逻辑 ===
+function handleInteract() {
+  if (state.mode === 'NOTE') {
+    closeNote();
+    return;
+  }
+  if (state.mode !== 'PLAYING') return;
+
+  // 若正在铁皮柜躲藏，按 E 离开柜子
+  if (state.isHiding && state.currentLocker) {
+    state.isHiding = false;
+    player.pos.set(state.currentLocker.exitPos.x, 0, state.currentLocker.exitPos.z);
+    state.currentLocker = null;
+    lockerOverlay.classList.add('hidden');
+    audio.playDoorSound(true, player.pos);
+    entity.alertSound(player.pos, 9);
+    return;
+  }
+
+  if (!currentTarget) return;
+
+  switch (currentTarget.type) {
+    case 'door': {
+      // 处理各类门锁解谜机制
+      if (currentTarget.lockType === 'key_archive') {
+        if (!state.inventory.key_archive) {
+          audio.playClick(0.5);
+          showSubtitle('档案室的门反锁了！请先去中央【401病房】找到【档案室钥匙】。', 3.6);
+          return;
+        }
+        currentTarget.lockType = null;
+        audio.playClick(1.4);
+        showSubtitle('使用【档案室钥匙】打开了门锁！', 2.8);
+      } else if (currentTarget.lockType === 'crowbar') {
+        if (!state.inventory.crowbar) {
+          audio.playClick(0.5);
+          showSubtitle('门被厚木板钉死了！请先去东南角的【东侧维修间】找【生锈撬棍】。', 3.6);
+          return;
+        }
+        currentTarget.lockType = null;
+        if (currentTarget.barricadeGroup) currentTarget.barricadeGroup.visible = false;
+        audio.playDistantBang(player.pos);
+        showSubtitle('用【生锈撬棍】硬生生撬开了封门木板！巨大的声响惊动了黑暗中的怪物！', 4.2);
+        entity.activate(1.2);
+        entity.alertSound(player.pos, 24, false, state.flashlightOn);
+      } else if (currentTarget.lockType === 'card_403') {
+        if (!state.inventory.card_403) {
+          audio.playClick(0.45);
+          showSubtitle('电子门禁已锁定！请先在【402观察室】找到【403门禁卡】。', 3.6);
+          return;
+        }
+        currentTarget.lockType = null;
+        if (currentTarget.lockLightMat) {
+          currentTarget.lockLightMat.color.setHex(0x42c46b);
+          currentTarget.lockLightMat.emissive.setHex(0x42c46b);
+        }
+        audio.playClick(1.55);
+        showSubtitle('滴——【403门禁卡】验证通过，门禁已解锁！', 3.0);
+      } else if (currentTarget.lockType === 'keypad_404') {
+        openKeypad(currentTarget);
+        return;
+      }
+
+      currentTarget.isOpen = !currentTarget.isOpen;
+      currentTarget.targetAngle = currentTarget.isOpen ? Math.PI * 0.56 : 0;
+      if (!currentTarget.isOpen) {
+        levelMap.pushOutOfDoor(currentTarget, player.pos, 0.44);
+      }
+      if (currentTarget.isOpen && currentTarget.gx === 5 && currentTarget.gz === 14 && !state.quest.openedLobbyDoor) {
+        state.quest.openedLobbyDoor = true;
+        renderQuestTracker();
+      }
+      audio.playDoorSound(currentTarget.isOpen, new THREE.Vector3(currentTarget.wx, 1.2, currentTarget.wz));
+      entity.alertSound(new THREE.Vector3(currentTarget.wx, 0, currentTarget.wz), 11, false, state.flashlightOn);
+      break;
+    }
+
+    case 'item': {
+      if (currentTarget.collected) return;
+      currentTarget.collected = true;
+      currentTarget.group.visible = false;
+      state.inventory[currentTarget.id] = true;
+      audio.playClick(1.35);
+      updateObjectiveUI();
+      showSubtitle(`获得了关键道具：【${currentTarget.label}】！`, 3.2);
+      // 拿到第一个关键工具时让怪物开始苏醒巡逻，拉满前半段紧张感
+      if (currentTarget.id === 'key_archive' || currentTarget.id === 'crowbar') {
+        entity.activate(1);
+      }
+      break;
+    }
+
+    case 'locker': {
+      state.isHiding = true;
+      state.currentLocker = currentTarget;
+      player.yaw = currentTarget.lookYaw;
+      player.pitch = 0;
+      lockerOverlay.classList.remove('hidden');
+      audio.playDoorSound(false, player.pos);
+      if (state.flashlightOn) {
+        showSubtitle('手电筒的光会从柜缝漏出去！按 [F] 关掉手电！', 3.0);
+      }
+      break;
+    }
+
+    case 'fuse': {
+      if (currentTarget.collected) return;
+      currentTarget.collected = true;
+      currentTarget.group.visible = false;
+      state.fuses++;
+      if (currentTarget.id in state.quest.fusesGot) {
+        state.quest.fusesGot[currentTarget.id] = true;
+      }
+      audio.playClick(1.25);
+      updateObjectiveUI();
+
+      if (state.fuses === 1) {
+        state.emergencyLights = true;
+        audio.playPowerSwitch(true);
+        player.cameraShake = 0.25;
+        showSubtitle('应急红灯启动了……那个怪物已经苏醒！记住：遇到它立刻按 [F] 关手电即隐身无敌！', 5.5);
+        entity.activate(1.2);
+        entity.alertSound(player.pos, 18, false, state.flashlightOn);
+      } else if (state.fuses === 2) {
+        entity.activate(1.8);
+        audio.playDistantBang(gridToWorld(12, 8));
+        showSubtitle(`已收集 ${state.fuses}/4 枚保险丝……走廊里的拖行声越来越近了。`, 4.2);
+      } else if (state.fuses === 3) {
+        entity.activate(2.4);
+        showSubtitle('还差最后 1 枚保险丝！就在上了密码锁的【404禁闭室】里！', 4.5);
+      } else if (state.fuses === 4) {
+        entity.activate(2.8);
+        state.events.ward404PhantomArmed = true;
+      }
+      break;
+    }
+
+    case 'note': {
+      if (currentTarget.noteData.id === 'note_1') state.quest.readFirstNote = true;
+      if (currentTarget.noteData.id === 'note_2') state.quest.readClue1 = true;
+      if (currentTarget.noteData.id === 'note_3') state.quest.readClue2 = true;
+      renderQuestTracker();
+      openNote(currentTarget.noteData);
+      break;
+    }
+
+    case 'breaker': {
+      if (currentTarget.activated) return;
+      if (state.fuses < 4) {
+        audio.playClick(0.6);
+        showSubtitle(`保险丝槽还空着，必须集齐 4 枚保险丝（当前 ${state.fuses}/4）。`, 3.2);
+        return;
+      }
+      currentTarget.activated = true;
+      state.powerRestored = true;
+      currentTarget.lampMat.color.setHex(0x42c46b);
+      currentTarget.lampMat.emissive.setHex(0x42c46b);
+      levelMap.exitIndicatorMat.color.setHex(0x42c46b);
+      levelMap.exitIndicatorMat.emissive.setHex(0x42c46b);
+
+      audio.playPowerSwitch(true);
+      player.cameraShake = 0.45;
+      updateObjectiveUI();
+      showSubtitle('总闸已合！出口防爆门通电了，但巨响彻底激怒了怪物——快逃回入口大厅！', 5.5);
+
+      entity.activate(3.4);
+      entity.alertSound(player.pos, 99, true, state.flashlightOn);
+      break;
+    }
+
+    case 'exit': {
+      if (!state.powerRestored) {
+        audio.playClick(0.5);
+        showSubtitle('防爆门断电锁死了，必须去西北角【配电房】装入 4 枚保险丝合闸。', 3.5);
+        return;
+      }
+      triggerWin();
+      break;
+    }
+  }
+}
+
+function openNote(data) {
+  state.mode = 'NOTE';
+  document.exitPointerLock?.();
+  noteCode.textContent = data.code;
+  noteDate.textContent = data.date;
+  noteTitle.textContent = data.title;
+  noteBody.textContent = data.body;
+  noteModal.classList.remove('hidden');
+  audio.playClick(0.9);
+}
+
+function requestLockSafe() {
+  try {
+    const p = canvas.requestPointerLock?.();
+    if (p && typeof p.catch === 'function') p.catch(() => {});
+  } catch (_) {}
+}
+
+function closeNote() {
+  noteModal.classList.add('hidden');
+  state.mode = 'PLAYING';
+  requestLockSafe();
+}
+
+// === 404 电子密码键盘交互 ===
+function openKeypad(doorObj) {
+  state.mode = 'KEYPAD';
+  state.activeKeypadDoor = doorObj;
+  state.keypadInput = '';
+  document.exitPointerLock?.();
+  updateKeypadDisplay();
+  keypadMsg.textContent = '请输入 4 位数字密码（线索在档案室与403病历中）';
+  keypadMsg.style.color = '#a6a298';
+  keypadModal.classList.remove('hidden');
+  audio.playClick(1.0);
+}
+
+function closeKeypad() {
+  keypadModal.classList.add('hidden');
+  state.activeKeypadDoor = null;
+  state.mode = 'PLAYING';
+  requestLockSafe();
+}
+
+function updateKeypadDisplay() {
+  const padded = (state.keypadInput + '____').slice(0, 4).split('').join(' ');
+  keypadDisplay.textContent = padded;
+}
+
+function handleKeypadInput(key) {
+  if (state.mode !== 'KEYPAD') return;
+  if (key === 'CLR') {
+    state.keypadInput = '';
+    audio.playClick(0.7);
+    updateKeypadDisplay();
+    return;
+  }
+  if (key === 'OK') {
+    if (state.keypadInput === KEYPAD_CODE) {
+      const d = state.activeKeypadDoor;
+      if (d) {
+        d.lockType = null;
+        d.isOpen = true;
+        d.targetAngle = Math.PI * 0.56;
+        if (d.lockLightMat) {
+          d.lockLightMat.color.setHex(0x42c46b);
+          d.lockLightMat.emissive.setHex(0x42c46b);
+        }
+      }
+      state.quest.unlocked404 = true;
+      audio.playClick(1.6);
+      audio.playDoorSound(true, player.pos);
+      closeKeypad();
+      renderQuestTracker();
+      showSubtitle('滴——密码正确！404 禁闭室的门缓缓弹开了……', 3.8);
+    } else {
+      audio.playClick(0.35);
+      keypadMsg.textContent = '密码错误！提示：结合档案室（前半段）与 403 诊疗室（后半段）病历。';
+      keypadMsg.style.color = '#e07272';
+      state.keypadInput = '';
+      updateKeypadDisplay();
+    }
+    return;
+  }
+  if (/^[0-9]$/.test(key) && state.keypadInput.length < 4) {
+    state.keypadInput += key;
+    audio.playClick(1.1);
+    updateKeypadDisplay();
+  }
+}
+
+function triggerFatalJumpscare() {
+  state.mode = 'JUMPSCARE';
+  jumpscareTimer = 0;
+  lockerOverlay.classList.add('hidden');
+  hud.classList.add('hidden');
+  audio.playJumpscare(true);
+}
+
+function triggerWin() {
+  state.mode = 'WIN';
+  document.exitPointerLock?.();
+  hud.classList.add('hidden');
+  const mins = Math.floor(state.playTime / 60);
+  const secs = Math.floor(state.playTime % 60);
+  document.getElementById('win-stats').textContent =
+    `厚重的防爆铁门在你身后彻底合拢。刺耳的抓挠声被隔绝在地下二层，你怀里紧攥着姐姐那份被涂改过的病历……（逃生耗时：${mins}分${secs}秒）`;
+  winScreen.classList.remove('hidden');
+  audio.playPowerSwitch(true);
+}
+
+// === 心理恐怖细节脚本（借鉴《P.T.》与《面容》） ===
+function updateScriptedHorrorEvents() {
+  const { gx, gz } = worldToGrid(player.pos.x, player.pos.z);
+  const curRoom = getRoomAtGrid(gx, gz);
+  if (state.quest.stage === 6 && state.powerRestored && curRoom?.id === 'lobby' && !state.quest.reachedLobbyFinal) {
+    state.quest.reachedLobbyFinal = true;
+    renderQuestTracker();
+  }
+
+  // 1. 刚走出入口大厅进入主走廊时，远处传来真实金属撞击声
+  if (!state.events.firstBangTriggered && gx >= 6 && gz <= 13) {
+    state.events.firstBangTriggered = true;
+    audio.playDistantBang(gridToWorld(6, 5));
+    showSubtitle('……走廊前面刚才是什么声音？', 3.5);
+  }
+
+  // 2. 离开 401 病房或再次经过时，废弃轮椅无声地转向直直对着玩家
+  if (!state.events.wheelchairTurned && gx === 9 && gz === 5 && levelMap.spookyWheelchair) {
+    // 当玩家背对轮椅时转向
+    const wcPos = levelMap.spookyWheelchair.position;
+    const toWC = new THREE.Vector3(wcPos.x - player.pos.x, 0, wcPos.z - player.pos.z).normalize();
+    const lookDir = new THREE.Vector3(-Math.sin(player.yaw), 0, -Math.cos(player.yaw));
+    if (toWC.dot(lookDir) < -0.3) {
+      state.events.wheelchairTurned = true;
+      levelMap.spookyWheelchair.lookAt(player.pos.x, 0, player.pos.z);
+      audio.playDoorSound(false, wcPos);
+    }
+  }
+
+  // 3. 在 404 病房拿完第 3 枚保险丝后，只要玩家一转身离开病床方向，触发 0.35 秒高能微贴脸！
+  if (state.events.ward404PhantomArmed && !state.events.ward404PhantomTriggered) {
+    const lookDir = new THREE.Vector3(-Math.sin(player.yaw), 0, -Math.cos(player.yaw));
+    // 玩家朝西/朝北准备出门时触发
+    if (lookDir.x < -0.45 || gx <= 14) {
+      state.events.ward404PhantomTriggered = true;
+      entity.triggerPhantomFlash(camera);
+      player.cameraShake = 0.55;
+      jumpscareFlash.style.opacity = '0.65';
+      setTimeout(() => {
+        jumpscareFlash.style.opacity = '0';
+      }, 140);
+    }
+  }
+}
+
+/**
+ * 渲染《穿越火线》/《绝地求生》风格局部跟随战术雷达：
+ * - 北方向上固定（顶部仅一个 N，无多余 E/S/W 文字）
+ * - 玩家始终居中，周围走廊/房间放大清晰跟随滚动
+ */
+function renderMinimap() {
+  if (!levelMap || !minimapCtx) return;
+  const ctx = minimapCtx;
+  const W = minimapCanvas.width;
+  const H = minimapCanvas.height;
+  const halfW = W / 2;
+  const halfH = H / 2;
+  const cellPx = 20; // 放大局部视野，走廊和门一目了然
+
+  ctx.clearRect(0, 0, W, H);
+  ctx.fillStyle = '#090d10';
+  ctx.fillRect(0, 0, W, H);
+
+  // 玩家世界坐标对应的格坐标（浮点）
+  const pGridX = player.pos.x / CELL;
+  const pGridZ = player.pos.z / CELL;
+
+  ctx.save();
+  // 把地图平移使玩家始终保持在雷达正中心
+  ctx.translate(halfW - pGridX * cellPx, halfH - pGridZ * cellPx);
+
+  // 1. 绘制地面与墙壁
+  for (let z = 0; z < levelMap.rows; z++) {
+    for (let x = 0; x < levelMap.cols; x++) {
+      const cell = LEVEL_GRID[z][x];
+      if (cell === '#') {
+        ctx.fillStyle = '#182024';
+      } else if (cell === 't') {
+        ctx.fillStyle = '#33444b';
+      } else {
+        ctx.fillStyle = '#26343a';
+      }
+      ctx.fillRect(x * cellPx, z * cellPx, cellPx - 0.5, cellPx - 0.5);
+    }
+  }
+
+  // 2. 绘制门（亮绿=开，暗橙=关）
+  for (const d of levelMap.doors) {
+    ctx.fillStyle = d.isOpen ? '#50b575' : '#cf8a3c';
+    if (d.horizontalPass) {
+      ctx.fillRect(d.gx * cellPx + cellPx * 0.35, d.gz * cellPx + 2, cellPx * 0.3, cellPx - 4);
+    } else {
+      ctx.fillRect(d.gx * cellPx + 2, d.gz * cellPx + cellPx * 0.35, cellPx - 4, cellPx * 0.3);
+    }
+  }
+
+  // 3. 关键功能点（极简清晰标记）
+  ctx.fillStyle = '#48c778';
+  for (const l of levelMap.lockers) {
+    ctx.fillRect(l.gx * cellPx + 5, l.gz * cellPx + 5, cellPx - 10, cellPx - 10);
+  }
+  if (levelMap.breakerBox) {
+    ctx.fillStyle = levelMap.breakerBox.activated ? '#48c778' : '#ebb949';
+    ctx.fillRect(levelMap.breakerBox.gx * cellPx + 4, levelMap.breakerBox.gz * cellPx + 4, cellPx - 8, cellPx - 8);
+  }
+  if (levelMap.exitGate) {
+    ctx.fillStyle = state.powerRestored ? '#48c778' : '#e04848';
+    ctx.fillRect(levelMap.exitGate.gx * cellPx + 3, levelMap.exitGate.gz * cellPx + 5, cellPx - 6, cellPx - 8);
+  }
+
+  // 4. 房间简洁名称
+  ctx.font = 'bold 10px "Microsoft YaHei", sans-serif';
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  ctx.fillStyle = 'rgba(235, 238, 232, 0.78)';
+  for (const r of ROOMS_META) {
+    const cx = ((r.x1 + r.x2 + 1) / 2) * cellPx;
+    const cz = ((r.z1 + r.z2 + 1) / 2) * cellPx;
+    ctx.fillText(r.name, cx, cz);
+  }
+
+  ctx.restore();
+
+  // 5. 中心玩家方向箭头 + 视野扇形（始终在雷达中心）
+  const dirX = -Math.sin(player.yaw);
+  const dirZ = -Math.cos(player.yaw);
+  const angle = Math.atan2(dirZ, dirX);
+
+  ctx.save();
+  ctx.translate(halfW, halfH);
+  ctx.beginPath();
+  ctx.moveTo(0, 0);
+  ctx.arc(0, 0, 34, angle - 0.52, angle + 0.52);
+  ctx.closePath();
+  ctx.fillStyle = state.flashlightOn ? 'rgba(255, 240, 180, 0.28)' : 'rgba(180, 215, 225, 0.16)';
+  ctx.fill();
+
+  ctx.rotate(angle);
+  ctx.beginPath();
+  ctx.moveTo(7.5, 0);
+  ctx.lineTo(-5, -4.5);
+  ctx.lineTo(-2.5, 0);
+  ctx.lineTo(-5, 4.5);
+  ctx.closePath();
+  ctx.fillStyle = '#f5f2e6';
+  ctx.fill();
+  ctx.strokeStyle = '#090d10';
+  ctx.lineWidth = 1.2;
+  ctx.stroke();
+  ctx.restore();
+}
+
+// === 主更新循环（含动态帧率保护：若连续低于 40 FPS 自动微降渲染分辨率确保丝滑不卡！） ===
+let lastTime = performance.now();
+let fpsFrames = 0;
+let fpsAccum = 0;
+let autoScaleDone = false;
+
+function animate(now) {
+  requestAnimationFrame(animate);
+  const dt = Math.min(0.05, (now - lastTime) / 1000);
+  lastTime = now;
+  const elapsed = now * 0.001;
+
+  if (state.mode === 'PLAYING' && !autoScaleDone) {
+    fpsFrames++;
+    fpsAccum += dt;
+    if (fpsAccum >= 2.0) {
+      const avgFps = fpsFrames / fpsAccum;
+      if (avgFps < 40 && currentPixelRatio > 0.72) {
+        currentPixelRatio = Math.max(0.72, currentPixelRatio * 0.8);
+        renderer.setPixelRatio(currentPixelRatio);
+        renderer.setSize(window.innerWidth, window.innerHeight);
+      } else {
+        autoScaleDone = true;
+      }
+      fpsFrames = 0;
+      fpsAccum = 0;
+    }
+  }
+
+  if (state.mode === 'PLAYING') {
+    state.playTime += dt;
+
+    // 1. 第一人称移动与物理滑动碰撞（新增耗体力“静步监听”，与奔跑共用同一体力条！）
+    const wantSilentWalk = !!(keys['AltLeft'] || keys['AltRight'] || keys['ControlLeft'] || keys['ControlRight'] || keys['KeyC']) && !state.exhausted && !state.isHiding;
+    const wantSprint = !!(keys['ShiftLeft'] || keys['ShiftRight']) && !wantSilentWalk && !state.exhausted && !state.isHiding;
+
+    let moveX = 0;
+    let moveZ = 0;
+    if (!state.isHiding) {
+      if (keys['KeyW']) moveZ -= 1;
+      if (keys['KeyS']) moveZ += 1;
+      if (keys['KeyA']) moveX -= 1;
+      if (keys['KeyD']) moveX += 1;
+    }
+
+    const isMoving = moveX !== 0 || moveZ !== 0;
+    const isSprinting = isMoving && wantSprint && state.stamina > 1;
+    const isSilentWalking = isMoving && wantSilentWalk && state.stamina > 1;
+
+    if (isSprinting) {
+      state.stamina = Math.max(0, state.stamina - dt * 23);
+      if (state.stamina <= 0) state.exhausted = true;
+    } else if (isSilentWalking) {
+      // 静步监听与奔跑共用同一条体力条（消耗略低于冲刺）
+      state.stamina = Math.max(0, state.stamina - dt * 15);
+      if (state.stamina <= 0) state.exhausted = true;
+    } else {
+      state.stamina = Math.min(100, state.stamina + dt * (isMoving ? 10 : 20));
+      if (state.exhausted && state.stamina >= 25) state.exhausted = false;
+    }
+
+    // 耐力 UI 更新
+    if (state.stamina < 99 || isSilentWalking) {
+      staminaWrap.classList.remove('hidden');
+      staminaBar.style.width = `${state.stamina}%`;
+      staminaBar.classList.toggle('low', state.exhausted || state.stamina < 25);
+    } else {
+      staminaWrap.classList.add('hidden');
+    }
+
+    stanceTag.classList.toggle('hidden', !wantSilentWalk && !state.isHiding);
+    if (state.isHiding) stanceTag.textContent = '铁皮柜内屏息躲藏 [E 出来]';
+    else if (wantSilentWalk) stanceTag.textContent = state.exhausted ? '体力耗尽（恢复中）' : '静步监听（自身无脚步声 · 耗体力）';
+
+    if (isMoving) {
+      const len = Math.hypot(moveX, moveZ);
+      moveX /= len;
+      moveZ /= len;
+
+      const speed = isSprinting ? 5.15 : isSilentWalking ? 2.15 : 3.05;
+      const sin = Math.sin(player.yaw);
+      const cos = Math.cos(player.yaw);
+      const vx = (moveX * cos + moveZ * sin) * speed * dt;
+      const vz = (-moveX * sin + moveZ * cos) * speed * dt;
+
+      // 分轴碰撞滑动，手感丝滑不卡墙
+      if (!levelMap.collides(player.pos.x + vx, player.pos.z, 0.36)) {
+        player.pos.x += vx;
+      }
+      if (!levelMap.collides(player.pos.x, player.pos.z + vz, 0.36)) {
+        player.pos.z += vz;
+      }
+
+      // 头部起伏与真实脚步声（静步监听时完全静音，方便边走边清晰听怪物脚步！）
+      player.bobPhase += dt * (isSprinting ? 13.5 : isSilentWalking ? 5.0 : 8.5);
+      if (!isSilentWalking) {
+        player.stepTimer -= dt;
+        if (player.stepTimer <= 0) {
+          player.stepTimer = isSprinting ? 0.31 : 0.48;
+          const { gx, gz } = worldToGrid(player.pos.x, player.pos.z);
+          const curRoom = getRoomAtGrid(gx, gz);
+          if (state.quest.stage === 6 && state.powerRestored && curRoom?.id === 'lobby' && !state.quest.reachedLobbyFinal) {
+            state.quest.reachedLobbyFinal = true;
+            renderQuestTracker();
+          }
+          const surf = levelMap.isTileCell(gx, gz) ? 'tile' : 'concrete';
+          audio.playPlayerFootstep(surf, isSprinting, false);
+          if (isSprinting) {
+            entity.alertSound(player.pos, 14.5, false, state.flashlightOn);
+          }
+        }
+      }
+    }
+
+    // 高度平滑过渡（站立 / 静步微压低重心 / 躲柜）
+    const targetEye = state.isHiding ? 1.56 : wantSilentWalk ? 1.44 : 1.66;
+    player.eyeHeight += (targetEye - player.eyeHeight) * Math.min(1, dt * 10);
+
+    const bobY = isMoving ? Math.sin(player.bobPhase) * (isSprinting ? 0.065 : isSilentWalking ? 0.014 : 0.032) : Math.sin(elapsed * 1.6) * 0.008;
+    const bobX = isMoving ? Math.cos(player.bobPhase * 0.5) * (isSprinting ? 0.035 : isSilentWalking ? 0.006 : 0.014) : 0;
+
+    if (state.isHiding && state.currentLocker) {
+      camera.position.set(
+        state.currentLocker.hidePos.x,
+        state.currentLocker.hidePos.y + Math.sin(elapsed * 2.1) * 0.006,
+        state.currentLocker.hidePos.z
+      );
+    } else {
+      camera.position.set(player.pos.x + bobX, player.eyeHeight + bobY, player.pos.z);
+    }
+
+    // 摄像机震动衰减
+    let shakePitch = 0;
+    let shakeYaw = 0;
+    if (player.cameraShake > 0) {
+      player.cameraShake = Math.max(0, player.cameraShake - dt * 1.6);
+      shakePitch = (Math.random() - 0.5) * player.cameraShake * 0.14;
+      shakeYaw = (Math.random() - 0.5) * player.cameraShake * 0.14;
+    }
+
+    camera.rotation.order = 'YXZ';
+    camera.rotation.y = player.yaw + shakeYaw;
+    camera.rotation.x = player.pitch + shakePitch;
+
+    // 2. 手电筒惯性滞后 Sway（无限续航，随时开关无电量焦虑！）
+    player.swayYaw += (player.yaw - player.swayYaw) * Math.min(1, dt * 11);
+    player.swayPitch += (player.pitch - player.swayPitch) * Math.min(1, dt * 11);
+
+    const flashDir = new THREE.Vector3(0, 0, -1).applyEuler(new THREE.Euler(player.swayPitch, player.swayYaw, 0, 'YXZ'));
+    flashlight.position.copy(camera.position).addScaledVector(flashDir, 0.14);
+    flashTarget.position.copy(camera.position).addScaledVector(flashDir, 8.0);
+    flashFill.position.copy(camera.position);
+
+    // 3. 更新 3D 音频听者位置
+    const camFwd = new THREE.Vector3(0, 0, -1).applyQuaternion(camera.quaternion);
+    const camUp = new THREE.Vector3(0, 1, 0).applyQuaternion(camera.quaternion);
+    audio.updateListener(camera.position, camFwd, camUp);
+
+    // 4. 更新追猎者 AI 与恐惧压迫感
+    const aiRes = entity.update(
+      dt,
+      elapsed,
+      {
+        position: state.isHiding && state.currentLocker ? state.currentLocker.hidePos : player.pos,
+        flashlightOn: state.flashlightOn,
+        isHiding: state.isHiding
+      },
+      triggerFatalJumpscare
+    );
+
+    // 手电筒保持稳定常亮，不再闪烁干扰视觉
+    flashlight.intensity = state.flashlightOn ? 82.0 : 0;
+    flashFill.intensity = state.flashlightOn ? 2.2 : 0.24;
+
+    // 更新地图门动画与动态光源裁剪（仅启用玩家附近最近 4 盏灯）
+    levelMap.update(dt, elapsed, state.emergencyLights, aiRes.fear, camera.position);
+
+    // 更新心跳声、追逐弦乐与暗红恐惧边缘
+    audio.updateTension(dt, aiRes.fear, aiRes.isChasing);
+    const pulse = 0.72 + 0.28 * Math.sin(elapsed * (aiRes.isChasing ? 11 : 5));
+    fearOverlay.style.opacity = (aiRes.fear * pulse * 0.92).toFixed(3);
+
+    // 5. 射线检测可交互物体
+    if (state.isHiding) {
+      currentTarget = null;
+      crosshair.classList.remove('active');
+      interactPrompt.textContent = '[E] 离开铁皮柜';
+      interactPrompt.classList.remove('hidden');
+    } else {
+      raycaster.setFromCamera(centerNDC, camera);
+      raycaster.far = 2.85;
+      const hits = raycaster.intersectObjects(levelMap.interactables, false);
+      let found = null;
+      for (const h of hits) {
+        const obj = h.object.userData.interactable;
+        if (obj && !obj.collected) {
+          found = obj;
+          break;
+        }
+      }
+      currentTarget = found;
+      if (found) {
+        crosshair.classList.add('active');
+        interactPrompt.textContent = found.getPrompt(state);
+        interactPrompt.classList.remove('hidden');
+      } else {
+        crosshair.classList.remove('active');
+        interactPrompt.classList.add('hidden');
+      }
+    }
+
+    // 心理恐怖脚本事件 & 节流刷新《穿越火线》风格小地图（约 15fps 足够丝滑且省 CPU）
+    updateScriptedHorrorEvents();
+    minimapAccum += dt;
+    if (minimapAccum >= 0.065) {
+      minimapAccum = 0;
+      renderMinimap();
+    }
+
+    // 字幕定时隐藏
+    if (subtitleTimer > 0) {
+      subtitleTimer -= dt;
+      if (subtitleTimer <= 0) subtitleBox.classList.add('hidden');
+    }
+  } else if (state.mode === 'JUMPSCARE') {
+    jumpscareTimer += dt;
+    const progress = Math.min(1, jumpscareTimer / 1.35);
+
+    // 镜头剧烈高频抖动 + FOV 骤缩 + 怪物贴脸扑咬
+    camera.fov = 68 - progress * 22;
+    camera.updateProjectionMatrix();
+    camera.rotation.z = (Math.random() - 0.5) * 0.28;
+    flashlight.intensity = 0;
+    flashFill.intensity = 0;
+
+    entity.updateJumpscarePose(camera, dt, progress);
+
+    // 末段切入雪花噪点，去掉刺眼高频闪烁
+    jumpscareFlash.style.opacity = '0';
+    if (jumpscareTimer > 0.95) {
+      staticNoise.classList.remove('hidden');
+    }
+    if (jumpscareTimer >= 1.38) {
+      state.mode = 'DEAD';
+      camera.rotation.z = 0;
+      jumpscareFlash.style.opacity = '0';
+      document.exitPointerLock?.();
+      deathScreen.classList.remove('hidden');
+    }
+  } else if (state.mode === 'TITLE' && levelMap) {
+    // 标题背景：缓慢摇曳的医院昏暗走廊实时 3D 预览
+    const p = gridToWorld(6, 11);
+    camera.position.set(p.x, 1.55, p.z + Math.sin(elapsed * 0.22) * 1.4);
+    camera.rotation.set(0, Math.sin(elapsed * 0.15) * 0.18, 0);
+    flashlight.position.copy(camera.position);
+    flashTarget.position.set(p.x, 1.35, p.z - 8);
+    flashlight.intensity = 60.0;
+    flashFill.intensity = 1.8;
+    levelMap.update(dt, elapsed, false, 0.25, camera.position);
+  }
+
+  renderer.render(scene, camera);
+}
+
+// === 事件绑定 ===
+window.addEventListener('resize', () => {
+  camera.aspect = window.innerWidth / window.innerHeight;
+  camera.updateProjectionMatrix();
+  renderer.setSize(window.innerWidth, window.innerHeight);
+});
+
+window.addEventListener('keydown', (e) => {
+  if (e.code === 'AltLeft' || e.code === 'AltRight') {
+    e.preventDefault();
+  }
+  keys[e.code] = true;
+
+  // 密码盘模式支持直接用键盘输入数字/退格/回车/ESC
+  if (state.mode === 'KEYPAD') {
+    if (e.key >= '0' && e.key <= '9') handleKeypadInput(e.key);
+    else if (e.code === 'Backspace') handleKeypadInput('CLR');
+    else if (e.code === 'Enter') handleKeypadInput('OK');
+    else if (e.code === 'Escape') closeKeypad();
+    return;
+  }
+
+  if (state.mode === 'PLAYING') {
+    if ((e.code === 'KeyW' || e.code === 'KeyA' || e.code === 'KeyS' || e.code === 'KeyD') && !state.quest.moved) {
+      state.quest.moved = true;
+      renderQuestTracker();
+    } else if (e.code === 'KeyH') {
+      questTracker.classList.toggle('hidden');
+    }
+  }
+  if (e.code === 'KeyE') {
+    handleInteract();
+  } else if (e.code === 'KeyF' && state.mode === 'PLAYING') {
+    state.flashlightOn = !state.flashlightOn;
+    updateFlashlightUI();
+    audio.playClick(state.flashlightOn ? 1.15 : 0.8);
+    if (!state.flashlightOn && entity) {
+      const evaded = entity.onPlayerFlashlightOff(player.pos);
+      if (evaded) {
+        showSubtitle('你关掉了手电筒进入黑暗隐身……它失去了你的踪迹，转身朝远处环绕走开了。', 3.8);
+      }
+    }
+  } else if (e.code === 'Escape' && state.mode === 'NOTE') {
+    closeNote();
+  }
+});
+
+window.addEventListener('keyup', (e) => {
+  keys[e.code] = false;
+});
+
+window.addEventListener('mousemove', (e) => {
+  if (state.mode !== 'PLAYING' || document.pointerLockElement !== canvas) return;
+  // 彻底过滤 Windows Chrome/Edge PointerLock 偶发的大脉冲跳变，根治视角莫名重置/甩飞 Bug！
+  if (Math.abs(e.movementX) > 180 || Math.abs(e.movementY) > 180) return;
+
+  const sens = 0.0021 * state.mouseSensitivity;
+  player.yaw -= e.movementX * sens;
+  player.pitch -= e.movementY * sens;
+
+  if (state.isHiding && state.currentLocker) {
+    const base = state.currentLocker.lookYaw;
+    let rel = player.yaw - base;
+    while (rel > Math.PI) rel -= Math.PI * 2;
+    while (rel < -Math.PI) rel += Math.PI * 2;
+    rel = Math.max(-0.58, Math.min(0.58, rel));
+    player.yaw = base + rel;
+    player.pitch = Math.max(-0.35, Math.min(0.35, player.pitch));
+  } else {
+    player.pitch = Math.max(-Math.PI * 0.44, Math.min(Math.PI * 0.44, player.pitch));
+  }
+});
+
+document.addEventListener('pointerlockchange', () => {
+  const locked = document.pointerLockElement === canvas;
+  document.body.classList.toggle('pointer-locked', locked);
+  if (locked) {
+    lockHint.classList.add('hidden');
+  } else if (state.mode === 'PLAYING') {
+    // 用户按 ESC 退出鼠标锁定时进入暂停菜单并显示鼠标
+    state.mode = 'PAUSED';
+    pauseScreen.classList.remove('hidden');
+  }
+});
+
+// 如果处于游玩中但鼠标意外未锁定，点击画面任意位置立刻重新锁定隐藏鼠标
+canvas.addEventListener('click', () => {
+  if (state.mode === 'PLAYING' && document.pointerLockElement !== canvas) {
+    requestLockSafe();
+  }
+});
+
+noteModal.addEventListener('click', closeNote);
+
+document.querySelectorAll('.kp-btn').forEach((btn) => {
+  btn.addEventListener('click', () => handleKeypadInput(btn.dataset.key));
+});
+document.getElementById('keypad-close').addEventListener('click', closeKeypad);
+
+document.getElementById('sens-slider').addEventListener('input', (e) => {
+  state.mouseSensitivity = parseFloat(e.target.value);
+});
+
+document.getElementById('vol-slider').addEventListener('input', (e) => {
+  audio.setVolume(parseFloat(e.target.value));
+});
+
+function startPlay() {
+  // 必须在用户点击的同步调用栈内立刻请求 PointerLock，不能放在 await 后面！
+  titleScreen.classList.add('hidden');
+  hud.classList.remove('hidden');
+  resetGame();
+  state.mode = 'PLAYING';
+  requestLockSafe();
+  // 如果当前浏览器环境未立刻进入锁定，顶部显示点击锁定提示
+  setTimeout(() => {
+    if (state.mode === 'PLAYING' && document.pointerLockElement !== canvas) {
+      lockHint.classList.remove('hidden');
+    }
+  }, 250);
+  // 异步初始化音频系统（不阻塞 PointerLock）
+  audio.init();
+}
+
+document.getElementById('btn-start').addEventListener('click', startPlay);
+document.getElementById('btn-retry').addEventListener('click', startPlay);
+document.getElementById('btn-play-again').addEventListener('click', startPlay);
+
+document.getElementById('btn-resume').addEventListener('click', () => {
+  pauseScreen.classList.add('hidden');
+  state.mode = 'PLAYING';
+  requestLockSafe();
+});
+
+document.getElementById('btn-restart-pause').addEventListener('click', startPlay);
+
+// === 启动资源加载 ===
+async function bootstrap() {
+  requestAnimationFrame(animate);
+  await assets.loadAll((ratio, label) => {
+    loadingBar.style.width = `${Math.round(ratio * 100)}%`;
+    loadingText.textContent = label;
+  });
+
+  loadingText.textContent = '正在构建废弃疗养院 B2 层场景与寻路网格...';
+  levelMap = new LevelMap(scene, assets);
+  entity = new StalkerEntity(scene, assets, levelMap, audio);
+
+  state.mode = 'TITLE';
+  loadingBox.classList.add('hidden');
+  startActions.classList.remove('hidden');
+}
+
+bootstrap();

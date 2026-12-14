@@ -1,0 +1,210 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>404病房：夜班 | WARD 404</title>
+  <link rel="stylesheet" href="./style.css" />
+</head>
+<body>
+  <!-- 3D 渲染容器 -->
+  <canvas id="game-canvas"></canvas>
+
+  <!-- 电影级暗角、胶片颗粒、恐惧血红边缘、躲柜遮罩、贴脸闪光层 -->
+  <div id="vignette"></div>
+  <div id="film-grain"></div>
+  <div id="fear-overlay"></div>
+  <div id="locker-overlay" class="hidden">
+    <div class="locker-slit"></div>
+    <div class="locker-slit"></div>
+    <div class="locker-slit"></div>
+    <div class="locker-slit"></div>
+  </div>
+  <div id="jumpscare-flash"></div>
+  <div id="static-noise" class="hidden"></div>
+
+  <!-- 游戏内极简 HUD（借鉴《逃生》《失忆症》的克制风格） -->
+  <div id="hud" class="hidden">
+    <!-- 左上角复古摄像机/夜班记录时间戳 -->
+    <div class="hud-top-left">
+      <div class="rec-line"><span class="rec-dot"></span><span>B2 ARCHIVE // 1997-11-04</span></div>
+      <div id="objective-text" class="objective">目标：调查B2层，寻找 3 枚保险丝恢复出口供电 (0/3)</div>
+    </div>
+
+    <!-- 右上角：《穿越火线》/《绝地求生》风格极简雷达小地图（仅显示顶部 N） -->
+    <div class="hud-top-right">
+      <div class="minimap-radar">
+        <span class="radar-n">N</span>
+        <canvas id="minimap-canvas" width="180" height="180"></canvas>
+      </div>
+
+      <div class="stat-panel">
+        <div class="stat-item">
+          <span class="stat-label">保险丝</span>
+          <span id="fuse-count" class="stat-value">0 / 4</span>
+        </div>
+        <div class="stat-item">
+          <span class="stat-label">手电 [F]</span>
+          <span id="flash-status" class="flash-status on">已开启</span>
+        </div>
+        <div class="inv-row">
+          <span id="inv-key" class="inv-chip">钥匙</span>
+          <span id="inv-crowbar" class="inv-chip">撬棍</span>
+          <span id="inv-card" class="inv-chip">403卡</span>
+        </div>
+      </div>
+    </div>
+
+    <!-- 中心极简准星与交互提示 -->
+    <div id="crosshair"></div>
+    <div id="interact-prompt" class="hidden"></div>
+
+    <!-- 字幕/心理独白/事件提示 -->
+    <div id="subtitle-box" class="hidden"></div>
+
+    <!-- 左下角耐力条（仅消耗时显现）与蹲伏/躲藏状态 -->
+    <div class="hud-bottom-left">
+      <div id="stance-tag" class="stance-tag hidden">蹲伏潜行</div>
+      <div id="stamina-wrap" class="stamina-wrap hidden">
+        <div class="bar-track stamina-track"><div id="stamina-bar" class="bar-fill stamina-fill"></div></div>
+      </div>
+    </div>
+
+    <!-- 左侧分阶段主线任务导航栏（类似《我的世界》/《迷你世界》新手任务追踪，完成当前阶段自动跳转下一阶段） -->
+    <div id="quest-tracker" class="tutorial-card">
+      <div class="tutorial-title">
+        <span id="quest-stage-title">任务阶段 1/4 · 熟悉环境</span>
+        <span class="tutorial-sub">[H] 隐藏</span>
+      </div>
+      <ul id="quest-list" class="tutorial-list"></ul>
+      <div id="quest-tip" class="quest-tip">
+        提示：遇到怪物立刻按 <span class="key-badge">F</span> 关手电即隐身无敌，等它环绕走远再开灯！
+      </div>
+    </div>
+
+    <!-- 点击画面锁定鼠标提示条（仅在未锁定时出现） -->
+    <div id="lock-hint" class="lock-hint hidden">点击画面任意位置隐藏并锁定鼠标 · 按 [ESC] 呼出鼠标</div>
+
+    <!-- 右下角极简按键提示 -->
+    <div class="hud-bottom-right">
+      WASD 移动 · Shift 冲刺 · Alt/C/Ctrl 静步监听 · F 手电 · E 交互/躲藏 · H 任务 · ESC 暂停/鼠标
+    </div>
+  </div>
+
+  <!-- 医院泛黄档案/纸条阅读浮层 -->
+  <div id="note-modal" class="modal hidden">
+    <div class="note-paper">
+      <div class="note-header">
+        <span id="note-code">圣慈康复疗养院 · B2封存档案</span>
+        <span id="note-date">1997.10.29</span>
+      </div>
+      <h2 id="note-title">值班交接记录</h2>
+      <div id="note-body" class="note-body"></div>
+      <div class="note-footer">按 [E] 或 [ESC] 或点击此处收起档案</div>
+    </div>
+  </div>
+
+  <!-- 404 禁闭室复古电子密码键盘弹窗 -->
+  <div id="keypad-modal" class="modal hidden">
+    <div class="keypad-box">
+      <div class="keypad-header">WARD 404 · 电子门禁锁</div>
+      <div id="keypad-display" class="keypad-display">_ _ _ _</div>
+      <div id="keypad-msg" class="keypad-msg">请输入 4 位数字密码（线索在档案室与403病历中）</div>
+      <div class="keypad-grid">
+        <button class="kp-btn" data-key="1">1</button>
+        <button class="kp-btn" data-key="2">2</button>
+        <button class="kp-btn" data-key="3">3</button>
+        <button class="kp-btn" data-key="4">4</button>
+        <button class="kp-btn" data-key="5">5</button>
+        <button class="kp-btn" data-key="6">6</button>
+        <button class="kp-btn" data-key="7">7</button>
+        <button class="kp-btn" data-key="8">8</button>
+        <button class="kp-btn" data-key="9">9</button>
+        <button class="kp-btn kp-action" data-key="CLR">清除</button>
+        <button class="kp-btn" data-key="0">0</button>
+        <button class="kp-btn kp-ok" data-key="OK">确认</button>
+      </div>
+      <button id="keypad-close" class="btn-secondary keypad-cancel">取消 [ESC]</button>
+    </div>
+  </div>
+
+  <!-- 标题主菜单 / 加载界面 -->
+  <div id="title-screen" class="overlay-screen">
+    <div class="title-inner">
+      <div class="title-eyebrow">ST. MERCY SANATORIUM · BASEMENT LEVEL 2</div>
+      <h1 class="game-title">404病房：夜班</h1>
+      <p class="game-subtitle">
+        1997年11月4日 02:14。你潜入已废弃三年的圣慈疗养院地下二层，寻找失踪姐姐的最后一份病历。<br />
+        身后的防爆铁门刚刚自动落锁，而走廊深处……有什么东西被惊醒了。
+      </p>
+
+      <div id="loading-box" class="loading-box">
+        <div id="loading-text">正在加载真实扫描贴图、3D场景与空间音频...</div>
+        <div class="loading-track"><div id="loading-bar" class="loading-bar"></div></div>
+      </div>
+
+      <div id="start-actions" class="start-actions hidden">
+        <button id="btn-start" class="btn-primary">进入地下二层</button>
+        <div class="warning-note">⚠ 强烈建议佩戴耳机并调暗室内灯光游玩。包含突发惊吓（贴脸）与高频闪光。</div>
+      </div>
+
+      <div class="controls-grid">
+        <div><span>W A S D</span> 移动</div>
+        <div><span>鼠标</span> 环顾四周</div>
+        <div><span>Shift</span> 冲刺逃跑（会发出声响）</div>
+        <div><span>Alt / C / Ctrl</span> 静步监听（耗体力·自身无脚步声）</div>
+        <div><span>F</span> 开关手电筒（强光会暴露位置）</div>
+        <div><span>E</span> 开门 / 拾取 / 躲进铁皮柜</div>
+      </div>
+    </div>
+  </div>
+
+  <!-- 暂停菜单 -->
+  <div id="pause-screen" class="overlay-screen hidden">
+    <div class="modal-card">
+      <h2>已暂停</h2>
+      <p class="modal-desc">B2层仍在运行中。调整呼吸后可继续探索。</p>
+      <div class="setting-row">
+        <label for="sens-slider">鼠标灵敏度</label>
+        <input id="sens-slider" type="range" min="0.4" max="2.2" step="0.1" value="1.0" />
+      </div>
+      <div class="setting-row">
+        <label for="vol-slider">主音量</label>
+        <input id="vol-slider" type="range" min="0" max="1" step="0.05" value="0.85" />
+      </div>
+      <div class="btn-row">
+        <button id="btn-resume" class="btn-primary">继续游戏</button>
+        <button id="btn-restart-pause" class="btn-secondary">重新开始</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- 死亡结算界面 -->
+  <div id="death-screen" class="overlay-screen hidden">
+    <div class="modal-card death-card">
+      <div class="signal-lost">SIGNAL LOST // 生命体征中断</div>
+      <h2>它找到了你</h2>
+      <p id="death-tip" class="modal-desc">提示：听到沉重拖行声时，立刻关闭手电筒 [F] 并躲入附近的铁皮储物柜，或反手关门阻挡它的追击。</p>
+      <div class="btn-row">
+        <button id="btn-retry" class="btn-primary">再次尝试</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- 逃生结局界面 -->
+  <div id="win-screen" class="overlay-screen hidden">
+    <div class="modal-card win-card">
+      <div class="win-eyebrow">ESCAPED // B2 封存区</div>
+      <h2>你逃出了404病房</h2>
+      <p id="win-stats" class="modal-desc">
+        厚重的防爆铁门在你身后彻底合拢。刺耳的抓挠声被隔绝在地下二层，你怀里紧攥着姐姐那份被涂改过的病历……
+      </p>
+      <div class="btn-row">
+        <button id="btn-play-again" class="btn-primary">再次挑战</button>
+      </div>
+    </div>
+  </div>
+
+  <script type="module" src="./js/main.js"></script>
+</body>
+</html>

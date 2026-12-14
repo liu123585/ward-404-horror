@@ -1,0 +1,777 @@
+* {
+  box-sizing: border-box;
+  margin: 0;
+  padding: 0;
+  user-select: none;
+}
+
+html, body {
+  width: 100%;
+  height: 100%;
+  overflow: hidden;
+  background: #050607;
+  color: #d7d5ce;
+  font-family: "Noto Serif SC", "Songti SC", "Microsoft YaHei", Georgia, serif;
+}
+
+#game-canvas {
+  display: block;
+  width: 100vw;
+  height: 100vh;
+}
+
+.hidden {
+  display: none !important;
+}
+
+/* 电影级暗角与复古胶片颗粒 */
+#vignette {
+  position: fixed;
+  inset: 0;
+  pointer-events: none;
+  background: radial-gradient(circle at center, transparent 52%, rgba(0, 0, 0, 0.64) 100%);
+  z-index: 5;
+}
+
+#film-grain {
+  position: fixed;
+  inset: 0;
+  pointer-events: none;
+  opacity: 0.04;
+  z-index: 6;
+  background-image: repeating-radial-gradient(circle at 17% 32%, rgba(255,255,255,0.45) 0, rgba(0,0,0,0.45) 1px, transparent 2px);
+  background-size: 6px 6px;
+}
+
+@keyframes grainShift {
+  0% { transform: translate(0, 0); }
+  50% { transform: translate(-2px, 1px); }
+  100% { transform: translate(1px, -2px); }
+}
+
+/* 恐惧与被追逐时的暗红边缘呼吸效果 */
+#fear-overlay {
+  position: fixed;
+  inset: 0;
+  pointer-events: none;
+  z-index: 7;
+  opacity: 0;
+  background: radial-gradient(circle at center, transparent 35%, rgba(125, 8, 8, 0.78) 100%);
+  transition: opacity 0.18s ease-out;
+}
+
+/* 躲在铁皮柜中的百叶窗缝隙视野 */
+#locker-overlay {
+  position: fixed;
+  inset: 0;
+  pointer-events: none;
+  z-index: 8;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  background:
+    linear-gradient(to right, rgba(6, 7, 8, 0.96) 0%, rgba(6, 7, 8, 0.96) 14%, transparent 18%, transparent 82%, rgba(6, 7, 8, 0.96) 86%, rgba(6, 7, 8, 0.96) 100%),
+    linear-gradient(to bottom, rgba(5, 6, 7, 0.98) 0%, rgba(5, 6, 7, 0.98) 26%, transparent 29%, transparent 34%, rgba(5, 6, 7, 0.95) 37%, rgba(5, 6, 7, 0.95) 45%, transparent 48%, transparent 54%, rgba(5, 6, 7, 0.95) 57%, rgba(5, 6, 7, 0.95) 65%, transparent 68%, transparent 74%, rgba(5, 6, 7, 0.98) 77%, rgba(5, 6, 7, 0.98) 100%);
+}
+
+/* 贴脸高频闪烁层 */
+#jumpscare-flash {
+  position: fixed;
+  inset: 0;
+  pointer-events: none;
+  z-index: 15;
+  opacity: 0;
+  background: #ffffff;
+  mix-blend-mode: screen;
+}
+
+#static-noise {
+  position: fixed;
+  inset: 0;
+  pointer-events: none;
+  z-index: 16;
+  background:
+    repeating-linear-gradient(0deg, rgba(255,255,255,0.16) 0px, rgba(0,0,0,0.85) 2px, rgba(255,255,255,0.08) 4px);
+  opacity: 0.72;
+  animation: staticFlicker 0.06s infinite;
+}
+
+@keyframes staticFlicker {
+  0% { filter: contrast(1.4); transform: translateY(0); }
+  50% { filter: contrast(2.2); transform: translateY(-3px); }
+  100% { filter: contrast(1.6); transform: translateY(2px); }
+}
+
+/* HUD 布局 */
+#hud {
+  position: fixed;
+  inset: 0;
+  pointer-events: none;
+  z-index: 10;
+  font-family: "Consolas", "Microsoft YaHei", monospace;
+}
+
+.hud-top-left {
+  position: absolute;
+  top: 22px;
+  left: 26px;
+}
+
+.rec-line {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 12px;
+  letter-spacing: 2px;
+  color: rgba(215, 213, 206, 0.62);
+}
+
+.rec-dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: #b92222;
+  box-shadow: 0 0 6px rgba(185, 34, 34, 0.85);
+  animation: blinkRec 1.2s infinite;
+}
+
+@keyframes blinkRec {
+  0%, 49% { opacity: 1; }
+  50%, 100% { opacity: 0.2; }
+}
+
+.objective {
+  margin-top: 8px;
+  font-size: 14px;
+  color: rgba(232, 228, 216, 0.86);
+  text-shadow: 0 1px 6px rgba(0, 0, 0, 0.95);
+  letter-spacing: 0.5px;
+}
+
+.hud-top-right {
+  position: absolute;
+  top: 18px;
+  right: 22px;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 8px;
+}
+
+/* 《穿越火线》/《绝地求生》风格极简局部雷达小地图（仅顶部一个 N） */
+.minimap-radar {
+  position: relative;
+  width: 180px;
+  height: 180px;
+  background: rgba(8, 12, 14, 0.72);
+  border: 1px solid rgba(215, 222, 220, 0.32);
+  box-shadow: 0 6px 20px rgba(0, 0, 0, 0.62);
+  overflow: hidden;
+}
+
+#minimap-canvas {
+  display: block;
+  width: 180px;
+  height: 180px;
+}
+
+.radar-n {
+  position: absolute;
+  top: 4px;
+  left: 50%;
+  transform: translateX(-50%);
+  padding: 0 5px;
+  background: rgba(8, 12, 14, 0.78);
+  color: #f3e4bc;
+  font-family: "Consolas", sans-serif;
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.5px;
+  line-height: 15px;
+  pointer-events: none;
+  z-index: 3;
+}
+
+.stat-panel {
+  width: 180px;
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 6px;
+  background: rgba(8, 11, 13, 0.72);
+  border: 1px solid rgba(196, 190, 170, 0.22);
+  padding: 7px 10px;
+}
+
+.stat-panel .stat-item {
+  justify-content: space-between;
+}
+
+.flash-status {
+  font-size: 11px;
+  font-weight: 700;
+  padding: 1px 6px;
+  border-radius: 2px;
+}
+
+.flash-status.on {
+  color: #f3df9e;
+  background: rgba(243, 223, 158, 0.14);
+}
+
+.flash-status.off {
+  color: #79d496;
+  background: rgba(82, 196, 120, 0.18);
+}
+
+.inv-row {
+  display: flex;
+  justify-content: space-between;
+  gap: 4px;
+  margin-top: 2px;
+  padding-top: 5px;
+  border-top: 1px solid rgba(255, 255, 255, 0.1);
+}
+
+.inv-chip {
+  flex: 1;
+  text-align: center;
+  font-size: 10px;
+  padding: 2px 3px;
+  background: rgba(255, 255, 255, 0.06);
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  color: rgba(200, 200, 195, 0.35);
+}
+
+.inv-chip.owned {
+  background: rgba(224, 186, 98, 0.2);
+  border-color: rgba(224, 186, 98, 0.65);
+  color: #f5e2ad;
+  font-weight: 700;
+}
+
+/* 复古电子密码键盘弹窗 */
+.keypad-box {
+  width: 310px;
+  padding: 22px 24px;
+  background: #14181a;
+  border: 1px solid rgba(205, 198, 180, 0.34);
+  box-shadow: 0 24px 60px rgba(0, 0, 0, 0.88);
+  text-align: center;
+  font-family: "Consolas", "Microsoft YaHei", monospace;
+}
+
+.keypad-header {
+  font-size: 13px;
+  letter-spacing: 2px;
+  color: #cbbd99;
+  margin-bottom: 12px;
+}
+
+.keypad-display {
+  padding: 12px;
+  background: #0a1410;
+  border: 1px solid #2b4738;
+  color: #7ee8a8;
+  font-size: 26px;
+  letter-spacing: 10px;
+  margin-bottom: 8px;
+}
+
+.keypad-msg {
+  font-size: 11px;
+  color: #a6a298;
+  min-height: 18px;
+  margin-bottom: 14px;
+}
+
+.keypad-grid {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 8px;
+  margin-bottom: 14px;
+}
+
+.kp-btn {
+  padding: 12px 0;
+  background: #202629;
+  border: 1px solid rgba(215, 210, 195, 0.24);
+  color: #ece6d8;
+  font-size: 16px;
+  font-family: inherit;
+  cursor: pointer;
+}
+
+.kp-btn:hover {
+  background: #313b40;
+}
+
+.kp-action {
+  color: #e09696;
+  font-size: 13px;
+}
+
+.kp-ok {
+  color: #8ce0a8;
+  font-size: 13px;
+}
+
+.keypad-cancel {
+  width: 100%;
+  padding: 9px;
+  font-size: 13px;
+}
+
+.stat-item {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  font-size: 12px;
+  color: rgba(215, 213, 206, 0.78);
+  text-shadow: 0 1px 4px #000;
+}
+
+.stat-value {
+  font-weight: 700;
+  color: #e6d8b5;
+  letter-spacing: 1px;
+}
+
+.bar-track {
+  width: 96px;
+  height: 5px;
+  background: rgba(255, 255, 255, 0.14);
+  border: 1px solid rgba(255, 255, 255, 0.22);
+  overflow: hidden;
+}
+
+.bar-fill {
+  width: 100%;
+  height: 100%;
+  background: #d9cfb2;
+  transition: width 0.12s linear, background-color 0.2s;
+}
+
+.bar-fill.low {
+  background: #c83232;
+}
+
+/* 中心准星与交互提示 */
+#crosshair {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  width: 5px;
+  height: 5px;
+  margin: -2.5px 0 0 -2.5px;
+  border-radius: 50%;
+  background: rgba(235, 232, 222, 0.55);
+  box-shadow: 0 0 4px rgba(0, 0, 0, 0.9);
+  transition: transform 0.12s ease, background-color 0.12s ease;
+}
+
+#crosshair.active {
+  transform: scale(1.9);
+  background: #f0dfb2;
+}
+
+#interact-prompt {
+  position: absolute;
+  top: calc(50% + 22px);
+  left: 50%;
+  transform: translateX(-50%);
+  padding: 5px 12px;
+  background: rgba(10, 11, 12, 0.76);
+  border: 1px solid rgba(220, 210, 185, 0.35);
+  color: #eee6d3;
+  font-size: 13px;
+  letter-spacing: 1px;
+  white-space: nowrap;
+}
+
+#subtitle-box {
+  position: absolute;
+  bottom: 72px;
+  left: 50%;
+  transform: translateX(-50%);
+  max-width: 680px;
+  padding: 8px 18px;
+  background: rgba(7, 8, 9, 0.72);
+  border-left: 2px solid rgba(196, 178, 138, 0.65);
+  color: #e9e4d7;
+  font-family: "Noto Serif SC", "Microsoft YaHei", serif;
+  font-size: 15px;
+  line-height: 1.5;
+  text-align: center;
+  text-shadow: 0 1px 4px #000;
+}
+
+.hud-bottom-left {
+  position: absolute;
+  bottom: 24px;
+  left: 26px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.stance-tag {
+  font-size: 12px;
+  letter-spacing: 2px;
+  color: #bfb59b;
+  text-transform: uppercase;
+}
+
+.stamina-track {
+  width: 140px;
+  height: 4px;
+}
+
+.stamina-fill {
+  background: #c9d4dc;
+}
+
+.hud-bottom-right {
+  position: absolute;
+  bottom: 22px;
+  right: 26px;
+  font-size: 11px;
+  letter-spacing: 0.6px;
+  color: rgba(215, 212, 202, 0.56);
+}
+
+/* 锁定鼠标状态强制隐藏指针 */
+body.pointer-locked, body.pointer-locked * {
+  cursor: none !important;
+}
+
+/* 开局操作指引卡片 */
+.tutorial-card {
+  position: absolute;
+  top: 96px;
+  left: 26px;
+  width: 318px;
+  padding: 13px 16px;
+  background: rgba(10, 12, 14, 0.78);
+  border: 1px solid rgba(215, 204, 178, 0.34);
+  border-left: 3px solid #cbb990;
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.6);
+  transition: opacity 0.35s ease, transform 0.35s ease;
+}
+
+.tutorial-title {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  font-size: 13px;
+  font-weight: 700;
+  color: #efe5cc;
+  letter-spacing: 1px;
+  margin-bottom: 9px;
+  padding-bottom: 6px;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.12);
+}
+
+.tutorial-sub {
+  font-size: 11px;
+  font-weight: 400;
+  color: rgba(215, 210, 198, 0.62);
+}
+
+.tutorial-list {
+  list-style: none;
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+  font-size: 12px;
+  color: #d7d3c8;
+  line-height: 1.4;
+}
+
+.tutorial-list li.done {
+  color: #77c488;
+  text-decoration: line-through;
+  opacity: 0.72;
+}
+
+.quest-tip {
+  margin-top: 10px;
+  padding-top: 8px;
+  border-top: 1px dashed rgba(215, 204, 178, 0.25);
+  font-size: 11px;
+  line-height: 1.5;
+  color: #e6cf99;
+}
+
+.key-badge {
+  display: inline-block;
+  padding: 1px 6px;
+  margin-right: 4px;
+  background: rgba(220, 208, 180, 0.16);
+  border: 1px solid rgba(220, 208, 180, 0.42);
+  color: #f3e8ce;
+  font-size: 11px;
+  font-family: "Consolas", monospace;
+}
+
+.lock-hint {
+  position: absolute;
+  top: 78px;
+  left: 50%;
+  transform: translateX(-50%);
+  padding: 7px 16px;
+  background: rgba(16, 18, 20, 0.85);
+  border: 1px solid rgba(220, 205, 170, 0.48);
+  color: #f3ead3;
+  font-size: 12px;
+  letter-spacing: 0.8px;
+  white-space: nowrap;
+}
+
+/* 档案纸条浮层（真实泛黄档案纸质感） */
+.modal {
+  position: fixed;
+  inset: 0;
+  z-index: 25;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: rgba(4, 5, 6, 0.78);
+  backdrop-filter: blur(2px);
+}
+
+.note-paper {
+  width: min(560px, 90vw);
+  padding: 34px 38px;
+  background: linear-gradient(165deg, #dcd2bc 0%, #c8bca2 100%);
+  color: #1f1b16;
+  box-shadow: 0 24px 60px rgba(0, 0, 0, 0.85), inset 0 0 42px rgba(92, 68, 38, 0.35);
+  border: 1px solid #96876a;
+  cursor: pointer;
+}
+
+.note-header {
+  display: flex;
+  justify-content: space-between;
+  font-family: "Consolas", monospace;
+  font-size: 12px;
+  color: #574a3a;
+  border-bottom: 1px solid rgba(55, 43, 30, 0.35);
+  padding-bottom: 8px;
+  margin-bottom: 18px;
+}
+
+.note-paper h2 {
+  font-size: 21px;
+  margin-bottom: 14px;
+  letter-spacing: 1px;
+  color: #1c1610;
+}
+
+.note-body {
+  font-size: 15px;
+  line-height: 1.85;
+  white-space: pre-line;
+  color: #29221b;
+}
+
+.note-footer {
+  margin-top: 24px;
+  padding-top: 12px;
+  border-top: 1px dashed rgba(55, 43, 30, 0.35);
+  font-size: 12px;
+  color: #5e4f3e;
+  text-align: right;
+  font-family: "Consolas", "Microsoft YaHei", monospace;
+}
+
+/* 覆盖界面（主标题 / 暂停 / 死亡 / 结局） */
+.overlay-screen {
+  position: fixed;
+  inset: 0;
+  z-index: 30;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: radial-gradient(circle at 50% 42%, rgba(10, 13, 15, 0.56) 0%, rgba(4, 5, 6, 0.90) 100%);
+}
+
+.title-inner {
+  width: min(680px, 90vw);
+  text-align: left;
+  padding: 20px;
+}
+
+.title-eyebrow {
+  font-family: "Consolas", monospace;
+  font-size: 12px;
+  letter-spacing: 3.5px;
+  color: #8a7f6c;
+  margin-bottom: 12px;
+}
+
+.game-title {
+  font-size: clamp(36px, 5vw, 54px);
+  font-weight: 700;
+  letter-spacing: 6px;
+  color: #ece6d8;
+  margin-bottom: 18px;
+  text-shadow: 0 2px 18px rgba(0, 0, 0, 0.9);
+}
+
+.game-subtitle {
+  font-size: 15px;
+  line-height: 1.8;
+  color: #aba69c;
+  margin-bottom: 30px;
+}
+
+.loading-box {
+  margin-bottom: 28px;
+}
+
+#loading-text {
+  font-family: "Consolas", "Microsoft YaHei", monospace;
+  font-size: 13px;
+  color: #b7b0a2;
+  margin-bottom: 10px;
+}
+
+.loading-track {
+  width: 100%;
+  height: 4px;
+  background: rgba(255, 255, 255, 0.1);
+}
+
+.loading-bar {
+  width: 4%;
+  height: 100%;
+  background: #c7b897;
+  transition: width 0.2s ease;
+}
+
+.start-actions {
+  margin-bottom: 30px;
+}
+
+.btn-primary {
+  appearance: none;
+  border: 1px solid #c5b696;
+  background: rgba(197, 182, 150, 0.12);
+  color: #f3ede0;
+  padding: 13px 34px;
+  font-size: 15px;
+  letter-spacing: 3px;
+  font-family: inherit;
+  cursor: pointer;
+  transition: background 0.18s, color 0.18s, border-color 0.18s;
+}
+
+.btn-primary:hover {
+  background: #c5b696;
+  color: #0b0c0d;
+}
+
+.btn-secondary {
+  appearance: none;
+  border: 1px solid rgba(205, 200, 190, 0.3);
+  background: transparent;
+  color: #c7c3b9;
+  padding: 13px 26px;
+  font-size: 14px;
+  letter-spacing: 2px;
+  font-family: inherit;
+  cursor: pointer;
+  transition: border-color 0.18s, color 0.18s;
+}
+
+.btn-secondary:hover {
+  border-color: #ece6d8;
+  color: #ece6d8;
+}
+
+.warning-note {
+  margin-top: 14px;
+  font-size: 12px;
+  color: #9e6b63;
+  letter-spacing: 0.4px;
+}
+
+.controls-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px 24px;
+  padding-top: 22px;
+  border-top: 1px solid rgba(255, 255, 255, 0.1);
+  font-size: 13px;
+  color: #8f8c84;
+}
+
+.controls-grid span {
+  display: inline-block;
+  min-width: 68px;
+  font-family: "Consolas", monospace;
+  color: #d7ccb5;
+}
+
+/* 弹窗卡片 */
+.modal-card {
+  width: min(460px, 90vw);
+  padding: 34px 36px;
+  background: rgba(13, 15, 17, 0.94);
+  border: 1px solid rgba(200, 190, 168, 0.24);
+}
+
+.modal-card h2 {
+  font-size: 26px;
+  letter-spacing: 3px;
+  margin-bottom: 12px;
+  color: #ece6d8;
+}
+
+.modal-desc {
+  font-size: 14px;
+  line-height: 1.75;
+  color: #a49f95;
+  margin-bottom: 24px;
+}
+
+.setting-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 16px;
+  font-size: 13px;
+  color: #c5bfb2;
+}
+
+.setting-row input[type="range"] {
+  width: 180px;
+  accent-color: #c5b696;
+}
+
+.btn-row {
+  display: flex;
+  gap: 12px;
+  margin-top: 22px;
+}
+
+.death-card {
+  border-color: rgba(168, 36, 36, 0.45);
+}
+
+.signal-lost {
+  font-family: "Consolas", monospace;
+  font-size: 12px;
+  letter-spacing: 2px;
+  color: #b83333;
+  margin-bottom: 10px;
+}
+
+.win-eyebrow {
+  font-family: "Consolas", monospace;
+  font-size: 12px;
+  letter-spacing: 2px;
+  color: #87a68a;
+  margin-bottom: 10px;
+}
