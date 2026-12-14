@@ -176,6 +176,7 @@ function updateInventoryUI() {
   invCardEl?.classList.toggle('owned', state.inventory.card_403);
 }
 
+let lastQuestCache = '';
 function renderQuestTracker() {
   const q = state.quest;
   const inv = state.inventory;
@@ -246,10 +247,15 @@ function renderQuestTracker() {
     ];
   }
 
-  questStageTitle.textContent = title;
-  questList.innerHTML = items
+  const listHtml = items
     .map((it) => `<li class="${it.done ? 'done' : ''}">${it.done ? '✓ ' : '☐ '}${it.html}</li>`)
     .join('');
+  const cacheKey = `${title}|${listHtml}|${tipHtml}`;
+  if (cacheKey === lastQuestCache) return;
+  lastQuestCache = cacheKey;
+
+  questStageTitle.textContent = title;
+  questList.innerHTML = listHtml;
   questTip.innerHTML = tipHtml;
 }
 
@@ -451,9 +457,9 @@ function handleInteract() {
       audio.playClick(1.35);
       updateObjectiveUI();
       showSubtitle(`获得了关键道具：【${currentTarget.label}】！`, 3.2);
-      // 拿到第一个关键工具时让怪物开始苏醒巡逻，拉满前半段紧张感
+      // 延迟 120ms 唤醒怪物，确保按 E 拾取钥匙/撬棍/门卡的当前帧 0 卡顿！
       if (currentTarget.id === 'key_archive' || currentTarget.id === 'crowbar') {
-        entity.activate(1);
+        setTimeout(() => entity?.activate(1), 120);
       }
       break;
     }

@@ -215,7 +215,9 @@ export class StalkerEntity {
     if (this.state === 'DORMANT') {
       this.state = 'PATROL';
       this.root.visible = true;
-      this.pickNextPatrol();
+      // 延后到下一寻路周期再规划路径，绝不在玩家拾取钥匙/物品的同一帧跑寻路造成卡顿！
+      this.path = [];
+      this.pathTimer = 0.25;
     }
   }
 
