@@ -10,9 +10,8 @@
   <!-- 3D 渲染容器 -->
   <canvas id="game-canvas"></canvas>
 
-  <!-- 电影级暗角、胶片颗粒、恐惧血红边缘、躲柜遮罩、贴脸闪光层 -->
+  <!-- 电影级暗角、恐惧血红边缘、躲柜遮罩、贴脸闪光层（已去除高开销全屏颗粒层以提升帧率） -->
   <div id="vignette"></div>
-  <div id="film-grain"></div>
   <div id="fear-overlay"></div>
   <div id="locker-overlay" class="hidden">
     <div class="locker-slit"></div>
@@ -150,6 +149,17 @@
       </div>
       <h2 id="note-title">值班交接记录</h2>
       <div id="note-body" class="note-body"></div>
+      <div id="quiz-box" class="quiz-box hidden">
+        <div class="quiz-title">河科大校园文化暗号 · 请补全校歌歌词：</div>
+        <div id="quiz-question" class="quiz-question">“滔滔黄河，巍巍（　　）；桃李芬芳，根在（　　）。”</div>
+        <div id="quiz-options" class="quiz-options">
+          <button class="quiz-opt" data-ans="A" type="button">A. 嵩岳 · 河洛</button>
+          <button class="quiz-opt" data-ans="B" type="button">B. 太行 · 中原</button>
+          <button class="quiz-opt" data-ans="C" type="button">C. 秦岭 · 龙门</button>
+          <button class="quiz-opt" data-ans="D" type="button">D. 泰山 · 洛水</button>
+        </div>
+        <div id="quiz-feedback" class="quiz-feedback"></div>
+      </div>
       <div class="note-footer">按 [E] 或 [ESC] 或点击此处收起档案</div>
     </div>
   </div>
@@ -184,12 +194,12 @@
       <div class="title-eyebrow">HENAN UNIVERSITY OF SCIENCE AND TECHNOLOGY · 明德博学 日新笃行 · 1952</div>
       <h1 class="game-title">河科大夜谭：紫金鼎宝归来</h1>
       <p class="game-subtitle">
-        凌晨 00:15，河南科技大学开元校区公教1-5楼、农医教、工科1-6号楼及文科1-2号楼全线断电，广播响起了合唱校歌《滔滔黄河，巍巍嵩岳》……<br />
-        公教1楼防爆出口反锁，校史馆的紫色大鼎化身「紫金鼎宝」苏醒巡楼！快联系各位老师、集齐 4 枚总闸保险丝逃离教学楼群！
+        凌晨 00:15，河南科技大学开元校区公教1-5楼、农医教、工科1-6号楼及文科1-2号楼突发断电，公教1楼防爆出口自动反锁。<br />
+        校史馆的紫色大鼎化身「紫金鼎宝」苏醒在楼群巡查！快联系各位老师、对上校园文化暗号、集齐 4 枚保险丝逃离教学楼群！
       </p>
 
       <div id="loading-box" class="loading-box">
-        <div id="loading-text">正在加载开元校区建筑群、真人教职工NPC、紫金鼎宝与正版校歌...</div>
+        <div id="loading-text">正在加载开元校区建筑群、真人教职工NPC与紫金鼎宝...</div>
         <div class="loading-track"><div id="loading-bar" class="loading-bar"></div></div>
       </div>
 
@@ -198,7 +208,7 @@
           <button id="btn-start" class="btn-primary">进入开元教学楼群</button>
           <button id="btn-title-landscape" class="btn-secondary mobile-only-landscape" type="button">↻ 一键横屏（推荐）</button>
         </div>
-        <div class="warning-note">⚠ 建议佩戴耳机体验官方合唱《河南科技大学校歌》午夜广播与紫金鼎宝 3D 脚步声（含贴脸惊吓）。</div>
+        <div class="warning-note">⚠ 建议佩戴耳机体验 3D 空间脚步听声辨位（含贴脸惊吓）；支持电脑键鼠与手机/平板一键横屏游玩。</div>
       </div>
 
       <div class="controls-grid">

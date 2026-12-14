@@ -539,8 +539,7 @@ body.pointer-locked, body.pointer-locked * {
   display: flex;
   align-items: center;
   justify-content: center;
-  background: rgba(4, 5, 6, 0.78);
-  backdrop-filter: blur(2px);
+  background: rgba(4, 5, 6, 0.84);
 }
 
 .note-paper {
@@ -839,7 +838,6 @@ body.is-mobile .lock-hint {
   font-size: 12px;
   font-family: "Microsoft YaHei", sans-serif;
   letter-spacing: 0.5px;
-  backdrop-filter: blur(4px);
   cursor: pointer;
   touch-action: manipulation;
 }
@@ -972,7 +970,6 @@ body.is-mobile .lock-hint {
   gap: 1px;
   pointer-events: auto;
   touch-action: manipulation;
-  backdrop-filter: blur(4px);
   box-shadow: 0 4px 16px rgba(0, 0, 0, 0.5);
   transition: transform 0.08s ease, background 0.15s ease, border-color 0.15s ease;
 }
@@ -1184,4 +1181,70 @@ body.force-landscape {
   transform: rotate(90deg);
   transform-origin: top left;
   overflow: hidden;
+}
+
+/* 河科大校歌歌词暗号填空互动框（正面校园文化彩蛋） */
+.quiz-box {
+  margin-top: 18px;
+  padding: 14px 16px;
+  background: rgba(76, 29, 149, 0.14);
+  border: 1px solid rgba(76, 29, 149, 0.45);
+  border-radius: 6px;
+}
+
+.quiz-title {
+  font-size: 13px;
+  font-weight: 700;
+  color: #4c1d95;
+  margin-bottom: 6px;
+}
+
+.quiz-question {
+  font-size: 15px;
+  font-weight: 700;
+  color: #1f162a;
+  margin-bottom: 12px;
+}
+
+.quiz-options {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+}
+
+.quiz-opt {
+  padding: 9px 10px;
+  border: 1px solid rgba(76, 29, 149, 0.48);
+  background: rgba(255, 255, 255, 0.72);
+  color: #241835;
+  font-size: 13px;
+  font-weight: 700;
+  border-radius: 4px;
+  cursor: pointer;
+  transition: background 0.15s ease, color 0.15s ease;
+}
+
+.quiz-opt:hover {
+  background: #4c1d95;
+  color: #fff;
+}
+
+.quiz-opt.correct {
+  background: #1d6f42;
+  border-color: #1d6f42;
+  color: #fff;
+}
+
+.quiz-opt.wrong {
+  background: #9f2d2d;
+  border-color: #9f2d2d;
+  color: #fff;
+}
+
+.quiz-feedback {
+  margin-top: 10px;
+  font-size: 13px;
+  font-weight: 700;
+  min-height: 18px;
+  color: #4c1d95;
 }

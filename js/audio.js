@@ -47,7 +47,6 @@ export class HorrorAudio {
 
     await this.loadRealSamples();
     this.startAmbientBed();
-    this.startHaustAnthemBGM();
     this.ready = true;
   }
 

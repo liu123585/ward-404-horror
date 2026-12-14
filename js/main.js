@@ -38,6 +38,8 @@ const noteCode = document.getElementById('note-code');
 const noteDate = document.getElementById('note-date');
 const noteTitle = document.getElementById('note-title');
 const noteBody = document.getElementById('note-body');
+const quizBox = document.getElementById('quiz-box');
+const quizFeedback = document.getElementById('quiz-feedback');
 const keypadModal = document.getElementById('keypad-modal');
 const keypadDisplay = document.getElementById('keypad-display');
 const keypadMsg = document.getElementById('keypad-msg');
@@ -176,9 +178,9 @@ async function toggleLandscapeMode() {
   }, 120);
 }
 
-// === Three.js 核心初始化（极速流畅模式：1.0x 原生分辨率 + 动态降帧保护 + 精简远裁面） ===
+// === Three.js 核心初始化（极速流畅模式：手机 0.9x / 桌面 1.0x + 动态降帧保护 + 精简远裁面） ===
 const renderer = new THREE.WebGLRenderer({ canvas, antialias: false, powerPreference: 'high-performance' });
-let currentPixelRatio = Math.min(window.devicePixelRatio, 1.0);
+let currentPixelRatio = Math.min(window.devicePixelRatio, detectMobileOrTablet() ? 0.9 : 1.0);
 renderer.setPixelRatio(currentPixelRatio);
 renderer.setSize(window.innerWidth, window.innerHeight);
 renderer.shadowMap.enabled = false;
@@ -187,9 +189,9 @@ renderer.toneMappingExposure = 1.2;
 
 const scene = new THREE.Scene();
 scene.background = new THREE.Color(0x06080a);
-scene.fog = new THREE.FogExp2(0x070a0c, 0.052);
+scene.fog = new THREE.FogExp2(0x070a0c, 0.056);
 
-const camera = new THREE.PerspectiveCamera(68, window.innerWidth / window.innerHeight, 0.05, 24);
+const camera = new THREE.PerspectiveCamera(68, window.innerWidth / window.innerHeight, 0.05, 22);
 scene.add(camera);
 
 // 第一人称手持真实 3D 复古手电筒容器（绑定在摄像机右下角）
@@ -230,6 +232,7 @@ const state = {
   currentLocker: null,
   mouseSensitivity: 1.0,
   playTime: 0,
+  anthemQuizSolved: false,
   inventory: {
     key_archive: false,
     crowbar: false,
@@ -461,6 +464,7 @@ function resetGame() {
   state.isHiding = false;
   state.currentLocker = null;
   state.playTime = 0;
+  state.anthemQuizSolved = false;
   state.inventory = { key_archive: false, crowbar: false, card_403: false };
   state.activeKeypadDoor = null;
   state.keypadInput = '';
@@ -496,7 +500,7 @@ function resetGame() {
   questTracker.classList.remove('hidden');
   updateObjectiveUI();
 
-  showSubtitle('【开元校园广播】……滔滔黄河，巍巍嵩岳，桃李芬芳，根在河洛……（先和门口赵处长对话或阅读通知！）', 6.5);
+  showSubtitle('凌晨 00:15，开元校区突发断电！先和门口保卫处赵处长对话，或阅读展示台上的值班通知！', 6.0);
 }
 
 // === 交互逻辑 ===
@@ -644,7 +648,8 @@ function handleInteract() {
         code: `河南科技大学 · ${npc.title}`,
         date: '人物对话',
         title: npc.name,
-        body: npc.dialog
+        body: npc.dialog,
+        hasAnthemQuiz: !!npc.hasAnthemQuiz
       });
       break;
     }
@@ -701,6 +706,20 @@ function openNote(data) {
   noteDate.textContent = data.date;
   noteTitle.textContent = data.title;
   noteBody.textContent = data.body;
+  if (quizBox) {
+    if (data.hasAnthemQuiz) {
+      quizBox.classList.remove('hidden');
+      quizFeedback.textContent = state.anthemQuizSolved
+        ? '✅ 暗号已核验！校史馆 404 门禁密码为【1952】，校友体力恢复 +50% 生效中！'
+        : '点选正确答案核验河科大本校学子身份：';
+      document.querySelectorAll('.quiz-opt').forEach((b) => {
+        b.classList.remove('wrong');
+        b.classList.toggle('correct', state.anthemQuizSolved && b.dataset.ans === 'A');
+      });
+    } else {
+      quizBox.classList.add('hidden');
+    }
+  }
   noteModal.classList.remove('hidden');
   audio.playClick(0.9);
 }
@@ -816,11 +835,11 @@ function updateScriptedHorrorEvents() {
     renderQuestTracker();
   }
 
-  // 1. 刚走出开元门卫室进入主走廊时，走廊广播响起校歌歌词与远处青铜撞击声
+  // 1. 刚走出公教1楼安全屋进入主走廊时，远处传来沉重的金属脚步与撞击声
   if (!state.events.firstBangTriggered && gx >= 6 && gz <= 13) {
     state.events.firstBangTriggered = true;
     audio.playDistantBang(gridToWorld(6, 5));
-    showSubtitle('【开元广播】……踏过商周遗迹，追逐汉唐明月……（远处传来沉重的青铜脚步声！）', 4.5);
+    showSubtitle('远处教学楼走廊传来沉重的金属脚步声……紫金鼎宝正在连廊里巡查！', 4.5);
   }
 
   // 2. 离开 401 病房或再次经过时，废弃轮椅无声地转向直直对着玩家
@@ -852,6 +871,42 @@ function updateScriptedHorrorEvents() {
   }
 }
 
+// 静态小地图离屏缓存（把 19×17 墙体、地板、房间名预渲染一次，运行期仅贴图 + 画门与玩家箭头，CPU 开销直降 95%！）
+let minimapStaticCanvas = null;
+
+function ensureMinimapStaticCache(cellPx) {
+  if (minimapStaticCanvas || !levelMap) return;
+  minimapStaticCanvas = document.createElement('canvas');
+  minimapStaticCanvas.width = levelMap.cols * cellPx;
+  minimapStaticCanvas.height = levelMap.rows * cellPx;
+  const sctx = minimapStaticCanvas.getContext('2d');
+
+  for (let z = 0; z < levelMap.rows; z++) {
+    for (let x = 0; x < levelMap.cols; x++) {
+      const cell = LEVEL_GRID[z][x];
+      if (cell === '#') sctx.fillStyle = '#182024';
+      else if (cell === 't') sctx.fillStyle = '#33444b';
+      else sctx.fillStyle = '#26343a';
+      sctx.fillRect(x * cellPx, z * cellPx, cellPx - 0.5, cellPx - 0.5);
+    }
+  }
+
+  sctx.fillStyle = '#48c778';
+  for (const l of levelMap.lockers) {
+    sctx.fillRect(l.gx * cellPx + 5, l.gz * cellPx + 5, cellPx - 10, cellPx - 10);
+  }
+
+  sctx.font = 'bold 10px "Microsoft YaHei", sans-serif';
+  sctx.textAlign = 'center';
+  sctx.textBaseline = 'middle';
+  sctx.fillStyle = 'rgba(235, 238, 232, 0.8)';
+  for (const r of ROOMS_META) {
+    const cx = ((r.x1 + r.x2 + 1) / 2) * cellPx;
+    const cz = ((r.z1 + r.z2 + 1) / 2) * cellPx;
+    sctx.fillText(r.name, cx, cz);
+  }
+}
+
 /**
  * 渲染《穿越火线》/《绝地求生》风格局部跟随战术雷达：
  * - 北方向上固定（顶部仅一个 N，无多余 E/S/W 文字）
@@ -864,36 +919,25 @@ function renderMinimap() {
   const H = minimapCanvas.height;
   const halfW = W / 2;
   const halfH = H / 2;
-  const cellPx = 20; // 放大局部视野，走廊和门一目了然
+  const cellPx = 20;
 
-  ctx.clearRect(0, 0, W, H);
+  ensureMinimapStaticCache(cellPx);
+
   ctx.fillStyle = '#090d10';
   ctx.fillRect(0, 0, W, H);
 
-  // 玩家世界坐标对应的格坐标（浮点）
   const pGridX = player.pos.x / CELL;
   const pGridZ = player.pos.z / CELL;
 
   ctx.save();
-  // 把地图平移使玩家始终保持在雷达正中心
   ctx.translate(halfW - pGridX * cellPx, halfH - pGridZ * cellPx);
 
-  // 1. 绘制地面与墙壁
-  for (let z = 0; z < levelMap.rows; z++) {
-    for (let x = 0; x < levelMap.cols; x++) {
-      const cell = LEVEL_GRID[z][x];
-      if (cell === '#') {
-        ctx.fillStyle = '#182024';
-      } else if (cell === 't') {
-        ctx.fillStyle = '#33444b';
-      } else {
-        ctx.fillStyle = '#26343a';
-      }
-      ctx.fillRect(x * cellPx, z * cellPx, cellPx - 0.5, cellPx - 0.5);
-    }
+  // 1. 一次 drawImage 贴入静态地图底图与房间名（极速！）
+  if (minimapStaticCanvas) {
+    ctx.drawImage(minimapStaticCanvas, 0, 0);
   }
 
-  // 2. 绘制门（亮绿=开，暗橙=关）
+  // 2. 仅重绘动态元素：门、配电闸、出口灯
   for (const d of levelMap.doors) {
     ctx.fillStyle = d.isOpen ? '#50b575' : '#cf8a3c';
     if (d.horizontalPass) {
@@ -903,11 +947,6 @@ function renderMinimap() {
     }
   }
 
-  // 3. 关键功能点（极简清晰标记）
-  ctx.fillStyle = '#48c778';
-  for (const l of levelMap.lockers) {
-    ctx.fillRect(l.gx * cellPx + 5, l.gz * cellPx + 5, cellPx - 10, cellPx - 10);
-  }
   if (levelMap.breakerBox) {
     ctx.fillStyle = levelMap.breakerBox.activated ? '#48c778' : '#ebb949';
     ctx.fillRect(levelMap.breakerBox.gx * cellPx + 4, levelMap.breakerBox.gz * cellPx + 4, cellPx - 8, cellPx - 8);
@@ -915,17 +954,6 @@ function renderMinimap() {
   if (levelMap.exitGate) {
     ctx.fillStyle = state.powerRestored ? '#48c778' : '#e04848';
     ctx.fillRect(levelMap.exitGate.gx * cellPx + 3, levelMap.exitGate.gz * cellPx + 5, cellPx - 6, cellPx - 8);
-  }
-
-  // 4. 房间简洁名称
-  ctx.font = 'bold 10px "Microsoft YaHei", sans-serif';
-  ctx.textAlign = 'center';
-  ctx.textBaseline = 'middle';
-  ctx.fillStyle = 'rgba(235, 238, 232, 0.78)';
-  for (const r of ROOMS_META) {
-    const cx = ((r.x1 + r.x2 + 1) / 2) * cellPx;
-    const cz = ((r.z1 + r.z2 + 1) / 2) * cellPx;
-    ctx.fillText(r.name, cx, cz);
   }
 
   ctx.restore();
@@ -976,7 +1004,7 @@ function animate(now) {
     fpsAccum += dt;
     if (fpsAccum >= 2.0) {
       const avgFps = fpsFrames / fpsAccum;
-      if (avgFps < 40 && currentPixelRatio > 0.72) {
+      if (avgFps < 48 && currentPixelRatio > 0.72) {
         currentPixelRatio = Math.max(0.72, currentPixelRatio * 0.8);
         renderer.setPixelRatio(currentPixelRatio);
         const { w, h } = getLogicalViewportSize();
@@ -1034,7 +1062,8 @@ function animate(now) {
       state.stamina = Math.max(0, state.stamina - dt * 15);
       if (state.stamina <= 0) state.exhausted = true;
     } else {
-      state.stamina = Math.min(100, state.stamina + dt * (isMoving ? 10 : 20));
+      const regenBoost = state.anthemQuizSolved ? 1.5 : 1.0;
+      state.stamina = Math.min(100, state.stamina + dt * (isMoving ? 10 : 20) * regenBoost);
       if (state.exhausted && state.stamina >= 25) state.exhausted = false;
     }
 
@@ -1245,10 +1274,10 @@ function animate(now) {
       }
     }
 
-    // 心理恐怖脚本事件 & 节流刷新《穿越火线》风格小地图（约 15fps 足够丝滑且省 CPU）
+    // 心理恐怖脚本事件 & 节流刷新战术雷达（10fps + 离屏静态底图缓存，极低 CPU 占用）
     updateScriptedHorrorEvents();
     minimapAccum += dt;
-    if (minimapAccum >= 0.065) {
+    if (minimapAccum >= 0.1) {
       minimapAccum = 0;
       renderMinimap();
     }
@@ -1587,6 +1616,29 @@ canvas.addEventListener('click', () => {
 });
 
 noteModal.addEventListener('click', closeNote);
+
+// 校歌歌词暗号填空按钮交互（阻止冒泡避免点选项时误关弹窗）
+quizBox?.addEventListener('click', (e) => e.stopPropagation());
+document.querySelectorAll('.quiz-opt').forEach((btn) => {
+  btn.addEventListener('click', (e) => {
+    e.stopPropagation();
+    const ans = btn.dataset.ans;
+    document.querySelectorAll('.quiz-opt').forEach((b) => b.classList.remove('wrong', 'correct'));
+    if (ans === 'A') {
+      btn.classList.add('correct');
+      state.anthemQuizSolved = true;
+      state.quest.readClue2 = true;
+      audio.playClick(1.4);
+      quizFeedback.textContent =
+        '✅ 回答正确！“滔滔黄河，巍巍嵩岳；桃李芬芳，根在河洛”！已获得【校友体力恢复 +50% 加持】，校史馆 404 密码正是建校年份【1952】！';
+      renderQuestTracker();
+    } else {
+      btn.classList.add('wrong');
+      audio.playClick(0.55);
+      quizFeedback.textContent = '❌ 再想想哦～提示：洛阳名山（嵩岳）与河洛文化！';
+    }
+  });
+});
 
 document.querySelectorAll('.kp-btn').forEach((btn) => {
   btn.addEventListener('click', () => handleKeypadInput(btn.dataset.key));

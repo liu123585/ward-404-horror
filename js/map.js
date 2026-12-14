@@ -101,7 +101,7 @@ export const NOTES_DATA = [
     title: '关于“紫金鼎宝午夜巡查”的真相',
     body:
       '【手记背面留着校史馆李教授的亲笔字迹】\n\n' +
-      '“每当开元校区午夜断电且校园广播响起合唱校歌《滔滔黄河，巍巍嵩岳》时，镇守校史馆的紫色大鼎化身【鼎宝】就会苏醒，在公教1-5楼、农医教、工科1-6号楼与文科1-2号楼之间逐间巡查滞留未归的学子。\n\n' +
+      '“每当开元校区午夜突发断电，镇守校史馆的紫色大鼎化身【鼎宝】就会苏醒，在公教1-5楼、农医教、工科1-6号楼与文科1-2号楼之间逐间巡查滞留未归的学子。\n\n' +
       '拿上最后一枚保险丝去西北角【工科4-6号楼·配电房】合闸吧！合闸声会立刻吸引鼎宝赶来，记住善用关手电 [F] 隐身和静步 [Alt/C] 听它的重脚步，安全跑回【公教1楼·安全值班室】拉闸离开！”'
   }
 ];
@@ -121,7 +121,7 @@ export const NPCS_DATA = [
     rotY: -Math.PI * 0.72,
     dialog:
       '同学！总算看到活人了，别慌——这间【公教1楼·安全值班室】是绝对安全屋，外面那个苏醒过来的紫色大鼎【鼎宝】永远进不来！\n\n' +
-      '今晚开元校区公教1-5楼、农医教、工科1-6号楼和文科1-2号楼突然全线断电，校园广播自己循环放起了咱们的校歌……要想离开，必须集齐 4 枚保险丝去西北角【工科4-6号楼·配电房】合闸。\n\n' +
+      '今晚开元校区公教1-5楼、农医教、工科1-6号楼和文科1-2号楼突然全线断电，出口防爆门自动锁死了……要想离开，必须集齐 4 枚保险丝去西北角【工科4-6号楼·配电房】合闸。\n\n' +
       '保命口诀记牢：紫金鼎宝已经在东北角开始满楼群巡查推门了！在外面撞见它，立刻按 [F] 关手电筒隐身，它看不到光就会环绕走开；也可以按住 [Alt / C] 静步听它的沉重脚步声！'
   },
   {
@@ -167,10 +167,10 @@ export const NPCS_DATA = [
     ox: 0.35,
     oz: -0.25,
     rotY: -Math.PI * 0.25,
+    hasAnthemQuiz: true,
     dialog:
       '总算等到你来了！今晚从农医教一路退守到工科5号楼典藏室，连校史馆的紫金鼎宝都跑出来巡查整个开元校区了。\n\n' +
-      '第 3 枚保险丝和校史年鉴就在展示台上。咱们河南科技大学建校于【1952】年，所以东南侧【校史馆 404 厅】的 4 位电子密码就是【1952】！\n\n' +
-      '拿齐 4 枚保险丝去西北角【工科4-6号楼·配电房】合闸后，鼎宝会加速冲过来，赶紧沿着走廊撤回【公教1楼·安全值班室】拉闸回家！'
+      '第 3 枚保险丝就在展示台上。不过在告诉你【校史馆 404 厅】的终极秘密和送上校友体力加持之前，先对一句咱们河科大的校园文化暗号，确认你是本校同学！'
   }
 ];
 
@@ -903,7 +903,7 @@ export class LevelMap {
         x: container.position.x,
         z: container.position.z
       });
-      this.cullableProps.push({ obj: container, x: container.position.x, z: container.position.z });
+      this.cullableProps.push({ obj: container, x: container.position.x, z: container.position.z, maxDistSq: 10.5 * 10.5 });
 
       this.walls.push({
         minX: container.position.x - 0.3,
@@ -1189,9 +1189,10 @@ export class LevelMap {
       d.pivot.rotation.y = d.angle;
     }
 
-    // 3A 风格自然 NPC 行为：平时原地沉稳静止站立（不傻挥手），玩家走近 3.8m 内自然缓缓转身面向玩家
+    // 3A 风格自然 NPC 行为：仅对可见且 3.8m 内的 NPC 平滑转身（不可见直接跳过，省 CPU）
     if (focusPos && this.npcEntities.length > 0) {
       for (const n of this.npcEntities) {
+        if (!n.container.visible) continue;
         const dx = focusPos.x - n.x;
         const dz = focusPos.z - n.z;
         const distSq = dx * dx + dz * dz;
@@ -1204,40 +1205,55 @@ export class LevelMap {
     }
 
     if (focusPos) {
-      // 1. 仅开启离玩家最近的 2 盏吸顶灯（GPU 片元着色负载直降一半！）
-      for (const c of this.ceilingLights) {
-        const dx = c.light.position.x - focusPos.x;
-        const dz = c.light.position.z - focusPos.z;
-        c._distSq = dx * dx + dz * dz;
-      }
-      const sorted = [...this.ceilingLights].sort((a, b) => a._distSq - b._distSq);
-      for (let i = 0; i < sorted.length; i++) {
-        const c = sorted[i];
-        const active = i < 2 && c._distSq < 210;
-        c.light.visible = active;
-        if (!active) continue;
-        if (emergencyMode) {
-          if (c.isEmergencyCapable) {
-            c.light.color.setHex(0xc42020);
-            c.light.intensity = c.baseIntensity * 0.78;
-          } else {
-            c.light.intensity = 0.45;
-          }
-        } else {
-          c.light.color.copy(c.baseColor);
-          c.light.intensity = c.baseIntensity;
-        }
-      }
-
-      // 2. 道具视距裁剪：每 0.16 秒隐藏 14.5 米外已被浓雾遮挡的 3D 高模家具
+      // 合并光源裁剪 + 道具/高模 NPC 视距裁剪：每 0.18 秒执行一次，零数组分配、零 GC 抖动！
       this.cullTimer -= dt;
       if (this.cullTimer <= 0) {
-        this.cullTimer = 0.16;
-        const maxDistSq = 14.5 * 14.5;
+        this.cullTimer = 0.18;
+
+        // 1. O(N) 找离玩家最近的 2 盏吸顶灯（不产生临时数组排序 GC！）
+        let best1 = null;
+        let best2 = null;
+        let d1 = Infinity;
+        let d2 = Infinity;
+        for (const c of this.ceilingLights) {
+          const dx = c.light.position.x - focusPos.x;
+          const dz = c.light.position.z - focusPos.z;
+          const d = dx * dx + dz * dz;
+          c._distSq = d;
+          if (d < d1) {
+            d2 = d1;
+            best2 = best1;
+            d1 = d;
+            best1 = c;
+          } else if (d < d2) {
+            d2 = d;
+            best2 = c;
+          }
+        }
+        for (const c of this.ceilingLights) {
+          const active = (c === best1 || c === best2) && c._distSq < 150;
+          c.light.visible = active;
+          if (!active) continue;
+          if (emergencyMode) {
+            if (c.isEmergencyCapable) {
+              c.light.color.setHex(0xc42020);
+              c.light.intensity = c.baseIntensity * 0.78;
+            } else {
+              c.light.intensity = 0.45;
+            }
+          } else {
+            c.light.color.copy(c.baseColor);
+            c.light.intensity = c.baseIntensity;
+          }
+        }
+
+        // 2. 道具与高模 NPC 视距裁剪（普通家具 11.5m，骨骼蒙皮 NPC 10.5m）
+        const defaultMaxSq = 11.5 * 11.5;
         for (const item of this.cullableProps) {
           const dx = item.x - focusPos.x;
           const dz = item.z - focusPos.z;
-          item.obj.visible = dx * dx + dz * dz <= maxDistSq;
+          const limitSq = item.maxDistSq || defaultMaxSq;
+          item.obj.visible = dx * dx + dz * dz <= limitSq;
         }
       }
     }
