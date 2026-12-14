@@ -467,9 +467,10 @@ export class LevelMap {
   }
 
   buildLighting() {
-    const hemi = new THREE.HemisphereLight(0x3a494f, 0x121517, 0.38);
+    // 适度提升基础环境底光：关手电筒隐身时依然昏暗有压迫感，但能清晰看清墙面、门和家具轮廓，不再一片死黑
+    const hemi = new THREE.HemisphereLight(0x4b5c63, 0x1a1f22, 0.64);
     this.scene.add(hemi);
-    const ambient = new THREE.AmbientLight(0x21292d, 0.18);
+    const ambient = new THREE.AmbientLight(0x2e393f, 0.36);
     this.scene.add(ambient);
 
     const lightSpots = [
@@ -1104,7 +1105,7 @@ export class LevelMap {
         let stepCost = 1;
         const door = this.doors.find((d) => d.gx === nx && d.gz === nz);
         if (door && door.lockType) continue; // 怪物不穿未解锁的电子门/木板封门
-        if (door && !door.isOpen) stepCost = 2.2;
+        if (door && !door.isOpen) stepCost = 1.1; // 降低已解锁关门寻路阻力，让怪物积极推门进房间搜查！
 
         const tentativeG = cur.g + stepCost;
         if (tentativeG < (gScore.get(nk) ?? Infinity)) {

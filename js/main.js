@@ -59,8 +59,8 @@ renderer.toneMapping = THREE.ACESFilmicToneMapping;
 renderer.toneMappingExposure = 1.2;
 
 const scene = new THREE.Scene();
-scene.background = new THREE.Color(0x050708);
-scene.fog = new THREE.FogExp2(0x06080a, 0.062);
+scene.background = new THREE.Color(0x06080a);
+scene.fog = new THREE.FogExp2(0x070a0c, 0.052);
 
 const camera = new THREE.PerspectiveCamera(68, window.innerWidth / window.innerHeight, 0.08, 24);
 scene.add(camera);
@@ -73,7 +73,7 @@ scene.add(flashlight);
 scene.add(flashTarget);
 flashlight.target = flashTarget;
 
-const flashFill = new THREE.PointLight(0xe5decb, 2.2, 6.8, 1.05);
+const flashFill = new THREE.PointLight(0xe5decb, 2.2, 8.5, 1.0);
 scene.add(flashFill);
 
 // === 核心子系统 ===
@@ -967,9 +967,15 @@ function animate(now) {
       triggerFatalJumpscare
     );
 
-    // 手电筒保持稳定常亮，不再闪烁干扰视觉
+    // 手电筒保持稳定常亮；关手电时保留柔和的暗视觉冷微光，既隐身压抑又能看清四周道路与家具轮廓
     flashlight.intensity = state.flashlightOn ? 82.0 : 0;
-    flashFill.intensity = state.flashlightOn ? 2.2 : 0.24;
+    if (state.flashlightOn) {
+      flashFill.color.setHex(0xe5decb);
+      flashFill.intensity = 2.2;
+    } else {
+      flashFill.color.setHex(0x8ea4b0);
+      flashFill.intensity = 1.05;
+    }
 
     // 更新地图门动画与动态光源裁剪（仅启用玩家附近最近 4 盏灯）
     levelMap.update(dt, elapsed, state.emergencyLights, aiRes.fear, camera.position);

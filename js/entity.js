@@ -1,17 +1,27 @@
 import * as THREE from '../vendor/three.module.min.js';
 import { gridToWorld } from './map.js';
 
-const PATROL_WAYPOINTS = [
+// 巡逻与主动进房搜查目标点：包含走廊关键节点 + 所有可进入的房间内部中心！
+const CORRIDOR_WAYPOINTS = [
   [6, 2],
   [12, 2],
   [12, 8],
   [6, 8],
-  [9, 5],
   [6, 14],
-  [12, 14],
-  [9, 11],
-  [15, 6],
-  [3, 6]
+  [12, 14]
+];
+
+const ROOM_CHECK_WAYPOINTS = [
+  { gx: 9, gz: 5, doorKey: null },       // 401 病房内部
+  { gx: 9, gz: 11, doorKey: null },      // 消毒室内部
+  { gx: 2, gz: 10, doorKey: null },      // 西侧观察室内部
+  { gx: 2, gz: 2, doorKey: null },       // 配电房内部
+  { gx: 2, gz: 14, doorKey: null },      // 入口大厅内部
+  { gx: 15, gz: 14, doorKey: null },     // 东侧维修间内部
+  { gx: 15, gz: 2, doorKey: '13,2' },    // 档案室内部（解锁后进房搜查）
+  { gx: 3, gz: 6, doorKey: '5,6' },      // 402 观察室内部（撬开后进房搜查）
+  { gx: 15, gz: 6, doorKey: '13,6' },    // 403 诊疗室内部（刷卡后进房搜查）
+  { gx: 15, gz: 10, doorKey: '13,10' }   // 404 禁闭室内部（密码解锁后进房搜查）
 ];
 
 export class StalkerEntity {
@@ -155,80 +165,15 @@ export class StalkerEntity {
   }
 
   /**
-   * 叠加《生化危机》经典丧尸迈步与上半身姿态：
-   * - 真实大腿迈步 + 膝盖弯曲 + 重心一瘸一拐起伏（彻底告别滑行飘移！）
-   * - 脊柱佝偻前倾 + 双臂前伸抬起 + 双手手腕无力耷拉摆动
-   * - 头部诡异歪斜抽搐 + 下巴张开血盆大口嘶吼
+   * 100% 保留 zombie_real.glb 原生 82 轨道专业骨骼行走动画（绝不覆盖腿骨/臂骨局部旋转，彻底杜绝腿翻到天上的 Bug！）
+   * 仅做安全的小幅度下巴张嘴增量与脚底贴地校正。
    */
-  applyResidentEvilPose(time, isMoving, isChasing, isJumpscare = false) {
+  applySafePoseOverlay(time, isChasing, isJumpscare = false) {
     const b = this.bones;
-    const stride = isMoving ? Math.sin(this.walkPhase) : 0;
-    const strideCos = isMoving ? Math.cos(this.walkPhase) : 0;
-    const sway = Math.sin(time * (isChasing ? 7.5 : 3.2));
-    const sway2 = Math.cos(time * (isChasing ? 6.2 : 2.6));
-
-    // 1. 真实双腿迈步 + 膝盖自然弯曲（一瘸一拐的丧尸蹒跚步幅）
-    if (isMoving && !isJumpscare) {
-      const legAmp = isChasing ? 0.68 : 0.48;
-      if (b.L_leg_02) b.L_leg_02.rotation.x = stride * legAmp;
-      if (b.L_knee_03) b.L_knee_03.rotation.x = Math.max(0.08, -strideCos * 0.65 + 0.15);
-      if (b.R_leg_07) b.R_leg_07.rotation.x = -stride * legAmp * 0.88; // 右腿略瘸，步态更真实诡异
-      if (b.R_knee_08) b.R_knee_08.rotation.x = Math.max(0.08, strideCos * 0.55 + 0.15);
+    // 仅在追逐/贴脸时叠加轻微下巴张合与头部微颤（使用 += 增量，不破坏原始 Bind Pose）
+    if (b.jaw_065 && (isChasing || isJumpscare)) {
+      b.jaw_065.rotation.x += isJumpscare ? 0.35 + Math.sin(time * 36) * 0.1 : 0.22;
     }
-
-    if (b.spine_012) {
-      b.spine_012.rotation.x += isChasing ? 0.24 : 0.16;
-      b.spine_012.rotation.z += (isMoving ? stride * 0.11 : sway * 0.05);
-    }
-    if (b.chest_013) {
-      b.chest_013.rotation.x += isChasing ? 0.16 : 0.12;
-    }
-
-    // 2. 左臂前伸 + 肘微弯 + 手腕无力向下耷拉
-    if (b.L_arm_015) {
-      b.L_arm_015.rotation.x = (isChasing ? -1.18 : -0.92) - stride * 0.18;
-      b.L_arm_015.rotation.y = 0.22;
-      b.L_arm_015.rotation.z = 0.18 + sway2 * 0.08;
-    }
-    if (b.L_elbow_016) {
-      b.L_elbow_016.rotation.x = isChasing ? -0.45 : -0.68;
-      b.L_elbow_016.rotation.z = -0.15;
-    }
-    if (b.L_wrist_017) {
-      b.L_wrist_017.rotation.x = 0.68 + sway2 * 0.18;
-    }
-
-    // 3. 右臂前伸 + 肘微弯 + 手腕无力向下耷拉
-    if (b.R_arm_039) {
-      b.R_arm_039.rotation.x = (isChasing ? -1.24 : -0.86) + stride * 0.18;
-      b.R_arm_039.rotation.y = -0.22;
-      b.R_arm_039.rotation.z = -0.18 - sway2 * 0.08;
-    }
-    if (b.R_elbow_040) {
-      b.R_elbow_040.rotation.x = isChasing ? -0.4 : -0.74;
-      b.R_elbow_040.rotation.z = 0.15;
-    }
-    if (b.R_wrist_041) {
-      b.R_wrist_041.rotation.x = 0.74 - sway2 * 0.18;
-    }
-
-    // 4. 头部诡异歪斜与抽搐
-    if (b.head_062) {
-      const twitch = (isChasing || isJumpscare) && Math.random() < 0.25 ? (Math.random() - 0.5) * 0.45 : 0;
-      b.head_062.rotation.z = 0.26 + sway * 0.08 + twitch;
-      b.head_062.rotation.x = isChasing ? -0.18 : -0.06;
-    }
-
-    // 5. 下巴张开血盆大口嘶吼
-    if (b.jaw_065) {
-      b.jaw_065.rotation.x = isJumpscare
-        ? 0.58 + Math.sin(time * 40) * 0.14
-        : isChasing
-          ? 0.42 + Math.abs(sway) * 0.14
-          : 0.18 + Math.abs(sway2) * 0.08;
-    }
-
-    // 6. 非贴脸状态下，每帧将脚底精准贴死在地面 y=0，彻底杜绝飘在空中！
     if (!isJumpscare) {
       this.snapFeetToGround();
     }
@@ -300,15 +245,26 @@ export class StalkerEntity {
     return false;
   }
 
-  pickFarPatrolWaypoint(avoidPos) {
-    const scored = PATROL_WAYPOINTS.map(([gx, gz], idx) => {
-      const wp = gridToWorld(gx, gz);
-      const d = Math.hypot(wp.x - avoidPos.x, wp.z - avoidPos.z);
-      return { idx, wp, d };
-    }).sort((a, b) => b.d - a.d);
+  getAllAccessibleWaypoints() {
+    const list = CORRIDOR_WAYPOINTS.map(([gx, gz]) => gridToWorld(gx, gz));
+    for (const r of ROOM_CHECK_WAYPOINTS) {
+      if (r.doorKey) {
+        const [dx, dz] = r.doorKey.split(',').map(Number);
+        const door = this.map.doors.find((d) => d.gx === dx && d.gz === dz);
+        if (door && door.lockType) continue; // 尚未解锁的门暂不进
+      }
+      list.push(gridToWorld(r.gx, r.gz));
+    }
+    return list;
+  }
 
-    const pick = scored[Math.floor(Math.random() * Math.min(3, scored.length))];
-    this.currentWaypointIdx = pick.idx;
+  pickFarPatrolWaypoint(avoidPos) {
+    const all = this.getAllAccessibleWaypoints();
+    const scored = all
+      .map((wp) => ({ wp, d: Math.hypot(wp.x - avoidPos.x, wp.z - avoidPos.z) }))
+      .sort((a, b) => b.d - a.d);
+
+    const pick = scored[Math.floor(Math.random() * Math.min(4, scored.length))];
     this.path = this.map.findPath(this.root.position, pick.wp);
   }
 
@@ -338,9 +294,11 @@ export class StalkerEntity {
       this.pickFarPatrolWaypoint(avoidPos);
       return;
     }
-    this.currentWaypointIdx = (this.currentWaypointIdx + 1 + Math.floor(Math.random() * 3)) % PATROL_WAYPOINTS.length;
-    const [gx, gz] = PATROL_WAYPOINTS[this.currentWaypointIdx];
-    const target = gridToWorld(gx, gz);
+    // 65% 概率主动推门进入某个已解锁房间内部巡视搜查，35% 概率在主走廊巡游
+    const all = this.getAllAccessibleWaypoints();
+    const roomOnly = all.slice(CORRIDOR_WAYPOINTS.length);
+    const pool = Math.random() < 0.65 && roomOnly.length > 0 ? roomOnly : all;
+    const target = pool[Math.floor(Math.random() * pool.length)];
     this.path = this.map.findPath(this.root.position, target);
   }
 
@@ -348,7 +306,7 @@ export class StalkerEntity {
     if (this.phantomTimer > 0) {
       if (this.mixer && this.root.visible) {
         this.mixer.update(dt * 2.2);
-        this.applyResidentEvilPose(time, false, true, true);
+        this.applySafePoseOverlay(time, true, true);
       }
       this.phantomTimer -= dt;
       this.modelPivot.rotation.z = (Math.random() - 0.5) * 0.16;
@@ -437,19 +395,22 @@ export class StalkerEntity {
       const dz = next.z - pos.z;
       const d = Math.hypot(dx, dz);
 
+      // 怪物走到已解锁但关闭的房门前，会主动推开门（追逐时撞开门）走进房间搜查！
       const blockingDoor = this.map.doors.find(
-        (door) => !door.isOpen && !door.lockType && Math.hypot(door.wx - pos.x, door.wz - pos.z) < 1.35
+        (door) => !door.isOpen && !door.lockType && Math.hypot(door.wx - pos.x, door.wz - pos.z) < 1.55
       );
 
       if (blockingDoor) {
         this.doorBreakTimer += dt;
-        this.modelPivot.rotation.x = Math.sin(time * 26) * 0.14;
-        if (this.doorBreakTimer >= (this.state === 'CHASE' ? 0.6 : 0.95)) {
+        if (this.doorBreakTimer >= (this.state === 'CHASE' ? 0.45 : 0.6)) {
           this.doorBreakTimer = 0;
-          this.modelPivot.rotation.x = 0;
           blockingDoor.isOpen = true;
           blockingDoor.targetAngle = Math.PI * 0.56;
-          this.audio.playDistantBang(pos);
+          if (this.state === 'CHASE') {
+            this.audio.playDistantBang(pos);
+          } else {
+            this.audio.playDoorSound(true, pos);
+          }
         }
       } else {
         this.doorBreakTimer = 0;
@@ -488,9 +449,9 @@ export class StalkerEntity {
     }
 
     if (this.mixer && this.root.visible) {
-      const animSpeed = this.state === 'CHASE' ? 1.8 : 0.9;
+      const animSpeed = this.state === 'CHASE' ? 1.85 : 1.05;
       this.mixer.update(dt * animSpeed);
-      this.applyResidentEvilPose(time, moving, this.state === 'CHASE', false);
+      this.applySafePoseOverlay(time, this.state === 'CHASE', false);
     }
 
     const proximityFear = Math.max(0, 1 - distToPlayer / 16.5);
@@ -505,7 +466,7 @@ export class StalkerEntity {
     this.modelPivot.position.y = 0;
     if (this.mixer) {
       this.mixer.update(dt * 2.5);
-      this.applyResidentEvilPose(progress * 10, false, true, true);
+      this.applySafePoseOverlay(progress * 10, true, true);
     }
 
     const forward = new THREE.Vector3(0, 0, -1).applyQuaternion(camera.quaternion);
