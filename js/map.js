@@ -207,7 +207,8 @@ export class LevelMap {
     this.interactables = [];
     this.ceilingLights = [];
     this.cullableProps = [];
-    this.npcMixers = []; // 4 位西装革履校方 NPC 的骨骼动画混合器
+    this.npcMixers = [];
+    this.npcEntities = []; // 4 位 3A 写实西装 NPC（原地沉稳站立，不挥手；玩家靠近时自然缓缓转身面向你）
     this.cullTimer = 0;
     this.spookyWheelchair = null;
     this.breakerBox = null;
@@ -764,20 +765,67 @@ export class LevelMap {
   }
 
   /**
-   * 摆放 4 位西装革履的河科大校方/教授 3D NPC（使用下载的真实西装 GLB + 原生待机/招手骨骼动画）
+   * 摆放 4 位写实西装革履校方 NPC（完整保留 SkinnedMesh，零穿模！）
+   * 行为参考大型 3A 游戏：平时在原地沉稳静止站立（绝不挥手！），玩家走近时自然缓缓转身面向玩家。
    */
   buildNPCs() {
-    for (const cfg of NPCS_DATA) {
+    const sc = document.createElement('canvas');
+    sc.width = 64;
+    sc.height = 64;
+    const sctx = sc.getContext('2d');
+    const sg = sctx.createRadialGradient(32, 32, 4, 32, 32, 30);
+    sg.addColorStop(0, 'rgba(0,0,0,0.72)');
+    sg.addColorStop(1, 'rgba(0,0,0,0)');
+    sctx.fillStyle = sg;
+    sctx.fillRect(0, 0, 64, 64);
+    const shadowMat = new THREE.MeshBasicMaterial({
+      map: new THREE.CanvasTexture(sc),
+      transparent: true,
+      depthWrite: false
+    });
+
+    const tieColors = [0x8c1d1d, 0x1e3f66, 0x2a543c, 0x5c3a21];
+    // suit_clean2 的西装外套使用 Shirt 材质，将其调为沉稳深色西装（炭黑/藏青/深灰/深墨）
+    const suitColors = [0x1f252e, 0x1d2b3a, 0x2b2d30, 0x262926];
+
+    NPCS_DATA.forEach((cfg, idx) => {
       const gltf = this.assets.gltfRaw[cfg.modelKey];
-      if (!gltf || !gltf.scene) continue;
+      if (!gltf || !gltf.scene) return;
 
       const model = gltf.scene;
+      // 精准选用 Man_Idle 原地直立待机姿态（Man_Standing 是起身动作首帧呈坐姿！）并锁定在直立帧绝不挥手
+      if (gltf.animations && gltf.animations.length > 0) {
+        const idleClip =
+          gltf.animations.find((a) => a.name.toLowerCase().includes('man_idle')) ||
+          gltf.animations.find((a) => a.name.toLowerCase().includes('idle')) ||
+          gltf.animations[0];
+        const mixer = new THREE.AnimationMixer(model);
+        const action = mixer.clipAction(idleClip);
+        action.play();
+        mixer.update(0.1);
+      }
+
+      // 调整为深色西装革履质感，避免外套泛白
+      model.traverse((o) => {
+        if (o.isMesh && o.material) {
+          o.frustumCulled = false;
+          const mats = Array.isArray(o.material) ? o.material : [o.material];
+          mats.forEach((m) => {
+            if (m.metalness !== undefined) m.metalness = Math.min(0.12, m.metalness);
+            if (m.roughness !== undefined) m.roughness = Math.max(0.75, m.roughness);
+            if (m.name === 'TieTexture') m.color.setHex(tieColors[idx % tieColors.length]);
+            if (m.name === 'Shirt') m.color.setHex(suitColors[idx % suitColors.length]);
+            if (m.name === 'Pants') m.color.setHex(0x181c22);
+          });
+        }
+      });
+
       model.updateMatrixWorld(true);
       const box = new THREE.Box3().setFromObject(model);
       const size = new THREE.Vector3();
       box.getSize(size);
 
-      const scale = size.y > 0.001 ? 1.78 / size.y : 1.0;
+      const scale = size.y > 0.001 ? 1.8 / size.y : 1.0;
       model.scale.setScalar(scale);
 
       model.updateMatrixWorld(true);
@@ -786,13 +834,23 @@ export class LevelMap {
       box2.getCenter(center2);
       model.position.set(-center2.x, -box2.min.y, -center2.z);
 
+      model.traverse((o) => {
+        if (o.isMesh) {
+          o.frustumCulled = false;
+        }
+      });
+
       const p = gridToWorld(cfg.gx, cfg.gz);
       const container = new THREE.Group();
       container.position.set(p.x + cfg.ox, 0, p.z + cfg.oz);
       container.rotation.y = cfg.rotY;
       container.add(model);
 
-      // 交互热区（面向西装 NPC 按 E 即可对话）
+      const shadow = new THREE.Mesh(new THREE.PlaneGeometry(0.95, 0.95), shadowMat);
+      shadow.rotation.x = -Math.PI / 2;
+      shadow.position.y = 0.015;
+      container.add(shadow);
+
       const hitBox = new THREE.Mesh(
         new THREE.BoxGeometry(0.75, 1.85, 0.75),
         new THREE.MeshBasicMaterial({ transparent: true, opacity: 0, depthWrite: false })
@@ -808,26 +866,22 @@ export class LevelMap {
       hitBox.userData.interactable = npcObj;
       this.interactables.push(hitBox);
 
-      // 播放原生待机 / 招手骨骼动画
-      if (gltf.animations && gltf.animations.length > 0) {
-        const mixer = new THREE.AnimationMixer(model);
-        const clip =
-          gltf.animations.find((a) => a.name.toLowerCase().includes(cfg.animMatch.toLowerCase())) ||
-          gltf.animations.find((a) => a.name.toLowerCase().includes('idle')) ||
-          gltf.animations[0];
-        mixer.clipAction(clip).play();
-        this.npcMixers.push({ mixer, x: container.position.x, z: container.position.z });
-      }
-
       this.scene.add(container);
-      // 给 NPC 加上小范围防穿模碰撞盒
+      this.npcEntities.push({
+        container,
+        baseYaw: cfg.rotY,
+        x: container.position.x,
+        z: container.position.z
+      });
+      this.cullableProps.push({ obj: container, x: container.position.x, z: container.position.z });
+
       this.walls.push({
         minX: container.position.x - 0.3,
         maxX: container.position.x + 0.3,
         minZ: container.position.z - 0.3,
         maxZ: container.position.z + 0.3
       });
-    }
+    });
   }
 
   createFuseOnTop(id, label, x, topY, z) {
@@ -1105,14 +1159,17 @@ export class LevelMap {
       d.pivot.rotation.y = d.angle;
     }
 
-    // 更新玩家附近的西装 NPC 待机/招手骨骼动画（超过 15m 暂停更新省 CPU）
-    if (focusPos && this.npcMixers.length > 0) {
-      for (const n of this.npcMixers) {
-        const dx = n.x - focusPos.x;
-        const dz = n.z - focusPos.z;
-        if (dx * dx + dz * dz < 225) {
-          n.mixer.update(dt);
-        }
+    // 3A 风格自然 NPC 行为：平时原地沉稳静止站立（不傻挥手），玩家走近 3.8m 内自然缓缓转身面向玩家
+    if (focusPos && this.npcEntities.length > 0) {
+      for (const n of this.npcEntities) {
+        const dx = focusPos.x - n.x;
+        const dz = focusPos.z - n.z;
+        const distSq = dx * dx + dz * dz;
+        const targetYaw = distSq < 14.5 ? Math.atan2(dx, dz) : n.baseYaw;
+        let diff = targetYaw - n.container.rotation.y;
+        while (diff > Math.PI) diff -= Math.PI * 2;
+        while (diff < -Math.PI) diff += Math.PI * 2;
+        n.container.rotation.y += diff * Math.min(1, dt * 3.5);
       }
     }
 

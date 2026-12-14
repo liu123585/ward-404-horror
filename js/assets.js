@@ -35,10 +35,10 @@ const MODEL_IDS = [
 const GLB_MODELS = {
   covered_body: './assets/models/monster/covered_body.glb',
   flashlight_real: './assets/models/flashlight_real.glb',
-  npc_1: './assets/models/npc/Businessman.glb',
-  npc_2: './assets/models/npc/ManInSuit.glb',
-  npc_3: './assets/models/npc/Businessman.glb',
-  npc_4: './assets/models/npc/ManInSuit.glb'
+  npc_1: './assets/models/npc/suit_clean2.glb',
+  npc_2: './assets/models/npc/suit_clean2.glb',
+  npc_3: './assets/models/npc/suit_clean2.glb',
+  npc_4: './assets/models/npc/suit_clean2.glb'
 };
 
 export class AssetManager {
