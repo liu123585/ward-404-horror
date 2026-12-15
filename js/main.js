@@ -265,7 +265,7 @@ const scene = new THREE.Scene();
 scene.background = new THREE.Color(0x87cefa);
 scene.fog = new THREE.FogExp2(0xdbeefe, 0.0022);
 
-const camera = new THREE.PerspectiveCamera(68, window.innerWidth / window.innerHeight, 0.05, 380);
+const camera = new THREE.PerspectiveCamera(68, window.innerWidth / window.innerHeight, 0.05, 650);
 scene.add(camera);
 
 // 第一人称手持真实 3D 复古手电筒容器（绑定在摄像机右下角）
@@ -425,7 +425,7 @@ function updateObjectiveUI() {
 function resetGame() {
   // 重置地图上可拾取物与状态
   if (levelMap) {
-    for (const d of levelMap.doors) {
+    for (const d of levelMap.doors || []) {
       d.isOpen = false;
       d.angle = 0;
       d.targetAngle = 0;
@@ -436,7 +436,7 @@ function resetGame() {
         d.lockLightMat.emissive.setHex(0xcc2222);
       }
     }
-    for (const mesh of levelMap.interactables) {
+    for (const mesh of levelMap.interactables || []) {
       const it = mesh.userData.interactable;
       if (it && (it.type === 'fuse' || it.type === 'item' || it.type === 'relic')) {
         it.collected = false;
