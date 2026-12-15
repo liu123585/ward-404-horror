@@ -45,20 +45,20 @@ export const ROOMS_META = [
   { id: 'east_bay', name: '工科6后勤间', x1: 14, z1: 14, x2: 17, z2: 15, floor: 'rust', wall: 'concrete' }
 ];
 
-// 每扇门精准绑定的河南科技大学开元校区官方建筑门牌与门锁类型
+// 每扇门精准绑定的河南科技大学【开元校区】官方建筑与真实学院归属（严格区分开元与西苑校区！）
 const DOOR_CONFIGS = {
-  '5,2': { title: '工科4-6号楼·配电房', sub: 'GONGKE 4-6 · POWER ROOM', bg: '#3b1c5a', lockType: null },
+  '5,2': { title: '工科4号楼·数统/配电', sub: '数学与统计学院 · 206报告厅/总闸', bg: '#3b1c5a', lockType: null },
   '13,2': { title: '公教3楼·教务档案室', sub: 'GONGJIAO 3 · 需【教务处钥匙】', bg: '#351954', lockType: 'key_archive' },
-  '5,6': { title: '工科1-3号楼', sub: 'GONGKE 1-3 · 需【后勤撬棍】', bg: '#2f194a', lockType: 'crowbar' },
+  '5,6': { title: '工科1-3号楼(材/信/土)', sub: '材料·信息·土木学院 · 需【撬棍】', bg: '#2f194a', lockType: 'crowbar' },
   '7,6': { title: '公教2-5号楼', sub: 'GONGJIAO 2-5 (双门互通)', bg: '#331c52', lockType: null },
   '11,6': { title: '公教2-5号楼', sub: 'GONGJIAO 2-5 (双门互通)', bg: '#331c52', lockType: null },
-  '13,6': { title: '工科5号楼·典藏室', sub: 'GONGKE 5 · 需【河科大一卡通】', bg: '#2c1952', lockType: 'card_403' },
-  '5,10': { title: '文科1-2号楼', sub: 'WENKE BLDG 1-2 · 自习区', bg: '#311b4e', lockType: null },
-  '7,11': { title: '农医教·实验楼', sub: 'NONGYI TEACHING BLDG (双门)', bg: '#2e1b4d', lockType: null },
-  '11,11': { title: '农医教·实验楼', sub: 'NONGYI TEACHING BLDG (双门)', bg: '#2e1b4d', lockType: null },
+  '13,6': { title: '工科5号楼·化工学院', sub: '化学化工学院112厅 · 需【一卡通】', bg: '#2c1952', lockType: 'card_403' },
+  '5,10': { title: '文科1-2号楼', sub: '人文·经管·法学·外语学院', bg: '#311b4e', lockType: null },
+  '7,11': { title: '农医教·医农林护', sub: '医学/护理/农/林/动科院 (双门)', bg: '#2e1b4d', lockType: null },
+  '11,11': { title: '农医教·医农林护', sub: '医学/护理/农/林/动科院 (双门)', bg: '#2e1b4d', lockType: null },
   '13,10': { title: '校史馆 404 厅', sub: '紫金鼎宝厅 · 需建校4位密码', bg: '#4e1334', lockType: 'keypad_404' },
-  '5,14': { title: '公教1楼·安全值班室', sub: 'GONGJIAO 1 · 绝对安全屋', bg: '#243447', lockType: null },
-  '13,14': { title: '工科6号楼·后勤间', sub: 'GONGKE 6 · LOGISTICS', bg: '#361f47', lockType: null }
+  '5,14': { title: '公教1楼·安全值班室', sub: '开元校区专属 · 绝对安全屋', bg: '#243447', lockType: null },
+  '13,14': { title: '工科6号楼·乾园商街', sub: '综合教学楼 · 后勤工具间', bg: '#361f47', lockType: null }
 };
 
 // 河南科技大学建校年份：1952！
@@ -149,8 +149,8 @@ export const NPCS_DATA = [
   {
     id: 'npc_3',
     modelKey: 'npc_3',
-    name: '机电学院 · 李教授',
-    title: '河科大工科1-3号楼实验室',
+    name: '材料学院 · 李教授',
+    title: '开元校区工科1号楼（材料/信息/土木组团）',
     height: 1.77,
     gx: 2,
     gz: 5,
@@ -158,15 +158,15 @@ export const NPCS_DATA = [
     oz: 0.35,
     rotY: Math.PI * 0.25,
     dialog:
-      '你居然用撬棍把工科1-3号楼的封门木板撬开了！这里平时都是咱们河科大工科学子做轴承与机电实验的重地。\n\n' +
-      '我把【河科大校园一卡通】和第 2 枚保险丝放在旁边的展示台上了，你拿去刷开东侧的【工科5号楼·典藏室】。\n\n' +
-      '对了，紫金【鼎宝】虽然威严吓人，但只要你按 [F] 关掉强光手电筒，它就完全发现不了你。快去工科5号楼找陈老师核对建校年份密码吧！'
+      '你居然用撬棍把工科1-3号楼的封门木板撬开了！这里可是咱们开元校区核心工科组团：工科1号楼是材料科学与工程学院、工科2号楼是信息工程学院、工科3号楼是土木建筑学院（机电学院老楼在西苑校区，咱可不能搞混！）。\n\n' +
+      '我把【河科大校园一卡通】和第 2 枚保险丝放在旁边的展示台上了，你拿去刷开东侧的【工科5号楼（化学化工学院）】。\n\n' +
+      '对了，二楼空中连廊已经打通，上去还能看到咱们开元宿舍的真实样板间，快去工科5号楼找陈老师核对暗号吧！'
   },
   {
     id: 'npc_4',
     modelKey: 'npc_4',
-    name: '农医与校史 · 陈老师',
-    title: '河科大工科5号楼典藏室',
+    name: '化工与校史 · 陈老师',
+    title: '开元校区工科5号楼（化学化工学院）',
     height: 1.67,
     gx: 16,
     gz: 5,
@@ -175,7 +175,7 @@ export const NPCS_DATA = [
     rotY: -Math.PI * 0.25,
     hasAnthemQuiz: true,
     dialog:
-      '总算等到你来了！今晚从农医教一路退守到工科5号楼典藏室，连校史馆的紫金鼎宝都跑出来巡查整个开元校区了。\n\n' +
+      '总算等到你来了！我从农医教一路退守到工科5号楼（化学化工学院）112报告厅旁，路过菁12楼下蜜雪冰城时差点被紫金鼎宝撞见！\n\n' +
       '第 3 枚保险丝就在展示台上。不过在告诉你【校史馆 404 厅】的终极秘密和送上校友体力加持之前，先对一句咱们河科大的校园文化暗号，确认你是本校同学！'
   }
 ];
@@ -227,6 +227,7 @@ export class LevelMap {
     this.buildGeometry();
     this.buildOpenCampusSkyAndLandmarks();
     this.buildWalkableSecondFloorAndSkybridges();
+    this.buildCampusShopsAndDorms();
     this.buildDoors();
     this.buildLockers();
     this.buildLighting();
@@ -723,16 +724,16 @@ export class LevelMap {
 
     const labBoard = new THREE.Mesh(
       new THREE.PlaneGeometry(3.8, 1.5),
-      createBlackboardMaterial('工科1-3号楼 · 机电轴承实验中心 (2F)', [
-        '· 洛阳轴承工业基地 · 国家重点学科传承',
-        '· 齿轮传动与精密机械实训室',
-        '· 沿东侧空中连廊可直通公教2-5号楼与工科5号楼'
+      createBlackboardMaterial('工科1-3号楼 · 开元工科组团 (2F)', [
+        '· 工科1号楼：材料科学与工程学院（金属磨损国重）',
+        '· 工科2号楼：信息工程学院 / 人工智能学院',
+        '· 工科3号楼：土木建筑学院（力学与结构实验）'
       ])
     );
     labBoard.position.set((wMinX + wMaxX) / 2, y2 + 1.7, wMinZ + 0.14);
     grp.add(labBoard);
 
-    // 3. 东侧「工科5号楼 二楼开元图书阅览室」(x: 14..17, z: 5..7)
+    // 3. 东侧「工科5号楼 二楼化学化工学院 & 宿舍体验区」(x: 14..17, z: 5..7)
     const eMinX = 14 * CELL;
     const eMaxX = 18 * CELL;
     const eMinZ = 5 * CELL;
@@ -741,10 +742,10 @@ export class LevelMap {
 
     const libBoard = new THREE.Mesh(
       new THREE.PlaneGeometry(3.8, 1.5),
-      createBlackboardMaterial('工科5号楼 · 开元图书馆二楼阅览区 (2F)', [
-        '· 河南科技大学图书馆（洛阳市科技图书馆）',
-        '· 馆藏文献 380 万余册 · 肇始于 1952',
-        '· 夜间请保持安静，可从空中连廊俯瞰开元校园'
+      createBlackboardMaterial('工科5号楼 · 化学化工学院 (2F)', [
+        '· 化学化工学院 112 报告厅 & 235 行政办公室',
+        '· 工科4号楼：数学与统计学院 | 工科6号楼：综合教学',
+        '· 严格区分开元校区(洛龙区)与西苑老校区(涧西区)！'
       ])
     );
     libBoard.position.set((eMinX + eMaxX) / 2, y2 + 1.7, eMinZ + 0.14);
@@ -814,6 +815,152 @@ export class LevelMap {
     buildStaircase(6.45 * CELL, 8.15 * CELL, 6.55 * CELL, 1.55);
     // 东大道主楼梯 (gx=12.55, 从 z=8.15 上到 z=6.55 接东空中连廊)
     buildStaircase(12.55 * CELL, 8.15 * CELL, 6.55 * CELL, 1.55);
+
+    this.scene.add(grp);
+  }
+
+  /**
+   * 1:1 复刻河科大开元校区真实校园小店与生活细节：
+   * 1) 菁12楼下「蜜雪冰城」红白发光实体小店（按 E 点冰鲜柠檬水瞬间回满 100% 体力！）
+   * 2) 「菁11 菜鸟驿站」「乾园地下商业街」「嘉园12号楼快递中心」真实小店招牌
+   * 3) 二楼东西两侧实景搭建河科大两种真实宿舍床铺样板：「四人间(上床下桌+阳台)」vs「六人间(上下铺+阳台)」！
+   */
+  buildCampusShopsAndDorms() {
+    const grp = new THREE.Group();
+
+    // === 1. 菁12楼下「蜜雪冰城」实体小店（位于东大道农医教/菁园旁 gx=12, gz=12 靠东侧） ===
+    const mxPos = gridToWorld(12, 12);
+    const shop = new THREE.Group();
+    shop.position.set(mxPos.x + 0.72, 0, mxPos.z);
+    shop.rotation.y = -Math.PI / 2;
+
+    const redMat = new THREE.MeshStandardMaterial({ color: 0xd9232e, roughness: 0.45 });
+    const whiteMat = new THREE.MeshStandardMaterial({ color: 0xf7f5f2, roughness: 0.55 });
+    const glassMat = new THREE.MeshStandardMaterial({ color: 0xffeef0, emissive: 0x5c2b2e, emissiveIntensity: 0.5, roughness: 0.15 });
+
+    // 店面柜台与红白门头
+    const counter = new THREE.Mesh(new THREE.BoxGeometry(2.1, 1.05, 0.75), whiteMat);
+    counter.position.set(0, 0.525, 0);
+    const windowPanel = new THREE.Mesh(new THREE.BoxGeometry(1.9, 1.1, 0.12), glassMat);
+    windowPanel.position.set(0, 1.55, -0.22);
+    const awning = new THREE.Mesh(new THREE.BoxGeometry(2.26, 0.65, 0.92), redMat);
+    awning.position.set(0, 2.38, 0.06);
+    const mxSign = new THREE.Mesh(
+      new THREE.PlaneGeometry(2.14, 0.56),
+      createSignMaterial('蜜雪冰城 · 菁12楼下店', '冰鲜柠檬水¥4 · 摩天脆脆¥3 [E补满体力]', '#d9232e', '#ffffff')
+    );
+    mxSign.position.set(0, 2.38, 0.53);
+    shop.add(counter, windowPanel, awning, mxSign);
+
+    const mxHit = new THREE.Mesh(
+      new THREE.BoxGeometry(2.1, 2.2, 1.1),
+      new THREE.MeshBasicMaterial({ transparent: true, opacity: 0, depthWrite: false })
+    );
+    mxHit.position.set(0, 1.1, 0.1);
+    shop.add(mxHit);
+    mxHit.userData.interactable = {
+      type: 'mixue',
+      getPrompt: () => '[E] 在【菁12楼下·蜜雪冰城】喝杯冰鲜柠檬水（瞬间回满体力！）'
+    };
+    this.interactables.push(mxHit);
+    grp.add(shop);
+
+    // 校园其他真实小店/驿站墙面招牌：「菁11菜鸟驿站」「乾园地下商业街」「嘉园12号楼快递中心」
+    const mountShopSign = (gx, gz, ox, oz, rotY, title, sub, bg) => {
+      const p = gridToWorld(gx, gz);
+      const sign = new THREE.Mesh(
+        new THREE.PlaneGeometry(1.85, 0.62),
+        createSignMaterial(title, sub, bg, '#fef3c7')
+      );
+      sign.position.set(p.x + ox, 2.05, p.z + oz);
+      sign.rotation.y = rotY;
+      grp.add(sign);
+    };
+    mountShopSign(12, 13, 1.24, 0, -Math.PI / 2, '乾园地下商业街 · 浴池', '牛肉汤·炒凉粉·打印店·超市', '#5b21b6');
+    mountShopSign(11, 11, 0.1, 1.24, Math.PI, '菁11楼下 · 菜鸟驿站', '河科大菁园快递收发中心', '#1d4ed8');
+    mountShopSign(6, 2, -1.24, 0, Math.PI / 2, '嘉园12号楼 · 快递中心', '毗邻小北门 · 文科生活区', '#0f766e');
+
+    // === 2. 二楼真实宿舍床铺样板间（精准区分：四人间上床下桌有阳台 vs 六人间上下铺有阳台） ===
+    const y2 = WALL_H;
+    const frameMat = new THREE.MeshStandardMaterial({ color: 0xd6d3ce, metalness: 0.45, roughness: 0.45 });
+    const woodMat = new THREE.MeshStandardMaterial({ color: 0xb0895e, roughness: 0.72 });
+    const quiltBlue = new THREE.MeshStandardMaterial({ color: 0x3b6ea5, roughness: 0.88 });
+    const quiltPink = new THREE.MeshStandardMaterial({ color: 0xa64d79, roughness: 0.88 });
+
+    // 样板 A（二楼西侧工科1-3二楼南侧）：河科大【四人间 · 上床下桌 + 独立阳台】
+    const dorm4Pos = new THREE.Vector3(2.8 * CELL, y2, 6.85 * CELL);
+    const buildUpperBedDesk = (x, z, rotY, quiltMat) => {
+      const unit = new THREE.Group();
+      unit.position.set(x, y2, z);
+      unit.rotation.y = rotY;
+      // 四根立柱
+      for (const sx of [-0.9, 0.9]) {
+        for (const sz of [-0.45, 0.45]) {
+          const post = new THREE.Mesh(new THREE.BoxGeometry(0.06, 2.05, 0.06), frameMat);
+          post.position.set(sx, 1.025, sz);
+          unit.add(post);
+        }
+      }
+      // 上铺床板 + 被褥 + 护栏
+      const bed = new THREE.Mesh(new THREE.BoxGeometry(1.86, 0.08, 0.94), woodMat);
+      bed.position.set(0, 1.68, 0);
+      const quilt = new THREE.Mesh(new THREE.BoxGeometry(1.55, 0.14, 0.82), quiltMat);
+      quilt.position.set(-0.1, 1.79, 0);
+      const rail = new THREE.Mesh(new THREE.BoxGeometry(1.3, 0.24, 0.04), frameMat);
+      rail.position.set(-0.2, 1.88, 0.46);
+      // 下方书桌 + 衣柜
+      const desk = new THREE.Mesh(new THREE.BoxGeometry(1.25, 0.05, 0.65), woodMat);
+      desk.position.set(-0.28, 0.76, -0.1);
+      const wardrobe = new THREE.Mesh(new THREE.BoxGeometry(0.54, 1.64, 0.68), woodMat);
+      wardrobe.position.set(0.62, 0.82, -0.1);
+      // 爬梯
+      const ladder = new THREE.Mesh(new THREE.BoxGeometry(0.32, 1.68, 0.05), frameMat);
+      ladder.position.set(0.3, 0.84, 0.46);
+      unit.add(bed, quilt, rail, desk, wardrobe, ladder);
+      grp.add(unit);
+    };
+    buildUpperBedDesk(dorm4Pos.x - 1.15, dorm4Pos.z, 0, quiltBlue);
+    buildUpperBedDesk(dorm4Pos.x + 1.15, dorm4Pos.z, 0, quiltPink);
+    const dorm4Sign = new THREE.Mesh(
+      new THREE.PlaneGeometry(2.4, 0.72),
+      createSignMaterial('开元四人间 · 上床下桌', '独立书桌衣柜 + 独立阳台 + 空调独卫', '#3b1569', '#fef3c7')
+    );
+    dorm4Sign.position.set(dorm4Pos.x, y2 + 2.42, dorm4Pos.z - 0.55);
+    grp.add(dorm4Sign);
+
+    // 样板 B（二楼东侧工科5号楼二楼南侧）：河科大【六人间 · 经典上下铺 + 公共长桌 + 阳台】
+    const dorm6Pos = new THREE.Vector3(16.0 * CELL, y2, 6.85 * CELL);
+    const buildBunkBed = (x, z, quiltMat) => {
+      const unit = new THREE.Group();
+      unit.position.set(x, y2, z);
+      for (const sx of [-0.9, 0.9]) {
+        for (const sz of [-0.45, 0.45]) {
+          const post = new THREE.Mesh(new THREE.BoxGeometry(0.06, 2.0, 0.06), frameMat);
+          post.position.set(sx, 1.0, sz);
+          unit.add(post);
+        }
+      }
+      // 下铺 + 上铺双层床板与被褥
+      for (const by of [0.46, 1.56]) {
+        const bed = new THREE.Mesh(new THREE.BoxGeometry(1.86, 0.08, 0.94), woodMat);
+        bed.position.set(0, by, 0);
+        const quilt = new THREE.Mesh(new THREE.BoxGeometry(1.55, 0.14, 0.82), quiltMat);
+        quilt.position.set(-0.1, by + 0.11, 0);
+        unit.add(bed, quilt);
+      }
+      const rail = new THREE.Mesh(new THREE.BoxGeometry(1.3, 0.24, 0.04), frameMat);
+      rail.position.set(-0.2, 1.76, 0.46);
+      unit.add(rail);
+      grp.add(unit);
+    };
+    buildBunkBed(dorm6Pos.x - 1.15, dorm6Pos.z, quiltBlue);
+    buildBunkBed(dorm6Pos.x + 1.15, dorm6Pos.z, quiltPink);
+    const dorm6Sign = new THREE.Mesh(
+      new THREE.PlaneGeometry(2.4, 0.72),
+      createSignMaterial('开元六人间 · 经典上下铺', '上下双层床 + 阳台空调（乾/菁/嘉园）', '#4c1d95', '#fef3c7')
+    );
+    dorm6Sign.position.set(dorm6Pos.x, y2 + 2.42, dorm6Pos.z - 0.55);
+    grp.add(dorm6Sign);
 
     this.scene.add(grp);
   }
@@ -1267,14 +1414,14 @@ export class LevelMap {
    */
   buildCampusGuideBoards() {
     const guideMat = createCampusGuideMaterial(
-      '河南科技大学 · 开元校区楼宇导览',
-      'HENAN UNIVERSITY OF SCIENCE AND TECHNOLOGY · KAIYUAN CAMPUS',
+      '河南科技大学 · 开元校区楼宇与学院导览',
+      'KAIYUAN CAMPUS ONLY (洛龙区开元大道263号 · 严禁与西苑老校区混淆)',
       [
-        ['公教1-5楼', '公教1楼(安全值班) · 公教2-5楼(公共教学) · 公教3楼(教务档案)'],
-        ['农 医 教', '农医实验楼（中央南侧双门通道，连接东西连廊）'],
-        ['工科1-6楼', '工科1-3楼(机电) · 工科4-6楼(总配电) · 工科5楼(典藏) · 工科6楼(后勤)'],
-        ['文科1-2楼', '文科1号楼 / 文科2号楼（西侧南区 · 河洛人文自习厅）'],
-        ['校史馆404', '紫金鼎宝展厅（东南区 · 建校年份 1952 门禁）']
+        ['公教1-5楼', '公教1楼(安全值班) · 公教2-5楼(公共教学/二楼空中连廊)'],
+        ['工科1-3楼', '工科1(材料学院) · 工科2(信息学院) · 工科3(土木建筑学院)'],
+        ['工科4-6楼', '工科4(数学与统计) · 工科5(化学化工) · 工科6(综合教学)'],
+        ['农医/文科', '农医教(医学/护理/农林动科) · 文科1-2楼(人文经管法外)'],
+        ['乾菁嘉园', '菁12蜜雪冰城 · 菁11菜鸟驿站 · 乾园商街 · 四人上床下桌/六人上下铺']
       ]
     );
     const frameMat = new THREE.MeshStandardMaterial({ color: 0x3b1c5a, roughness: 0.45, metalness: 0.5 });

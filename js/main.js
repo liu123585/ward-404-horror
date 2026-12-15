@@ -728,6 +728,14 @@ function handleInteract() {
       break;
     }
 
+    case 'mixue': {
+      state.stamina = 100;
+      state.exhausted = false;
+      audio.playClick(1.55);
+      showSubtitle('🍋 你在【菁12楼下·蜜雪冰城】干了一杯 ¥4 冰鲜柠檬水！体力瞬间回满 100%！', 4.5);
+      break;
+    }
+
     case 'relic': {
       if (currentTarget.collected) return;
       currentTarget.collected = true;
@@ -1375,7 +1383,9 @@ function animate(now) {
               item: '拾取',
               locker: '躲藏',
               breaker: '合闸',
-              exit: '逃离'
+              exit: '逃离',
+              mixue: '点单',
+              relic: '收集'
             };
             mobInteractLabel.textContent = shortMap[found.type] || '交互';
           }
