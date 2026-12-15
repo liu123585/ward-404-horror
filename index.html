@@ -6,10 +6,10 @@
   <meta name="apple-mobile-web-app-capable" content="yes" />
   <meta name="mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
-  <meta name="apple-mobile-web-app-title" content="河科大夜谭" />
+  <meta name="apple-mobile-web-app-title" content="子夜开元" />
   <meta name="theme-color" content="#2e1650" />
   <link rel="manifest" href="./manifest.json" />
-  <title>河科大夜谭：紫金鼎宝归来 | HAUST NIGHT SHIFT</title>
+  <title>子夜开元：鼎影惊魂 | 河南科技大学 · 洛阳开元大道263号</title>
   <link rel="stylesheet" href="./style.css" />
 </head>
 <body>
@@ -48,9 +48,17 @@
           <span class="stat-label">保险丝</span>
           <span id="fuse-count" class="stat-value">0 / 4</span>
         </div>
+        <div class="stat-item">
+          <span class="stat-label">洛阳印记</span>
+          <span id="relic-count" class="stat-value">0 / 4</span>
+        </div>
         <div class="stat-item pc-only-stat">
           <span class="stat-label">手电 [F]</span>
           <span id="flash-status" class="flash-status on">已开启</span>
+        </div>
+        <div class="stat-item pc-only-stat">
+          <span class="stat-label">闪光拍 [V]</span>
+          <span id="cam-status" class="flash-status on">就绪</span>
         </div>
         <div class="inv-row">
           <span id="inv-key" class="inv-chip">教务钥</span>
@@ -92,7 +100,16 @@
 
     <!-- 右下角极简按键提示（PC 端显示，手机/平板端自动隐藏） -->
     <div class="hud-bottom-right">
-      WASD 移动 · Shift 冲刺 · Alt/C/Ctrl 静步监听 · F 手电 · E 交互/躲藏 · H 任务 · ESC 暂停/鼠标
+      WASD 移动 · Shift 冲刺 · Alt/C 静步 · F 手电 · V 灵视闪光拍(定身+存图) · E 交互 · H 任务 · ESC 暂停
+    </div>
+
+    <!-- 拍立得实拍预览悬浮卡片（按 V / 点 📷 拍照后弹出，一键保存发抖音！） -->
+    <div id="photo-toast" class="photo-toast hidden">
+      <img id="photo-preview" alt="子夜开元实拍" />
+      <div class="photo-toast-bar">
+        <span>洛阳·开元大道263号 实拍</span>
+        <a id="photo-download" download="子夜开元_河科大实拍.png">存图发抖音</a>
+      </div>
     </div>
 
     <!-- 手机 / 平板专属手游触控层（仅自动检测到触控小屏设备时显示，PC 端完全隐藏） -->
@@ -126,6 +143,10 @@
 
       <!-- 右下角：大厂手游弧形功能按钮组 -->
       <div class="mobile-action-pad">
+        <button id="btn-touch-cam" class="mob-btn mob-btn-cam" type="button">
+          <span class="mob-icon">📷</span>
+          <span id="mob-cam-label" class="mob-label">闪光拍</span>
+        </button>
         <button id="btn-touch-flash" class="mob-btn mob-btn-flash active" type="button">
           <span class="mob-icon">🔦</span>
           <span class="mob-label">手电</span>
@@ -197,11 +218,11 @@
   <!-- 标题主菜单 / 加载界面 -->
   <div id="title-screen" class="overlay-screen">
     <div class="title-inner">
-      <div class="title-eyebrow">HENAN UNIVERSITY OF SCIENCE AND TECHNOLOGY · 明德博学 日新笃行 · 1952</div>
-      <h1 class="game-title">河科大夜谭：紫金鼎宝归来</h1>
+      <div class="title-eyebrow">KAIYUAN 00:00 // 中国·洛阳·开元大道263号 · 河南科技大学</div>
+      <h1 class="game-title">子夜开元：鼎影惊魂</h1>
       <p class="game-subtitle">
-        凌晨 00:15，河南科技大学开元校区公教1-5楼、农医教、工科1-6号楼及文科1-2号楼突发断电，公教1楼防爆出口自动反锁。<br />
-        校史馆的紫色大鼎化身「紫金鼎宝」苏醒在楼群巡查！快联系各位老师、对上校园文化暗号、集齐 4 枚保险丝逃离教学楼群！
+        1:1 方位云游河南科技大学开元校区：公教1-5楼、开元图书馆、琴湖月色、工科1-6号楼、农医教、文科1-2号楼与乾园/菁园/嘉园。<br />
+        午夜全校断电，校史馆「紫金鼎宝」苏醒巡校！与 12 位校园师生对话、收集 4 枚洛阳河洛印记，举起【灵视闪光相机】致盲逃生并拍下你的抖音爆款实拍！
       </p>
 
       <div id="loading-box" class="loading-box">

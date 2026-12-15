@@ -217,11 +217,14 @@ export class LevelMap {
     this.exitIndicatorMat = null;
 
     this.buildGeometry();
+    this.buildOpenCampusSkyAndLandmarks();
     this.buildDoors();
     this.buildLockers();
     this.buildLighting();
     this.buildPropsAndObjectives();
     this.buildNPCs();
+    this.buildCampusCrowdNPCs();
+    this.buildLuoyangRelics();
     this.buildWallDecals();
   }
 
@@ -301,7 +304,11 @@ export class LevelMap {
           });
         } else {
           pushGeo(this.getFloorMaterialForCell(x, z), baseFloorGeo, wx, 0, wz);
-          pushGeo(mats.ceilingConcrete, baseCeilGeo, wx, WALL_H, wz);
+          // 仅室内房间与门洞铺设天花板；室外校园主干道与广场直接向洛阳午夜星空敞开，实现真·校园云游！
+          const isIndoor = ch === 'D' || Boolean(getRoomAtGrid(x, z));
+          if (isIndoor) {
+            pushGeo(mats.ceilingConcrete, baseCeilGeo, wx, WALL_H, wz);
+          }
         }
       }
     }
@@ -320,6 +327,244 @@ export class LevelMap {
     baseCeilGeo.dispose();
 
     this.scene.add(staticGroup);
+  }
+
+  /**
+   * 借鉴《网页版罪恶都市》开放世界合批架构（InstancedMesh + 共享材质）：
+   * 1:1 方位还原河南科技大学开元校区室外夜空、多层教学楼天际线、楼顶发光大字招牌、
+   * 开元北大门牌坊、大鼎广场雕塑、琴湖月色水系，以及全校园批量合批路灯与行道树！
+   */
+  buildOpenCampusSkyAndLandmarks() {
+    const campusGroup = new THREE.Group();
+
+    // 1. 洛阳午夜深紫星穹与高悬清冷满月
+    const moon = new THREE.Mesh(
+      new THREE.SphereGeometry(2.4, 20, 20),
+      new THREE.MeshBasicMaterial({ color: 0xe9ddff, fog: false })
+    );
+    moon.position.set(24, 28, -14);
+    campusGroup.add(moon);
+
+    const moonHalo = new THREE.Mesh(
+      new THREE.RingGeometry(2.6, 4.8, 28),
+      new THREE.MeshBasicMaterial({
+        color: 0x7c3aed,
+        transparent: true,
+        opacity: 0.22,
+        side: THREE.DoubleSide,
+        fog: false
+      })
+    );
+    moonHalo.position.copy(moon.position);
+    moonHalo.lookAt(24, 1.6, 22);
+    campusGroup.add(moonHalo);
+
+    // 星空点阵（单次 Points Draw Call）
+    const starPositions = [];
+    for (let i = 0; i < 240; i++) {
+      const ang = Math.random() * Math.PI * 2;
+      const rad = 22 + Math.random() * 55;
+      starPositions.push(24 + Math.cos(ang) * rad, 14 + Math.random() * 26, 22 + Math.sin(ang) * rad);
+    }
+    const starGeo = new THREE.BufferGeometry();
+    starGeo.setAttribute('position', new THREE.Float32BufferAttribute(starPositions, 3));
+    campusGroup.add(
+      new THREE.Points(
+        starGeo,
+        new THREE.PointsMaterial({ color: 0xddd6fe, size: 0.22, transparent: true, opacity: 0.78, fog: false })
+      )
+    );
+
+    // 2. 在 10 栋真实开元校区建筑屋顶上方立起多层教学楼立面 + 发光楼宇大牌（抬头即见真实校园高楼！）
+    const upperWallMat = new THREE.MeshStandardMaterial({ color: 0x2a2438, roughness: 0.85, metalness: 0.12 });
+    const roofTrimMat = new THREE.MeshStandardMaterial({ color: 0x4c1d95, roughness: 0.55, metalness: 0.35 });
+    const winLitMat = new THREE.MeshBasicMaterial({ color: 0xffe4a8 });
+    const winDarkMat = new THREE.MeshStandardMaterial({ color: 0x161b26, roughness: 0.25, metalness: 0.65 });
+
+    const bldgHeights = {
+      breaker: { floors: 4, label: '工科4-6号楼', sub: 'GONGKE BLDG 4-6' },
+      archive: { floors: 4, label: '公教3楼 · 嘉园', sub: 'GONGJIAO 3 · JIAYUAN' },
+      ward402: { floors: 4, label: '工科1-3号楼', sub: 'GONGKE BLDG 1-3' },
+      ward401: { floors: 5, label: '开元图书馆 · 公教2-5', sub: 'HAUST LIBRARY & GONGJIAO' },
+      ward403: { floors: 4, label: '工科5号楼 · 典藏', sub: 'GONGKE BLDG 5' },
+      obs: { floors: 3, label: '文科1-2号楼', sub: 'WENKE BLDG 1-2' },
+      sterile: { floors: 4, label: '农医教 · 菁园', sub: 'NONGYI · JINGYUAN' },
+      ward404: { floors: 4, label: '校史馆404 · 乾园', sub: 'MUSEUM 404 · QIANYUAN' },
+      lobby: { floors: 3, label: '公教1楼 · 开元南门', sub: 'GONGJIAO 1 · SAFE HOUSE' },
+      east_bay: { floors: 3, label: '工科6号楼 · 乾园商街', sub: 'GONGKE 6 · QIANYUAN' }
+    };
+
+    const litWinMatrices = [];
+    const darkWinMatrices = [];
+    const dummy = new THREE.Object3D();
+
+    ROOMS_META.forEach((r) => {
+      const spec = bldgHeights[r.id] || { floors: 3, label: r.name, sub: 'HAUST KAIYUAN' };
+      const bw = (r.x2 - r.x1 + 1) * CELL;
+      const bd = (r.z2 - r.z1 + 1) * CELL;
+      const cx = ((r.x1 + r.x2 + 1) / 2) * CELL;
+      const cz = ((r.z1 + r.z2 + 1) / 2) * CELL;
+      const upperH = spec.floors * 2.4;
+
+      const upperBox = new THREE.Mesh(new THREE.BoxGeometry(bw + 0.2, upperH, bd + 0.2), upperWallMat);
+      upperBox.position.set(cx, WALL_H + upperH / 2, cz);
+      campusGroup.add(upperBox);
+
+      const trim = new THREE.Mesh(new THREE.BoxGeometry(bw + 0.55, 0.34, bd + 0.55), roofTrimMat);
+      trim.position.set(cx, WALL_H + upperH + 0.17, cz);
+      campusGroup.add(trim);
+
+      // 楼顶面向校园主干道的高清河科大紫色大招牌
+      const roofSignMat = createSignMaterial(spec.label, spec.sub, '#3b1569', '#fef3c7');
+      const roofSign = new THREE.Mesh(new THREE.PlaneGeometry(Math.min(bw, 5.4), 1.65), roofSignMat);
+      const faceEast = r.x2 <= 4;
+      const faceWest = r.x1 >= 14;
+      if (faceEast) {
+        roofSign.position.set(cx + bw / 2 + 0.16, WALL_H + upperH - 1.1, cz);
+        roofSign.rotation.y = Math.PI / 2;
+      } else if (faceWest) {
+        roofSign.position.set(cx - bw / 2 - 0.16, WALL_H + upperH - 1.1, cz);
+        roofSign.rotation.y = -Math.PI / 2;
+      } else {
+        roofSign.position.set(cx, WALL_H + upperH - 1.1, cz + bd / 2 + 0.16);
+      }
+      campusGroup.add(roofSign);
+
+      // 收集所有窗户矩阵，稍后统一用 2 个 InstancedMesh 批量绘制（《罪恶都市》级合批！）
+      for (let f = 0; f < spec.floors; f++) {
+        const wy = WALL_H + 1.2 + f * 2.3;
+        const winCountZ = Math.max(2, Math.floor(bd / 2.2));
+        for (let i = 0; i < winCountZ; i++) {
+          const wz = cz - bd / 2 + 1.1 + i * 2.1;
+          const sides = faceEast ? [1] : faceWest ? [-1] : [-1, 1];
+          for (const s of sides) {
+            dummy.position.set(cx + s * (bw / 2 + 0.13), wy, wz);
+            dummy.rotation.set(0, s > 0 ? Math.PI / 2 : -Math.PI / 2, 0);
+            dummy.scale.set(1, 1, 1);
+            dummy.updateMatrix();
+            if ((f + i + r.x1) % 4 === 0) litWinMatrices.push(dummy.matrix.clone());
+            else darkWinMatrices.push(dummy.matrix.clone());
+          }
+        }
+      }
+    });
+
+    const winGeo = new THREE.PlaneGeometry(1.15, 1.3);
+    if (litWinMatrices.length > 0) {
+      const imLit = new THREE.InstancedMesh(winGeo, winLitMat, litWinMatrices.length);
+      litWinMatrices.forEach((m, i) => imLit.setMatrixAt(i, m));
+      campusGroup.add(imLit);
+    }
+    if (darkWinMatrices.length > 0) {
+      const imDark = new THREE.InstancedMesh(winGeo, winDarkMat, darkWinMatrices.length);
+      darkWinMatrices.forEach((m, i) => imDark.setMatrixAt(i, m));
+      campusGroup.add(imDark);
+    }
+
+    // 3. 正北「河南科技大学 · 开元北大门牌坊」与「大鼎广场」景观雕塑 (gx=9, gz=1..2)
+    const gatePos = gridToWorld(9, 1);
+    const gateSign = new THREE.Mesh(
+      new THREE.PlaneGeometry(6.8, 1.8),
+      createSignMaterial('河南科技大学 · 开元校区', '洛阳开元大道263号 · 明德博学 日新笃行', '#3b1569', '#fde68a')
+    );
+    gateSign.position.set(gatePos.x, 4.4, gatePos.z - CELL / 2 + 0.12);
+    campusGroup.add(gateSign);
+
+    // 广场石基小大鼎景观（位于北广场靠北边，不挡主干道）
+    const plazaDing = new THREE.Group();
+    plazaDing.position.set(gatePos.x, 0, gatePos.z - 0.55);
+    const baseStone = new THREE.Mesh(
+      new THREE.CylinderGeometry(0.75, 0.9, 0.55, 12),
+      new THREE.MeshStandardMaterial({ color: 0x4b4658, roughness: 0.78 })
+    );
+    baseStone.position.y = 0.275;
+    const dingStatue = new THREE.Mesh(
+      new THREE.BoxGeometry(0.75, 0.65, 0.6),
+      new THREE.MeshStandardMaterial({ color: 0x5b21b6, roughness: 0.35, metalness: 0.8 })
+    );
+    dingStatue.position.y = 0.92;
+    plazaDing.add(baseStone, dingStatue);
+    campusGroup.add(plazaDing);
+
+    // 4. 中央大道「琴湖」月色水系景观池 (gx=9, gz=8，贴地微抬不挡通行，月光泛波！)
+    const lakePos = gridToWorld(9, 8);
+    const lakeWater = new THREE.Mesh(
+      new THREE.PlaneGeometry(4.8, 1.35),
+      new THREE.MeshStandardMaterial({
+        color: 0x163856,
+        emissive: 0x0b2238,
+        emissiveIntensity: 0.8,
+        roughness: 0.12,
+        metalness: 0.78
+      })
+    );
+    lakeWater.rotation.x = -Math.PI / 2;
+    lakeWater.position.set(lakePos.x, 0.025, lakePos.z);
+    campusGroup.add(lakeWater);
+
+    const lakeBorderMat = new THREE.MeshStandardMaterial({ color: 0x8f8a9c, roughness: 0.65 });
+    const lakeBorderN = new THREE.Mesh(new THREE.BoxGeometry(5.0, 0.12, 0.14), lakeBorderMat);
+    lakeBorderN.position.set(lakePos.x, 0.06, lakePos.z - 0.72);
+    const lakeBorderS = lakeBorderN.clone();
+    lakeBorderS.position.z = lakePos.z + 0.72;
+    campusGroup.add(lakeBorderN, lakeBorderS);
+
+    // 5. 全校园 InstancedMesh 批量合批：高杆校园路灯 + 法桐/垂柳行道树（4 Draw Call 渲染整片校园！）
+    const lampCoords = [
+      [6, 1], [12, 1], [6, 4], [12, 4], [6, 7], [12, 7],
+      [6, 10], [12, 10], [6, 13], [12, 13], [8, 2], [10, 2], [8, 14], [10, 14]
+    ];
+    const poleGeo = new THREE.CylinderGeometry(0.045, 0.065, 3.6, 8);
+    const poleMat = new THREE.MeshStandardMaterial({ color: 0x2e2a38, metalness: 0.6, roughness: 0.45 });
+    const bulbGeo = new THREE.SphereGeometry(0.16, 10, 10);
+    const bulbMat = new THREE.MeshBasicMaterial({ color: 0xffe4ad });
+
+    const imPoles = new THREE.InstancedMesh(poleGeo, poleMat, lampCoords.length);
+    const imBulbs = new THREE.InstancedMesh(bulbGeo, bulbMat, lampCoords.length);
+    lampCoords.forEach(([gx, gz], idx) => {
+      const p = gridToWorld(gx, gz);
+      const ox = gx === 6 ? -1.02 : gx === 12 ? 1.02 : 0;
+      const oz = gz === 1 ? -0.95 : gz === 14 ? 0.95 : 0;
+      dummy.position.set(p.x + ox, 1.8, p.z + oz);
+      dummy.rotation.set(0, 0, 0);
+      dummy.scale.set(1, 1, 1);
+      dummy.updateMatrix();
+      imPoles.setMatrixAt(idx, dummy.matrix);
+
+      dummy.position.set(p.x + ox, 3.65, p.z + oz);
+      dummy.updateMatrix();
+      imBulbs.setMatrixAt(idx, dummy.matrix);
+    });
+    campusGroup.add(imPoles, imBulbs);
+
+    const treeCoords = [
+      [7, 1], [11, 1], [7, 8], [11, 8], [7, 15], [11, 15], [6, 5], [12, 5], [6, 12], [12, 12]
+    ];
+    const trunkGeo = new THREE.CylinderGeometry(0.11, 0.16, 2.2, 7);
+    const trunkMat = new THREE.MeshStandardMaterial({ color: 0x3b2c22, roughness: 0.92 });
+    const foliageGeo = new THREE.DodecahedronGeometry(0.95, 1);
+    const foliageMat = new THREE.MeshStandardMaterial({ color: 0x1c3b2c, roughness: 0.88 });
+
+    const imTrunks = new THREE.InstancedMesh(trunkGeo, trunkMat, treeCoords.length);
+    const imFoliage = new THREE.InstancedMesh(foliageGeo, foliageMat, treeCoords.length);
+    treeCoords.forEach(([gx, gz], idx) => {
+      const p = gridToWorld(gx, gz);
+      const ox = gx <= 7 ? -1.05 : 1.05;
+      const oz = gz === 1 ? -1.0 : gz === 15 ? 1.0 : 0;
+      dummy.position.set(p.x + ox, 1.1, p.z + oz);
+      dummy.rotation.set(0, idx * 0.7, 0);
+      dummy.scale.set(1, 1, 1);
+      dummy.updateMatrix();
+      imTrunks.setMatrixAt(idx, dummy.matrix);
+
+      dummy.position.set(p.x + ox, 2.75, p.z + oz);
+      dummy.scale.set(1.05, 1.2, 1.05);
+      dummy.updateMatrix();
+      imFoliage.setMatrixAt(idx, dummy.matrix);
+    });
+    campusGroup.add(imTrunks, imFoliage);
+
+    this.scene.add(campusGroup);
   }
 
   buildDoors() {
@@ -911,6 +1156,266 @@ export class LevelMap {
         minZ: container.position.z - 0.3,
         maxZ: container.position.z + 0.3
       });
+    });
+  }
+
+  /**
+   * 额外 8 位河科大 × 洛阳本土特色校园生态 NPC（加上 4 位核心教职工 = 全校共 12 位可互动 NPC！）
+   * 共享轻量几何体与材质，零骨骼蒙皮开销，双脚严格贴地 y=0 配阴影，让开元校区充满鲜活校园烟火气！
+   */
+  buildCampusCrowdNPCs() {
+    const crowdSpecs = [
+      {
+        id: 'crowd_1',
+        name: '摄影社 · 抖音学长',
+        title: '河科大新媒体摄影社（公教1楼门口）',
+        gx: 3, gz: 15, ox: 0.35, oz: -0.3, rotY: Math.PI * 0.85,
+        coat: 0x3b2a5c, pants: 0x1b1e28, hair: 0x161414, pack: true,
+        dialog:
+          '学弟/学妹！我正在拍《子夜云游河南科技大学》的抖音爆款素材呢，结果全校突然断电了！\n\n' +
+          '送你一个独家保命神器：按 [V] 键（手机点右下角 📷 相机按钮）可以随时切出【河科大灵视相机】，按快门拍下带「洛阳·开元大道263号」定位水印的实拍照片！\n\n' +
+          '最绝的是：相机闪光灯可以瞬间【致盲定身紫金鼎宝 2.5 秒】！被追到绝境时回头给它拍一张“死亡自拍”，直接丝滑逃生！'
+      },
+      {
+        id: 'crowd_2',
+        name: '乾园 · 干饭同学',
+        title: '河科大乾园生活区（东南大道）',
+        gx: 11, gz: 14, ox: 0.45, oz: 0.55, rotY: -Math.PI * 0.5,
+        coat: 0x7c3424, pants: 0x222630, hair: 0x1a1715, pack: true,
+        dialog:
+          '救命啊！我刚从乾园地下商业街喝完一碗热腾腾的【洛阳牛肉汤】配饼丝回来，准备回宿舍睡觉，怎么开元校区全黑了？！\n\n' +
+          '刚才看到一个两米高的紫色大鼎迈着大步从校史馆那边走过去，我还以为自己熬夜看花眼了……前面工科6号楼后勤间有撬棍，你快去看看！'
+      },
+      {
+        id: 'crowd_3',
+        name: '琴湖 · 夜跑学长',
+        title: '河科大体育学院（琴湖湖畔）',
+        gx: 8, gz: 8, ox: -0.35, oz: 0.72, rotY: 0.25,
+        coat: 0x1d4f6e, pants: 0x171b22, hair: 0x141313, pack: false,
+        dialog:
+          '呼……本来想趁着凉快绕着咱们【琴湖】跑个五公里，月光洒在湖面上多好看啊！\n\n' +
+          '结果跑到一半听见身后传来哐哐的金属脚步声，回头一看居然是校徽上的【紫金鼎宝】活了！记住：撞见它千万别跑直线，按 [F] 关手电或者直接用灵视相机闪光灯定住它！'
+      },
+      {
+        id: 'crowd_4',
+        name: '嘉园 · 文科汉服学姐',
+        title: '河科大文科1-2号楼（人文学院）',
+        gx: 2, gz: 10, ox: 0.45, oz: -0.35, rotY: Math.PI * 0.4,
+        coat: 0x6b2f5c, pants: 0x2b1d2e, hair: 0x191416, pack: false,
+        dialog:
+          '晚上好呀同学～明天洛阳牡丹文化节就要开幕了，我刚在文科1-2号楼和社团排练完应天门汉服走秀。\n\n' +
+          '听说校园里散落着 4 枚发光的【洛阳河洛印记】（龙门石窟、国色牡丹、隋唐应天门、洛阳牛肉汤），集齐它们不仅能点亮洛阳文化图鉴，还能获得移速祝福哦！'
+      },
+      {
+        id: 'crowd_5',
+        name: '菁园 · 临床医学生',
+        title: '河科大农医教（医学院）',
+        gx: 9, gz: 11, ox: -0.45, oz: -0.35, rotY: Math.PI * 0.2,
+        coat: 0xd9dde6, pants: 0x202630, hair: 0x181718, pack: true,
+        dialog:
+          '别提了，在【农医教】背《系统解剖学》背到零点，正准备回菁园宿舍呢，灯“啪”一下全灭了！\n\n' +
+          '这栋农医教左右两扇门互通东西大道，被紫金鼎宝追的时候可以穿楼绕桩甩开它，特别好用！'
+      },
+      {
+        id: 'crowd_6',
+        name: '图书馆 · 考研学霸',
+        title: '河科大开元图书馆（北广场）',
+        gx: 8, gz: 2, ox: -0.45, oz: -0.45, rotY: Math.PI * 0.15,
+        coat: 0x2a4538, pants: 0x1a1e24, hair: 0x151414, pack: true,
+        dialog:
+          '嘘——再让我背完这页肖四！哪怕紫金鼎宝在北大门大鼎广场巡逻，也不能耽误我一战上岸！\n\n' +
+          '对了，西北角【工科4-6号楼·配电房】就在左边不远，等你集齐 4 枚保险丝就冲过去合闸！'
+      },
+      {
+        id: 'crowd_7',
+        name: '洛阳文旅 · 志愿向导',
+        title: '神都洛阳 · 高校志愿服务队',
+        gx: 10, gz: 2, ox: 0.45, oz: -0.45, rotY: -Math.PI * 0.15,
+        coat: 0x8a3b2c, pants: 0x1e222a, hair: 0x191514, pack: false,
+        dialog:
+          '欢迎云游古都洛阳 · 河南科技大学开元校区！走出咱们开元北大门，沿着开元大道往东就是洛阳博物馆、隋唐城遗址植物园，往南直通【龙门石窟】和【关林】！\n\n' +
+          '这座城市有十三朝古都的厚重，也有咱们河科大 1952 年一路走来的硬核工科底蕴！祝你今晚顺利脱险！'
+      },
+      {
+        id: 'crowd_8',
+        name: '北门 · 夜班保安大叔',
+        title: '开元大道263号值班岗',
+        gx: 7, gz: 14, ox: -0.35, oz: 0.65, rotY: -Math.PI * 0.85,
+        coat: 0x1a2842, pants: 0x131824, hair: 0x2a292b, pack: false,
+        dialog:
+          '同学，大半夜还在开元大道溜达呢？赶紧回【公教1楼·安全值班室】或者快点找齐 4 枚保险丝合闸！\n\n' +
+          '我在这守门十年了，头一回见校史馆那尊紫色大鼎自己长腿出来查寝——不过只要你关了手电筒，它眼神不好使，绝对看不见你！'
+      }
+    ];
+
+    const skinMat = new THREE.MeshStandardMaterial({ color: 0xe2b89b, roughness: 0.72 });
+    const shoeMat = new THREE.MeshStandardMaterial({ color: 0x17181c, roughness: 0.85 });
+    const packMat = new THREE.MeshStandardMaterial({ color: 0x26242b, roughness: 0.8 });
+
+    const sc = document.createElement('canvas');
+    sc.width = 64;
+    sc.height = 64;
+    const sctx = sc.getContext('2d');
+    const sg = sctx.createRadialGradient(32, 32, 4, 32, 32, 30);
+    sg.addColorStop(0, 'rgba(0,0,0,0.75)');
+    sg.addColorStop(1, 'rgba(0,0,0,0)');
+    sctx.fillStyle = sg;
+    sctx.fillRect(0, 0, 64, 64);
+    const shadowMat = new THREE.MeshBasicMaterial({ map: new THREE.CanvasTexture(sc), transparent: true, depthWrite: false });
+
+    const legGeo = new THREE.CylinderGeometry(0.068, 0.056, 0.78, 8);
+    const shoeGeo = new THREE.BoxGeometry(0.11, 0.07, 0.22);
+    const torsoGeo = new THREE.BoxGeometry(0.4, 0.58, 0.22);
+    const armGeo = new THREE.CylinderGeometry(0.05, 0.042, 0.52, 8);
+    const headGeo = new THREE.SphereGeometry(0.125, 12, 10);
+    const hairGeo = new THREE.SphereGeometry(0.132, 12, 8, 0, Math.PI * 2, 0, Math.PI * 0.56);
+    const packGeo = new THREE.BoxGeometry(0.28, 0.38, 0.14);
+
+    crowdSpecs.forEach((cfg) => {
+      const coatMat = new THREE.MeshStandardMaterial({ color: cfg.coat, roughness: 0.78 });
+      const pantsMat = new THREE.MeshStandardMaterial({ color: cfg.pants, roughness: 0.84 });
+      const hairMat = new THREE.MeshStandardMaterial({ color: cfg.hair, roughness: 0.9 });
+
+      const container = new THREE.Group();
+      const p = gridToWorld(cfg.gx, cfg.gz);
+      container.position.set(p.x + cfg.ox, 0, p.z + cfg.oz);
+      container.rotation.y = cfg.rotY;
+
+      // 双脚与双腿（严格贴地 y = 0）
+      for (const s of [-1, 1]) {
+        const leg = new THREE.Mesh(legGeo, pantsMat);
+        leg.position.set(s * 0.095, 0.44, 0);
+        const shoe = new THREE.Mesh(shoeGeo, shoeMat);
+        shoe.position.set(s * 0.095, 0.035, 0.04);
+        container.add(leg, shoe);
+      }
+
+      // 上身外套 + 双臂自然下垂
+      const torso = new THREE.Mesh(torsoGeo, coatMat);
+      torso.position.set(0, 1.12, 0);
+      container.add(torso);
+
+      for (const s of [-1, 1]) {
+        const arm = new THREE.Mesh(armGeo, coatMat);
+        arm.position.set(s * 0.24, 1.09, 0);
+        arm.rotation.z = s * 0.06;
+        container.add(arm);
+      }
+
+      if (cfg.pack) {
+        const pack = new THREE.Mesh(packGeo, packMat);
+        pack.position.set(0, 1.12, -0.17);
+        container.add(pack);
+      }
+
+      // 头部 + 发型
+      const head = new THREE.Mesh(headGeo, skinMat);
+      head.position.set(0, 1.56, 0);
+      const hair = new THREE.Mesh(hairGeo, hairMat);
+      hair.position.set(0, 1.57, -0.01);
+      container.add(head, hair);
+
+      const shadow = new THREE.Mesh(new THREE.PlaneGeometry(0.85, 0.85), shadowMat);
+      shadow.rotation.x = -Math.PI / 2;
+      shadow.position.y = 0.015;
+      container.add(shadow);
+
+      const hitBox = new THREE.Mesh(
+        new THREE.BoxGeometry(0.72, 1.75, 0.72),
+        new THREE.MeshBasicMaterial({ transparent: true, opacity: 0, depthWrite: false })
+      );
+      hitBox.position.y = 0.9;
+      container.add(hitBox);
+
+      hitBox.userData.interactable = {
+        type: 'npc',
+        npcData: cfg,
+        getPrompt: () => `[E] 与【${cfg.name}】对话`
+      };
+      this.interactables.push(hitBox);
+      this.scene.add(container);
+
+      this.npcEntities.push({ container, baseYaw: cfg.rotY, x: container.position.x, z: container.position.z });
+      this.cullableProps.push({ obj: container, x: container.position.x, z: container.position.z, maxDistSq: 15 * 15 });
+      this.walls.push({
+        minX: container.position.x - 0.28,
+        maxX: container.position.x + 0.28,
+        minZ: container.position.z - 0.28,
+        maxZ: container.position.z + 0.28
+      });
+    });
+  }
+
+  /**
+   * 4 枚「神都洛阳 · 河洛印记」地标文化彩蛋（龙门石窟、国色牡丹、隋唐应天门、洛阳牛肉汤）
+   */
+  buildLuoyangRelics() {
+    const relics = [
+      {
+        id: 'relic_longmen',
+        label: '洛阳印记 · 龙门石窟',
+        desc: '伊阙两岸石刻千年，奉先寺卢舍那大佛微笑守望神都洛阳！已激活【河洛祝福：移速小幅提升】！',
+        gx: 9, gz: 2, ox: 0, oz: 0.45, color: 0xf59e0b
+      },
+      {
+        id: 'relic_peony',
+        label: '洛阳印记 · 国色牡丹',
+        desc: '“唯有牡丹真国色，花开时节动京城！”来自河科大文科楼与王城公园的春日牡丹印记！',
+        gx: 3, gz: 10, ox: 0, oz: 0, color: 0xec4899
+      },
+      {
+        id: 'relic_yingtian',
+        label: '洛阳印记 · 隋唐应天门',
+        desc: '隋唐洛阳城宫城正南门，万国来朝的盛世气象！解锁河洛古都图鉴！',
+        gx: 10, gz: 8, ox: 0.65, oz: -0.65, color: 0xa855f7
+      },
+      {
+        id: 'relic_soup',
+        label: '洛阳印记 · 洛阳牛肉汤',
+        desc: '清晨一碗热气腾腾的洛阳牛肉汤配焦香饼丝——河科大学生乾园干饭人的灵魂燃料！',
+        gx: 10, gz: 11, ox: 0.35, oz: 0.2, color: 0x38bdf8
+      }
+    ];
+
+    relics.forEach((r) => {
+      const p = gridToWorld(r.gx, r.gz);
+      const grp = new THREE.Group();
+      grp.position.set(p.x + r.ox, 0.92, p.z + r.oz);
+
+      const gem = new THREE.Mesh(
+        new THREE.OctahedronGeometry(0.16, 0),
+        new THREE.MeshStandardMaterial({
+          color: r.color,
+          emissive: r.color,
+          emissiveIntensity: 0.85,
+          roughness: 0.2,
+          metalness: 0.6
+        })
+      );
+      const ring = new THREE.Mesh(
+        new THREE.TorusGeometry(0.24, 0.018, 8, 20),
+        new THREE.MeshBasicMaterial({ color: 0xfef3c7 })
+      );
+      ring.rotation.x = Math.PI / 2;
+
+      const hit = new THREE.Mesh(
+        new THREE.BoxGeometry(0.45, 0.55, 0.45),
+        new THREE.MeshBasicMaterial({ transparent: true, opacity: 0, depthWrite: false })
+      );
+      grp.add(gem, ring, hit);
+      this.scene.add(grp);
+
+      const obj = {
+        type: 'relic',
+        id: r.id,
+        label: r.label,
+        desc: r.desc,
+        group: grp,
+        collected: false,
+        getPrompt: () => `[E] 收集【${r.label}】`
+      };
+      hit.userData.interactable = obj;
+      this.interactables.push(hit);
     });
   }
 

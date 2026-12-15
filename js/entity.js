@@ -50,6 +50,7 @@ export class StalkerEntity {
 
     this.walkPhase = 0;
     this.lastStepSign = 1;
+    this.stunTimer = 0;
 
     this.buildDingbaoBoss();
     this.scene.add(this.root);
@@ -620,6 +621,23 @@ export class StalkerEntity {
       return { fear: 0, isChasing: false };
     }
 
+    // 被「河科大灵视相机」闪光灯致盲定身状态（后仰捂眼震颤 2.8 秒，无法移动和抓人！）
+    if (this.stunTimer > 0) {
+      this.stunTimer -= dt;
+      this.eyeMat.color.setHex(0xffffff);
+      this.bodyGroup.rotation.x = -0.26;
+      this.bodyGroup.rotation.z = Math.sin(time * 32) * 0.12;
+      this.leftArm.rotation.set(-2.1, 0, -0.35);
+      this.rightArm.rotation.set(-2.1, 0, 0.35);
+      this.leftElbow.rotation.x = -1.1;
+      this.rightElbow.rotation.x = -1.1;
+      if (this.stunTimer <= 0) {
+        this.bodyGroup.rotation.set(0, 0, 0);
+        this.pickNextPatrol(playerInfo.position);
+      }
+      return { fear: 0.4, isChasing: false };
+    }
+
     const pos = this.root.position;
     const pPos = playerInfo.position;
     const distToPlayer = Math.hypot(pPos.x - pos.x, pPos.z - pos.z);
@@ -753,28 +771,54 @@ export class StalkerEntity {
   }
 
   /**
-   * 鼎宝贴脸杀：青铜大眼血红骤亮、青铜大口猛张扑到镜头前！
+   * 独家创意机制：玩家使用「河科大灵视相机」闪光灯拍中前方 12.5m 内的紫金鼎宝时，
+   * 瞬间致盲定身 2.8 秒，制造绝境反杀逃生的高燃抖音名场面！
+   */
+  stunByCameraFlash(playerPos, camForward) {
+    if (this.state === 'DORMANT' || this.state === 'JUMPSCARE') return false;
+    const toBoss = new THREE.Vector3().subVectors(this.root.position, playerPos);
+    toBoss.y = 0;
+    const dist = toBoss.length();
+    if (dist > 12.5) return false;
+    toBoss.normalize();
+    const fwd2D = new THREE.Vector3(camForward.x, 0, camForward.z).normalize();
+    if (toBoss.dot(fwd2D) < 0.42) return false;
+    if (!this.map.hasLineOfSight(playerPos, this.root.position)) return false;
+
+    this.stunTimer = 2.8;
+    this.state = 'PATROL';
+    this.path = [];
+    this.audio.playDistantBang(this.root.position);
+    return true;
+  }
+
+  /**
+   * 鼎宝终极贴脸杀：0.48m 极近距离巨脸怼屏 + 猩红/惨白爆闪 + 双爪猛扑 + 锯齿巨口吞噬！
    */
   updateJumpscarePose(camera, dt, progress) {
-    this.animateWalk(false, true, progress * 10, true);
+    this.animateWalk(false, true, progress * 16, true);
 
     const forward = new THREE.Vector3(0, 0, -1).applyQuaternion(camera.quaternion);
     const right = new THREE.Vector3(1, 0, 0).applyQuaternion(camera.quaternion);
     const up = new THREE.Vector3(0, 1, 0).applyQuaternion(camera.quaternion);
 
-    const dist = 1.05 - Math.min(0.28, progress * 0.35);
-    const shakeX = (Math.random() - 0.5) * 0.08;
-    const shakeY = (Math.random() - 0.5) * 0.08;
+    // 极速前扑到离镜头仅 0.48 米，整张紫金巨脸与张开的利齿占满屏幕！
+    const lunge = Math.min(1, progress * 2.2);
+    const dist = 0.96 - lunge * 0.48;
+    const shakeX = (Math.random() - 0.5) * 0.14;
+    const shakeY = (Math.random() - 0.5) * 0.14;
 
     this.root.visible = true;
     this.root.position
       .copy(camera.position)
       .addScaledVector(forward, dist)
       .addScaledVector(right, shakeX)
-      .addScaledVector(up, -1.36 + shakeY);
+      .addScaledVector(up, -1.38 + shakeY);
 
     this.root.lookAt(camera.position.x, this.root.position.y, camera.position.z);
-    this.faceLight.color.setHex(0xffd0c4);
-    this.faceLight.intensity = 26;
+    // 猩红与惨白高频交替爆闪打光，窒息恐怖感拉满！
+    const flashRed = Math.floor(progress * 26) % 2 === 0;
+    this.faceLight.color.setHex(flashRed ? 0xff1624 : 0xfff0f5);
+    this.faceLight.intensity = flashRed ? 48 : 34;
   }
 }

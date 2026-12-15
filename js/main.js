@@ -18,7 +18,14 @@ const startActions = document.getElementById('start-actions');
 
 const objectiveText = document.getElementById('objective-text');
 const fuseCountEl = document.getElementById('fuse-count');
+const relicCountEl = document.getElementById('relic-count');
 const flashStatusEl = document.getElementById('flash-status');
+const camStatusEl = document.getElementById('cam-status');
+const photoToast = document.getElementById('photo-toast');
+const photoPreview = document.getElementById('photo-preview');
+const photoDownload = document.getElementById('photo-download');
+const btnTouchCam = document.getElementById('btn-touch-cam');
+const mobCamLabel = document.getElementById('mob-cam-label');
 const invKeyEl = document.getElementById('inv-key');
 const invCrowbarEl = document.getElementById('inv-crowbar');
 const invCardEl = document.getElementById('inv-card');
@@ -288,6 +295,8 @@ let entity = null;
 const state = {
   mode: 'LOADING', // LOADING | TITLE | PLAYING | NOTE | KEYPAD | PAUSED | JUMPSCARE | DEAD | WIN
   fuses: 0,
+  relics: 0,
+  camCooldown: 0,
   powerRestored: false,
   emergencyLights: false,
   flashlightOn: true,
@@ -465,6 +474,7 @@ function renderQuestTracker() {
 
 function updateObjectiveUI() {
   fuseCountEl.textContent = `${state.fuses} / 4`;
+  if (relicCountEl) relicCountEl.textContent = `${state.relics} / 4`;
   updateFlashlightUI();
   updateInventoryUI();
   if (state.powerRestored) {
@@ -496,7 +506,7 @@ function resetGame() {
     }
     for (const mesh of levelMap.interactables) {
       const it = mesh.userData.interactable;
-      if (it && (it.type === 'fuse' || it.type === 'item')) {
+      if (it && (it.type === 'fuse' || it.type === 'item' || it.type === 'relic')) {
         it.collected = false;
         it.group.visible = true;
       }
@@ -530,6 +540,8 @@ function resetGame() {
   camera.updateProjectionMatrix();
 
   state.fuses = 0;
+  state.relics = 0;
+  state.camCooldown = 0;
   state.powerRestored = false;
   state.emergencyLights = false;
   state.flashlightOn = true;
@@ -713,6 +725,17 @@ function handleInteract() {
         entity.activate(2.8);
         state.events.ward404PhantomArmed = true;
       }
+      break;
+    }
+
+    case 'relic': {
+      if (currentTarget.collected) return;
+      currentTarget.collected = true;
+      currentTarget.group.visible = false;
+      state.relics++;
+      audio.playClick(1.45);
+      updateObjectiveUI();
+      showSubtitle(`✨ 收集【${currentTarget.label}】(${state.relics}/4)！${currentTarget.desc}`, 5.2);
       break;
     }
 
@@ -1171,7 +1194,8 @@ function animate(now) {
       moveX /= len;
       moveZ /= len;
 
-      const speed = isSprinting ? 5.15 : isSilentWalking ? 2.15 : 3.05;
+      const relicBoost = 1 + state.relics * 0.05;
+      const speed = (isSprinting ? 5.15 : isSilentWalking ? 2.15 : 3.05) * relicBoost;
       const sin = Math.sin(player.yaw);
       const cos = Math.cos(player.yaw);
       const vx = (moveX * cos + moveZ * sin) * speed * dt;
@@ -1362,6 +1386,17 @@ function animate(now) {
       }
     }
 
+    // 更新灵视闪光相机冷却
+    if (state.camCooldown > 0) {
+      state.camCooldown = Math.max(0, state.camCooldown - dt);
+      const sec = Math.ceil(state.camCooldown);
+      if (camStatusEl) {
+        camStatusEl.textContent = sec > 0 ? `${sec}s` : '就绪';
+        camStatusEl.className = sec > 0 ? 'flash-status off' : 'flash-status on';
+      }
+      if (mobCamLabel) mobCamLabel.textContent = sec > 0 ? `${sec}s` : '闪光拍';
+    }
+
     // 心理恐怖脚本事件 & 节流刷新战术雷达（10fps + 离屏静态底图缓存，极低 CPU 占用）
     updateScriptedHorrorEvents();
     minimapAccum += dt;
@@ -1377,12 +1412,13 @@ function animate(now) {
     }
   } else if (state.mode === 'JUMPSCARE') {
     jumpscareTimer += dt;
-    const progress = Math.min(1, jumpscareTimer / 1.35);
+    const progress = Math.min(1, jumpscareTimer / 1.45);
 
-    // 镜头剧烈高频抖动 + FOV 骤缩 + 怪物贴脸扑咬
-    camera.fov = 68 - progress * 22;
+    // 终极恐怖突脸演出：剧烈高频抖动 + 极速 FOV 骤缩 + 猩红/惨白高频爆闪 + 雪花干扰！
+    camera.fov = 68 - Math.min(28, progress * 34);
     camera.updateProjectionMatrix();
-    camera.rotation.z = (Math.random() - 0.5) * 0.28;
+    camera.rotation.z = (Math.random() - 0.5) * 0.42;
+    jumpscareFlash.style.opacity = Math.floor(progress * 28) % 2 === 0 ? '0.52' : '0.08';
     flashlight.intensity = 0;
     flashFill.intensity = 0;
 
@@ -1435,6 +1471,84 @@ window.addEventListener('orientationchange', scheduleOrientationSync);
 screen.orientation?.addEventListener?.('change', scheduleOrientationSync);
 window.matchMedia?.('(orientation: landscape)')?.addEventListener?.('change', scheduleOrientationSync);
 document.addEventListener('fullscreenchange', scheduleOrientationSync);
+
+let photoHideTimer = null;
+
+/**
+ * 独家创意神器：「河科大灵视闪光相机」
+ * 1) 闪光灯瞬间致盲定身前方 12.5m 内的紫金鼎宝 2.8 秒（绝境反杀逃生！）
+ * 2) 零损耗即时合成带「子夜开元 · 洛阳开元大道263号」定位水印的实拍照片，支持一键存图发抖音！
+ */
+function triggerCameraFlashPhoto() {
+  if (state.mode !== 'PLAYING') return;
+  if (state.camCooldown > 0) {
+    audio.playClick(0.5);
+    showSubtitle(`灵视相机闪光灯充能中（剩余 ${Math.ceil(state.camCooldown)} 秒）...`, 2.0);
+    return;
+  }
+
+  state.camCooldown = 10.0;
+  if (camStatusEl) {
+    camStatusEl.textContent = '10s';
+    camStatusEl.className = 'flash-status off';
+  }
+  if (mobCamLabel) mobCamLabel.textContent = '10s';
+
+  audio.playClick(1.65);
+  jumpscareFlash.style.background = '#ffffff';
+  jumpscareFlash.style.opacity = '0.88';
+  setTimeout(() => {
+    jumpscareFlash.style.opacity = '0';
+    jumpscareFlash.style.background = '';
+  }, 150);
+
+  // 检查是否拍中紫金鼎宝 -> 强光致盲定身 2.8 秒！
+  const camFwd = new THREE.Vector3(0, 0, -1).applyQuaternion(camera.quaternion);
+  const stunned = entity?.stunByCameraFlash(player.pos, camFwd);
+  if (stunned) {
+    player.cameraShake = 0.28;
+    showSubtitle('📸 灵视闪光命中！紫金鼎宝被强光致盲定身 2.8 秒，快趁机逃跑！', 4.2);
+  } else {
+    showSubtitle('📸 已拍下《子夜开元》实拍照片！可点击左下/上方卡片一键存图发抖音！', 3.5);
+  }
+
+  // 即时渲染一帧并合成带洛阳·河科大定位水印的实拍照片
+  try {
+    renderer.render(scene, camera);
+    const snap = document.createElement('canvas');
+    snap.width = 960;
+    snap.height = 540;
+    const sctx = snap.getContext('2d');
+    sctx.drawImage(canvas, 0, 0, snap.width, snap.height);
+
+    // 底部紫金胶片水印条
+    sctx.fillStyle = 'rgba(20, 10, 36, 0.82)';
+    sctx.fillRect(0, 476, 960, 64);
+    sctx.strokeStyle = '#d9b667';
+    sctx.lineWidth = 2;
+    sctx.beginPath();
+    sctx.moveTo(0, 476);
+    sctx.lineTo(960, 476);
+    sctx.stroke();
+
+    sctx.fillStyle = '#fef3c7';
+    sctx.font = 'bold 24px "Microsoft YaHei", sans-serif';
+    sctx.fillText('《子夜开元：鼎影惊魂》· 河南科技大学开元校区', 24, 514);
+    sctx.fillStyle = '#c4b5fd';
+    sctx.font = '18px Consolas, "Microsoft YaHei", sans-serif';
+    sctx.textAlign = 'right';
+    sctx.fillText(stunned ? '📸 闪光命中紫金鼎宝！ · 中国·洛阳·开元大道263号' : '📍 中国·洛阳·开元大道263号 · 00:15', 936, 514);
+
+    const dataUrl = snap.toDataURL('image/png');
+    if (photoPreview && photoDownload && photoToast) {
+      photoPreview.src = dataUrl;
+      photoDownload.href = dataUrl;
+      photoToast.classList.remove('hidden');
+      if (photoHideTimer) clearTimeout(photoHideTimer);
+      photoHideTimer = setTimeout(() => photoToast.classList.add('hidden'), 6500);
+    }
+  } catch (_) {}
+}
 
 function toggleFlashlightAction() {
   if (state.mode !== 'PLAYING') return;
@@ -1518,6 +1632,12 @@ function setupMobileTouchControls() {
     e.stopPropagation();
     if (!('ontouchstart' in window)) handleInteract();
   });
+
+  btnTouchCam?.addEventListener('touchstart', (e) => {
+    e.preventDefault();
+    e.stopPropagation();
+    triggerCameraFlashPhoto();
+  }, { passive: false });
 
   btnTouchFlash?.addEventListener('touchstart', (e) => {
     e.preventDefault();
@@ -1691,6 +1811,8 @@ window.addEventListener('keydown', (e) => {
     handleInteract();
   } else if (e.code === 'KeyF' && state.mode === 'PLAYING') {
     toggleFlashlightAction();
+  } else if (e.code === 'KeyV' && state.mode === 'PLAYING') {
+    triggerCameraFlashPhoto();
   } else if (e.code === 'Escape' && state.mode === 'NOTE') {
     closeNote();
   }

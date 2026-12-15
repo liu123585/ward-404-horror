@@ -1044,6 +1044,62 @@ body.is-mobile .tutorial-sub {
   height: 52px;
 }
 
+.mob-btn-cam {
+  right: 148px;
+  bottom: 64px;
+  width: 52px;
+  height: 52px;
+  border-color: rgba(253, 230, 138, 0.72);
+  background: rgba(88, 28, 135, 0.78);
+}
+
+/* 河科大灵视相机拍立得预览卡片（可一键存图发抖音！） */
+.photo-toast {
+  position: fixed;
+  left: 20px;
+  bottom: 64px;
+  width: 210px;
+  background: rgba(16, 12, 26, 0.94);
+  border: 2px solid #d9b667;
+  border-radius: 6px;
+  padding: 6px;
+  z-index: 26;
+  pointer-events: auto;
+  box-shadow: 0 12px 32px rgba(0, 0, 0, 0.8);
+}
+
+.photo-toast img {
+  display: block;
+  width: 100%;
+  border-radius: 3px;
+}
+
+.photo-toast-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-top: 6px;
+  font-size: 11px;
+  color: #e9ddff;
+}
+
+.photo-toast-bar a {
+  padding: 3px 8px;
+  background: #6d28d9;
+  color: #fef3c7;
+  text-decoration: none;
+  border-radius: 4px;
+  font-weight: 700;
+}
+
+body.is-mobile .photo-toast {
+  left: 50%;
+  bottom: auto;
+  top: 52px;
+  transform: translateX(-50%);
+  width: 184px;
+}
+
 .mob-btn.active {
   border-color: #ecd084;
   background: rgba(109, 40, 217, 0.85);
