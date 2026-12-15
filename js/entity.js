@@ -1,27 +1,18 @@
 import * as THREE from '../vendor/three.module.min.js';
-import { gridToWorld } from './map.js';
 import { createBronzeDingTexture } from './assets.js';
 
-const CORRIDOR_WAYPOINTS = [
-  [6, 2],
-  [12, 2],
-  [12, 8],
-  [6, 8],
-  [6, 14],
-  [12, 14]
-];
-
-const ROOM_CHECK_WAYPOINTS = [
-  { gx: 9, gz: 5, doorKey: null },       // 公教一楼 101
-  { gx: 9, gz: 11, doorKey: null },      // 农医实验楼
-  { gx: 2, gz: 10, doorKey: null },      // 琴湖自习室
-  { gx: 2, gz: 2, doorKey: null },       // 开元总配电房
-  { gx: 15, gz: 14, doorKey: null },     // 后勤维修间
-  { gx: 15, gz: 2, doorKey: '13,2' },    // 教务处档案室（解锁后进房）
-  { gx: 3, gz: 6, doorKey: '5,6' },      // 工科一号楼（撬开后进房）
-  { gx: 15, gz: 6, doorKey: '13,6' },    // 图书馆典藏室（刷一卡通后进房）
-  { gx: 15, gz: 10, doorKey: '13,10' }   // 校史馆 404（密码解锁后进房）
-  // 开元门卫室 (1..4, 13..15) 为绝对安全屋，鼎宝永远无法踏入！
+// 开放式河南科技大学开元校区宽阔大道巡逻路点（避开北大门安全区 z <= -48）
+const OPEN_CAMPUS_WAYPOINTS = [
+  new THREE.Vector3(0, 0, -2),      // 图书馆南侧十字路口
+  new THREE.Vector3(-17, 0, -2),    // 公教与工科1-3路口
+  new THREE.Vector3(17, 0, -2),     // 农医教日新路路口
+  new THREE.Vector3(-17, 0, -22),   // 公教1-5号楼门口
+  new THREE.Vector3(17, 0, -34),    // 校史馆404路口
+  new THREE.Vector3(-17, 0, 10),    // 工科1-3号楼大道
+  new THREE.Vector3(17, 0, 14),     // 菁12蜜雪冰城大道
+  new THREE.Vector3(-17, 0, 32),    // 工科4-6号楼大道
+  new THREE.Vector3(17, 0, 36),     // 乾园商业街大道
+  new THREE.Vector3(0, 0, 26)       // 琴湖南岸大道
 ];
 
 export class StalkerEntity {
@@ -487,9 +478,8 @@ export class StalkerEntity {
   }
 
   reset() {
-    // 开局直接出生在最东北角走廊尽头 (12, 1)，立刻开始全图巡逻与推门进房搜查！
-    const start = gridToWorld(12, 1);
-    this.root.position.set(start.x, 0, start.z);
+    // 开局出生在东南乾园/菁园大道远处 (17, 0, 26)，远离正北开元北大门安全区！
+    this.root.position.set(17, 0, 26);
     this.root.visible = true;
     this.faceLight.intensity = 0;
 
@@ -501,6 +491,7 @@ export class StalkerEntity {
     this.investigateTarget = null;
     this.doorBreakTimer = 0;
     this.phantomTimer = 0;
+    this.stunTimer = 0;
     this.savedPosBeforePhantom = null;
     this.evadeCooldown = 0;
   }
@@ -549,16 +540,7 @@ export class StalkerEntity {
   }
 
   getAllAccessibleWaypoints() {
-    const list = CORRIDOR_WAYPOINTS.map(([gx, gz]) => gridToWorld(gx, gz));
-    for (const r of ROOM_CHECK_WAYPOINTS) {
-      if (r.doorKey) {
-        const [dx, dz] = r.doorKey.split(',').map(Number);
-        const door = this.map.doorGridMap.get(`${dx},${dz}`);
-        if (door && door.lockType) continue;
-      }
-      list.push(gridToWorld(r.gx, r.gz));
-    }
-    return list;
+    return OPEN_CAMPUS_WAYPOINTS.map((p) => p.clone());
   }
 
   pickFarPatrolWaypoint(avoidPos) {
@@ -597,9 +579,7 @@ export class StalkerEntity {
       return;
     }
     const all = this.getAllAccessibleWaypoints();
-    const roomOnly = all.slice(CORRIDOR_WAYPOINTS.length);
-    const pool = Math.random() < 0.65 && roomOnly.length > 0 ? roomOnly : all;
-    const target = pool[Math.floor(Math.random() * pool.length)];
+    const target = all[Math.floor(Math.random() * all.length)];
     this.path = this.map.findPath(this.root.position, target);
   }
 
@@ -643,10 +623,8 @@ export class StalkerEntity {
     const distToPlayer = Math.hypot(pPos.x - pos.x, pPos.z - pos.z);
     if (this.evadeCooldown > 0) this.evadeCooldown -= dt;
 
-    // 入口开元门卫室 (gx <= 4 && gz >= 13) 为绝对安全屋
-    const pGridX = Math.floor(pPos.x / 2.6);
-    const pGridZ = Math.floor(pPos.z / 2.6);
-    const playerInSafeRoom = pGridX <= 4 && pGridZ >= 13;
+    // 开元北大门广场 (z <= -48) 为绝对安全区，紫金鼎宝绝不踏入！
+    const playerInSafeRoom = pPos.z <= -48;
 
     const playerHiddenInDark = !playerInfo.flashlightOn || playerInfo.isHiding || playerInSafeRoom;
 

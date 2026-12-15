@@ -1,7 +1,7 @@
 import * as THREE from '../vendor/three.module.min.js';
 import { AssetManager } from './assets.js';
 import { HorrorAudio } from './audio.js';
-import { LevelMap, LEVEL_GRID, ROOMS_META, CELL, KEYPAD_CODE, gridToWorld, worldToGrid, getRoomAtGrid } from './map.js';
+import { CampusWorld, CAMPUS_LANDMARKS, KEYPAD_CODE } from './campus_world.js';
 import { StalkerEntity } from './entity.js';
 
 // === DOM 元素 ===
@@ -250,20 +250,20 @@ async function toggleLandscapeMode() {
   }, 380);
 }
 
-// === Three.js 核心初始化（超清锐利画质模式：开启硬件抗锯齿 + 最高 2.0x Retina 清晰度 + 36m 宽阔视野） ===
+// === Three.js 核心初始化（明亮通透开放校园虚拟世界：2.0x 超清抗锯齿 + 180m 远景视野 + 轻薄暮色大气透视） ===
 const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' });
 let currentPixelRatio = Math.min(window.devicePixelRatio || 1, 2.0);
 renderer.setPixelRatio(currentPixelRatio);
 renderer.setSize(window.innerWidth, window.innerHeight);
 renderer.shadowMap.enabled = false;
 renderer.toneMapping = THREE.ACESFilmicToneMapping;
-renderer.toneMappingExposure = 1.22;
+renderer.toneMappingExposure = 1.32;
 
 const scene = new THREE.Scene();
-scene.background = new THREE.Color(0x06080a);
-scene.fog = new THREE.FogExp2(0x070a0c, 0.042);
+scene.background = new THREE.Color(0x2b3a5c);
+scene.fog = new THREE.FogExp2(0x3a4a6e, 0.0085);
 
-const camera = new THREE.PerspectiveCamera(68, window.innerWidth / window.innerHeight, 0.05, 36);
+const camera = new THREE.PerspectiveCamera(68, window.innerWidth / window.innerHeight, 0.05, 180);
 scene.add(camera);
 
 // 第一人称手持真实 3D 复古手电筒容器（绑定在摄像机右下角）
@@ -478,14 +478,14 @@ function updateObjectiveUI() {
   updateFlashlightUI();
   updateInventoryUI();
   if (state.powerRestored) {
-    objectiveText.textContent = '目标：紧急出口已通电！立刻逃回【公教1楼·安全值班室】拉开防爆门！';
-    objectiveText.style.color = '#e69494';
+    objectiveText.textContent = '目标：开元校区已恢复通电！立刻返回正北【开元北大门】通关！';
+    objectiveText.style.color = '#86efac';
   } else if (state.fuses >= 4) {
-    objectiveText.textContent = '目标：已集齐 4 枚保险丝！前往西北角【工科4-6号楼·配电房】合闸供电';
-    objectiveText.style.color = '#ecd9a8';
+    objectiveText.textContent = '目标：已集齐 4 枚保险丝！前往西南侧【工科4-6号楼总闸】合闸通电';
+    objectiveText.style.color = '#fde68a';
   } else {
-    objectiveText.textContent = `目标：探索开元校区教学楼群，集齐 4 枚总闸保险丝 (${state.fuses}/4)`;
-    objectiveText.style.color = 'rgba(232, 228, 216, 0.86)';
+    objectiveText.textContent = `云游开元校区：收集 4 枚校园保险丝 (${state.fuses}/4) · 洛阳印记 (${state.relics}/4)`;
+    objectiveText.style.color = '#f8f5eb';
   }
   renderQuestTracker();
 }
@@ -525,9 +525,9 @@ function resetGame() {
     }
   }
 
-  const spawn = gridToWorld(2, 14);
-  player.pos.set(spawn.x, 0, spawn.z);
-  player.yaw = -Math.PI / 2; // 朝东面向值班门
+  // 玩家出生在正北「开元北大门」内侧安全区，迎面就是大鼎中心广场、校训碑、6层玻璃幕墙开元图书馆与蓝调晚霞晴空！
+  player.pos.set(0, 0, -52);
+  player.yaw = Math.PI; // 面朝正南俯瞰整条开元中轴大道
   player.pitch = 0;
   player.targetYaw = player.yaw;
   player.targetPitch = 0;
@@ -586,7 +586,7 @@ function resetGame() {
   questTracker.classList.remove('hidden');
   updateObjectiveUI();
 
-  showSubtitle('凌晨 00:15，开元校区突发断电！先和门口保卫处赵处长对话，或阅读展示台上的值班通知！', 6.0);
+  showSubtitle('欢迎云游【河南科技大学开元校区】！向前走就是大鼎广场、开元图书馆、琴湖拱桥与菁12蜜雪冰城！', 6.0);
 }
 
 // === 交互逻辑 ===
@@ -716,8 +716,8 @@ function handleInteract() {
         entity.alertSound(player.pos, 18, false, state.flashlightOn);
       } else if (state.fuses === 2) {
         entity.activate(1.8);
-        audio.playDistantBang(gridToWorld(12, 8));
-        showSubtitle(`已收集 ${state.fuses}/4 枚保险丝……走廊里的拖行声越来越近了。`, 4.2);
+        audio.playDistantBang(new THREE.Vector3(17, 0, -2));
+        showSubtitle(`已收集 ${state.fuses}/4 枚保险丝……日新路上紫金鼎宝的脚步声越来越近了！`, 4.2);
       } else if (state.fuses === 3) {
         entity.activate(2.4);
         showSubtitle('还差最后 1 枚保险丝！就在上了建校年份密码锁的【校史馆 404 厅】里！', 4.5);
@@ -931,101 +931,24 @@ function triggerWin() {
   audio.playPowerSwitch(true);
 }
 
-// === 心理恐怖细节脚本（借鉴《P.T.》与《面容》） ===
+// === 开放校园动态事件脚本 ===
 function updateScriptedHorrorEvents() {
-  const { gx, gz } = worldToGrid(player.pos.x, player.pos.z);
-  const curRoom = getRoomAtGrid(gx, gz);
-  if (state.quest.stage === 6 && state.powerRestored && curRoom?.id === 'lobby' && !state.quest.reachedLobbyFinal) {
+  if (state.quest.stage === 6 && state.powerRestored && player.pos.z <= -48 && !state.quest.reachedLobbyFinal) {
     state.quest.reachedLobbyFinal = true;
     renderQuestTracker();
   }
 
-  // 1. 刚走出公教1楼安全屋进入主走廊时，远处传来沉重的金属脚步与撞击声
-  if (!state.events.firstBangTriggered && gx >= 6 && gz <= 13) {
+  // 刚走出北大门广场踏入大鼎广场大道时提醒紫金鼎宝巡逻
+  if (!state.events.firstBangTriggered && player.pos.z > -44) {
     state.events.firstBangTriggered = true;
-    audio.playDistantBang(gridToWorld(6, 5));
-    showSubtitle('远处教学楼走廊传来沉重的金属脚步声……紫金鼎宝正在连廊里巡查！', 4.5);
-  }
-
-  // 2. 离开 401 病房或再次经过时，废弃轮椅无声地转向直直对着玩家
-  if (!state.events.wheelchairTurned && gx === 9 && gz === 5 && levelMap.spookyWheelchair) {
-    // 当玩家背对轮椅时转向
-    const wcPos = levelMap.spookyWheelchair.position;
-    const toWC = new THREE.Vector3(wcPos.x - player.pos.x, 0, wcPos.z - player.pos.z).normalize();
-    const lookDir = new THREE.Vector3(-Math.sin(player.yaw), 0, -Math.cos(player.yaw));
-    if (toWC.dot(lookDir) < -0.3) {
-      state.events.wheelchairTurned = true;
-      levelMap.spookyWheelchair.lookAt(player.pos.x, 0, player.pos.z);
-      audio.playDoorSound(false, wcPos);
-    }
-  }
-
-  // 3. 在 404 病房拿完第 3 枚保险丝后，只要玩家一转身离开病床方向，触发 0.35 秒高能微贴脸！
-  if (state.events.ward404PhantomArmed && !state.events.ward404PhantomTriggered) {
-    const lookDir = new THREE.Vector3(-Math.sin(player.yaw), 0, -Math.cos(player.yaw));
-    // 玩家朝西/朝北准备出门时触发
-    if (lookDir.x < -0.45 || gx <= 14) {
-      state.events.ward404PhantomTriggered = true;
-      entity.triggerPhantomFlash(camera);
-      player.cameraShake = 0.55;
-      jumpscareFlash.style.opacity = '0.65';
-      setTimeout(() => {
-        jumpscareFlash.style.opacity = '0';
-      }, 140);
-    }
-  }
-}
-
-// 静态小地图离屏缓存（按 cellPx 与移动端字体自动区分缓存，兼顾极速与高清晰度！）
-let minimapStaticCanvas = null;
-let minimapCachedKey = '';
-
-function ensureMinimapStaticCache(cellPx, isMob) {
-  const key = `${cellPx}_${isMob ? 1 : 0}`;
-  if (minimapStaticCanvas && minimapCachedKey === key) return;
-  if (!levelMap) return;
-  minimapCachedKey = key;
-  minimapStaticCanvas = document.createElement('canvas');
-  minimapStaticCanvas.width = levelMap.cols * cellPx;
-  minimapStaticCanvas.height = levelMap.rows * cellPx;
-  const sctx = minimapStaticCanvas.getContext('2d');
-
-  for (let z = 0; z < levelMap.rows; z++) {
-    for (let x = 0; x < levelMap.cols; x++) {
-      const cell = LEVEL_GRID[z][x];
-      if (cell === '#') sctx.fillStyle = '#12171c';
-      else if (cell === 't') sctx.fillStyle = '#3b4f59';
-      else sctx.fillStyle = '#2a3b45';
-      sctx.fillRect(x * cellPx, z * cellPx, cellPx - 1, cellPx - 1);
-    }
-  }
-
-  sctx.fillStyle = '#48c778';
-  const lPad = Math.max(4, Math.round(cellPx * 0.22));
-  for (const l of levelMap.lockers) {
-    sctx.fillRect(l.gx * cellPx + lPad, l.gz * cellPx + lPad, cellPx - lPad * 2, cellPx - lPad * 2);
-  }
-
-  // 高对比度加粗房间名 + 纯黑外描边，保证手机小屏也字字清晰绝不马赛克！
-  const fontSize = isMob ? 23 : 19;
-  sctx.font = `bold ${fontSize}px "Microsoft YaHei", sans-serif`;
-  sctx.textAlign = 'center';
-  sctx.textBaseline = 'middle';
-  sctx.lineWidth = isMob ? 4 : 3;
-  sctx.strokeStyle = 'rgba(6, 9, 12, 0.95)';
-  sctx.fillStyle = '#f8f5e8';
-  for (const r of ROOMS_META) {
-    const cx = ((r.x1 + r.x2 + 1) / 2) * cellPx;
-    const cz = ((r.z1 + r.z2 + 1) / 2) * cellPx;
-    sctx.strokeText(r.name, cx, cz);
-    sctx.fillText(r.name, cx, cz);
+    audio.playDistantBang(new THREE.Vector3(17, 0, 10));
+    showSubtitle('你已走出开元北门安全区！可以自由走进各栋学院楼、琴湖拱桥和菁12蜜雪冰城，小心巡逻的紫金鼎宝！', 5.2);
   }
 }
 
 /**
- * 渲染《穿越火线》/《绝地求生》风格 2x 超清 Retina 局部跟随战术雷达：
- * - 北方向上固定（顶部仅一个 N，无多余 E/S/W 文字）
- * - 玩家始终居中，手机端自动扩大视野范围并加大高对比度描边字体，彻底清晰易读
+ * 渲染开放式「河南科技大学开元校区」2x 超清战术导航雷达：
+ * - 北方向上固定（顶部 N），玩家居中跟随，清晰标出主干道、湛蓝琴湖与全部真实建筑地标！
  */
 function renderMinimap() {
   if (!levelMap || !minimapCtx) return;
@@ -1035,47 +958,49 @@ function renderMinimap() {
   const halfW = W / 2;
   const halfH = H / 2;
   const isMob = mobileState.isMobile;
-  // 手机端视野更广（约 12.8×12.8 格），桌面端细节更精细（10×10 格）
-  const cellPx = isMob ? 28 : 36;
+  const scale = isMob ? 3.2 : 3.8; // 每米对应的像素
 
-  ensureMinimapStaticCache(cellPx, isMob);
-
-  ctx.fillStyle = '#090d10';
+  ctx.fillStyle = '#1b2c23'; // 校园绿地底色
   ctx.fillRect(0, 0, W, H);
 
-  const pGridX = player.pos.x / CELL;
-  const pGridZ = player.pos.z / CELL;
-
   ctx.save();
-  ctx.translate(halfW - pGridX * cellPx, halfH - pGridZ * cellPx);
+  ctx.translate(halfW - player.pos.x * scale, halfH - player.pos.z * scale);
 
-  // 1. 一次 drawImage 贴入静态地图底图与描边房间名
-  if (minimapStaticCanvas) {
-    ctx.drawImage(minimapStaticCanvas, 0, 0);
-  }
+  // 1. 校园十字与环形柏油大道
+  ctx.fillStyle = '#474f5c';
+  ctx.fillRect(-5 * scale, -58 * scale, 10 * scale, 114 * scale); // 开元中轴大道
+  ctx.fillRect(-45 * scale, -6 * scale, 90 * scale, 8 * scale);   // 日新路
+  ctx.fillRect(-45 * scale, 22 * scale, 90 * scale, 7.5 * scale); // 南环路
+  ctx.fillRect(-20 * scale, -48 * scale, 6.4 * scale, 98 * scale);
+  ctx.fillRect(14 * scale, -48 * scale, 6.4 * scale, 98 * scale);
 
-  // 2. 仅重绘动态元素：门、配电闸、出口灯
-  for (const d of levelMap.doors) {
-    ctx.fillStyle = d.isOpen ? '#52e085' : '#f5a642';
-    if (d.horizontalPass) {
-      ctx.fillRect(d.gx * cellPx + cellPx * 0.32, d.gz * cellPx + 3, cellPx * 0.36, cellPx - 6);
-    } else {
-      ctx.fillRect(d.gx * cellPx + 3, d.gz * cellPx + cellPx * 0.32, cellPx - 6, cellPx * 0.36);
-    }
-  }
+  // 2. 中央湛蓝「琴湖」与汉白玉桥
+  ctx.fillStyle = '#2680bd';
+  ctx.fillRect(-12 * scale, 3 * scale, 24 * scale, 16 * scale);
+  ctx.fillStyle = '#d8d4cc';
+  ctx.fillRect(-2.2 * scale, 2.5 * scale, 4.4 * scale, 17 * scale);
 
-  if (levelMap.breakerBox) {
-    ctx.fillStyle = levelMap.breakerBox.activated ? '#52e085' : '#ffd24d';
-    ctx.fillRect(levelMap.breakerBox.gx * cellPx + 6, levelMap.breakerBox.gz * cellPx + 6, cellPx - 12, cellPx - 12);
-  }
-  if (levelMap.exitGate) {
-    ctx.fillStyle = state.powerRestored ? '#52e085' : '#ff4d4d';
-    ctx.fillRect(levelMap.exitGate.gx * cellPx + 5, levelMap.exitGate.gz * cellPx + 8, cellPx - 10, cellPx - 16);
+  // 3. 12 大开元校区真实地标建筑色块与高对比度描边中文名
+  const fontSize = isMob ? 21 : 17;
+  ctx.font = `bold ${fontSize}px "Microsoft YaHei", sans-serif`;
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  ctx.lineWidth = isMob ? 4 : 3;
+  ctx.strokeStyle = 'rgba(8, 10, 14, 0.95)';
+
+  for (const lm of CAMPUS_LANDMARKS) {
+    const lx = lm.x * scale;
+    const lz = lm.z * scale;
+    ctx.fillStyle = lm.color;
+    ctx.fillRect(lx - 18, lz - 12, 36, 24);
+    ctx.fillStyle = '#ffffff';
+    ctx.strokeText(lm.name, lx, lz);
+    ctx.fillText(lm.name, lx, lz);
   }
 
   ctx.restore();
 
-  // 5. 中心玩家方向箭头 + 视野扇形
+  // 4. 中心玩家方向箭头 + 视野扇形
   const dirX = -Math.sin(player.yaw);
   const dirZ = -Math.cos(player.yaw);
   const angle = Math.atan2(dirZ, dirX);
@@ -1084,9 +1009,9 @@ function renderMinimap() {
   ctx.translate(halfW, halfH);
   ctx.beginPath();
   ctx.moveTo(0, 0);
-  ctx.arc(0, 0, isMob ? 56 : 64, angle - 0.52, angle + 0.52);
+  ctx.arc(0, 0, isMob ? 54 : 62, angle - 0.52, angle + 0.52);
   ctx.closePath();
-  ctx.fillStyle = state.flashlightOn ? 'rgba(255, 240, 180, 0.32)' : 'rgba(180, 215, 225, 0.18)';
+  ctx.fillStyle = 'rgba(255, 245, 200, 0.28)';
   ctx.fill();
 
   ctx.rotate(angle);
@@ -1223,16 +1148,9 @@ function animate(now) {
         player.stepTimer -= dt;
         if (player.stepTimer <= 0) {
           player.stepTimer = isSprinting ? 0.31 : 0.48;
-          const { gx, gz } = worldToGrid(player.pos.x, player.pos.z);
-          const curRoom = getRoomAtGrid(gx, gz);
-          if (state.quest.stage === 6 && state.powerRestored && curRoom?.id === 'lobby' && !state.quest.reachedLobbyFinal) {
-            state.quest.reachedLobbyFinal = true;
-            renderQuestTracker();
-          }
-          const surf = levelMap.isTileCell(gx, gz) ? 'tile' : 'concrete';
-          audio.playPlayerFootstep(surf, isSprinting, false);
+          audio.playPlayerFootstep('concrete', isSprinting, false);
           if (isSprinting) {
-            entity.alertSound(player.pos, 14.5, false, state.flashlightOn);
+            entity.alertSound(player.pos, 18.0, false, state.flashlightOn);
           }
         }
       }
@@ -1451,15 +1369,12 @@ function animate(now) {
       deathScreen.classList.remove('hidden');
     }
   } else if (state.mode === 'TITLE' && levelMap) {
-    // 标题背景：缓慢摇曳的医院昏暗走廊实时 3D 预览
-    const p = gridToWorld(6, 11);
-    camera.position.set(p.x, 1.55, p.z + Math.sin(elapsed * 0.22) * 1.4);
-    camera.rotation.set(0, Math.sin(elapsed * 0.15) * 0.18, 0);
-    flashlight.position.copy(camera.position);
-    flashTarget.position.set(p.x, 1.35, p.z - 8);
-    flashlight.intensity = 60.0;
-    flashFill.intensity = 1.8;
-    levelMap.update(dt, elapsed, false, 0.25, camera.position);
+    // 标题背景：在蓝调暮色晚霞下缓缓俯瞰开元北大门、大鼎中心广场与宏伟开元图书馆主馆！
+    camera.position.set(Math.sin(elapsed * 0.16) * 8, 5.2, -52 + Math.cos(elapsed * 0.16) * 4);
+    camera.lookAt(0, 3.2, -16);
+    flashlight.intensity = 0;
+    flashFill.intensity = 0;
+    levelMap.update(dt, elapsed, false, 0, camera.position);
   }
 
   renderer.render(scene, camera);
@@ -1958,8 +1873,8 @@ async function bootstrap() {
     loadingText.textContent = label;
   });
 
-  loadingText.textContent = '正在装配手持手电筒与预编译 3D 着色器（消除转视角卡顿）...';
-  levelMap = new LevelMap(scene, assets);
+  loadingText.textContent = '正在生成 140m 开放式河南科技大学开元校区虚拟世界...';
+  levelMap = new CampusWorld(scene, assets);
   entity = new StalkerEntity(scene, assets, levelMap, audio);
 
   // 装配第一人称经典圆柱形真实 3D 强光手电筒 (flashlight_real.glb)
