@@ -6,19 +6,19 @@
   <meta name="apple-mobile-web-app-capable" content="yes" />
   <meta name="mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
-  <meta name="apple-mobile-web-app-title" content="子夜开元" />
-  <meta name="theme-color" content="#2e1650" />
+  <meta name="apple-mobile-web-app-title" content="河科大GTA" />
+  <meta name="theme-color" content="#2563eb" />
   <link rel="manifest" href="./manifest.json" />
-  <title>子夜开元：鼎影惊魂 | 河南科技大学 · 洛阳开元大道263号</title>
+  <title>河南科技大学 GTA：开元风云 | 1:1 真实卫星校园开放世界</title>
   <link rel="stylesheet" href="./style.css" />
 </head>
 <body>
   <!-- 3D 渲染容器 -->
   <canvas id="game-canvas"></canvas>
 
-  <!-- 电影级暗角、恐惧血红边缘、躲柜遮罩、贴脸闪光层（已去除高开销全屏颗粒层以提升帧率） -->
-  <div id="vignette"></div>
-  <div id="fear-overlay"></div>
+  <!-- 极简过渡层（大白天开放世界不再使用暗黑暗角压暗画面） -->
+  <div id="vignette" class="hidden"></div>
+  <div id="fear-overlay" class="hidden"></div>
   <div id="locker-overlay" class="hidden">
     <div class="locker-slit"></div>
     <div class="locker-slit"></div>
@@ -45,25 +45,20 @@
 
       <div class="stat-panel">
         <div class="stat-item">
-          <span class="stat-label">保险丝</span>
-          <span id="fuse-count" class="stat-value">0 / 4</span>
-        </div>
-        <div class="stat-item">
-          <span class="stat-label">洛阳印记</span>
+          <span class="stat-label">洛阳打卡</span>
           <span id="relic-count" class="stat-value">0 / 4</span>
         </div>
-        <div class="stat-item pc-only-stat">
-          <span class="stat-label">手电 [F]</span>
-          <span id="flash-status" class="flash-status on">已开启</span>
+        <div class="stat-item">
+          <span class="stat-label">时速</span>
+          <span id="fuse-count" class="stat-value">0 km/h</span>
         </div>
         <div class="stat-item pc-only-stat">
-          <span class="stat-label">闪光拍 [V]</span>
+          <span class="stat-label">小电驴 [F]</span>
+          <span id="flash-status" class="flash-status on">步行中</span>
+        </div>
+        <div class="stat-item pc-only-stat">
+          <span class="stat-label">打卡拍 [V]</span>
           <span id="cam-status" class="flash-status on">就绪</span>
-        </div>
-        <div class="inv-row">
-          <span id="inv-key" class="inv-chip">教务钥</span>
-          <span id="inv-crowbar" class="inv-chip">撬棍</span>
-          <span id="inv-card" class="inv-chip">一卡通</span>
         </div>
       </div>
     </div>
@@ -98,9 +93,9 @@
     <!-- 点击画面锁定鼠标提示条（仅在未锁定时出现） -->
     <div id="lock-hint" class="lock-hint hidden">点击画面任意位置隐藏并锁定鼠标 · 按 [ESC] 呼出鼠标</div>
 
-    <!-- 右下角极简按键提示（PC 端显示，手机/平板端自动隐藏） -->
+    <!-- 右下角极简按键提示（《罪恶都市》同款键位：F 上下小电驴！） -->
     <div class="hud-bottom-right">
-      WASD 移动/驾驶 · G 召唤/上下校园小白车(GTA视角) · Shift 冲刺 · F 手电 · V 闪光拍 · E 交互 · H 任务
+      WASD 移动/骑车 · F 骑上/离开共享小电驴(罪恶都市同款) · Shift 冲刺/加速 · E 对话/打卡/买蜜雪 · V 存图发抖音 · H 导览
     </div>
 
     <!-- 拍立得实拍预览悬浮卡片（按 V / 点 📷 拍照后弹出，一键保存发抖音！） -->
@@ -141,27 +136,27 @@
         </div>
       </div>
 
-      <!-- 右下角：大厂手游弧形功能按钮组 -->
+      <!-- 右下角：大厂手游弧形功能按钮组（GTA 罪恶都市清爽布局：骑小电驴 / 交互 / 拍照 / 冲刺） -->
       <div class="mobile-action-pad">
         <button id="btn-touch-car" class="mob-btn mob-btn-car" type="button">
-          <span class="mob-icon">🚌</span>
-          <span id="mob-car-label" class="mob-label">开车</span>
+          <span class="mob-icon">🛵</span>
+          <span id="mob-car-label" class="mob-label">骑车</span>
         </button>
         <button id="btn-touch-cam" class="mob-btn mob-btn-cam" type="button">
           <span class="mob-icon">📷</span>
-          <span id="mob-cam-label" class="mob-label">闪光拍</span>
+          <span id="mob-cam-label" class="mob-label">拍照</span>
         </button>
-        <button id="btn-touch-flash" class="mob-btn mob-btn-flash active" type="button">
+        <button id="btn-touch-flash" class="mob-btn mob-btn-flash hidden" type="button">
           <span class="mob-icon">🔦</span>
           <span class="mob-label">手电</span>
         </button>
-        <button id="btn-touch-silent" class="mob-btn mob-btn-silent" type="button">
+        <button id="btn-touch-silent" class="mob-btn mob-btn-silent hidden" type="button">
           <span class="mob-icon">🤫</span>
           <span class="mob-label">静步</span>
         </button>
         <button id="btn-touch-sprint" class="mob-btn mob-btn-sprint" type="button">
-          <span class="mob-icon">🏃</span>
-          <span class="mob-label">冲刺</span>
+          <span class="mob-icon">⚡</span>
+          <span class="mob-label">加速</span>
         </button>
         <button id="btn-touch-interact" class="mob-btn mob-btn-interact" type="button">
           <span class="mob-icon">✋</span>
@@ -222,33 +217,33 @@
   <!-- 标题主菜单 / 加载界面 -->
   <div id="title-screen" class="overlay-screen">
     <div class="title-inner">
-      <div class="title-eyebrow">KAIYUAN 00:00 // 中国·洛阳·开元大道263号 · 河南科技大学</div>
-      <h1 class="game-title">子夜开元：鼎影惊魂</h1>
+      <div class="title-eyebrow">HAUST GTA // 中国·洛阳·开元大道263号 · 1:1 真实卫星测绘</div>
+      <h1 class="game-title">河南科技大学 GTA：开元风云</h1>
       <p class="game-subtitle">
-        1:1 方位云游河南科技大学开元校区：公教1-5楼、开元图书馆、琴湖月色、工科1-6号楼、农医教、文科1-2号楼与乾园/菁园/嘉园。<br />
-        午夜全校断电，校史馆「紫金鼎宝」苏醒巡校！与 12 位校园师生对话、收集 4 枚洛阳河洛印记，举起【灵视闪光相机】致盲逃生并拍下你的抖音爆款实拍！
+        阳光明媚大白天，1:1 真实卫星测绘复刻河南科技大学开元校区 192 栋大楼、437 条真实道路、琴湖水系、菁12/嘉园/乾园三家蜜雪冰城与二食堂肯德基！<br />
+        按 <b>[F]</b> 键（《罪恶都市》同款）骑上校园共享小电驴满校自由飙车，打卡 4 大洛阳文化印记，按 <b>[V]</b> 一键存图发抖音！
       </p>
 
       <div id="loading-box" class="loading-box">
-        <div id="loading-text">正在加载开元校区建筑群、真人教职工NPC与紫金鼎宝...</div>
+        <div id="loading-text">正在加载 192 栋真实开元大楼、共享小电驴与校园师生...</div>
         <div class="loading-track"><div id="loading-bar" class="loading-bar"></div></div>
       </div>
 
       <div id="start-actions" class="start-actions hidden">
         <div class="start-btn-group">
-          <button id="btn-start" class="btn-primary">进入开元教学楼群</button>
+          <button id="btn-start" class="btn-primary">进入开元开放世界</button>
           <button id="btn-title-landscape" class="btn-secondary mobile-only-landscape" type="button">↻ 一键横屏（推荐）</button>
         </div>
-        <div class="warning-note">⚠ 建议佩戴耳机体验 3D 空间脚步听声辨位（含贴脸惊吓）；支持电脑键鼠与手机/平板一键横屏游玩。</div>
+        <div class="warning-note">🛵 《罪恶都市》同款键位：WASD 移动/骑车 · [F] 骑上/离开共享小电驴 · [E] 对话/买蜜雪 · [V] 拍照发抖音！</div>
       </div>
 
       <div class="controls-grid">
-        <div><span>W A S D</span> 移动</div>
-        <div><span>鼠标</span> 环顾四周</div>
-        <div><span>Shift</span> 冲刺逃跑（会发出声响）</div>
-        <div><span>Alt / C / Ctrl</span> 静步监听（耗体力·自身无脚步声）</div>
-        <div><span>F</span> 开关手电筒（强光会暴露位置）</div>
-        <div><span>E</span> 开门 / 拾取 / 躲进铁皮柜</div>
+        <div><span>W A S D</span> 移动 / 骑小电驴</div>
+        <div><span>F 键</span> 上下共享小电驴（罪恶都市同款）</div>
+        <div><span>Shift</span> 奔跑 / 小电驴加速</div>
+        <div><span>E 键</span> NPC对话 / 喝蜜雪 / 洛阳打卡</div>
+        <div><span>V 键</span> 拍带河科大定位水印图发抖音</div>
+        <div><span>ESC</span> 暂停 / 呼出鼠标</div>
       </div>
     </div>
   </div>

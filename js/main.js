@@ -1,8 +1,8 @@
 import * as THREE from '../vendor/three.module.min.js';
 import { AssetManager } from './assets.js';
 import { HorrorAudio } from './audio.js';
-import { CampusWorld, KEYPAD_CODE } from './campus_world.js';
-import { StalkerEntity } from './entity.js';
+import { CampusWorld } from './campus_world.js';
+const KEYPAD_CODE = '1952';
 
 // === DOM 元素 ===
 const canvas = document.getElementById('game-canvas');
@@ -252,20 +252,20 @@ async function toggleLandscapeMode() {
   }, 380);
 }
 
-// === Three.js 核心初始化（明亮通透开放校园虚拟世界：2.0x 超清抗锯齿 + 180m 远景视野 + 轻薄暮色大气透视） ===
+// === Three.js 核心初始化（阳光明媚大白天开放校园 GTA：2.0x 超清抗锯齿 + 380m 通透蓝天视野） ===
 const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' });
 let currentPixelRatio = Math.min(window.devicePixelRatio || 1, 2.0);
 renderer.setPixelRatio(currentPixelRatio);
 renderer.setSize(window.innerWidth, window.innerHeight);
 renderer.shadowMap.enabled = false;
 renderer.toneMapping = THREE.ACESFilmicToneMapping;
-renderer.toneMappingExposure = 1.32;
+renderer.toneMappingExposure = 1.15;
 
 const scene = new THREE.Scene();
-scene.background = new THREE.Color(0x0b1020);
-scene.fog = new THREE.FogExp2(0x11172a, 0.0175);
+scene.background = new THREE.Color(0x87cefa);
+scene.fog = new THREE.FogExp2(0xdbeefe, 0.0022);
 
-const camera = new THREE.PerspectiveCamera(68, window.innerWidth / window.innerHeight, 0.05, 160);
+const camera = new THREE.PerspectiveCamera(68, window.innerWidth / window.innerHeight, 0.05, 380);
 scene.add(camera);
 
 // 第一人称手持真实 3D 复古手电筒容器（绑定在摄像机右下角）
@@ -368,11 +368,11 @@ function showSubtitle(text, duration = 4.2) {
 
 function updateFlashlightUI() {
   if (!flashStatusEl) return;
-  if (state.flashlightOn) {
-    flashStatusEl.textContent = '已开启';
+  if (state.isDriving) {
+    flashStatusEl.textContent = '骑行中';
     flashStatusEl.className = 'flash-status on';
   } else {
-    flashStatusEl.textContent = '隐身中';
+    flashStatusEl.textContent = '步行中';
     flashStatusEl.className = 'flash-status off';
   }
 }
@@ -385,83 +385,22 @@ function updateInventoryUI() {
 
 let lastQuestCache = '';
 function renderQuestTracker() {
-  const q = state.quest;
-  const inv = state.inventory;
-
-  if (q.stage === 1 && q.moved && q.readFirstNote && q.openedLobbyDoor) {
-    q.stage = 2;
-    showSubtitle('【进入第 2/6 阶段】先去公教一楼 101 拿【教务处钥匙】，去后勤维修间拿【后勤撬棍】！', 5.0);
-  }
-  if (q.stage === 2 && inv.key_archive && inv.crowbar) {
-    q.stage = 3;
-    showSubtitle('【进入第 3/6 阶段】开锁进入东北【教务处档案室】，并撬开西侧【工科一号楼】！', 5.0);
-  }
-  if (q.stage === 3 && q.fusesGot.fuse_1 && q.fusesGot.fuse_2 && inv.card_403) {
-    q.stage = 4;
-    showSubtitle('【进入第 4/6 阶段】刷河科大一卡通进入东侧【图书馆典藏室】，找陈馆长拿密码与保险丝！', 5.0);
-  }
-  if (q.stage === 4 && q.fusesGot.fuse_3 && q.readClue2) {
-    q.stage = 5;
-    showSubtitle('【进入第 5/6 阶段】建校密码已齐（1952）！前往东南【校史馆 404】输入密码解锁！', 5.5);
-  }
-  if (q.stage <= 5 && state.fuses >= 4) {
-    q.stage = 6;
-    showSubtitle('【最终阶段 6/6】4 枚保险丝集齐！冲向西北【开元总配电房】合闸，再逃回门卫室出口！', 5.5);
-  }
-
   const isMob = mobileState.isMobile;
-  let title = '';
-  let items = [];
-  let tipHtml = isMob
-    ? '保命法则：公教1楼是绝对安全屋！遇紫金【鼎宝】立刻点右下角【手电】关灯隐身，它看不到光就会绕开！'
-    : '保命法则：公教1楼是绝对安全屋！遇紫金【鼎宝】立刻按 <span class="key-badge">F</span> 关手电隐身，它看不到光就会环绕走开！';
-
-  if (q.stage === 1) {
-    title = '任务 1/6 · 熟悉公教1楼与开元导览';
-    items = isMob
-      ? [
-          { done: q.moved, html: '用左摇杆移动 · 靠近门口保卫处赵处长点【对话】' },
-          { done: q.readFirstNote, html: '到公教1楼展示台点【阅读】查看《午夜断电通知》' },
-          { done: q.openedLobbyDoor, html: '面对公教1楼木门点【开门】进入教学楼连廊' }
-        ]
-      : [
-          { done: q.moved, html: '<span class="key-badge">WASD</span> 移动 · 按 <span class="key-badge">E</span> 与门口保卫处赵处长对话' },
-          { done: q.readFirstNote, html: '到公教1楼展示台按 <span class="key-badge">E</span> 阅读《午夜断电通知》' },
-          { done: q.openedLobbyDoor, html: '推开公教1楼木门进入开元教学楼群连廊' }
-        ];
-  } else if (q.stage === 2) {
-    title = '任务 2/6 · 搜寻公教与工科楼工具';
-    items = [
-      { done: inv.key_archive, html: '前往中央 <b>公教2-5号楼</b>（可与张主任对话），拾取【教务处钥匙】' },
-      { done: inv.crowbar, html: '前往东南 <b>工科6号楼·后勤间</b> 展示台，拾取【后勤撬棍】' }
-    ];
-  } else if (q.stage === 3) {
-    title = '任务 3/6 · 公教3楼与工科1-3号楼';
-    items = [
-      { done: q.fusesGot.fuse_1, html: '用钥匙开东北 <b>公教3楼·教务档案室</b>，拾取保险丝 #1' },
-      { done: q.readClue1, html: '阅读教务档案室建校密码备忘（前半段 19）' },
-      { done: q.fusesGot.fuse_2 && inv.card_403, html: '用撬棍撬开西侧 <b>工科1-3号楼</b>，拿保险丝 #2 与【河科大一卡通】' }
-    ];
-  } else if (q.stage === 4) {
-    title = '任务 4/6 · 深入工科5号楼典藏室';
-    items = [
-      { done: q.fusesGot.fuse_3, html: '刷一卡通进入东侧 <b>工科5号楼·典藏室</b>（可与陈老师对话），拿保险丝 #3' },
-      { done: q.readClue2, html: '阅读校史年鉴摘录（获取河科大建校密码 1952）' }
-    ];
-  } else if (q.stage === 5) {
-    title = '任务 5/6 · 解密校史馆 404 紫金鼎宝厅';
-    items = [
-      { done: q.unlocked404, html: '前往东南 <b>校史馆 404 厅</b> 门前，按 <span class="key-badge">E</span> 输入 1952 解锁' },
-      { done: q.fusesGot.fuse_4, html: '进入校史馆 404 拾取最后一枚保险丝 #4' }
-    ];
-  } else {
-    title = '任务 6/6 · 工科4-6配电房合闸并逃离！';
-    items = [
-      { done: state.powerRestored, html: '前往西北角 <b>工科4-6号楼·配电房</b>（小地图黄点）按 <span class="key-badge">E</span> 合闸' },
-      { done: q.reachedLobbyFinal, html: '沿连廊逃回西南角 <b>公教1楼·安全值班室</b>（小地图绿色出口）' },
-      { done: false, html: '对准防爆铁门按 <span class="key-badge">E</span> 逃离开元教学楼！' }
-    ];
-  }
+  const title = '河科大开元校区 · 自由云游导览';
+  const items = isMob
+    ? [
+        { done: state.isDriving, html: '点右下角【🛵 骑车】骑上共享小电驴满校飙车' },
+        { done: state.relics >= 1, html: `收集洛阳文化打卡印记 (${state.relics}/4)` },
+        { done: false, html: '按右上角卫星地图打卡菁12蜜雪冰城 & 二食堂肯德基' }
+      ]
+    : [
+        { done: state.isDriving, html: '按 <span class="key-badge">F</span> 骑上/离开【河科大共享小电驴】(罪恶都市同款)' },
+        { done: state.relics >= 1, html: `骑车云游全校，打卡 4 大洛阳文化印记 (${state.relics}/4)` },
+        { done: false, html: '按 <span class="key-badge">V</span> 拍下带河科大定位水印的高清图存图发抖音！' }
+      ];
+  const tipHtml = isMob
+    ? '提示：看右上角 1:1 真实卫星地图，骑小电驴 1 分钟畅游文科楼、工科1-6、乾园与菁12蜜雪冰城！'
+    : '提示：按 <span class="key-badge">F</span> 一键扫码骑上共享小电驴，按住 <span class="key-badge">Shift</span> 极速飙车！';
 
   const listHtml = items
     .map((it) => `<li class="${it.done ? 'done' : ''}">${it.done ? '✓ ' : '☐ '}${it.html}</li>`)
@@ -476,20 +415,10 @@ function renderQuestTracker() {
 }
 
 function updateObjectiveUI() {
-  fuseCountEl.textContent = `${state.fuses} / 4`;
   if (relicCountEl) relicCountEl.textContent = `${state.relics} / 4`;
   updateFlashlightUI();
-  updateInventoryUI();
-  if (state.powerRestored) {
-    objectiveText.textContent = '目标：开元校区已恢复通电！立刻返回正北【开元北大门】通关！';
-    objectiveText.style.color = '#86efac';
-  } else if (state.fuses >= 4) {
-    objectiveText.textContent = '目标：已集齐 4 枚保险丝！前往西南侧【工科4-6号楼总闸】合闸通电';
-    objectiveText.style.color = '#fde68a';
-  } else {
-    objectiveText.textContent = `云游开元校区：收集 4 枚校园保险丝 (${state.fuses}/4) · 洛阳印记 (${state.relics}/4)`;
-    objectiveText.style.color = '#f8f5eb';
-  }
+  objectiveText.textContent = `河南科技大学 GTA：按 [F] 骑共享小电驴畅游 192 栋真实开元大楼 · 洛阳打卡 (${state.relics}/4)`;
+  objectiveText.style.color = '#ffffff';
   renderQuestTracker();
 }
 
@@ -541,7 +470,7 @@ function resetGame() {
   player.swayPitch = 0;
   player.eyeHeight = 1.66;
   player.cameraShake = 0;
-  handGroup.visible = true;
+  handGroup.visible = false; // 大白天开放世界无需手持恐怖手电筒！
   camera.fov = 68;
   camera.updateProjectionMatrix();
 
@@ -550,18 +479,20 @@ function resetGame() {
   state.camCooldown = 0;
   state.powerRestored = false;
   state.emergencyLights = false;
-  state.flashlightOn = true;
+  state.flashlightOn = false;
   state.stamina = 100;
   state.exhausted = false;
   state.isHiding = false;
   state.isDriving = false;
-  if (mobCarLabel) mobCarLabel.textContent = '开车';
+  if (mobCarLabel) mobCarLabel.textContent = '骑车';
   btnTouchCar?.classList.remove('active');
-  if (levelMap?.shuttleCar) {
-    levelMap.shuttleCar.speed = 0;
-    levelMap.shuttleCar.yaw = 0;
-    levelMap.shuttleCar.mesh.position.set(sp.x + 5.2, 0, sp.z + 2.5);
-    levelMap.shuttleCar.mesh.rotation.y = 0;
+  if (levelMap?.eScooter) {
+    levelMap.eScooter.speed = 0;
+    levelMap.eScooter.yaw = 0;
+    levelMap.eScooter.rider.visible = false;
+    levelMap.eScooter.plate.visible = true;
+    levelMap.eScooter.mesh.position.set(sp.x + 3.2, 0, sp.z - 1.2);
+    levelMap.eScooter.mesh.rotation.y = 0;
   }
   state.currentLocker = null;
   state.playTime = 0;
@@ -601,7 +532,7 @@ function resetGame() {
   questTracker.classList.remove('hidden');
   updateObjectiveUI();
 
-  showSubtitle('欢迎云游【河南科技大学开元校区】！向前走就是大鼎广场、开元图书馆、琴湖拱桥与菁12蜜雪冰城！', 6.0);
+  showSubtitle('欢迎来到【河南科技大学 GTA】！按 [F] 骑上右侧共享小电驴，在阳光明媚的 192 栋开元真楼间自由飙车！', 6.0);
 }
 
 // === 交互逻辑 ===
@@ -628,7 +559,7 @@ function handleInteract() {
     state.currentLocker = null;
     lockerOverlay.classList.add('hidden');
     audio.playDoorSound(true, player.pos);
-    entity.alertSound(player.pos, 9);
+      if (state.mode === 'PLAYING' && entity) entity.alertSound(player.pos, 9);
     return;
   }
 
@@ -967,13 +898,7 @@ function updateScriptedHorrorEvents() {
     renderQuestTracker();
   }
 
-  // 2. 踏上琴湖拱桥中央时触发 0.35 秒突发紫金残影闪现惊悚演出！
-  if (!state.events.wheelchairTurned && Math.abs(player.pos.x) < 2.5 && Math.abs(player.pos.z - 11) < 2.2) {
-    state.events.wheelchairTurned = true;
-    entity.triggerPhantomFlash(camera);
-    player.cameraShake = 0.45;
-    showSubtitle('湖面雾气中闪过一道紫金黑影……别停下，快穿过琴湖拱桥！', 4.0);
-  }
+  // 阳光大白天开放校园无需触发恐怖闪现事件
 }
 
 let realMinimapCache = null;
@@ -1143,9 +1068,9 @@ function animate(now) {
   if (state.mode === 'PLAYING') {
     state.playTime += dt;
 
-    // === GTA 灵魂模式：驾驶「河科大校园小白车」第三人称自由飙车！ ===
-    if (state.isDriving && levelMap?.shuttleCar) {
-      const car = levelMap.shuttleCar;
+    // === 《罪恶都市 GTA》灵魂模式：按 [F] 骑上「河科大共享小电驴」第三人称飙车云游！ ===
+    if (state.isDriving && levelMap?.eScooter) {
+      const bike = levelMap.eScooter;
       let throttle = 0;
       let steer = 0;
       if (keys['KeyW']) throttle += 1;
@@ -1156,75 +1081,65 @@ function animate(now) {
       if (mobileState.joyY > 0.15) throttle -= mobileState.joyY;
       if (Math.abs(mobileState.joyX) > 0.12) steer -= mobileState.joyX;
 
-      const maxFwd = 18.5;
-      const maxRev = -7.5;
+      const turbo = !!(keys['ShiftLeft'] || keys['ShiftRight'] || mobileState.sprintToggle);
+      const maxFwd = turbo ? 24.0 : 16.5;
+      const maxRev = -6.0;
       if (throttle !== 0) {
-        car.speed = THREE.MathUtils.clamp(car.speed + throttle * 16.5 * dt, maxRev, maxFwd);
+        bike.speed = THREE.MathUtils.clamp(bike.speed + throttle * (turbo ? 24 : 17) * dt, maxRev, maxFwd);
       } else {
-        car.speed *= Math.exp(-3.6 * dt);
-        if (Math.abs(car.speed) < 0.08) car.speed = 0;
+        bike.speed *= Math.exp(-3.8 * dt);
+        if (Math.abs(bike.speed) < 0.08) bike.speed = 0;
       }
 
-      if (Math.abs(car.speed) > 0.25 && steer !== 0) {
-        const dirSign = car.speed >= 0 ? 1 : -1;
-        car.yaw += steer * 1.95 * dirSign * dt;
+      if (Math.abs(bike.speed) > 0.2 && steer !== 0) {
+        const dirSign = bike.speed >= 0 ? 1 : -1;
+        bike.yaw += steer * 2.35 * dirSign * dt;
       }
 
-      const vx = -Math.sin(car.yaw) * car.speed * dt;
-      const vz = -Math.cos(car.yaw) * car.speed * dt;
-      const nx = car.mesh.position.x + vx;
-      const nz = car.mesh.position.z + vz;
-      if (!levelMap.collides(nx, car.mesh.position.z, 1.05)) {
-        car.mesh.position.x = nx;
+      const vx = -Math.sin(bike.yaw) * bike.speed * dt;
+      const vz = -Math.cos(bike.yaw) * bike.speed * dt;
+      const nx = bike.mesh.position.x + vx;
+      const nz = bike.mesh.position.z + vz;
+      if (!levelMap.collides(nx, bike.mesh.position.z, 0.72)) {
+        bike.mesh.position.x = nx;
       } else {
-        car.speed *= -0.25;
+        bike.speed *= -0.2;
       }
-      if (!levelMap.collides(car.mesh.position.x, nz, 1.05)) {
-        car.mesh.position.z = nz;
+      if (!levelMap.collides(bike.mesh.position.x, nz, 0.72)) {
+        bike.mesh.position.z = nz;
       } else {
-        car.speed *= -0.25;
+        bike.speed *= -0.2;
       }
 
-      car.mesh.rotation.y = car.yaw;
-      for (const w of car.wheels) {
-        w.rotation.x -= (car.speed * dt) / 0.34;
+      bike.mesh.rotation.y = bike.yaw;
+      for (const w of bike.wheels) {
+        w.rotation.x -= (bike.speed * dt) / 0.24;
       }
 
-      // 同步玩家坐标与 GTA 经典第三人称追尾视角（绝对正立，车尾后上方 6.8m 俯视整条大道！）
-      player.pos.set(car.mesh.position.x, 0, car.mesh.position.z);
-      player.yaw = car.yaw;
-      player.targetYaw = car.yaw;
+      // 实时刷新时速表 (km/h)
+      if (fuseCountEl) fuseCountEl.textContent = `${Math.round(Math.abs(bike.speed) * 2.4)} km/h`;
+
+      // GTA 经典第三人称小电驴追尾视角（车尾后上方 4.6m，视野开阔清爽！）
+      player.pos.set(bike.mesh.position.x, 0, bike.mesh.position.z);
+      player.yaw = bike.yaw;
+      player.targetYaw = bike.yaw;
       handGroup.visible = false;
 
-      const camDist = 6.8;
-      const camTargetX = car.mesh.position.x + Math.sin(car.yaw) * camDist;
-      const camTargetZ = car.mesh.position.z + Math.cos(car.yaw) * camDist;
-      camera.position.x += (camTargetX - camera.position.x) * Math.min(1, dt * 8);
-      camera.position.z += (camTargetZ - camera.position.z) * Math.min(1, dt * 8);
-      camera.position.y += (3.55 - camera.position.y) * Math.min(1, dt * 8);
+      const camDist = 4.6;
+      const camTargetX = bike.mesh.position.x + Math.sin(bike.yaw) * camDist;
+      const camTargetZ = bike.mesh.position.z + Math.cos(bike.yaw) * camDist;
+      camera.position.x += (camTargetX - camera.position.x) * Math.min(1, dt * 10);
+      camera.position.z += (camTargetZ - camera.position.z) * Math.min(1, dt * 10);
+      camera.position.y += (2.45 - camera.position.y) * Math.min(1, dt * 10);
 
       camera.rotation.order = 'YXZ';
-      camera.rotation.y = car.yaw;
-      camera.rotation.x = -0.22;
+      camera.rotation.y = bike.yaw;
+      camera.rotation.x = -0.18;
       camera.rotation.z = 0;
 
-      // 车头双远光强光大灯照亮前方百米大道！
-      const fwdX = -Math.sin(car.yaw);
-      const fwdZ = -Math.cos(car.yaw);
-      flashlight.position.set(car.mesh.position.x + fwdX * 1.9, 1.25, car.mesh.position.z + fwdZ * 1.9);
-      flashTarget.position.set(car.mesh.position.x + fwdX * 26, 0.4, car.mesh.position.z + fwdZ * 26);
-      flashlight.intensity = 135.0;
-      flashFill.position.set(car.mesh.position.x, 2.2, car.mesh.position.z);
-      flashFill.intensity = 3.2;
-
-      const aiRes = entity.update(
-        dt,
-        elapsed,
-        { position: player.pos, flashlightOn: true, isHiding: false },
-        triggerFatalJumpscare
-      );
-      levelMap.update(dt, elapsed, state.emergencyLights, aiRes.fear, car.mesh.position);
-      audio.updateTension(dt, aiRes.fear, aiRes.isChasing);
+      flashlight.intensity = 0;
+      flashFill.intensity = 0;
+      levelMap.update(dt, elapsed, false, 0, bike.mesh.position);
       minimapAccum += dt;
       if (minimapAccum >= 0.1) {
         minimapAccum = 0;
@@ -1238,7 +1153,7 @@ function animate(now) {
       return;
     }
 
-    // 1. 第一人称移动与物理滑动碰撞（支持 PC 键鼠 + 手机/平板虚拟摇杆与触控按钮！）
+    // 1. 第一人称步行移动与物理滑动碰撞（支持 PC 键鼠 + 手机/平板虚拟摇杆！）
     const wantSilentWalk =
       (!!(keys['AltLeft'] || keys['AltRight'] || keys['ControlLeft'] || keys['ControlRight'] || keys['KeyC']) ||
         mobileState.silentToggle) &&
@@ -1271,6 +1186,7 @@ function animate(now) {
     }
     const isSprinting = isMoving && wantSprint && state.stamina > 1;
     const isSilentWalking = isMoving && wantSilentWalk && state.stamina > 1;
+    if (fuseCountEl) fuseCountEl.textContent = isMoving ? `${Math.round((isSprinting ? 8.4 : 4.8) * 2.2)} km/h` : '0 km/h';
 
     if (isSprinting) {
       state.stamina = Math.max(0, state.stamina - dt * 23);
@@ -1325,7 +1241,7 @@ function animate(now) {
         if (player.stepTimer <= 0) {
           player.stepTimer = isSprinting ? 0.31 : 0.48;
           audio.playPlayerFootstep('concrete', isSprinting, false);
-          if (isSprinting) {
+          if (isSprinting && entity) {
             entity.alertSound(player.pos, 18.0, false, state.flashlightOn);
           }
         }
@@ -1406,35 +1322,11 @@ function animate(now) {
     const camUp = new THREE.Vector3(0, 1, 0).applyQuaternion(camera.quaternion);
     audio.updateListener(camera.position, camFwd, camUp);
 
-    // 4. 更新追猎者 AI 与恐惧压迫感
-    const aiRes = entity.update(
-      dt,
-      elapsed,
-      {
-        position: state.isHiding && state.currentLocker ? state.currentLocker.hidePos : player.pos,
-        flashlightOn: state.flashlightOn,
-        isHiding: state.isHiding || player.pos.y > 1.8
-      },
-      triggerFatalJumpscare
-    );
-
-    // 手电筒保持稳定常亮；关手电时保留柔和的暗视觉冷微光，既隐身压抑又能看清四周道路与家具轮廓
-    flashlight.intensity = state.flashlightOn ? 82.0 : 0;
-    if (state.flashlightOn) {
-      flashFill.color.setHex(0xe5decb);
-      flashFill.intensity = 2.2;
-    } else {
-      flashFill.color.setHex(0x8ea4b0);
-      flashFill.intensity = 1.05;
-    }
-
-    // 更新地图门动画与动态光源裁剪（仅启用玩家附近最近 4 盏灯）
-    levelMap.update(dt, elapsed, state.emergencyLights, aiRes.fear, camera.position);
-
-    // 更新心跳声、追逐弦乐与暗红恐惧边缘
-    audio.updateTension(dt, aiRes.fear, aiRes.isChasing);
-    const pulse = 0.72 + 0.28 * Math.sin(elapsed * (aiRes.isChasing ? 11 : 5));
-    fearOverlay.style.opacity = (aiRes.fear * pulse * 0.92).toFixed(3);
+    handGroup.visible = false;
+    flashlight.intensity = 0;
+    flashFill.intensity = 0;
+    levelMap.update(dt, elapsed, false, 0, camera.position);
+    fearOverlay.style.opacity = '0';
 
     // 5. 射线检测可交互物体（节流至每 75ms 执行一次，大幅减少转视角 CPU 抖动）
     if (state.isHiding) {
@@ -1641,11 +1533,11 @@ function triggerCameraFlashPhoto() {
 
     sctx.fillStyle = '#fef3c7';
     sctx.font = 'bold 24px "Microsoft YaHei", sans-serif';
-    sctx.fillText('《子夜开元：鼎影惊魂》· 河南科技大学开元校区', 24, 514);
+    sctx.fillText('《河南科技大学 GTA：开元风云》· 1:1 真实卫星校园', 24, 514);
     sctx.fillStyle = '#c4b5fd';
     sctx.font = '18px Consolas, "Microsoft YaHei", sans-serif';
     sctx.textAlign = 'right';
-    sctx.fillText(stunned ? '📸 闪光命中紫金鼎宝！ · 中国·洛阳·开元大道263号' : '📍 中国·洛阳·开元大道263号 · 00:15', 936, 514);
+    sctx.fillText('📍 中国·洛阳·开元大道263号 · 骑共享小电驴打卡', 936, 514);
 
     const dataUrl = snap.toDataURL('image/png');
     if (photoPreview && photoDownload && photoToast) {
@@ -1659,41 +1551,46 @@ function triggerCameraFlashPhoto() {
 }
 
 function toggleDriveShuttleCar() {
-  if (state.mode !== 'PLAYING' || !levelMap?.shuttleCar) return;
-  const car = levelMap.shuttleCar;
+  if (state.mode !== 'PLAYING' || !levelMap?.eScooter) return;
+  const bike = levelMap.eScooter;
   if (state.isDriving) {
-    // 下车：切回第一人称视角并站在车旁安全空位
+    // 《罪恶都市》F 键下车：切回第一人称步行视角
     state.isDriving = false;
-    car.speed = 0;
-    const sideX = car.mesh.position.x + Math.cos(car.yaw) * 2.1;
-    const sideZ = car.mesh.position.z - Math.sin(car.yaw) * 2.1;
+    bike.speed = 0;
+    bike.rider.visible = false;
+    bike.plate.visible = true;
+    const sideX = bike.mesh.position.x + Math.cos(bike.yaw) * 1.4;
+    const sideZ = bike.mesh.position.z - Math.sin(bike.yaw) * 1.4;
     if (!levelMap.collides(sideX, sideZ, 0.45)) {
       player.pos.set(sideX, 0, sideZ);
     }
-    player.yaw = car.yaw;
-    player.targetYaw = car.yaw;
+    player.yaw = bike.yaw;
+    player.targetYaw = bike.yaw;
     player.pitch = 0;
     player.targetPitch = 0;
-    handGroup.visible = true;
-    if (mobCarLabel) mobCarLabel.textContent = '开车';
+    if (mobCarLabel) mobCarLabel.textContent = '骑车';
     btnTouchCar?.classList.remove('active');
-    audio.playDoorSound(true, player.pos);
-    showSubtitle('已下车，切回第一人称步行探索！', 2.4);
+    updateFlashlightUI();
+    renderQuestTracker();
+    audio.playClick(0.95);
+    showSubtitle('已停好共享小电驴，切回步行漫游！', 2.2);
   } else {
-    // 上车（若离车较远则直接把河科大校园小白车一键召唤到当前安全位置！）
-    const dist = Math.hypot(car.mesh.position.x - player.pos.x, car.mesh.position.z - player.pos.z);
-    if (dist > 7.5) {
-      car.mesh.position.set(player.pos.x, 0, player.pos.z);
-      car.yaw = player.yaw;
-      car.mesh.rotation.y = car.yaw;
+    // 《罪恶都市》F 键上车：离车远自动扫码召唤到身边立刻开骑！
+    const dist = Math.hypot(bike.mesh.position.x - player.pos.x, bike.mesh.position.z - player.pos.z);
+    if (dist > 6.5) {
+      bike.mesh.position.set(player.pos.x, 0, player.pos.z);
+      bike.yaw = player.yaw;
+      bike.mesh.rotation.y = bike.yaw;
     }
     state.isDriving = true;
-    state.isHiding = false;
-    handGroup.visible = false;
+    bike.rider.visible = true;
+    bike.plate.visible = false;
     if (mobCarLabel) mobCarLabel.textContent = '下车';
     btnTouchCar?.classList.add('active');
-    audio.playClick(1.3);
-    showSubtitle('🚌 已坐上【河科大校园小白车】！WASD/摇杆飙车云游开元校区，按 [G] 下车！', 4.0);
+    updateFlashlightUI();
+    renderQuestTracker();
+    audio.playClick(1.35);
+    showSubtitle('🛵 滴滴！已扫码骑上【河科大共享小电驴】！WASD 骑行，按住 Shift 极速飙车，按 [F] 下车！', 4.2);
   }
 }
 
@@ -1963,11 +1860,10 @@ window.addEventListener('keydown', (e) => {
   if (e.code === 'KeyE') {
     handleInteract();
   } else if (e.code === 'KeyF' && state.mode === 'PLAYING') {
-    toggleFlashlightAction();
+    // 《GTA 罪恶都市》原汁原味键位：F 键一键骑上/离开共享小电驴！
+    toggleDriveShuttleCar();
   } else if (e.code === 'KeyV' && state.mode === 'PLAYING') {
     triggerCameraFlashPhoto();
-  } else if (e.code === 'KeyG' && state.mode === 'PLAYING') {
-    toggleDriveShuttleCar();
   } else if (e.code === 'Escape' && state.mode === 'NOTE') {
     closeNote();
   }
@@ -2099,9 +1995,9 @@ async function bootstrap() {
     loadingText.textContent = label;
   });
 
-  loadingText.textContent = '正在生成 140m 开放式河南科技大学开元校区虚拟世界...';
+  loadingText.textContent = '正在生成阳光明媚的 1:1 真实卫星测绘河南科技大学开元校区...';
   levelMap = new CampusWorld(scene, assets);
-  entity = new StalkerEntity(scene, assets, levelMap, audio);
+  entity = null;
 
   // 装配第一人称经典圆柱形真实 3D 强光手电筒 (flashlight_real.glb)
   // 注意：该模型含 SkinnedMesh，必须直接使用原对象，不能 .clone(true) 否则骨架丢失导致不可见！
@@ -2146,12 +2042,11 @@ async function bootstrap() {
     handGroup.add(holder);
   }
 
-  // GPU Shader 预编译与全场景纹理预热：彻底消灭游玩时第一次转头看到新家具的瞬间卡顿！
-  entity.root.visible = true;
-  handGroup.visible = true;
+  // GPU Shader 预编译与全场景纹理预热：彻底消灭游玩时第一次转头的瞬间卡顿！
+  if (entity?.root) entity.root.visible = true;
   renderer.compile(scene, camera);
   renderer.render(scene, camera);
-  entity.root.visible = false;
+  if (entity?.root) entity.root.visible = false;
   handGroup.visible = false;
 
   state.mode = 'TITLE';

@@ -2,23 +2,60 @@ import * as THREE from '../vendor/three.module.min.js';
 import { mergeGeometries } from '../vendor/BufferGeometryUtils.js';
 import { createSignMaterial, createBuildingFacadeMaterial } from './assets.js';
 
-export const WORLD_HALF = 390; // 覆盖完整河南科技大学开元校区真实卫星测绘范围！
-export const KEYPAD_CODE = '1952';
+export const WORLD_HALF = 390;
 
-export const NOTES_DATA = [
-  {
-    id: 'note_1',
-    code: '河南科技大学 · 开元校区真实卫星测绘版',
-    date: '洛阳·开元大道263号',
-    title: '欢迎云游 1:1 真实地图开元校区',
-    body:
-      '本世界直接基于【河南科技大学开元校区】真实卫星地理测绘数据 1:1 生成！全校 192 栋建筑轮廓、437 条真实校园道路、琴湖水系、以及菁12/嘉园/乾园三家【蜜雪冰城】与二食堂【肯德基/必胜客】的方位均与现实世界分毫不差！\n\n' +
-      '午夜校园生存与打卡玩法：\n' +
-      '· 看右上角「卫星级导航雷达」，沿着真实路灯大道前往 4 处标志地标（文科楼、工科楼、农医教、菁12蜜雪冰城旁）集齐 4 枚【校园总闸保险丝】；\n' +
-      '· 集齐后前往东侧【工科4号楼】附近总闸合闸，再逃回中心【开元安全值班亭】即可通关！\n' +
-      '· 紫金【鼎宝】正在路灯大道上巡逻！按 [F] 关手电即可黑暗隐身，或按 [V] / 📷 举起【灵视闪光相机】致盲定身它 2.8 秒并一键存图发抖音！'
+/**
+ * 精准手工构建真实多边形建筑墙体（彻底解决 ExtrudeGeometry 侧面 UV 歪斜拉伸变糊的致命问题！）：
+ * 每一面外墙严格按世界真实长度 u = len/14.4、真实楼高 v = h/13.2 铺设 UV，
+ * 保证 192 栋真实测绘建筑的每一层楼腰线、窗户、玻璃都 100% 横平竖直如摄影实景！
+ */
+function buildCrispBuildingWallGeometry(pts, height) {
+  const positions = [];
+  const normals = [];
+  const uvs = [];
+  const U_SCALE = 1 / 14.4;
+  const V_SCALE = 1 / 13.2;
+
+  for (let i = 0; i < pts.length; i++) {
+    const [x1, z1] = pts[i];
+    const [x2, z2] = pts[(i + 1) % pts.length];
+    const dx = x2 - x1;
+    const dz = z2 - z1;
+    const len = Math.hypot(dx, dz);
+    if (len < 0.25) continue;
+
+    // 墙面外法线（顺逆时针双面渲染保底，法线指向垂直墙面）
+    const nx = dz / len;
+    const nz = -dx / len;
+    const uMax = len * U_SCALE;
+    const vMax = height * V_SCALE;
+
+    // 两个三角形组成一面完美竖直外墙 (x1,0,z1) -> (x2,0,z2) -> (x2,h,z2) -> (x1,h,z1)
+    positions.push(
+      x1, 0, z1,
+      x2, 0, z2,
+      x2, height, z2,
+      x1, 0, z1,
+      x2, height, z2,
+      x1, height, z1
+    );
+    for (let k = 0; k < 6; k++) normals.push(nx, 0, nz);
+    uvs.push(
+      0, 0,
+      uMax, 0,
+      uMax, vMax,
+      0, 0,
+      uMax, vMax,
+      0, vMax
+    );
   }
-];
+
+  const geo = new THREE.BufferGeometry();
+  geo.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
+  geo.setAttribute('normal', new THREE.Float32BufferAttribute(normals, 3));
+  geo.setAttribute('uv', new THREE.Float32BufferAttribute(uvs, 2));
+  return geo;
+}
 
 function createAnimeRealisticFaceTexture(gender = 'M', glasses = false) {
   const c = document.createElement('canvas');
@@ -26,12 +63,12 @@ function createAnimeRealisticFaceTexture(gender = 'M', glasses = false) {
   c.height = 256;
   const ctx = c.getContext('2d');
   const grad = ctx.createRadialGradient(128, 128, 20, 128, 128, 130);
-  grad.addColorStop(0, '#f2cdb3');
-  grad.addColorStop(1, '#ddb192');
+  grad.addColorStop(0, '#f5d2b8');
+  grad.addColorStop(1, '#e0b698');
   ctx.fillStyle = grad;
   ctx.fillRect(0, 0, 256, 256);
 
-  ctx.fillStyle = gender === 'F' ? 'rgba(232, 125, 135, 0.22)' : 'rgba(200, 120, 105, 0.12)';
+  ctx.fillStyle = gender === 'F' ? 'rgba(235, 130, 140, 0.25)' : 'rgba(205, 125, 110, 0.14)';
   ctx.beginPath();
   ctx.ellipse(82, 146, 20, 11, 0, 0, Math.PI * 2);
   ctx.ellipse(174, 146, 20, 11, 0, 0, Math.PI * 2);
@@ -85,7 +122,7 @@ function createAnimeRealisticFaceTexture(gender = 'M', glasses = false) {
   return tex;
 }
 
-function createNameplateSprite(name, role = '', bg = 'rgba(32, 16, 56, 0.86)', border = 'rgba(232, 202, 126, 0.9)') {
+function createNameplateSprite(name, role = '', bg = 'rgba(255, 255, 255, 0.92)', border = '#4c1d95', textCol = '#1e1b4b') {
   const c = document.createElement('canvas');
   c.width = 512;
   c.height = 128;
@@ -95,10 +132,10 @@ function createNameplateSprite(name, role = '', bg = 'rgba(32, 16, 56, 0.86)', b
   ctx.roundRect(14, 14, 484, 100, 18);
   ctx.fill();
   ctx.strokeStyle = border;
-  ctx.lineWidth = 4;
+  ctx.lineWidth = 5;
   ctx.stroke();
 
-  ctx.fillStyle = '#fef3c7';
+  ctx.fillStyle = textCol;
   const fs = name.length > 9 ? 28 : 34;
   ctx.font = `bold ${fs}px "Microsoft YaHei", sans-serif`;
   ctx.textAlign = 'center';
@@ -106,8 +143,8 @@ function createNameplateSprite(name, role = '', bg = 'rgba(32, 16, 56, 0.86)', b
   ctx.fillText(name, 256, role ? 48 : 64);
 
   if (role) {
-    ctx.fillStyle = '#e9d5ff';
-    ctx.font = '22px "Microsoft YaHei", sans-serif';
+    ctx.fillStyle = '#5b21b6';
+    ctx.font = 'bold 21px "Microsoft YaHei", sans-serif';
     ctx.fillText(role, 256, 88);
   }
 
@@ -115,11 +152,10 @@ function createNameplateSprite(name, role = '', bg = 'rgba(32, 16, 56, 0.86)', b
   tex.colorSpace = THREE.SRGBColorSpace;
   const mat = new THREE.SpriteMaterial({ map: tex, transparent: true, depthTest: false });
   const sp = new THREE.Sprite(mat);
-  sp.scale.set(role ? 2.2 : 7.5, role ? 0.55 : 1.85, 1);
+  sp.scale.set(role ? 2.2 : 8.2, role ? 0.55 : 2.0, 1);
   return sp;
 }
 
-// 2D 射线法判断点是否在真实建筑多边形内部（100% 精确贴合任意异形教学楼，绝不空气墙也不穿墙！）
 function pointInPoly(px, pz, pts) {
   let inside = false;
   for (let i = 0, j = pts.length - 1; i < pts.length; j = i++) {
@@ -137,108 +173,106 @@ export class CampusWorld {
     this.assets = assets;
     this.realData = assets.realMapData || { buildings: [], waters: [], roads: [], pois: [] };
 
-    this.walls = []; // AABB 实体碰撞
-    this.buildingPolys = []; // 真实多边形建筑碰撞（带 AABB 粗筛加速！）
-    this.doors = [];
-    this.lockers = [];
+    this.walls = [];
+    this.buildingPolys = [];
     this.interactables = [];
     this.npcEntities = [];
     this.lampCoords = [];
     this.treeCoords = [];
-    this.dynamicLampPool = []; // 8 盏动态跟随玩家最近真实路灯的高亮度 PointLight！
-    this.shuttleCar = null; // GTA 灵魂玩法：可自由驾驶的河科大校园小白车！
-    this.cullTimer = 0;
+    this.eScooter = null; // 河科大校园共享小电驴（GTA 罪恶都市 F 键上下车！）
 
-    this.breakerBox = null;
-    this.exitGate = null;
-    this.exitIndicatorMat = null;
-
-    // 玩家安全出生点（校园中心开阔主干道安全值班亭前）
+    // 玩家出生在开元校区中心宽阔主干道（阳光明媚，正对开元广场与共享小电驴！）
     this.spawnPos = new THREE.Vector3(12, 0, -24);
-    this.patrolWaypoints = [];
 
-    this.buildMidnightSkyAndGround();
-    this.buildRealOSMGeometry();
-    this.buildRealCampusShopsAndSafeHub();
-    this.buildRoadsideBrightStreetLamps();
-    this.buildCampusShuttleCar();
-    this.buildRealCampusObjectivesAndRelics();
+    this.buildSunnyDaySkyAndGround();
+    this.buildCrispRealOSMBuildingsAndRoads();
+    this.buildRealCampusShopsAndDingPlaza();
+    this.buildTreesAndStreetLamps();
+    this.buildCampusEScooter();
+    this.buildLuoyangCheckpoints();
     this.buildDetailedCampusNPCs();
   }
 
   /**
-   * 1. 电影级深夜河南科技大学开元校区夜空 + 高对比度冷月环境光（衬托超亮暖黄校园路灯！）
+   * 1. 阳光明媚大白天蔚蓝晴空 + 柔和日光 + 翠绿校园草坪（彻底告别黑漆漆！）
    */
-  buildMidnightSkyAndGround() {
+  buildSunnyDaySkyAndGround() {
     const skyCanvas = document.createElement('canvas');
     skyCanvas.width = 32;
     skyCanvas.height = 256;
     const sctx = skyCanvas.getContext('2d');
     const sg = sctx.createLinearGradient(0, 0, 0, 256);
-    sg.addColorStop(0.0, '#04060f');
-    sg.addColorStop(0.55, '#0b1124');
-    sg.addColorStop(0.86, '#171c36');
-    sg.addColorStop(1.0, '#25213d');
+    sg.addColorStop(0.0, '#2b6cb0'); // 清澈蔚蓝天顶
+    sg.addColorStop(0.45, '#63b3ed'); // 晴朗蓝天
+    sg.addColorStop(0.82, '#bee3f8'); // 明亮浅蓝天际
+    sg.addColorStop(1.0, '#ebf8ff'); // 阳光地平线
     sctx.fillStyle = sg;
     sctx.fillRect(0, 0, 32, 256);
     const skyTex = new THREE.CanvasTexture(skyCanvas);
     skyTex.colorSpace = THREE.SRGBColorSpace;
     const skyDome = new THREE.Mesh(
-      new THREE.SphereGeometry(520, 24, 16),
+      new THREE.SphereGeometry(560, 24, 16),
       new THREE.MeshBasicMaterial({ map: skyTex, side: THREE.BackSide, fog: false })
     );
     this.scene.add(skyDome);
 
-    const moon = new THREE.Mesh(
-      new THREE.SphereGeometry(8.5, 20, 20),
-      new THREE.MeshBasicMaterial({ color: 0xebe4ff, fog: false })
+    // 温暖太阳与柔和蓝天环境光（建筑红砖、白色腰线、绿树、小电驴色彩鲜活逼真！）
+    const sun = new THREE.Mesh(
+      new THREE.SphereGeometry(14, 18, 18),
+      new THREE.MeshBasicMaterial({ color: 0xfffbe6, fog: false })
     );
-    moon.position.set(-120, 145, -180);
-    this.scene.add(moon);
+    sun.position.set(160, 220, -180);
+    this.scene.add(sun);
 
-    // 适度午夜冷月天光：保证暗处能隐约辨识真实红砖轮廓，又极具深夜恐怖压迫感！
-    const hemi = new THREE.HemisphereLight(0x4a608c, 0x1a2224, 0.56);
+    const hemi = new THREE.HemisphereLight(0xe6f4ff, 0x6b8e5e, 1.15);
     this.scene.add(hemi);
-    const moonDir = new THREE.DirectionalLight(0x9ab4e8, 0.42);
-    moonDir.position.set(-120, 145, -180);
-    this.scene.add(moonDir);
 
-    // 整片 900m × 900m 校园绿地基底
-    const grassMat = new THREE.MeshStandardMaterial({ color: 0x26402d, roughness: 0.94, metalness: 0.02 });
-    const ground = new THREE.Mesh(new THREE.PlaneGeometry(920, 920), grassMat);
+    const sunDir = new THREE.DirectionalLight(0xfff6e5, 1.55);
+    sunDir.position.set(140, 200, -160);
+    this.scene.add(sunDir);
+
+    const backDir = new THREE.DirectionalLight(0xb8dcff, 0.55);
+    backDir.position.set(-120, 90, 140);
+    this.scene.add(backDir);
+
+    // 920m × 920m 明亮翠绿校园草坪
+    const grassMat = new THREE.MeshStandardMaterial({ color: 0x5c9452, roughness: 0.92, metalness: 0.02 });
+    const ground = new THREE.Mesh(new THREE.PlaneGeometry(940, 940), grassMat);
     ground.rotation.x = -Math.PI / 2;
-    ground.position.y = -0.04;
+    ground.position.y = -0.05;
     this.scene.add(ground);
   }
 
   /**
-   * 2. 100% 读取真实 OpenStreetMap 卫星测绘数据：
-   *    - 192 栋真实建筑多边形 -> 按红砖/灰白石材合并为 2 个超高效率 Mesh！
-   *    - 437 条真实校园道路折线 -> 合并为 1 个柏油路网 Mesh！
-   *    - 5 片真实琴湖/景观水系多边形 -> 合并为 1 个泛波湖面 Mesh！
-   *    - 53 栋真实命名楼宇 -> 屋顶上方挂载高清河科大紫色悬浮地标牌！
+   * 2. 100% 真实卫星测绘 + 手写精准垂直 UV 建筑墙体：
+   *    每一面墙窗户 100% 横平竖直、绝不拉伸糊墙！
    */
-  buildRealOSMGeometry() {
-    // 1024px 超清真实大学建筑立面材质（含灰白楼层腰线、竖向壁柱、铝合金窗框与夜间自发光宿舍/教室灯！）
-    const redFacadeMat = createBuildingFacadeMaterial('brick');
-    const stoneFacadeMat = createBuildingFacadeMaterial('stone');
-    const roofMat = new THREE.MeshStandardMaterial({ color: 0x3b3f4a, roughness: 0.9, metalness: 0.05 });
-    const roadMat = new THREE.MeshStandardMaterial({ color: 0x353b44, roughness: 0.84, metalness: 0.08 });
+  buildCrispRealOSMBuildingsAndRoads() {
+    // 白天模式清爽大学立面（关掉夜间自发光，保留清晰红砖、灰白腰线、明亮蓝玻璃窗反射！）
+    const redFacadeMat = createBuildingFacadeMaterial('brick', true);
+    const stoneFacadeMat = createBuildingFacadeMaterial('stone', true);
+    redFacadeMat.side = THREE.DoubleSide;
+    stoneFacadeMat.side = THREE.DoubleSide;
+
+    const roofMat = new THREE.MeshStandardMaterial({ color: 0x8e959e, roughness: 0.85, metalness: 0.05 });
+    const roadMat = new THREE.MeshStandardMaterial({ color: 0x525864, roughness: 0.84, metalness: 0.04 });
+    const sidewalkMat = new THREE.MeshStandardMaterial({ color: 0xd0cbc2, roughness: 0.88 });
     const waterMat = new THREE.MeshStandardMaterial({
-      color: 0x1b5c8a,
-      emissive: 0x0b2942,
-      emissiveIntensity: 0.55,
-      roughness: 0.14,
-      metalness: 0.7
+      color: 0x3898d4,
+      emissive: 0x124b75,
+      emissiveIntensity: 0.25,
+      roughness: 0.12,
+      metalness: 0.55
     });
 
     const brickSideGeos = [];
     const stoneSideGeos = [];
     const roofGeos = [];
     const roadGeos = [];
+    const walkGeos = [];
     const waterGeos = [];
 
-    // A. 192 栋真实卫星测绘建筑多边形（顶面与四面窗户立面分离合批，零屋顶穿窗、192栋真楼仅 3 个 Draw Call！）
+    // A. 192 栋真实测绘大楼（手写精准 UV 墙面 + 干净屋顶顶盖！）
     for (const b of this.realData.buildings || []) {
       if (!b.pts || b.pts.length < 3) continue;
       let minX = Infinity, maxX = -Infinity, minZ = Infinity, maxZ = -Infinity;
@@ -248,29 +282,21 @@ export class CampusWorld {
         if (z < minZ) minZ = z;
         if (z > maxZ) maxZ = z;
       }
-      if (Math.hypot(b.cx - this.spawnPos.x, b.cz - this.spawnPos.z) < 7) continue;
+      if (Math.hypot(b.cx - this.spawnPos.x, b.cz - this.spawnPos.z) < 8) continue;
 
       try {
         const h = b.h || 13.2;
+        const wallGeo = buildCrispBuildingWallGeometry(b.pts, h);
+        if (b.style === 'stone') stoneSideGeos.push(wallGeo);
+        else brickSideGeos.push(wallGeo);
+
         const shape = new THREE.Shape();
         shape.moveTo(b.pts[0][0], -b.pts[0][1]);
-        for (let i = 1; i < b.pts.length; i++) {
-          shape.lineTo(b.pts[i][0], -b.pts[i][1]);
-        }
+        for (let i = 1; i < b.pts.length; i++) shape.lineTo(b.pts[i][0], -b.pts[i][1]);
         shape.closePath();
-
-        // 单独挤出楼体（四面带精确米制 UV 的窗户立面）
-        const extrude = new THREE.ExtrudeGeometry(shape, { depth: h, bevelEnabled: false });
-        extrude.rotateX(-Math.PI / 2);
-        const nonIdx = extrude.index ? extrude.toNonIndexed() : extrude;
-        nonIdx.computeVertexNormals();
-        if (b.style === 'stone') stoneSideGeos.push(nonIdx);
-        else brickSideGeos.push(nonIdx);
-
-        // 单独盖一层干净的建筑平屋顶（避免屋顶出现窗户贴图！）
         const cap = new THREE.ShapeGeometry(shape);
         cap.rotateX(-Math.PI / 2);
-        cap.translate(0, h + 0.04, 0);
+        cap.translate(0, h + 0.03, 0);
         const capNonIdx = cap.index ? cap.toNonIndexed() : cap;
         capNonIdx.computeVertexNormals();
         roofGeos.push(capNonIdx);
@@ -278,8 +304,8 @@ export class CampusWorld {
         this.buildingPolys.push({ minX, maxX, minZ, maxZ, pts: b.pts });
 
         if (b.name) {
-          const sp = createNameplateSprite(b.name, '', 'rgba(42, 16, 74, 0.88)', 'rgba(235, 206, 132, 0.94)');
-          sp.position.set(b.cx, h + 3.2, b.cz);
+          const sp = createNameplateSprite(b.name, '', 'rgba(255, 255, 255, 0.92)', '#5b21b6', '#1e1b4b');
+          sp.position.set(b.cx, h + 3.4, b.cz);
           this.scene.add(sp);
         }
       } catch (_) {}
@@ -301,13 +327,13 @@ export class CampusWorld {
       if (mergedRoof) this.scene.add(new THREE.Mesh(mergedRoof, roofMat));
     }
 
-    // B. 437 条真实校园道路折线（并沿路自动采样 220 盏路灯 + 260 棵郁郁葱葱行道树！）
+    // B. 437 条真实校园柏油大道 + 浅灰人行道边沿 + 行道树采样
     let lampAccum = 0;
     let treeAccum = 0;
     for (const r of this.realData.roads || []) {
       const pts = r.pts;
       if (!pts || pts.length < 2) continue;
-      const halfW = (r.w || 3.2) / 2;
+      const halfW = (r.w || 3.4) / 2;
 
       for (let i = 0; i < pts.length - 1; i++) {
         const [x1, z1] = pts[i];
@@ -318,32 +344,35 @@ export class CampusWorld {
         if (len < 0.6) continue;
 
         const ang = Math.atan2(dx, dz);
+        const mx = (x1 + x2) / 2;
+        const mz = (z1 + z2) / 2;
+
+        // 浅灰人行道底边
+        const sw = new THREE.PlaneGeometry((halfW + 0.85) * 2, len + halfW * 0.8);
+        sw.rotateX(-Math.PI / 2);
+        sw.rotateY(ang);
+        sw.translate(mx, 0.008, mz);
+        walkGeos.push(sw.index ? sw.toNonIndexed() : sw);
+
+        // 柏油车行道
         const seg = new THREE.PlaneGeometry(halfW * 2, len + halfW * 0.6);
         seg.rotateX(-Math.PI / 2);
         seg.rotateY(ang);
-        seg.translate((x1 + x2) / 2, 0.02, (z1 + z2) / 2);
-        const nonIdx = seg.index ? seg.toNonIndexed() : seg;
-        roadGeos.push(nonIdx);
+        seg.translate(mx, 0.025, mz);
+        roadGeos.push(seg.index ? seg.toNonIndexed() : seg);
 
         const nx = -dz / len;
         const nz = dx / len;
         lampAccum += len;
         treeAccum += len;
-        if (r.w >= 2.6 && lampAccum >= 20) {
+        if (r.w >= 2.6 && lampAccum >= 24 && this.lampCoords.length < 180) {
           lampAccum = 0;
-          const lx = (x1 + x2) / 2 + nx * (halfW + 0.7);
-          const lz = (z1 + z2) / 2 + nz * (halfW + 0.7);
-          if (this.lampCoords.length < 220) {
-            this.lampCoords.push([lx, lz]);
-          }
-          if (this.patrolWaypoints.length < 28 && Math.hypot(x1 - this.spawnPos.x, z1 - this.spawnPos.z) > 28) {
-            this.patrolWaypoints.push(new THREE.Vector3((x1 + x2) / 2, 0, (z1 + z2) / 2));
-          }
+          this.lampCoords.push([mx + nx * (halfW + 0.85), mz + nz * (halfW + 0.85)]);
         }
-        if (r.w >= 2.2 && treeAccum >= 15 && this.treeCoords.length < 260) {
+        if (r.w >= 2.2 && treeAccum >= 13 && this.treeCoords.length < 320) {
           treeAccum = 0;
-          const tx = (x1 + x2) / 2 - nx * (halfW + 2.2);
-          const tz = (z1 + z2) / 2 - nz * (halfW + 2.2);
+          const tx = mx - nx * (halfW + 2.3);
+          const tz = mz - nz * (halfW + 2.3);
           if (Math.hypot(tx - this.spawnPos.x, tz - this.spawnPos.z) > 10) {
             this.treeCoords.push([tx, tz]);
           }
@@ -351,45 +380,45 @@ export class CampusWorld {
       }
     }
 
+    if (walkGeos.length > 0) {
+      const mWalk = mergeGeometries(walkGeos, false);
+      walkGeos.forEach((g) => g.dispose());
+      if (mWalk) this.scene.add(new THREE.Mesh(mWalk, sidewalkMat));
+    }
     if (roadGeos.length > 0) {
-      const mergedRoads = mergeGeometries(roadGeos, false);
+      const mRoad = mergeGeometries(roadGeos, false);
       roadGeos.forEach((g) => g.dispose());
-      if (mergedRoads) this.scene.add(new THREE.Mesh(mergedRoads, roadMat));
+      if (mRoad) this.scene.add(new THREE.Mesh(mRoad, roadMat));
     }
 
-    // C. 5 片真实卫星测绘水系多边形（琴湖等）
+    // C. 5 片真实湛蓝琴湖水系
     for (const w of this.realData.waters || []) {
       if (!w.pts || w.pts.length < 3) continue;
       try {
         const shape = new THREE.Shape();
         shape.moveTo(w.pts[0][0], -w.pts[0][1]);
-        for (let i = 1; i < w.pts.length; i++) {
-          shape.lineTo(w.pts[i][0], -w.pts[i][1]);
-        }
+        for (let i = 1; i < w.pts.length; i++) shape.lineTo(w.pts[i][0], -w.pts[i][1]);
         shape.closePath();
         const geo = new THREE.ShapeGeometry(shape);
         geo.rotateX(-Math.PI / 2);
         geo.translate(0, 0.05, 0);
-        const nonIdx = geo.index ? geo.toNonIndexed() : geo;
-        waterGeos.push(nonIdx);
+        waterGeos.push(geo.index ? geo.toNonIndexed() : geo);
       } catch (_) {}
     }
     if (waterGeos.length > 0) {
-      const mergedWater = mergeGeometries(waterGeos, false);
+      const mWater = mergeGeometries(waterGeos, false);
       waterGeos.forEach((g) => g.dispose());
-      if (mergedWater) this.scene.add(new THREE.Mesh(mergedWater, waterMat));
+      if (mWater) this.scene.add(new THREE.Mesh(mWater, waterMat));
     }
   }
 
   /**
-   * 3. 真实卫星坐标处的校园小店（菁12楼下蜜雪冰城、嘉园蜜雪冰城、乾园食堂蜜雪冰城、二食堂肯德基/必胜客）
-   *    + 中心「开元大道263号 · 河科大安全值班亭（安全屋与通关出口）」
+   * 3. 真实卫星坐标处的蜜雪冰城（菁12/嘉园/乾园）、二食堂肯德基/必胜客 + 开元大鼎打卡广场
    */
-  buildRealCampusShopsAndSafeHub() {
-    const mxRedMat = new THREE.MeshStandardMaterial({ color: 0xd9232e, roughness: 0.42 });
-    const whiteMat = new THREE.MeshStandardMaterial({ color: 0xf7f5f2, roughness: 0.52 });
+  buildRealCampusShopsAndDingPlaza() {
+    const mxRedMat = new THREE.MeshStandardMaterial({ color: 0xe11d2a, roughness: 0.4 });
+    const whiteMat = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.5 });
 
-    // A. 自动在真实卫星坐标处立起所有蜜雪冰城 / 肯德基 / 必胜客 3D 发光实体小店！
     for (const poi of this.realData.pois || []) {
       const isMixue = poi.name.includes('蜜雪冰城');
       const shop = new THREE.Group();
@@ -398,16 +427,16 @@ export class CampusWorld {
       const counter = new THREE.Mesh(new THREE.BoxGeometry(3.2, 1.05, 1.3), whiteMat);
       counter.position.y = 0.525;
       const awning = new THREE.Mesh(
-        new THREE.BoxGeometry(3.6, 0.82, 1.6),
-        isMixue ? mxRedMat : new THREE.MeshStandardMaterial({ color: 0x991b1b, roughness: 0.45 })
+        new THREE.BoxGeometry(3.6, 0.85, 1.6),
+        isMixue ? mxRedMat : new THREE.MeshStandardMaterial({ color: 0xb91c1c, roughness: 0.45 })
       );
       awning.position.y = 2.65;
       const sign = new THREE.Mesh(
-        new THREE.PlaneGeometry(3.4, 0.75),
+        new THREE.PlaneGeometry(3.4, 0.78),
         createSignMaterial(
           isMixue ? '蜜雪冰城 · 开元实景店' : `${poi.name} · 开元二食堂`,
-          isMixue ? '冰鲜柠檬水¥4 [E 喝一杯回满体力]' : '河南科技大学开元校区真实坐标',
-          isMixue ? '#d9232e' : '#7f1d1d',
+          isMixue ? '冰鲜柠檬水¥4 [E 喝一杯满活力]' : '河南科技大学开元校区真实坐标',
+          isMixue ? '#e11d2a' : '#991b1b',
           '#ffffff'
         )
       );
@@ -417,7 +446,7 @@ export class CampusWorld {
       signBack.rotation.y = Math.PI;
       shop.add(counter, awning, sign, signBack);
 
-      const plate = createNameplateSprite(poi.name, isMixue ? '¥4冰鲜柠檬水补满体力' : '开元实景美食', 'rgba(185, 28, 28, 0.9)', '#fef3c7');
+      const plate = createNameplateSprite(poi.name, isMixue ? '¥4冰鲜柠檬水打卡' : '开元实景美食', 'rgba(255,255,255,0.95)', '#dc2626', '#991b1b');
       plate.position.set(0, 4.1, 0);
       plate.scale.set(3.2, 0.8, 1);
       shop.add(plate);
@@ -431,121 +460,43 @@ export class CampusWorld {
         shop.add(hit);
         hit.userData.interactable = {
           type: 'mixue',
-          getPrompt: () => `[E] 在【${poi.name}】喝杯 ¥4 冰鲜柠檬水（瞬间回满体力！）`
+          getPrompt: () => `[E] 在【${poi.name}】买杯 ¥4 冰鲜柠檬水打卡！`
         };
         this.interactables.push(hit);
       }
       this.scene.add(shop);
     }
 
-    // B. 中心「开元大道263号 · 河科大安全值班亭（安全区 + 最终通关出口）」
+    // 开元广场石碑与标志性校门打卡牌坊（出生点正前方！）
     const hub = new THREE.Group();
-    hub.position.set(this.spawnPos.x, 0, this.spawnPos.z - 5.5);
-    const pillarMat = new THREE.MeshStandardMaterial({ color: 0xd4cfc7, roughness: 0.65 });
-    for (const sx of [-3.2, 3.2]) {
-      const col = new THREE.Mesh(new THREE.BoxGeometry(0.65, 4.6, 0.65), pillarMat);
-      col.position.set(sx, 2.3, 0);
+    hub.position.set(this.spawnPos.x, 0, this.spawnPos.z - 8.5);
+    const stoneMat = new THREE.MeshStandardMaterial({ color: 0xe8e4dc, roughness: 0.6 });
+    for (const sx of [-4.2, 4.2]) {
+      const col = new THREE.Mesh(new THREE.BoxGeometry(0.85, 5.2, 0.85), stoneMat);
+      col.position.set(sx, 2.6, 0);
       hub.add(col);
     }
-    const topBeam = new THREE.Mesh(new THREE.BoxGeometry(7.6, 1.15, 0.9), pillarMat);
-    topBeam.position.set(0, 4.9, 0);
-    const hubSign = new THREE.Mesh(
-      new THREE.PlaneGeometry(6.8, 1.0),
-      createSignMaterial('河南科技大学 · 开元校区安全岗', '1:1 真实卫星地图 · 洛阳开元大道263号', '#3b1569', '#fef3c7')
+    const beam = new THREE.Mesh(new THREE.BoxGeometry(9.8, 1.35, 1.05), stoneMat);
+    beam.position.set(0, 5.6, 0);
+    const sign = new THREE.Mesh(
+      new THREE.PlaneGeometry(8.8, 1.15),
+      createSignMaterial('河南科技大学 · 开元校区', '明德博学 · 日新笃行 | 按 [F] 骑上共享小电驴自由云游！', '#4c1d95', '#fef3c7')
     );
-    hubSign.position.set(0, 4.9, 0.48);
-    hub.add(topBeam, hubSign);
-
-    this.exitIndicatorMat = new THREE.MeshStandardMaterial({ color: 0xcc2222, emissive: 0xcc2222, emissiveIntensity: 1.5 });
-    const lamp = new THREE.Mesh(new THREE.SphereGeometry(0.24, 10, 10), this.exitIndicatorMat);
-    lamp.position.set(0, 4.1, 0.48);
-    hub.add(lamp);
-
-    const exitHit = new THREE.Mesh(
-      new THREE.BoxGeometry(5.6, 3.0, 1.6),
-      new THREE.MeshBasicMaterial({ transparent: true, opacity: 0, depthWrite: false })
-    );
-    exitHit.position.set(0, 1.5, 0.3);
-    hub.add(exitHit);
-    this.exitGate = {
-      type: 'exit',
-      x: this.spawnPos.x,
-      z: this.spawnPos.z - 5.5,
-      getPrompt: (st) =>
-        st.powerRestored
-          ? '[E] 启动【开元安全岗出口】撤离校区（通关！）'
-          : '安全岗出口未通电（请按右上角卫星雷达收集 4 枚保险丝并去工科4号楼合闸）'
-    };
-    exitHit.userData.interactable = this.exitGate;
-    this.interactables.push(exitHit);
+    sign.position.set(0, 5.6, 0.55);
+    hub.add(beam, sign);
     this.scene.add(hub);
   }
 
   /**
-   * 4. 沿真实 437 条校园道路自动铺设 180+ 盏「超亮暖黄高杆校园路灯」：
-   *    - InstancedMesh 批量绘制全部灯杆、发光灯球与地面暖黄大光晕（仅 3 Draw Call！）
-   *    - 8 盏动态跟随玩家周围最近真实路灯的高亮度 PointLight（强度 55，绝不闪烁，路灯下亮堂清晰！）
+   * 4. 320 棵阳光翠绿法桐/垂柳行道树 + 180 盏优雅校园路灯（InstancedMesh 4 Draw Call！）
    */
-  buildRoadsideBrightStreetLamps() {
-    // 确保出生点周围必有 2 盏超亮暖黄路灯
-    this.lampCoords.unshift([this.spawnPos.x - 4.5, this.spawnPos.z], [this.spawnPos.x + 4.5, this.spawnPos.z]);
-
+  buildTreesAndStreetLamps() {
     const dummy = new THREE.Object3D();
-    const poleGeo = new THREE.CylinderGeometry(0.06, 0.09, 5.4, 7);
-    const poleMat = new THREE.MeshStandardMaterial({ color: 0x353945, metalness: 0.55, roughness: 0.45 });
-    const bulbGeo = new THREE.SphereGeometry(0.3, 10, 10);
-    const bulbMat = new THREE.MeshBasicMaterial({ color: 0xfff3c4 });
-
-    const glowCanvas = document.createElement('canvas');
-    glowCanvas.width = 128;
-    glowCanvas.height = 128;
-    const gctx = glowCanvas.getContext('2d');
-    const gg = gctx.createRadialGradient(64, 64, 6, 64, 64, 62);
-    gg.addColorStop(0, 'rgba(255, 228, 155, 0.55)');
-    gg.addColorStop(0.5, 'rgba(255, 204, 115, 0.2)');
-    gg.addColorStop(1, 'rgba(255, 190, 90, 0)');
-    gctx.fillStyle = gg;
-    gctx.fillRect(0, 0, 128, 128);
-    const glowGeo = new THREE.PlaneGeometry(9.0, 9.0);
-    glowGeo.rotateX(-Math.PI / 2);
-    const glowMat = new THREE.MeshBasicMaterial({ map: new THREE.CanvasTexture(glowCanvas), transparent: true, depthWrite: false });
-
-    const count = this.lampCoords.length;
-    const imPoles = new THREE.InstancedMesh(poleGeo, poleMat, count);
-    const imBulbs = new THREE.InstancedMesh(bulbGeo, bulbMat, count);
-    const imGlows = new THREE.InstancedMesh(glowGeo, glowMat, count);
-
-    this.lampCoords.forEach(([x, z], i) => {
-      dummy.position.set(x, 2.7, z);
-      dummy.rotation.set(0, 0, 0);
-      dummy.scale.set(1, 1, 1);
-      dummy.updateMatrix();
-      imPoles.setMatrixAt(i, dummy.matrix);
-
-      dummy.position.set(x, 5.5, z);
-      dummy.updateMatrix();
-      imBulbs.setMatrixAt(i, dummy.matrix);
-
-      dummy.position.set(x, 0.04, z);
-      dummy.updateMatrix();
-      imGlows.setMatrixAt(i, dummy.matrix);
-    });
-    this.scene.add(imPoles, imBulbs, imGlows);
-
-    // 创建 8 盏动态高亮度暖黄 PointLight，每 0.15s 自动吸附到玩家身边最近的 8 根真实路灯上！
-    for (let i = 0; i < 8; i++) {
-      const pl = new THREE.PointLight(0xffe0a3, 55, 28, 1.3);
-      pl.position.set(this.spawnPos.x, 5.2, this.spawnPos.z);
-      this.scene.add(pl);
-      this.dynamicLampPool.push(pl);
-    }
-
-    // 批量 InstancedMesh 绘制沿真实校园道路的 260 棵郁郁葱葱法桐/垂柳行道树（仅 2 个 Draw Call！）
     if (this.treeCoords.length > 0) {
       const trunkGeo = new THREE.CylinderGeometry(0.14, 0.22, 3.0, 6);
-      const trunkMat = new THREE.MeshStandardMaterial({ color: 0x453528, roughness: 0.92 });
-      const crownGeo = new THREE.DodecahedronGeometry(1.65, 1);
-      const crownMat = new THREE.MeshStandardMaterial({ color: 0x244f32, roughness: 0.86 });
+      const trunkMat = new THREE.MeshStandardMaterial({ color: 0x6b4f3a, roughness: 0.9 });
+      const crownGeo = new THREE.DodecahedronGeometry(1.75, 1);
+      const crownMat = new THREE.MeshStandardMaterial({ color: 0x3b8744, roughness: 0.82 });
       const imTrunks = new THREE.InstancedMesh(trunkGeo, trunkMat, this.treeCoords.length);
       const imCrowns = new THREE.InstancedMesh(crownGeo, crownMat, this.treeCoords.length);
       this.treeCoords.forEach(([tx, tz], i) => {
@@ -556,170 +507,163 @@ export class CampusWorld {
         imTrunks.setMatrixAt(i, dummy.matrix);
 
         dummy.position.set(tx, 3.9, tz);
-        dummy.scale.set(1.05, 1.2, 1.05);
+        dummy.scale.set(1.1, 1.25, 1.1);
         dummy.updateMatrix();
         imCrowns.setMatrixAt(i, dummy.matrix);
       });
       this.scene.add(imTrunks, imCrowns);
     }
+
+    if (this.lampCoords.length > 0) {
+      const poleGeo = new THREE.CylinderGeometry(0.06, 0.09, 5.4, 7);
+      const poleMat = new THREE.MeshStandardMaterial({ color: 0x475569, metalness: 0.5, roughness: 0.45 });
+      const bulbGeo = new THREE.SphereGeometry(0.24, 8, 8);
+      const bulbMat = new THREE.MeshStandardMaterial({ color: 0xfefce8, roughness: 0.25 });
+      const imPoles = new THREE.InstancedMesh(poleGeo, poleMat, this.lampCoords.length);
+      const imBulbs = new THREE.InstancedMesh(bulbGeo, bulbMat, this.lampCoords.length);
+      this.lampCoords.forEach(([x, z], i) => {
+        dummy.position.set(x, 2.7, z);
+        dummy.rotation.set(0, 0, 0);
+        dummy.scale.set(1, 1, 1);
+        dummy.updateMatrix();
+        imPoles.setMatrixAt(i, dummy.matrix);
+
+        dummy.position.set(x, 5.5, z);
+        dummy.updateMatrix();
+        imBulbs.setMatrixAt(i, dummy.matrix);
+      });
+      this.scene.add(imPoles, imBulbs);
+    }
   }
 
   /**
-   * 4.5 GTA 灵魂核心载具：「河南科技大学 · 开元校园观光小白车」
-   * 停放在出生点安全岗旁，玩家可随时按 [G] 或 [E] 上车进入 GTA 第三人称追尾视角飙车云游全校！
+   * 5. 河科大学生专属灵魂载具：「校园共享小电驴」（《罪恶都市》原汁原味 F 键上下车！）
+   *    包含：精致电驴车架、车头圆大灯、前车筐、双车把、皮革坐垫、前后转动轮胎 + 骑行中的 3D 学生骑手模型！
    */
-  buildCampusShuttleCar() {
-    const car = new THREE.Group();
-    car.position.set(this.spawnPos.x + 5.2, 0, this.spawnPos.z + 2.5);
+  buildCampusEScooter() {
+    const bike = new THREE.Group();
+    bike.position.set(this.spawnPos.x + 3.2, 0, this.spawnPos.z - 1.2);
 
-    const bodyWhite = new THREE.MeshStandardMaterial({ color: 0xf4f5f7, roughness: 0.35, metalness: 0.25 });
-    const roofPurple = new THREE.MeshStandardMaterial({ color: 0x5b21b6, roughness: 0.4, metalness: 0.3 });
-    const glassMat = new THREE.MeshStandardMaterial({ color: 0x1b2b3d, roughness: 0.15, metalness: 0.85, transparent: true, opacity: 0.72 });
-    const tireMat = new THREE.MeshStandardMaterial({ color: 0x181a1f, roughness: 0.88 });
-    const headLightMat = new THREE.MeshBasicMaterial({ color: 0xfff8d6 });
-    const tailLightMat = new THREE.MeshBasicMaterial({ color: 0xff2a2a });
+    const framePurple = new THREE.MeshStandardMaterial({ color: 0x6d28d9, roughness: 0.32, metalness: 0.45 });
+    const bodyWhite = new THREE.MeshStandardMaterial({ color: 0xf8fafc, roughness: 0.35, metalness: 0.2 });
+    const metalMat = new THREE.MeshStandardMaterial({ color: 0x334155, roughness: 0.4, metalness: 0.75 });
+    const seatMat = new THREE.MeshStandardMaterial({ color: 0x1e293b, roughness: 0.85 });
+    const tireMat = new THREE.MeshStandardMaterial({ color: 0x111827, roughness: 0.9 });
+    const headLightMat = new THREE.MeshBasicMaterial({ color: 0xfffde0 });
+    const tailLightMat = new THREE.MeshBasicMaterial({ color: 0xef4444 });
 
-    const lower = new THREE.Mesh(new THREE.BoxGeometry(1.78, 0.72, 3.8), bodyWhite);
-    lower.position.set(0, 0.66, 0);
-    const frontHood = new THREE.Mesh(new THREE.BoxGeometry(1.74, 0.42, 0.85), bodyWhite);
-    frontHood.position.set(0, 1.08, -1.42);
-    const roof = new THREE.Mesh(new THREE.BoxGeometry(1.82, 0.16, 3.45), roofPurple);
-    roof.position.set(0, 2.12, 0.15);
-    const windshield = new THREE.Mesh(new THREE.BoxGeometry(1.62, 0.82, 0.08), glassMat);
-    windshield.position.set(0, 1.56, -1.06);
-    windshield.rotation.x = 0.22;
-    car.add(lower, frontHood, roof, windshield);
+    // 前后转动车轮（朝向 -Z 为车头前方）
+    const wheelGeo = new THREE.TorusGeometry(0.24, 0.065, 10, 20);
+    wheelGeo.rotateY(Math.PI / 2);
+    const hubGeo = new THREE.CylinderGeometry(0.16, 0.16, 0.08, 12);
+    hubGeo.rotateZ(Math.PI / 2);
 
-    for (const sx of [-0.82, 0.82]) {
-      for (const sz of [-1.05, 0.25, 1.65]) {
-        const post = new THREE.Mesh(new THREE.BoxGeometry(0.08, 1.15, 0.08), bodyWhite);
-        post.position.set(sx, 1.55, sz);
-        car.add(post);
-      }
+    const makeWheel = (zPos) => {
+      const wg = new THREE.Group();
+      wg.position.set(0, 0.3, zPos);
+      wg.add(new THREE.Mesh(wheelGeo, tireMat), new THREE.Mesh(hubGeo, metalMat));
+      return wg;
+    };
+    const frontWheel = makeWheel(-0.62);
+    const rearWheel = makeWheel(0.58);
+    bike.add(frontWheel, rearWheel);
+
+    // 脚踏底板 + 车身护板 + 皮革坐垫 + 后尾灯
+    const footboard = new THREE.Mesh(new THREE.BoxGeometry(0.42, 0.12, 0.82), bodyWhite);
+    footboard.position.set(0, 0.32, -0.02);
+    const rearBody = new THREE.Mesh(new THREE.BoxGeometry(0.4, 0.34, 0.62), framePurple);
+    rearBody.position.set(0, 0.56, 0.42);
+    const seat = new THREE.Mesh(new THREE.BoxGeometry(0.34, 0.12, 0.52), seatMat);
+    seat.position.set(0, 0.78, 0.35);
+    const tailLight = new THREE.Mesh(new THREE.BoxGeometry(0.18, 0.09, 0.06), tailLightMat);
+    tailLight.position.set(0, 0.68, 0.74);
+    bike.add(footboard, rearBody, seat, tailLight);
+
+    // 前叉 + 龙头立柱 + 车头仪表 + 圆大灯 + 前车筐 + 左右车把
+    const stem = new THREE.Mesh(new THREE.CylinderGeometry(0.045, 0.055, 0.86, 10), framePurple);
+    stem.position.set(0, 0.72, -0.5);
+    stem.rotation.x = 0.22;
+    const handleBar = new THREE.Mesh(new THREE.CylinderGeometry(0.022, 0.022, 0.68, 8), metalMat);
+    handleBar.rotation.z = Math.PI / 2;
+    handleBar.position.set(0, 1.12, -0.44);
+    const headLamp = new THREE.Mesh(new THREE.SphereGeometry(0.085, 10, 10), headLightMat);
+    headLamp.position.set(0, 0.96, -0.62);
+    const basket = new THREE.Mesh(new THREE.BoxGeometry(0.34, 0.24, 0.26), metalMat);
+    basket.position.set(0, 0.82, -0.72);
+    bike.add(stem, handleBar, headLamp, basket);
+
+    // GTA 第三人称骑手角色（上车后显示，下车自动隐藏！）
+    const rider = new THREE.Group();
+    rider.visible = false;
+    const rCoat = new THREE.MeshStandardMaterial({ color: 0x2563eb, roughness: 0.72 });
+    const rPants = new THREE.MeshStandardMaterial({ color: 0x1e293b, roughness: 0.84 });
+    const rHair = new THREE.MeshStandardMaterial({ color: 0x1a1716, roughness: 0.88 });
+    const rFace = new THREE.MeshStandardMaterial({ map: createAnimeRealisticFaceTexture('M', false), roughness: 0.65 });
+    const rTorso = new THREE.Mesh(new THREE.BoxGeometry(0.38, 0.54, 0.22), rCoat);
+    rTorso.position.set(0, 1.16, 0.26);
+    rTorso.rotation.x = -0.22;
+    const rHead = new THREE.Mesh(new THREE.SphereGeometry(0.13, 14, 12), rFace);
+    rHead.position.set(0, 1.56, 0.18);
+    rHead.rotation.y = Math.PI / 2;
+    const rCap = new THREE.Mesh(new THREE.SphereGeometry(0.14, 14, 8, 0, Math.PI * 2, 0, Math.PI * 0.56), rHair);
+    rCap.position.set(0, 1.58, 0.19);
+    for (const s of [-1, 1]) {
+      const rLeg = new THREE.Mesh(new THREE.CylinderGeometry(0.065, 0.055, 0.56, 8), rPants);
+      rLeg.position.set(s * 0.16, 0.62, 0.12);
+      rLeg.rotation.x = 0.55;
+      const rArm = new THREE.Mesh(new THREE.CylinderGeometry(0.048, 0.04, 0.52, 8), rCoat);
+      rArm.position.set(s * 0.24, 1.22, -0.1);
+      rArm.rotation.x = 1.15;
+      rider.add(rLeg, rArm);
     }
+    rider.add(rTorso, rHead, rCap);
+    bike.add(rider);
 
-    const busSignMat = createSignMaterial('河科大校园小白车', '开元专线 · [G] 上车飙车云游', '#4c1d95', '#fef3c7');
-    const sideL = new THREE.Mesh(new THREE.PlaneGeometry(2.4, 0.56), busSignMat);
-    sideL.position.set(-0.91, 0.68, 0.1);
-    sideL.rotation.y = -Math.PI / 2;
-    const sideR = sideL.clone();
-    sideR.position.x = 0.91;
-    sideR.rotation.y = Math.PI / 2;
-    car.add(sideL, sideR);
-
-    for (const sx of [-0.62, 0.62]) {
-      const hl = new THREE.Mesh(new THREE.BoxGeometry(0.32, 0.18, 0.08), headLightMat);
-      hl.position.set(sx, 0.88, -1.91);
-      const tl = new THREE.Mesh(new THREE.BoxGeometry(0.3, 0.16, 0.08), tailLightMat);
-      tl.position.set(sx, 0.88, 1.91);
-      car.add(hl, tl);
-    }
-
-    const wheelGeo = new THREE.CylinderGeometry(0.34, 0.34, 0.26, 14);
-    wheelGeo.rotateZ(Math.PI / 2);
-    const wheels = [];
-    for (const [wx, wz] of [[-0.92, -1.25], [0.92, -1.25], [-0.92, 1.25], [0.92, 1.25]]) {
-      const w = new THREE.Mesh(wheelGeo, tireMat);
-      w.position.set(wx, 0.34, wz);
-      car.add(w);
-      wheels.push(w);
-    }
-
-    const plate = createNameplateSprite('河科大校园小白车', '按 [G] 或 [E] 开车畅游全校', 'rgba(76, 29, 149, 0.9)', '#fde68a');
-    plate.position.set(0, 2.85, 0);
-    car.add(plate);
+    // 车顶清新悬浮提示牌
+    const plate = createNameplateSprite('河科大共享小电驴', '按 [F] 骑车飙车云游全校', 'rgba(255,255,255,0.95)', '#6d28d9', '#4c1d95');
+    plate.position.set(0, 1.95, 0);
+    bike.add(plate);
 
     const hit = new THREE.Mesh(
-      new THREE.BoxGeometry(2.2, 2.2, 4.2),
+      new THREE.BoxGeometry(1.4, 1.8, 2.2),
       new THREE.MeshBasicMaterial({ transparent: true, opacity: 0, depthWrite: false })
     );
-    hit.position.y = 1.1;
-    car.add(hit);
+    hit.position.y = 0.9;
+    bike.add(hit);
     hit.userData.interactable = {
       type: 'car',
-      getPrompt: () => '[E / G] 驾驶【河科大校园小白车】（GTA 第三人称自由飙车！）'
+      getPrompt: () => '[F] 骑上【河科大共享小电驴】（罪恶都市 GTA 飙车！）'
     };
     this.interactables.push(hit);
 
-    this.scene.add(car);
-    this.shuttleCar = { mesh: car, wheels, yaw: 0, speed: 0 };
+    this.scene.add(bike);
+    this.eScooter = { mesh: bike, wheels: [frontWheel, rearWheel], rider, plate, yaw: 0, speed: 0 };
   }
 
   /**
-   * 5. 在真实开元校区标志坐标放置 4 枚保险丝、4 枚洛阳河洛印记与工科4号楼总闸
+   * 6. 河科大 × 洛阳文化打卡印记（收集解锁图鉴 + 提速！）
    */
-  buildRealCampusObjectivesAndRelics() {
-    const pedMat = new THREE.MeshStandardMaterial({ color: 0x4b1d7a, roughness: 0.45, metalness: 0.35 });
-    const addPedestal = (x, z) => {
-      const p = new THREE.Mesh(new THREE.BoxGeometry(0.8, 0.9, 0.8), pedMat);
-      p.position.set(x, 0.45, z);
-      this.scene.add(p);
-      return 0.9;
-    };
-
-    // 导览笔记 #1（安全岗旁）
-    const n1Y = addPedestal(this.spawnPos.x - 2.6, this.spawnPos.z - 2.5);
-    const paper = new THREE.Mesh(
-      new THREE.BoxGeometry(0.34, 0.02, 0.44),
-      new THREE.MeshStandardMaterial({ color: 0xf4ecd8, emissive: 0x4a3e28, emissiveIntensity: 0.45 })
-    );
-    paper.position.set(this.spawnPos.x - 2.6, n1Y + 0.02, this.spawnPos.z - 2.5);
-    this.scene.add(paper);
-    paper.userData.interactable = { type: 'note', noteData: NOTES_DATA[0], getPrompt: () => '[E] 阅读《真实开元校区导览手记》' };
-    this.interactables.push(paper);
-
-    // 4 枚校园总闸保险丝（分布在真实开元核心区，路灯照耀极易辨识！）
-    const fuseSpots = [
-      { id: 'fuse_1', label: '博园大道保险丝 #1', x: 68, z: 4 },
-      { id: 'fuse_2', label: '文科楼保险丝 #2', x: -68, z: -155 },
-      { id: 'fuse_3', label: '工科1-3保险丝 #3', x: 165, z: -65 },
-      { id: 'fuse_4', label: '农医教·菁园保险丝 #4', x: -85, z: 165 }
+  buildLuoyangCheckpoints() {
+    const spots = [
+      { id: 'relic_longmen', label: '洛阳打卡 · 龙门石窟', desc: '伊阙石刻千年，卢舍那大佛守望神都！', x: 68, z: 4, color: 0xf59e0b },
+      { id: 'relic_peony', label: '洛阳打卡 · 国色牡丹', desc: '唯有牡丹真国色，花开时节动京城！', x: -68, z: -155, color: 0xec4899 },
+      { id: 'relic_yingtian', label: '洛阳打卡 · 隋唐应天门', desc: '万国来朝的隋唐盛世气象！', x: 165, z: -65, color: 0x8b5cf6 },
+      { id: 'relic_soup', label: '洛阳打卡 · 洛阳牛肉汤', desc: '乾园/菁园干饭人的灵魂燃料！', x: -55, z: 202, color: 0x0ea5e9 }
     ];
-    fuseSpots.forEach((f) => {
-      const topY = addPedestal(f.x, f.z);
+    spots.forEach((r) => {
       const grp = new THREE.Group();
-      grp.position.set(f.x, topY + 0.14, f.z);
-      const body = new THREE.Mesh(
-        new THREE.CylinderGeometry(0.1, 0.1, 0.38, 14),
-        new THREE.MeshStandardMaterial({ color: 0xf5c542, emissive: 0xb47b16, emissiveIntensity: 1.2, metalness: 0.7 })
-      );
-      body.rotation.z = Math.PI / 2;
-      grp.add(body);
-      const sp = createNameplateSprite(f.label, '主线保险丝', 'rgba(120, 70, 10, 0.88)', '#fde68a');
-      sp.position.set(0, 1.35, 0);
-      grp.add(sp);
-      this.scene.add(grp);
-
-      body.userData.interactable = {
-        type: 'fuse',
-        id: f.id,
-        label: f.label,
-        group: grp,
-        collected: false,
-        getPrompt: () => `[E] 拾取【${f.label}】`
-      };
-      this.interactables.push(body);
-    });
-
-    // 4 枚洛阳河洛印记（分布在真实打卡点：致远楼、嘉园、菁12蜜雪冰城、乾园食堂）
-    const relics = [
-      { id: 'relic_longmen', label: '洛阳印记 · 龙门石窟', desc: '伊阙石刻千年，卢舍那大佛守望神都！', x: -118, z: 55, color: 0xf59e0b },
-      { id: 'relic_peony', label: '洛阳印记 · 国色牡丹', desc: '唯有牡丹真国色，花开时节动京城！', x: -215, z: -90, color: 0xec4899 },
-      { id: 'relic_yingtian', label: '洛阳印记 · 隋唐应天门', desc: '万国来朝的隋唐盛世气象！', x: -55, z: 202, color: 0xa855f7 },
-      { id: 'relic_soup', label: '洛阳印记 · 洛阳牛肉汤', desc: '乾园食堂干饭人的灵魂早饭燃料！', x: 245, z: -26, color: 0x38bdf8 }
-    ];
-    relics.forEach((r) => {
-      const grp = new THREE.Group();
-      grp.position.set(r.x, 1.2, r.z);
+      grp.position.set(r.x, 1.3, r.z);
       const gem = new THREE.Mesh(
-        new THREE.OctahedronGeometry(0.26, 0),
-        new THREE.MeshStandardMaterial({ color: r.color, emissive: r.color, emissiveIntensity: 0.95, roughness: 0.2 })
+        new THREE.OctahedronGeometry(0.32, 0),
+        new THREE.MeshStandardMaterial({ color: r.color, emissive: r.color, emissiveIntensity: 0.45, roughness: 0.2 })
       );
+      const sp = createNameplateSprite(r.label, '洛阳文化打卡点', 'rgba(255,255,255,0.92)', '#d97706', '#92400e');
+      sp.position.set(0, 1.1, 0);
       const hit = new THREE.Mesh(
-        new THREE.BoxGeometry(0.7, 0.8, 0.7),
+        new THREE.BoxGeometry(1.1, 1.4, 1.1),
         new THREE.MeshBasicMaterial({ transparent: true, opacity: 0, depthWrite: false })
       );
-      grp.add(gem, hit);
+      grp.add(gem, sp, hit);
       this.scene.add(grp);
       hit.userData.interactable = {
         type: 'relic',
@@ -728,47 +672,14 @@ export class CampusWorld {
         desc: r.desc,
         group: grp,
         collected: false,
-        getPrompt: () => `[E] 收集【${r.label}】`
+        getPrompt: () => `[E] 打卡收集【${r.label}】`
       };
       this.interactables.push(hit);
     });
-
-    // 校园总配电闸箱（置于真实工科4号楼前主干道 x = 238, z = -69）
-    const bx = 238, bz = -69;
-    const boxGrp = new THREE.Group();
-    boxGrp.position.set(bx, 0, bz);
-    const boxBody = new THREE.Mesh(
-      new THREE.BoxGeometry(1.2, 1.9, 0.7),
-      new THREE.MeshStandardMaterial({ color: 0x3b424c, metalness: 0.6, roughness: 0.45 })
-    );
-    boxBody.position.y = 0.95;
-    const lampMat = new THREE.MeshStandardMaterial({ color: 0xcc2222, emissive: 0xcc2222, emissiveIntensity: 1.5 });
-    const lamp = new THREE.Mesh(new THREE.SphereGeometry(0.16, 10, 10), lampMat);
-    lamp.position.set(0, 2.1, 0.25);
-    const bPlate = createNameplateSprite('工科4号楼 · 总配电闸', '集齐4枚保险丝合闸', 'rgba(76, 29, 149, 0.9)', '#fde68a');
-    bPlate.position.set(0, 3.0, 0);
-    boxGrp.add(boxBody, lamp, bPlate);
-    this.scene.add(boxGrp);
-
-    this.breakerBox = {
-      type: 'breaker',
-      x: bx,
-      z: bz,
-      activated: false,
-      lampMat,
-      getPrompt: (st) =>
-        this.breakerBox.activated
-          ? '开元校区总闸已通电！快沿路灯大道逃回中心安全岗！'
-          : st.fuses >= 4
-            ? '[E] 装入 4 枚保险丝并合闸通电！'
-            : `总配电箱缺少保险丝（当前 ${st.fuses}/4）`
-    };
-    boxBody.userData.interactable = this.breakerBox;
-    this.interactables.push(boxBody);
   }
 
   /**
-   * 6. 10 位高精度真实校园 NPC（分布在安全岗、博园、工科1-5、文科楼、二食堂肯德基、菁12蜜雪、乾园！）
+   * 7. 阳光校园里的 10 位鲜活河科大教职工与同学 NPC
    */
   buildDetailedCampusNPCs() {
     const sc = document.createElement('canvas');
@@ -776,7 +687,7 @@ export class CampusWorld {
     sc.height = 64;
     const sctx = sc.getContext('2d');
     const sg = sctx.createRadialGradient(32, 32, 4, 32, 32, 30);
-    sg.addColorStop(0, 'rgba(0,0,0,0.65)');
+    sg.addColorStop(0, 'rgba(0,0,0,0.42)');
     sg.addColorStop(1, 'rgba(0,0,0,0)');
     sctx.fillStyle = sg;
     sctx.fillRect(0, 0, 64, 64);
@@ -784,17 +695,19 @@ export class CampusWorld {
 
     const glbNPCs = [
       {
-        modelKey: 'npc_1', name: '保卫处 · 赵处长', title: '开元安全值班岗',
-        x: this.spawnPos.x + 2.8, z: this.spawnPos.z - 2.8, rotY: -0.4, height: 1.79,
+        modelKey: 'npc_1', name: '保卫处 · 赵处长', title: '开元校区迎宾岗',
+        x: this.spawnPos.x - 3.2, z: this.spawnPos.z - 4.2, rotY: 0.4, height: 1.79,
         dialog:
-          '同学你好！你脚下就是【河南科技大学开元校区 1:1 真实卫星测绘地图】！\n\n' +
-          '打开右上角卫星雷达就能看到：往东是博园、工科1/3/4/5/6号楼和乾园宿舍区；往北是文科一/二号楼和开元会议中心；往西是致远楼、嘉园1-12、体育馆和第二学生食堂（肯德基/必胜客）；往南是农医教学楼和菁园1-14（菁12楼下真有蜜雪冰城！）。\n\n' +
-          '安全岗方圆 14 米内是绝对安全区！在外面遇到紫金【鼎宝】，按 [F] 关手电即可隐身，或按 [V] / 📷 用灵视闪光相机定身它 2.8 秒！'
+          '欢迎来到【河南科技大学 · 开元校区 GTA 开放世界】！\n\n' +
+          '这里 100% 按照真实卫星测绘地图还原了全校 192 栋大楼、437 条校园道路、琴湖水系、菁12/嘉园/乾园三家蜜雪冰城以及二食堂肯德基！\n\n' +
+          '玩法超简单（跟《罪恶都市》一样的键位！）：\n' +
+          '· 按 [F] 键（手机点 🛵 骑车）直接骑上旁边的【河科大共享小电驴】满校园自由飙车；\n' +
+          '· 按 [V] 键（手机点 📷 拍照）拍下带「洛阳·开元大道263号」水印的高清实拍图直接存图发抖音！'
       },
       {
         modelKey: 'npc_2', name: '教务处 · 张主任', title: '文科一/二号楼',
         x: -64, z: -162, rotY: 0.3, height: 1.66,
-        dialog: '这边是真实方位上的【文科一号楼】与【文科二号楼】，再往北就是【河南科技大学开元会议中心】！第 2 枚保险丝就在前面的展示台上！'
+        dialog: '这边是真实方位上的【文科一号楼】与【文科二号楼】，再往北就是【河南科技大学开元会议中心】！骑着共享小电驴兜风的感觉真爽吧！'
       },
       {
         modelKey: 'npc_3', name: '材料学院 · 李教授', title: '工科1-3号楼(材/信/土)',
@@ -802,9 +715,9 @@ export class CampusWorld {
         dialog: '这边正是开元校区东北侧的真实工科组团：工科1号楼（材料学院）、工科3号楼（土木建筑学院）、工科4号楼（数统学院）、工科5号楼（化工学院）、工科6号楼，绝不和西苑老校区搞混！'
       },
       {
-        modelKey: 'npc_4', name: '化工与校史 · 陈老师', title: '博园 / 校史顾问',
+        modelKey: 'npc_4', name: '化工与校史 · 陈老师', title: '博园 / 校史文化问答',
         x: 72, z: 8, rotY: -1.5, height: 1.67, hasAnthemQuiz: true,
-        dialog: '你好呀同学！这里是开元校区东中轴【博园】旁！来对一句咱们河科大的校园文化暗号吧，答对立刻送你【校友体力恢复 +50% 加持】！'
+        dialog: '你好呀同学！这里是开元校区东中轴【博园】旁！来答一道咱们河科大的校歌文化趣味题吧，答对送你加速祝福！'
       }
     ];
 
@@ -868,29 +781,29 @@ export class CampusWorld {
 
     const crowdList = [
       {
-        name: '摄影社 · 抖音学长', title: '开元中心大道', x: this.spawnPos.x - 4.2, z: this.spawnPos.z + 3.2, rotY: 0.6,
-        gender: 'M', glasses: true, coat: 0x4c2a85, pants: 0x1e222d, hair: 0x1a1716, pack: true,
-        dialog: '按 [V]（手机点 📷 闪光拍）就能拍下带「洛阳·开元大道263号」水印的高清抖音实拍图，照中紫金鼎宝还能强光定身它 2.8 秒！'
+        name: '摄影社 · 抖音学长', title: '开元广场打卡点', x: this.spawnPos.x + 5.6, z: this.spawnPos.z - 4.2, rotY: -0.6,
+        gender: 'M', glasses: true, coat: 0x6d28d9, pants: 0x1e293b, hair: 0x1a1716, pack: true,
+        dialog: '按 [F] 骑上河科大共享小电驴，再按 [V]（手机点 📷 拍照）就能拍下带「中国·洛阳·开元大道263号」定位水印的高清抖音打卡照！'
       },
       {
         name: '菁12蜜雪同学', title: '菁园12号楼下蜜雪冰城', x: -53, z: 204, rotY: 0.2,
-        gender: 'F', glasses: false, coat: 0xd46a7e, pants: 0x2a2f3d, hair: 0x241918, pack: true,
-        dialog: '哈哈！真的按照真实卫星地图把咱们菁12楼下的蜜雪冰城给还原出来了！旁边按 [E] 喝杯 ¥4 冰鲜柠檬水直接回满 100% 体力！'
+        gender: 'F', glasses: false, coat: 0xe11d48, pants: 0x334155, hair: 0x241918, pack: true,
+        dialog: '真的按照真实卫星地图把咱们菁12楼下的蜜雪冰城给还原出来了！旁边按 [E] 买杯 ¥4 冰鲜柠檬水，干饭人快乐加倍！'
       },
       {
         name: '二食堂肯德基搭子', title: '第二学生食堂 · 肯德基旁', x: -214, z: 18, rotY: 1.2,
-        gender: 'M', glasses: false, coat: 0x226894, pants: 0x1a202c, hair: 0x171616, pack: false,
-        dialog: '刚在咱们开元二食堂肯德基/必胜客吃完夜宵，西边就是体育馆，北边是嘉园1-12号楼和嘉园餐厅！'
+        gender: 'M', glasses: false, coat: 0x0284c7, pants: 0x1e293b, hair: 0x171616, pack: false,
+        dialog: '刚在开元二食堂肯德基/必胜客吃完饭，西边就是体育馆，北边是嘉园1-12号楼和嘉园餐厅！'
       },
       {
         name: '乾园干饭学长', title: '乾园食堂 · 浴池旁', x: 262, z: -24, rotY: -1.4,
-        gender: 'M', glasses: true, coat: 0x9c422c, pants: 0x212630, hair: 0x191716, pack: true,
-        dialog: '这边是真实的乾园1-10号楼、乾园食堂和浴池，门口还有咱们乾园蜜雪冰城！北边走几步就是工科4号楼总配电闸！'
+        gender: 'M', glasses: true, coat: 0xd97706, pants: 0x1e293b, hair: 0x191716, pack: true,
+        dialog: '这边是真实的乾园1-10号楼、乾园食堂和浴池，门口还有咱们乾园蜜雪冰城！'
       }
     ];
 
-    const shoeMat = new THREE.MeshStandardMaterial({ color: 0x1d2026, roughness: 0.8 });
-    const packMat = new THREE.MeshStandardMaterial({ color: 0x2a2733, roughness: 0.78 });
+    const shoeMat = new THREE.MeshStandardMaterial({ color: 0x1e293b, roughness: 0.8 });
+    const packMat = new THREE.MeshStandardMaterial({ color: 0x334155, roughness: 0.78 });
     const legGeo = new THREE.CylinderGeometry(0.072, 0.058, 0.78, 10);
     const shoeGeo = new THREE.BoxGeometry(0.115, 0.075, 0.23);
     const torsoGeo = new THREE.BoxGeometry(0.42, 0.58, 0.23);
@@ -900,10 +813,10 @@ export class CampusWorld {
     const packGeo = new THREE.BoxGeometry(0.3, 0.4, 0.15);
 
     crowdList.forEach((cfg) => {
-      const coatMat = new THREE.MeshStandardMaterial({ color: cfg.coat, roughness: 0.76 });
-      const pantsMat = new THREE.MeshStandardMaterial({ color: cfg.pants, roughness: 0.84 });
-      const hairMat = new THREE.MeshStandardMaterial({ color: cfg.hair, roughness: 0.88 });
-      const faceMat = new THREE.MeshStandardMaterial({ map: createAnimeRealisticFaceTexture(cfg.gender, cfg.glasses), roughness: 0.65 });
+      const coatMat = new THREE.MeshStandardMaterial({ color: cfg.coat, roughness: 0.72 });
+      const pantsMat = new THREE.MeshStandardMaterial({ color: cfg.pants, roughness: 0.82 });
+      const hairMat = new THREE.MeshStandardMaterial({ color: cfg.hair, roughness: 0.86 });
+      const faceMat = new THREE.MeshStandardMaterial({ map: createAnimeRealisticFaceTexture(cfg.gender, cfg.glasses), roughness: 0.62 });
 
       const container = new THREE.Group();
       container.position.set(cfg.x, 0, cfg.z);
@@ -969,7 +882,6 @@ export class CampusWorld {
 
   collides(x, z, radius = 0.45) {
     if (Math.abs(x) > WORLD_HALF || Math.abs(z) > WORLD_HALF) return true;
-    // 1. 粗筛 AABB + 精确 2D 多边形碰撞（192 栋真实建筑绝不穿模也绝无空气墙！）
     for (const b of this.buildingPolys) {
       if (x < b.minX - radius || x > b.maxX + radius || z < b.minZ - radius || z > b.maxZ + radius) continue;
       if (
@@ -985,63 +897,17 @@ export class CampusWorld {
     return false;
   }
 
-  hasLineOfSight(posA, posB) {
-    const dist = Math.hypot(posB.x - posA.x, posB.z - posA.z);
-    const steps = Math.max(4, Math.ceil(dist / 2.2));
-    for (let i = 1; i < steps; i++) {
-      const t = i / steps;
-      const x = posA.x + (posB.x - posA.x) * t;
-      const z = posA.z + (posB.z - posA.z) * t;
-      if (this.collides(x, z, 0.15)) return false;
-    }
-    return true;
-  }
-
-  isTileCell() {
-    return false;
-  }
-
-  findPath(startPos, endPos) {
-    return [new THREE.Vector3(endPos.x, 0, endPos.z)];
-  }
-
   update(dt, time, emergencyMode = false, entityNearFactor = 0, focusPos = null) {
     if (!focusPos) return;
-    // NPC 自然转身面向玩家
     for (const n of this.npcEntities) {
       const dx = focusPos.x - n.x;
       const dz = focusPos.z - n.z;
-      const distSq = dx * dx + dz * dz;
-      if (distSq < 49) {
+      if (dx * dx + dz * dz < 49) {
         const targetYaw = Math.atan2(dx, dz);
         let diff = targetYaw - n.container.rotation.y;
         while (diff > Math.PI) diff -= Math.PI * 2;
         while (diff < -Math.PI) diff += Math.PI * 2;
         n.container.rotation.y += diff * Math.min(1, dt * 3.5);
-      }
-    }
-
-    // 动态将 8 盏超亮暖黄 PointLight 吸附到玩家身边最近的 8 根真实校园路灯上！（绝不闪烁，路灯极亮！）
-    this.cullTimer -= dt;
-    if (this.cullTimer <= 0 && this.lampCoords.length > 0) {
-      this.cullTimer = 0.16;
-      const nearest = this.lampCoords
-        .map(([lx, lz]) => ({ lx, lz, d: (lx - focusPos.x) ** 2 + (lz - focusPos.z) ** 2 }))
-        .sort((a, b) => a.d - b.d)
-        .slice(0, this.dynamicLampPool.length);
-
-      for (let i = 0; i < this.dynamicLampPool.length; i++) {
-        const pl = this.dynamicLampPool[i];
-        const t = nearest[i];
-        if (!t) continue;
-        pl.position.set(t.lx, 5.2, t.lz);
-        if (emergencyMode) {
-          pl.color.setHex(0xe03535);
-          pl.intensity = 48;
-        } else {
-          pl.color.setHex(0xffe0a3);
-          pl.intensity = 55;
-        }
       }
     }
   }

@@ -354,14 +354,14 @@ export function createHaustBrickMaterial(baseHex = '#7c3932', mortarHex = '#b9b4
  * 1:1 真实大学建筑立面 PBR 材质（1024×1024 map + emissiveMap 夜景自发光窗户）：
  * 每张贴图精确对应 4 层楼 × 4 开间（每层 3.3m，每开间 3.6m），彻底告别无窗光秃积木块！
  */
-export function createBuildingFacadeMaterial(style = 'brick') {
+export function createBuildingFacadeMaterial(style = 'brick', isDaytime = false) {
   const S = 1024;
   const c = document.createElement('canvas');
   c.width = S;
   c.height = S;
   const ctx = c.getContext('2d');
 
-  // 夜景自发光窗户贴图（只有亮灯的窗户在夜晚发光，暗窗呈现玻璃冷反光）
+  // 夜景自发光窗户贴图（白天模式下保持全黑不自发光，由太阳光与蓝天玻璃反光呈现逼真白天建筑！）
   const ec = document.createElement('canvas');
   ec.width = S;
   ec.height = S;
@@ -371,12 +371,12 @@ export function createBuildingFacadeMaterial(style = 'brick') {
 
   const isBrick = style === 'brick';
 
-  // 1. 外墙底色（河科大开元校区经典学院红砖 vs 工科/图书馆灰白石材）
-  ctx.fillStyle = isBrick ? '#8a3d35' : '#9aa2ad';
+  // 1. 外墙底色（河科大开元校区真实阳光下学院红砖 vs 工科/图书馆浅灰白石材）
+  ctx.fillStyle = isBrick ? (isDaytime ? '#9e473e' : '#8a3d35') : (isDaytime ? '#c2c8d1' : '#9aa2ad');
   ctx.fillRect(0, 0, S, S);
 
   // 细微砖缝/石材分格纹理
-  ctx.fillStyle = isBrick ? 'rgba(40, 15, 12, 0.22)' : 'rgba(45, 52, 62, 0.16)';
+  ctx.fillStyle = isBrick ? 'rgba(65, 22, 18, 0.2)' : 'rgba(60, 70, 82, 0.14)';
   for (let y = 0; y < S; y += 16) {
     ctx.fillRect(0, y, S, 2);
   }
@@ -384,51 +384,58 @@ export function createBuildingFacadeMaterial(style = 'brick') {
     ctx.fillRect(x, 0, 2, S);
   }
 
-  // 2. 4 层楼 × 4 开间精细立面结构（灰白楼层腰线 + 竖向壁柱 + 铝合金窗框 + 暖黄亮灯宿舍/教室！）
-  const cell = 256; // 1024 / 4 = 256px
+  // 2. 4 层楼 × 4 开间精细立面结构（灰白楼层腰线 + 竖向壁柱 + 铝合金窗框 + 晴空玻璃窗反射！）
+  const cell = 256;
   for (let row = 0; row < 4; row++) {
     const y0 = row * cell;
 
     // 灰白色石材楼层横腰线（开元校区标志性红砖配灰白框架！）
-    ctx.fillStyle = isBrick ? '#d6d1c7' : '#cfd5dd';
+    ctx.fillStyle = isBrick ? '#e5e0d8' : '#dde3ea';
     ctx.fillRect(0, y0, S, 28);
-    ctx.fillStyle = 'rgba(0,0,0,0.22)';
-    ctx.fillRect(0, y0 + 28, S, 6);
+    ctx.fillStyle = 'rgba(0,0,0,0.16)';
+    ctx.fillRect(0, y0 + 28, S, 5);
 
     for (let col = 0; col < 4; col++) {
       const x0 = col * cell;
 
       // 竖向灰白壁柱
-      ctx.fillStyle = isBrick ? '#cfc9be' : '#bec6d0';
+      ctx.fillStyle = isBrick ? '#ddd7cd' : '#d2d8e0';
       ctx.fillRect(x0, y0, 18, cell);
 
-      // 窗户尺寸（工科/图书馆大幕墙宽窗，红砖公教/宿舍楼经典双扇窗+窗台）
       const wx = x0 + (isBrick ? 44 : 26);
       const wy = y0 + (isBrick ? 62 : 48);
       const ww = isBrick ? 176 : 212;
       const wh = isBrick ? 148 : 172;
 
-      // 窗框外槽与深色铝合金框
-      ctx.fillStyle = '#252a33';
+      // 深灰铝合金外窗框
+      ctx.fillStyle = '#334155';
       ctx.fillRect(wx - 6, wy - 6, ww + 12, wh + 12);
 
-      // 确定该窗户夜晚是否亮灯（确定性伪随机约 40% 亮暖黄/柔白灯）
       const seed = (row * 17 + col * 31 + (isBrick ? 7 : 13)) % 11;
-      const isLit = seed < 4;
+      const isLit = !isDaytime && seed < 4;
 
-      if (isLit) {
+      if (isDaytime) {
+        // 白天清爽晴空蓝色玻璃反光 + 隐约浅色窗帘
+        const g = ctx.createLinearGradient(wx, wy, wx + ww, wy + wh);
+        g.addColorStop(0, '#6aa7db');
+        g.addColorStop(0.45, '#3b73a8');
+        g.addColorStop(1, '#8ec5ed');
+        ctx.fillStyle = g;
+        ctx.fillRect(wx, wy, ww, wh);
+        if (seed < 4) {
+          ctx.fillStyle = 'rgba(255, 252, 245, 0.35)';
+          ctx.fillRect(wx + 6, wy + 6, ww * 0.4, wh - 12);
+        }
+      } else if (isLit) {
         const warm = seed % 2 === 0;
         const g = ctx.createLinearGradient(wx, wy, wx, wy + wh);
         g.addColorStop(0, warm ? '#ffe9b0' : '#dceeff');
         g.addColorStop(1, warm ? '#d9a452' : '#9fc2e6');
         ctx.fillStyle = g;
         ctx.fillRect(wx, wy, ww, wh);
-
-        // 同步绘制到自发光贴图（夜间窗户明亮通透！）
         ectx.fillStyle = warm ? '#ffd88a' : '#b8dcff';
         ectx.fillRect(wx + 4, wy + 4, ww - 8, wh - 8);
       } else {
-        // 暗窗呈现深蓝夜空玻璃反光渐变
         const g = ctx.createLinearGradient(wx, wy, wx + ww, wy + wh);
         g.addColorStop(0, '#24344d');
         g.addColorStop(0.5, '#172233');
@@ -437,16 +444,18 @@ export function createBuildingFacadeMaterial(style = 'brick') {
         ctx.fillRect(wx, wy, ww, wh);
       }
 
-      // 玻璃中间十字窗棂（极强真实建筑感！）
-      ctx.fillStyle = '#2a303a';
+      // 玻璃中间十字窗棂
+      ctx.fillStyle = '#334155';
       ctx.fillRect(wx + ww / 2 - 3, wy, 6, wh);
       ctx.fillRect(wx, wy + wh * 0.42, ww, 5);
-      ectx.fillStyle = '#000000';
-      ectx.fillRect(wx + ww / 2 - 4, wy, 8, wh);
-      ectx.fillRect(wx, wy + wh * 0.42 - 1, ww, 7);
+      if (!isDaytime) {
+        ectx.fillStyle = '#000000';
+        ectx.fillRect(wx + ww / 2 - 4, wy, 8, wh);
+        ectx.fillRect(wx, wy + wh * 0.42 - 1, ww, 7);
+      }
 
       // 浅色石材窗台板
-      ctx.fillStyle = '#d8d3c9';
+      ctx.fillStyle = '#e6e2da';
       ctx.fillRect(wx - 10, wy + wh + 4, ww + 20, 12);
     }
   }
@@ -455,23 +464,23 @@ export function createBuildingFacadeMaterial(style = 'brick') {
   map.colorSpace = THREE.SRGBColorSpace;
   map.wrapS = THREE.RepeatWrapping;
   map.wrapT = THREE.RepeatWrapping;
-  // ExtrudeGeometry 侧面 UV 单位是世界米，1024px 对应 14.4m宽 × 13.2m高（4层×3.3m）
-  map.repeat.set(1 / 14.4, 1 / 13.2);
+  // buildCrispBuildingWallGeometry 已经精准按 14.4m×13.2m 归一化了 UV，这里严格 1:1 不重复缩放！
+  map.repeat.set(1, 1);
   map.anisotropy = 12;
 
   const emissiveMap = new THREE.CanvasTexture(ec);
   emissiveMap.colorSpace = THREE.SRGBColorSpace;
   emissiveMap.wrapS = THREE.RepeatWrapping;
   emissiveMap.wrapT = THREE.RepeatWrapping;
-  emissiveMap.repeat.set(1 / 14.4, 1 / 13.2);
+  emissiveMap.repeat.set(1, 1);
   emissiveMap.anisotropy = 8;
 
   return new THREE.MeshStandardMaterial({
     map,
     emissive: new THREE.Color(0xffffff),
     emissiveMap,
-    emissiveIntensity: 0.72,
-    roughness: 0.65,
+    emissiveIntensity: isDaytime ? 0 : 0.72,
+    roughness: 0.62,
     metalness: 0.14
   });
 }

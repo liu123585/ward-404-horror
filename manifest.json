@@ -1,7 +1,7 @@
 {
-  "name": "子夜开元：鼎影惊魂",
-  "short_name": "子夜开元",
-  "description": "河南科技大学开元校区3D第一人称校园悬疑逃生游戏",
+  "name": "河南科技大学 GTA：开元风云",
+  "short_name": "河科大GTA",
+  "description": "1:1真实卫星测绘河南科技大学开元校区开放世界，骑共享小电驴自由云游",
   "start_url": "./",
   "display": "fullscreen",
   "orientation": "landscape",
