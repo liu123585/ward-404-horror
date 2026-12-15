@@ -100,7 +100,7 @@
 
     <!-- 右下角极简按键提示（PC 端显示，手机/平板端自动隐藏） -->
     <div class="hud-bottom-right">
-      WASD 移动 · Shift 冲刺 · Alt/C 静步 · F 手电 · V 灵视闪光拍(定身+存图) · E 交互 · H 任务 · ESC 暂停
+      WASD 移动/驾驶 · G 召唤/上下校园小白车(GTA视角) · Shift 冲刺 · F 手电 · V 闪光拍 · E 交互 · H 任务
     </div>
 
     <!-- 拍立得实拍预览悬浮卡片（按 V / 点 📷 拍照后弹出，一键保存发抖音！） -->
@@ -143,6 +143,10 @@
 
       <!-- 右下角：大厂手游弧形功能按钮组 -->
       <div class="mobile-action-pad">
+        <button id="btn-touch-car" class="mob-btn mob-btn-car" type="button">
+          <span class="mob-icon">🚌</span>
+          <span id="mob-car-label" class="mob-label">开车</span>
+        </button>
         <button id="btn-touch-cam" class="mob-btn mob-btn-cam" type="button">
           <span class="mob-icon">📷</span>
           <span id="mob-cam-label" class="mob-label">闪光拍</span>

@@ -26,6 +26,8 @@ const photoPreview = document.getElementById('photo-preview');
 const photoDownload = document.getElementById('photo-download');
 const btnTouchCam = document.getElementById('btn-touch-cam');
 const mobCamLabel = document.getElementById('mob-cam-label');
+const btnTouchCar = document.getElementById('btn-touch-car');
+const mobCarLabel = document.getElementById('mob-car-label');
 const invKeyEl = document.getElementById('inv-key');
 const invCrowbarEl = document.getElementById('inv-crowbar');
 const invCardEl = document.getElementById('inv-card');
@@ -303,6 +305,7 @@ const state = {
   stamina: 100,
   exhausted: false,
   isHiding: false,
+  isDriving: false,
   currentLocker: null,
   mouseSensitivity: 1.0,
   playTime: 0,
@@ -551,6 +554,15 @@ function resetGame() {
   state.stamina = 100;
   state.exhausted = false;
   state.isHiding = false;
+  state.isDriving = false;
+  if (mobCarLabel) mobCarLabel.textContent = '开车';
+  btnTouchCar?.classList.remove('active');
+  if (levelMap?.shuttleCar) {
+    levelMap.shuttleCar.speed = 0;
+    levelMap.shuttleCar.yaw = 0;
+    levelMap.shuttleCar.mesh.position.set(sp.x + 5.2, 0, sp.z + 2.5);
+    levelMap.shuttleCar.mesh.rotation.y = 0;
+  }
   state.currentLocker = null;
   state.playTime = 0;
   state.anthemQuizSolved = false;
@@ -603,6 +615,15 @@ function handleInteract() {
   // 若正在铁皮柜躲藏，按 E 离开柜子
   if (state.isHiding && state.currentLocker) {
     state.isHiding = false;
+  state.isDriving = false;
+  if (mobCarLabel) mobCarLabel.textContent = '开车';
+  btnTouchCar?.classList.remove('active');
+  if (levelMap?.shuttleCar) {
+    levelMap.shuttleCar.speed = 0;
+    levelMap.shuttleCar.yaw = 0;
+    levelMap.shuttleCar.mesh.position.set(sp.x + 5.2, 0, sp.z + 2.5);
+    levelMap.shuttleCar.mesh.rotation.y = 0;
+  }
     player.pos.set(state.currentLocker.exitPos.x, 0, state.currentLocker.exitPos.z);
     state.currentLocker = null;
     lockerOverlay.classList.add('hidden');
@@ -728,6 +749,11 @@ function handleInteract() {
         entity.activate(2.8);
         state.events.ward404PhantomArmed = true;
       }
+      break;
+    }
+
+    case 'car': {
+      toggleDriveShuttleCar();
       break;
     }
 
@@ -1116,6 +1142,101 @@ function animate(now) {
 
   if (state.mode === 'PLAYING') {
     state.playTime += dt;
+
+    // === GTA 灵魂模式：驾驶「河科大校园小白车」第三人称自由飙车！ ===
+    if (state.isDriving && levelMap?.shuttleCar) {
+      const car = levelMap.shuttleCar;
+      let throttle = 0;
+      let steer = 0;
+      if (keys['KeyW']) throttle += 1;
+      if (keys['KeyS']) throttle -= 1;
+      if (keys['KeyA']) steer += 1;
+      if (keys['KeyD']) steer -= 1;
+      if (mobileState.joyY < -0.15) throttle += -mobileState.joyY;
+      if (mobileState.joyY > 0.15) throttle -= mobileState.joyY;
+      if (Math.abs(mobileState.joyX) > 0.12) steer -= mobileState.joyX;
+
+      const maxFwd = 18.5;
+      const maxRev = -7.5;
+      if (throttle !== 0) {
+        car.speed = THREE.MathUtils.clamp(car.speed + throttle * 16.5 * dt, maxRev, maxFwd);
+      } else {
+        car.speed *= Math.exp(-3.6 * dt);
+        if (Math.abs(car.speed) < 0.08) car.speed = 0;
+      }
+
+      if (Math.abs(car.speed) > 0.25 && steer !== 0) {
+        const dirSign = car.speed >= 0 ? 1 : -1;
+        car.yaw += steer * 1.95 * dirSign * dt;
+      }
+
+      const vx = -Math.sin(car.yaw) * car.speed * dt;
+      const vz = -Math.cos(car.yaw) * car.speed * dt;
+      const nx = car.mesh.position.x + vx;
+      const nz = car.mesh.position.z + vz;
+      if (!levelMap.collides(nx, car.mesh.position.z, 1.05)) {
+        car.mesh.position.x = nx;
+      } else {
+        car.speed *= -0.25;
+      }
+      if (!levelMap.collides(car.mesh.position.x, nz, 1.05)) {
+        car.mesh.position.z = nz;
+      } else {
+        car.speed *= -0.25;
+      }
+
+      car.mesh.rotation.y = car.yaw;
+      for (const w of car.wheels) {
+        w.rotation.x -= (car.speed * dt) / 0.34;
+      }
+
+      // 同步玩家坐标与 GTA 经典第三人称追尾视角（绝对正立，车尾后上方 6.8m 俯视整条大道！）
+      player.pos.set(car.mesh.position.x, 0, car.mesh.position.z);
+      player.yaw = car.yaw;
+      player.targetYaw = car.yaw;
+      handGroup.visible = false;
+
+      const camDist = 6.8;
+      const camTargetX = car.mesh.position.x + Math.sin(car.yaw) * camDist;
+      const camTargetZ = car.mesh.position.z + Math.cos(car.yaw) * camDist;
+      camera.position.x += (camTargetX - camera.position.x) * Math.min(1, dt * 8);
+      camera.position.z += (camTargetZ - camera.position.z) * Math.min(1, dt * 8);
+      camera.position.y += (3.55 - camera.position.y) * Math.min(1, dt * 8);
+
+      camera.rotation.order = 'YXZ';
+      camera.rotation.y = car.yaw;
+      camera.rotation.x = -0.22;
+      camera.rotation.z = 0;
+
+      // 车头双远光强光大灯照亮前方百米大道！
+      const fwdX = -Math.sin(car.yaw);
+      const fwdZ = -Math.cos(car.yaw);
+      flashlight.position.set(car.mesh.position.x + fwdX * 1.9, 1.25, car.mesh.position.z + fwdZ * 1.9);
+      flashTarget.position.set(car.mesh.position.x + fwdX * 26, 0.4, car.mesh.position.z + fwdZ * 26);
+      flashlight.intensity = 135.0;
+      flashFill.position.set(car.mesh.position.x, 2.2, car.mesh.position.z);
+      flashFill.intensity = 3.2;
+
+      const aiRes = entity.update(
+        dt,
+        elapsed,
+        { position: player.pos, flashlightOn: true, isHiding: false },
+        triggerFatalJumpscare
+      );
+      levelMap.update(dt, elapsed, state.emergencyLights, aiRes.fear, car.mesh.position);
+      audio.updateTension(dt, aiRes.fear, aiRes.isChasing);
+      minimapAccum += dt;
+      if (minimapAccum >= 0.1) {
+        minimapAccum = 0;
+        renderMinimap();
+      }
+      if (subtitleTimer > 0) {
+        subtitleTimer -= dt;
+        if (subtitleTimer <= 0) subtitleBox.classList.add('hidden');
+      }
+      renderer.render(scene, camera);
+      return;
+    }
 
     // 1. 第一人称移动与物理滑动碰撞（支持 PC 键鼠 + 手机/平板虚拟摇杆与触控按钮！）
     const wantSilentWalk =
@@ -1537,6 +1658,45 @@ function triggerCameraFlashPhoto() {
   } catch (_) {}
 }
 
+function toggleDriveShuttleCar() {
+  if (state.mode !== 'PLAYING' || !levelMap?.shuttleCar) return;
+  const car = levelMap.shuttleCar;
+  if (state.isDriving) {
+    // 下车：切回第一人称视角并站在车旁安全空位
+    state.isDriving = false;
+    car.speed = 0;
+    const sideX = car.mesh.position.x + Math.cos(car.yaw) * 2.1;
+    const sideZ = car.mesh.position.z - Math.sin(car.yaw) * 2.1;
+    if (!levelMap.collides(sideX, sideZ, 0.45)) {
+      player.pos.set(sideX, 0, sideZ);
+    }
+    player.yaw = car.yaw;
+    player.targetYaw = car.yaw;
+    player.pitch = 0;
+    player.targetPitch = 0;
+    handGroup.visible = true;
+    if (mobCarLabel) mobCarLabel.textContent = '开车';
+    btnTouchCar?.classList.remove('active');
+    audio.playDoorSound(true, player.pos);
+    showSubtitle('已下车，切回第一人称步行探索！', 2.4);
+  } else {
+    // 上车（若离车较远则直接把河科大校园小白车一键召唤到当前安全位置！）
+    const dist = Math.hypot(car.mesh.position.x - player.pos.x, car.mesh.position.z - player.pos.z);
+    if (dist > 7.5) {
+      car.mesh.position.set(player.pos.x, 0, player.pos.z);
+      car.yaw = player.yaw;
+      car.mesh.rotation.y = car.yaw;
+    }
+    state.isDriving = true;
+    state.isHiding = false;
+    handGroup.visible = false;
+    if (mobCarLabel) mobCarLabel.textContent = '下车';
+    btnTouchCar?.classList.add('active');
+    audio.playClick(1.3);
+    showSubtitle('🚌 已坐上【河科大校园小白车】！WASD/摇杆飙车云游开元校区，按 [G] 下车！', 4.0);
+  }
+}
+
 function toggleFlashlightAction() {
   if (state.mode !== 'PLAYING') return;
   state.flashlightOn = !state.flashlightOn;
@@ -1619,6 +1779,12 @@ function setupMobileTouchControls() {
     e.stopPropagation();
     if (!('ontouchstart' in window)) handleInteract();
   });
+
+  btnTouchCar?.addEventListener('touchstart', (e) => {
+    e.preventDefault();
+    e.stopPropagation();
+    toggleDriveShuttleCar();
+  }, { passive: false });
 
   btnTouchCam?.addEventListener('touchstart', (e) => {
     e.preventDefault();
@@ -1800,6 +1966,8 @@ window.addEventListener('keydown', (e) => {
     toggleFlashlightAction();
   } else if (e.code === 'KeyV' && state.mode === 'PLAYING') {
     triggerCameraFlashPhoto();
+  } else if (e.code === 'KeyG' && state.mode === 'PLAYING') {
+    toggleDriveShuttleCar();
   } else if (e.code === 'Escape' && state.mode === 'NOTE') {
     closeNote();
   }

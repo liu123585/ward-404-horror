@@ -1,6 +1,6 @@
 import * as THREE from '../vendor/three.module.min.js';
 import { mergeGeometries } from '../vendor/BufferGeometryUtils.js';
-import { createSignMaterial, createHaustBrickMaterial } from './assets.js';
+import { createSignMaterial, createBuildingFacadeMaterial } from './assets.js';
 
 export const WORLD_HALF = 390; // 覆盖完整河南科技大学开元校区真实卫星测绘范围！
 export const KEYPAD_CODE = '1952';
@@ -144,7 +144,9 @@ export class CampusWorld {
     this.interactables = [];
     this.npcEntities = [];
     this.lampCoords = [];
+    this.treeCoords = [];
     this.dynamicLampPool = []; // 8 盏动态跟随玩家最近真实路灯的高亮度 PointLight！
+    this.shuttleCar = null; // GTA 灵魂玩法：可自由驾驶的河科大校园小白车！
     this.cullTimer = 0;
 
     this.breakerBox = null;
@@ -159,6 +161,7 @@ export class CampusWorld {
     this.buildRealOSMGeometry();
     this.buildRealCampusShopsAndSafeHub();
     this.buildRoadsideBrightStreetLamps();
+    this.buildCampusShuttleCar();
     this.buildRealCampusObjectivesAndRelics();
     this.buildDetailedCampusNPCs();
   }
@@ -216,8 +219,10 @@ export class CampusWorld {
    *    - 53 栋真实命名楼宇 -> 屋顶上方挂载高清河科大紫色悬浮地标牌！
    */
   buildRealOSMGeometry() {
-    const redBrickMat = createHaustBrickMaterial('#853c34', '#c9c2b8', 0.14, 0.14);
-    const greyStoneMat = createHaustBrickMaterial('#8c929c', '#c8ccd1', 0.12, 0.12);
+    // 1024px 超清真实大学建筑立面材质（含灰白楼层腰线、竖向壁柱、铝合金窗框与夜间自发光宿舍/教室灯！）
+    const redFacadeMat = createBuildingFacadeMaterial('brick');
+    const stoneFacadeMat = createBuildingFacadeMaterial('stone');
+    const roofMat = new THREE.MeshStandardMaterial({ color: 0x3b3f4a, roughness: 0.9, metalness: 0.05 });
     const roadMat = new THREE.MeshStandardMaterial({ color: 0x353b44, roughness: 0.84, metalness: 0.08 });
     const waterMat = new THREE.MeshStandardMaterial({
       color: 0x1b5c8a,
@@ -227,15 +232,15 @@ export class CampusWorld {
       metalness: 0.7
     });
 
-    const brickGeos = [];
-    const stoneGeos = [];
+    const brickSideGeos = [];
+    const stoneSideGeos = [];
+    const roofGeos = [];
     const roadGeos = [];
     const waterGeos = [];
 
-    // A. 192 栋真实卫星测绘建筑多边形
+    // A. 192 栋真实卫星测绘建筑多边形（顶面与四面窗户立面分离合批，零屋顶穿窗、192栋真楼仅 3 个 Draw Call！）
     for (const b of this.realData.buildings || []) {
       if (!b.pts || b.pts.length < 3) continue;
-      // 计算粗筛 AABB
       let minX = Infinity, maxX = -Infinity, minZ = Infinity, maxZ = -Infinity;
       for (const [x, z] of b.pts) {
         if (x < minX) minX = x;
@@ -243,10 +248,10 @@ export class CampusWorld {
         if (z < minZ) minZ = z;
         if (z > maxZ) maxZ = z;
       }
-      // 跳过刚好压在中心出生点周围 6m 内的异常碎块
-      if (Math.hypot(b.cx - this.spawnPos.x, b.cz - this.spawnPos.z) < 6) continue;
+      if (Math.hypot(b.cx - this.spawnPos.x, b.cz - this.spawnPos.z) < 7) continue;
 
       try {
+        const h = b.h || 13.2;
         const shape = new THREE.Shape();
         shape.moveTo(b.pts[0][0], -b.pts[0][1]);
         for (let i = 1; i < b.pts.length; i++) {
@@ -254,37 +259,51 @@ export class CampusWorld {
         }
         shape.closePath();
 
-        const geo = new THREE.ExtrudeGeometry(shape, { depth: b.h || 13, bevelEnabled: false });
-        geo.rotateX(-Math.PI / 2); // 把 Z 轴高度立起来变成 Y 轴，且 (x, -z) 精确还原回 (x, z)！
-        const nonIdx = geo.index ? geo.toNonIndexed() : geo;
+        // 单独挤出楼体（四面带精确米制 UV 的窗户立面）
+        const extrude = new THREE.ExtrudeGeometry(shape, { depth: h, bevelEnabled: false });
+        extrude.rotateX(-Math.PI / 2);
+        const nonIdx = extrude.index ? extrude.toNonIndexed() : extrude;
         nonIdx.computeVertexNormals();
-        if (b.style === 'stone') stoneGeos.push(nonIdx);
-        else brickGeos.push(nonIdx);
+        if (b.style === 'stone') stoneSideGeos.push(nonIdx);
+        else brickSideGeos.push(nonIdx);
+
+        // 单独盖一层干净的建筑平屋顶（避免屋顶出现窗户贴图！）
+        const cap = new THREE.ShapeGeometry(shape);
+        cap.rotateX(-Math.PI / 2);
+        cap.translate(0, h + 0.04, 0);
+        const capNonIdx = cap.index ? cap.toNonIndexed() : cap;
+        capNonIdx.computeVertexNormals();
+        roofGeos.push(capNonIdx);
 
         this.buildingPolys.push({ minX, maxX, minZ, maxZ, pts: b.pts });
 
-        // 有真实名字的 53 栋河科大楼宇：在屋顶上方挂高清河科大紫色悬浮牌（抬头环顾一眼认出真实校园！）
         if (b.name) {
-          const sp = createNameplateSprite(b.name, '', 'rgba(42, 16, 74, 0.86)', 'rgba(235, 206, 132, 0.92)');
-          sp.position.set(b.cx, (b.h || 13) + 3.2, b.cz);
+          const sp = createNameplateSprite(b.name, '', 'rgba(42, 16, 74, 0.88)', 'rgba(235, 206, 132, 0.94)');
+          sp.position.set(b.cx, h + 3.2, b.cz);
           this.scene.add(sp);
         }
       } catch (_) {}
     }
 
-    if (brickGeos.length > 0) {
-      const merged = mergeGeometries(brickGeos, false);
-      brickGeos.forEach((g) => g.dispose());
-      if (merged) this.scene.add(new THREE.Mesh(merged, redBrickMat));
+    if (brickSideGeos.length > 0) {
+      const merged = mergeGeometries(brickSideGeos, false);
+      brickSideGeos.forEach((g) => g.dispose());
+      if (merged) this.scene.add(new THREE.Mesh(merged, redFacadeMat));
     }
-    if (stoneGeos.length > 0) {
-      const merged = mergeGeometries(stoneGeos, false);
-      stoneGeos.forEach((g) => g.dispose());
-      if (merged) this.scene.add(new THREE.Mesh(merged, greyStoneMat));
+    if (stoneSideGeos.length > 0) {
+      const merged = mergeGeometries(stoneSideGeos, false);
+      stoneSideGeos.forEach((g) => g.dispose());
+      if (merged) this.scene.add(new THREE.Mesh(merged, stoneFacadeMat));
+    }
+    if (roofGeos.length > 0) {
+      const mergedRoof = mergeGeometries(roofGeos, false);
+      roofGeos.forEach((g) => g.dispose());
+      if (mergedRoof) this.scene.add(new THREE.Mesh(mergedRoof, roofMat));
     }
 
-    // B. 437 条真实校园道路折线（按真实经纬度走向铺成柏油路面，并沿道路采样路灯与巡逻点！）
+    // B. 437 条真实校园道路折线（并沿路自动采样 220 盏路灯 + 260 棵郁郁葱葱行道树！）
     let lampAccum = 0;
+    let treeAccum = 0;
     for (const r of this.realData.roads || []) {
       const pts = r.pts;
       if (!pts || pts.length < 2) continue;
@@ -306,19 +325,27 @@ export class CampusWorld {
         const nonIdx = seg.index ? seg.toNonIndexed() : seg;
         roadGeos.push(nonIdx);
 
-        // 沿主干道每 22 米采样一根真实高杆路灯，并记录巡逻路点
+        const nx = -dz / len;
+        const nz = dx / len;
         lampAccum += len;
-        if (r.w >= 2.6 && lampAccum >= 22) {
+        treeAccum += len;
+        if (r.w >= 2.6 && lampAccum >= 20) {
           lampAccum = 0;
-          const nx = -dz / len;
-          const nz = dx / len;
-          const lx = (x1 + x2) / 2 + nx * (halfW + 0.65);
-          const lz = (z1 + z2) / 2 + nz * (halfW + 0.65);
+          const lx = (x1 + x2) / 2 + nx * (halfW + 0.7);
+          const lz = (z1 + z2) / 2 + nz * (halfW + 0.7);
           if (this.lampCoords.length < 220) {
             this.lampCoords.push([lx, lz]);
           }
           if (this.patrolWaypoints.length < 28 && Math.hypot(x1 - this.spawnPos.x, z1 - this.spawnPos.z) > 28) {
             this.patrolWaypoints.push(new THREE.Vector3((x1 + x2) / 2, 0, (z1 + z2) / 2));
+          }
+        }
+        if (r.w >= 2.2 && treeAccum >= 15 && this.treeCoords.length < 260) {
+          treeAccum = 0;
+          const tx = (x1 + x2) / 2 - nx * (halfW + 2.2);
+          const tz = (z1 + z2) / 2 - nz * (halfW + 2.2);
+          if (Math.hypot(tx - this.spawnPos.x, tz - this.spawnPos.z) > 10) {
+            this.treeCoords.push([tx, tz]);
           }
         }
       }
@@ -512,6 +539,110 @@ export class CampusWorld {
       this.scene.add(pl);
       this.dynamicLampPool.push(pl);
     }
+
+    // 批量 InstancedMesh 绘制沿真实校园道路的 260 棵郁郁葱葱法桐/垂柳行道树（仅 2 个 Draw Call！）
+    if (this.treeCoords.length > 0) {
+      const trunkGeo = new THREE.CylinderGeometry(0.14, 0.22, 3.0, 6);
+      const trunkMat = new THREE.MeshStandardMaterial({ color: 0x453528, roughness: 0.92 });
+      const crownGeo = new THREE.DodecahedronGeometry(1.65, 1);
+      const crownMat = new THREE.MeshStandardMaterial({ color: 0x244f32, roughness: 0.86 });
+      const imTrunks = new THREE.InstancedMesh(trunkGeo, trunkMat, this.treeCoords.length);
+      const imCrowns = new THREE.InstancedMesh(crownGeo, crownMat, this.treeCoords.length);
+      this.treeCoords.forEach(([tx, tz], i) => {
+        dummy.position.set(tx, 1.5, tz);
+        dummy.rotation.set(0, i * 0.7, 0);
+        dummy.scale.set(1, 1, 1);
+        dummy.updateMatrix();
+        imTrunks.setMatrixAt(i, dummy.matrix);
+
+        dummy.position.set(tx, 3.9, tz);
+        dummy.scale.set(1.05, 1.2, 1.05);
+        dummy.updateMatrix();
+        imCrowns.setMatrixAt(i, dummy.matrix);
+      });
+      this.scene.add(imTrunks, imCrowns);
+    }
+  }
+
+  /**
+   * 4.5 GTA 灵魂核心载具：「河南科技大学 · 开元校园观光小白车」
+   * 停放在出生点安全岗旁，玩家可随时按 [G] 或 [E] 上车进入 GTA 第三人称追尾视角飙车云游全校！
+   */
+  buildCampusShuttleCar() {
+    const car = new THREE.Group();
+    car.position.set(this.spawnPos.x + 5.2, 0, this.spawnPos.z + 2.5);
+
+    const bodyWhite = new THREE.MeshStandardMaterial({ color: 0xf4f5f7, roughness: 0.35, metalness: 0.25 });
+    const roofPurple = new THREE.MeshStandardMaterial({ color: 0x5b21b6, roughness: 0.4, metalness: 0.3 });
+    const glassMat = new THREE.MeshStandardMaterial({ color: 0x1b2b3d, roughness: 0.15, metalness: 0.85, transparent: true, opacity: 0.72 });
+    const tireMat = new THREE.MeshStandardMaterial({ color: 0x181a1f, roughness: 0.88 });
+    const headLightMat = new THREE.MeshBasicMaterial({ color: 0xfff8d6 });
+    const tailLightMat = new THREE.MeshBasicMaterial({ color: 0xff2a2a });
+
+    const lower = new THREE.Mesh(new THREE.BoxGeometry(1.78, 0.72, 3.8), bodyWhite);
+    lower.position.set(0, 0.66, 0);
+    const frontHood = new THREE.Mesh(new THREE.BoxGeometry(1.74, 0.42, 0.85), bodyWhite);
+    frontHood.position.set(0, 1.08, -1.42);
+    const roof = new THREE.Mesh(new THREE.BoxGeometry(1.82, 0.16, 3.45), roofPurple);
+    roof.position.set(0, 2.12, 0.15);
+    const windshield = new THREE.Mesh(new THREE.BoxGeometry(1.62, 0.82, 0.08), glassMat);
+    windshield.position.set(0, 1.56, -1.06);
+    windshield.rotation.x = 0.22;
+    car.add(lower, frontHood, roof, windshield);
+
+    for (const sx of [-0.82, 0.82]) {
+      for (const sz of [-1.05, 0.25, 1.65]) {
+        const post = new THREE.Mesh(new THREE.BoxGeometry(0.08, 1.15, 0.08), bodyWhite);
+        post.position.set(sx, 1.55, sz);
+        car.add(post);
+      }
+    }
+
+    const busSignMat = createSignMaterial('河科大校园小白车', '开元专线 · [G] 上车飙车云游', '#4c1d95', '#fef3c7');
+    const sideL = new THREE.Mesh(new THREE.PlaneGeometry(2.4, 0.56), busSignMat);
+    sideL.position.set(-0.91, 0.68, 0.1);
+    sideL.rotation.y = -Math.PI / 2;
+    const sideR = sideL.clone();
+    sideR.position.x = 0.91;
+    sideR.rotation.y = Math.PI / 2;
+    car.add(sideL, sideR);
+
+    for (const sx of [-0.62, 0.62]) {
+      const hl = new THREE.Mesh(new THREE.BoxGeometry(0.32, 0.18, 0.08), headLightMat);
+      hl.position.set(sx, 0.88, -1.91);
+      const tl = new THREE.Mesh(new THREE.BoxGeometry(0.3, 0.16, 0.08), tailLightMat);
+      tl.position.set(sx, 0.88, 1.91);
+      car.add(hl, tl);
+    }
+
+    const wheelGeo = new THREE.CylinderGeometry(0.34, 0.34, 0.26, 14);
+    wheelGeo.rotateZ(Math.PI / 2);
+    const wheels = [];
+    for (const [wx, wz] of [[-0.92, -1.25], [0.92, -1.25], [-0.92, 1.25], [0.92, 1.25]]) {
+      const w = new THREE.Mesh(wheelGeo, tireMat);
+      w.position.set(wx, 0.34, wz);
+      car.add(w);
+      wheels.push(w);
+    }
+
+    const plate = createNameplateSprite('河科大校园小白车', '按 [G] 或 [E] 开车畅游全校', 'rgba(76, 29, 149, 0.9)', '#fde68a');
+    plate.position.set(0, 2.85, 0);
+    car.add(plate);
+
+    const hit = new THREE.Mesh(
+      new THREE.BoxGeometry(2.2, 2.2, 4.2),
+      new THREE.MeshBasicMaterial({ transparent: true, opacity: 0, depthWrite: false })
+    );
+    hit.position.y = 1.1;
+    car.add(hit);
+    hit.userData.interactable = {
+      type: 'car',
+      getPrompt: () => '[E / G] 驾驶【河科大校园小白车】（GTA 第三人称自由飙车！）'
+    };
+    this.interactables.push(hit);
+
+    this.scene.add(car);
+    this.shuttleCar = { mesh: car, wheels, yaw: 0, speed: 0 };
   }
 
   /**

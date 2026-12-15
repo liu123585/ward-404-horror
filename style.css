@@ -1053,6 +1053,15 @@ body.is-mobile .tutorial-sub {
   background: rgba(88, 28, 135, 0.78);
 }
 
+.mob-btn-car {
+  right: 84px;
+  bottom: 136px;
+  width: 52px;
+  height: 52px;
+  border-color: rgba(147, 197, 253, 0.78);
+  background: rgba(30, 58, 138, 0.8);
+}
+
 /* 河科大灵视相机拍立得预览卡片（可一键存图发抖音！） */
 .photo-toast {
   position: fixed;
