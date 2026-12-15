@@ -230,16 +230,16 @@ export class CampusWorld {
    *    彻底告别漆黑压抑感，视野清晰通透如真实云游大学校园！
    */
   buildBrightSkyAndGround() {
-    // 柔和明亮的暮色蓝紫渐变天空穹顶（绝不死黑！）
+    // 1. 电影级深夜校园夜空（深邃午夜蓝黑 + 微弱星光 + 压迫感夜雾，衬托高亮度暖黄路灯！）
     const skyCanvas = document.createElement('canvas');
     skyCanvas.width = 32;
     skyCanvas.height = 256;
     const sctx = skyCanvas.getContext('2d');
     const sg = sctx.createLinearGradient(0, 0, 0, 256);
-    sg.addColorStop(0.0, '#1e2b4d'); // 天顶深蓝暮空
-    sg.addColorStop(0.45, '#3b4e7a'); // 清透蓝灰
-    sg.addColorStop(0.75, '#6d628c'); // 柔和暮紫
-    sg.addColorStop(1.0, '#b08682'); // 地平线暖霞晚晴
+    sg.addColorStop(0.0, '#050712');
+    sg.addColorStop(0.55, '#0c1224');
+    sg.addColorStop(0.85, '#191d36');
+    sg.addColorStop(1.0, '#26233d');
     sctx.fillStyle = sg;
     sctx.fillRect(0, 0, 32, 256);
     const skyTex = new THREE.CanvasTexture(skyCanvas);
@@ -250,17 +250,21 @@ export class CampusWorld {
     );
     this.scene.add(skyDome);
 
-    // 明亮通透的校园自然光系统（不用开手电也能看清每一栋红砖教学楼、草坪、琴湖和 NPC！）
-    const hemi = new THREE.HemisphereLight(0xcce0ff, 0x4a5c4e, 1.35);
+    // 高悬午夜冷月
+    const moon = new THREE.Mesh(
+      new THREE.SphereGeometry(3.2, 20, 20),
+      new THREE.MeshBasicMaterial({ color: 0xe6e0ff, fog: false })
+    );
+    moon.position.set(-28, 56, 35);
+    this.scene.add(moon);
+
+    // 真实深夜校园冷月环境底光（暗处有未知恐怖感，但绝非一片死黑，靠高亮度暖黄路灯照亮整条校园大道！）
+    const hemi = new THREE.HemisphereLight(0x3a4d75, 0x161c22, 0.52);
     this.scene.add(hemi);
 
-    const sunLight = new THREE.DirectionalLight(0xffe6cc, 1.45);
-    sunLight.position.set(45, 58, -35);
-    this.scene.add(sunLight);
-
-    const fillDir = new THREE.DirectionalLight(0xa5c8ff, 0.55);
-    fillDir.position.set(-40, 32, 45);
-    this.scene.add(fillDir);
+    const moonDir = new THREE.DirectionalLight(0x88a4d6, 0.38);
+    moonDir.position.set(-28, 56, 35);
+    this.scene.add(moonDir);
 
     // 整片校园绿茵草坪底面 (144m × 144m)
     const grassMat = new THREE.MeshStandardMaterial({ color: 0x3f6b47, roughness: 0.94, metalness: 0.02 });
@@ -861,18 +865,38 @@ export class CampusWorld {
     });
     this.scene.add(imTrunks, imCrowns);
 
-    // 校园暖黄高杆路灯
+    // 校园暖黄高杆路灯（带真实高亮度 PointLight 照明 + 地面暖光光晕，像真实半夜走在河科大校园！）
     const lampPts = [];
-    for (let z = -48; z <= 48; z += 14) {
+    for (let z = -50; z <= 46; z += 14) {
       lampPts.push([-6.2, z], [6.2, z], [-21.5, z], [21.5, z]);
     }
     const poleGeo = new THREE.CylinderGeometry(0.06, 0.09, 5.2, 8);
     const poleMat = new THREE.MeshStandardMaterial({ color: 0x353945, metalness: 0.55, roughness: 0.45 });
-    const bulbGeo = new THREE.SphereGeometry(0.24, 10, 10);
-    const bulbMat = new THREE.MeshBasicMaterial({ color: 0xfff2c2 });
+    const bulbGeo = new THREE.SphereGeometry(0.28, 10, 10);
+    const bulbMat = new THREE.MeshBasicMaterial({ color: 0xfff0b8 });
+
+    // 地面暖黄路灯光晕贴片（让远处每一盏路灯都显得超级明亮真实！）
+    const glowCanvas = document.createElement('canvas');
+    glowCanvas.width = 128;
+    glowCanvas.height = 128;
+    const gctx = glowCanvas.getContext('2d');
+    const gg = gctx.createRadialGradient(64, 64, 4, 64, 64, 62);
+    gg.addColorStop(0, 'rgba(255, 224, 150, 0.46)');
+    gg.addColorStop(0.5, 'rgba(255, 200, 110, 0.16)');
+    gg.addColorStop(1, 'rgba(255, 190, 90, 0)');
+    gctx.fillStyle = gg;
+    gctx.fillRect(0, 0, 128, 128);
+    const glowGeo = new THREE.PlaneGeometry(7.2, 7.2);
+    glowGeo.rotateX(-Math.PI / 2);
+    const glowMat = new THREE.MeshBasicMaterial({
+      map: new THREE.CanvasTexture(glowCanvas),
+      transparent: true,
+      depthWrite: false
+    });
 
     const imPoles = new THREE.InstancedMesh(poleGeo, poleMat, lampPts.length);
     const imBulbs = new THREE.InstancedMesh(bulbGeo, bulbMat, lampPts.length);
+    const imGlows = new THREE.InstancedMesh(glowGeo, glowMat, lampPts.length);
     lampPts.forEach(([x, z], i) => {
       dummy.position.set(x, 2.6, z);
       dummy.rotation.set(0, 0, 0);
@@ -883,8 +907,33 @@ export class CampusWorld {
       dummy.position.set(x, 5.3, z);
       dummy.updateMatrix();
       imBulbs.setMatrixAt(i, dummy.matrix);
+
+      dummy.position.set(x, 0.035, z);
+      dummy.updateMatrix();
+      imGlows.setMatrixAt(i, dummy.matrix);
     });
-    this.scene.add(imPoles, imBulbs);
+    this.scene.add(imPoles, imBulbs, imGlows);
+
+    // 关键校园地标与主干道真实高亮度暖黄 PointLight 路灯池（动态激活离玩家最近的 6 盏，极亮且稳帧！）
+    const realLightSpots = [
+      [0, -52], [0, -40], [0, -24], [0, -6], [0, 11], [0, 26],
+      [-20, -44], [-20, -22], [-20, 8], [-20, 34],
+      [20, -38], [20, -12], [20, 14], [20, 38],
+      [-32, -22], [-32, 8], [-32, 36], [32, -12], [32, 14], [32, 40]
+    ];
+    realLightSpots.forEach(([lx, lz]) => {
+      const pl = new THREE.PointLight(0xffdca0, 42, 24, 1.35);
+      pl.position.set(lx, 5.1, lz);
+      pl.visible = false;
+      this.scene.add(pl);
+      this.ceilingLights.push({
+        light: pl,
+        x: lx,
+        z: lz,
+        baseColor: new THREE.Color(0xffdca0),
+        baseIntensity: 42
+      });
+    });
   }
 
   /**
@@ -1350,7 +1399,7 @@ export class CampusWorld {
 
   update(dt, time, emergencyMode = false, entityNearFactor = 0, focusPos = null) {
     if (!focusPos) return;
-    // 全部 14 位校园 NPC：玩家走近 6m 内自然缓缓转身面向玩家，且呼吸微微起伏
+    // 全部 14 位校园 NPC：玩家走近 6m 内自然缓缓转身面向玩家
     for (const n of this.npcEntities) {
       const dx = focusPos.x - n.x;
       const dz = focusPos.z - n.z;
@@ -1360,6 +1409,34 @@ export class CampusWorld {
       while (diff > Math.PI) diff -= Math.PI * 2;
       while (diff < -Math.PI) diff += Math.PI * 2;
       n.container.rotation.y += diff * Math.min(1, dt * 3.5);
+    }
+
+    // 动态启用离玩家最近的 6 盏高亮度真实路灯（合闸狂暴逃生时切换诡异暗红应急警示光，绝不闪烁！）
+    this.cullTimer -= dt;
+    if (this.cullTimer <= 0 && this.ceilingLights.length > 0) {
+      this.cullTimer = 0.16;
+      const sorted = this.ceilingLights
+        .map((c) => {
+          const dx = c.x - focusPos.x;
+          const dz = c.z - focusPos.z;
+          c._d = dx * dx + dz * dz;
+          return c;
+        })
+        .sort((a, b) => a._d - b._d);
+
+      for (let i = 0; i < sorted.length; i++) {
+        const c = sorted[i];
+        const active = i < 6 && c._d < 38 * 38;
+        c.light.visible = active;
+        if (!active) continue;
+        if (emergencyMode) {
+          c.light.color.setHex(0xd93636);
+          c.light.intensity = c.baseIntensity * 0.88;
+        } else {
+          c.light.color.copy(c.baseColor);
+          c.light.intensity = c.baseIntensity;
+        }
+      }
     }
   }
 }

@@ -260,10 +260,10 @@ renderer.toneMapping = THREE.ACESFilmicToneMapping;
 renderer.toneMappingExposure = 1.32;
 
 const scene = new THREE.Scene();
-scene.background = new THREE.Color(0x2b3a5c);
-scene.fog = new THREE.FogExp2(0x3a4a6e, 0.0085);
+scene.background = new THREE.Color(0x0b1020);
+scene.fog = new THREE.FogExp2(0x11172a, 0.0175);
 
-const camera = new THREE.PerspectiveCamera(68, window.innerWidth / window.innerHeight, 0.05, 180);
+const camera = new THREE.PerspectiveCamera(68, window.innerWidth / window.innerHeight, 0.05, 160);
 scene.add(camera);
 
 // 第一人称手持真实 3D 复古手电筒容器（绑定在摄像机右下角）
@@ -525,10 +525,12 @@ function resetGame() {
     }
   }
 
-  // 玩家出生在正北「开元北大门」内侧安全区，迎面就是大鼎中心广场、校训碑、6层玻璃幕墙开元图书馆与蓝调晚霞晴空！
+  // 玩家出生在正北「开元北大门」内侧安全区，强制重置 camera.rotation.z = 0 彻底杜绝视角倒立！
   player.pos.set(0, 0, -52);
-  player.yaw = Math.PI; // 面朝正南俯瞰整条开元中轴大道
+  player.yaw = Math.PI; // 面朝正南直望大鼎广场、暖黄路灯大道与开元图书馆
   player.pitch = 0;
+  camera.rotation.order = 'YXZ';
+  camera.rotation.set(0, player.yaw, 0);
   player.targetYaw = player.yaw;
   player.targetPitch = 0;
   player.swayYaw = player.yaw;
@@ -938,11 +940,12 @@ function updateScriptedHorrorEvents() {
     renderQuestTracker();
   }
 
-  // 刚走出北大门广场踏入大鼎广场大道时提醒紫金鼎宝巡逻
-  if (!state.events.firstBangTriggered && player.pos.z > -44) {
-    state.events.firstBangTriggered = true;
-    audio.playDistantBang(new THREE.Vector3(17, 0, 10));
-    showSubtitle('你已走出开元北门安全区！可以自由走进各栋学院楼、琴湖拱桥和菁12蜜雪冰城，小心巡逻的紫金鼎宝！', 5.2);
+  // 2. 踏上琴湖拱桥中央时触发 0.35 秒突发紫金残影闪现惊悚演出！
+  if (!state.events.wheelchairTurned && Math.abs(player.pos.x) < 2.5 && Math.abs(player.pos.z - 11) < 2.2) {
+    state.events.wheelchairTurned = true;
+    entity.triggerPhantomFlash(camera);
+    player.cameraShake = 0.45;
+    showSubtitle('湖面雾气中闪过一道紫金黑影……别停下，快穿过琴湖拱桥！', 4.0);
   }
 }
 
@@ -1194,6 +1197,7 @@ function animate(now) {
     camera.rotation.order = 'YXZ';
     camera.rotation.y = player.yaw + shakeYaw;
     camera.rotation.x = player.pitch + shakePitch;
+    camera.rotation.z = 0;
 
     // 2. 第一人称手持 3D 复古手电筒惯性摆动、呼吸起伏与开关压低动画
     player.swayYaw += (player.yaw - player.swayYaw) * Math.min(1, dt * 12);
@@ -1369,9 +1373,10 @@ function animate(now) {
       deathScreen.classList.remove('hidden');
     }
   } else if (state.mode === 'TITLE' && levelMap) {
-    // 标题背景：在蓝调暮色晚霞下缓缓俯瞰开元北大门、大鼎中心广场与宏伟开元图书馆主馆！
-    camera.position.set(Math.sin(elapsed * 0.16) * 8, 5.2, -52 + Math.cos(elapsed * 0.16) * 4);
-    camera.lookAt(0, 3.2, -16);
+    // 标题背景：固定正立视角缓缓俯瞰暖黄路灯照亮的开元大道、大鼎广场与开元图书馆（绝不调用 lookAt 导致 z 轴翻转！）
+    camera.position.set(Math.sin(elapsed * 0.14) * 5.5, 4.4, -52);
+    camera.rotation.order = 'YXZ';
+    camera.rotation.set(-0.08, Math.PI + Math.sin(elapsed * 0.12) * 0.14, 0);
     flashlight.intensity = 0;
     flashFill.intensity = 0;
     levelMap.update(dt, elapsed, false, 0, camera.position);
