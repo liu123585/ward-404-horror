@@ -1201,11 +1201,11 @@ function animate(now) {
       const vx = (moveX * cos + moveZ * sin) * speed * dt;
       const vz = (-moveX * sin + moveZ * cos) * speed * dt;
 
-      // 分轴碰撞滑动，手感丝滑不卡墙
-      if (!levelMap.collides(player.pos.x + vx, player.pos.z, 0.36)) {
+      // 分轴 3D 立体碰撞滑动（支持一楼门墙 + 3D 楼梯 + 二楼教室与玻璃空中连廊！）
+      if (!levelMap.collides3D(player.pos.x + vx, player.pos.y, player.pos.z, 0.36)) {
         player.pos.x += vx;
       }
-      if (!levelMap.collides(player.pos.x, player.pos.z + vz, 0.36)) {
+      if (!levelMap.collides3D(player.pos.x, player.pos.y, player.pos.z + vz, 0.36)) {
         player.pos.z += vz;
       }
 
@@ -1230,6 +1230,10 @@ function animate(now) {
       }
     }
 
+    // 真实 3D 垂直楼层高度平滑过渡（走上楼梯丝滑升至二楼 3.25m 教室与空中连廊！）
+    const targetFloorY = state.isHiding ? 0 : levelMap.getFloorHeightAt(player.pos.x, player.pos.z, player.pos.y);
+    player.pos.y += (targetFloorY - player.pos.y) * Math.min(1, dt * 14);
+
     // 高度平滑过渡（站立 / 静步微压低重心 / 躲柜）
     const targetEye = state.isHiding ? 1.56 : wantSilentWalk ? 1.44 : 1.66;
     player.eyeHeight += (targetEye - player.eyeHeight) * Math.min(1, dt * 10);
@@ -1244,7 +1248,7 @@ function animate(now) {
         state.currentLocker.hidePos.z
       );
     } else {
-      camera.position.set(player.pos.x + bobX, player.eyeHeight + bobY, player.pos.z);
+      camera.position.set(player.pos.x + bobX, player.pos.y + player.eyeHeight + bobY, player.pos.z);
     }
 
     // 丝滑视角插值（指数阻尼跟手零延迟，彻底消除转头阶梯感与微卡顿！）
@@ -1306,7 +1310,7 @@ function animate(now) {
       {
         position: state.isHiding && state.currentLocker ? state.currentLocker.hidePos : player.pos,
         flashlightOn: state.flashlightOn,
-        isHiding: state.isHiding
+        isHiding: state.isHiding || player.pos.y > 1.8
       },
       triggerFatalJumpscare
     );

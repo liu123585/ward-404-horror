@@ -1,6 +1,12 @@
 import * as THREE from '../vendor/three.module.min.js';
 import { mergeGeometries } from '../vendor/BufferGeometryUtils.js';
-import { createSignMaterial, createCampusGuideMaterial, createBloodDecalMaterial } from './assets.js';
+import {
+  createSignMaterial,
+  createCampusGuideMaterial,
+  createHaustBrickMaterial,
+  createBlackboardMaterial,
+  createBloodDecalMaterial
+} from './assets.js';
 
 export const CELL = 2.6;
 export const WALL_H = 3.25;
@@ -215,9 +221,12 @@ export class LevelMap {
     this.breakerBox = null;
     this.exitGate = null;
     this.exitIndicatorMat = null;
+    this.stairRamps = [];
+    this.upperWalkZones = [];
 
     this.buildGeometry();
     this.buildOpenCampusSkyAndLandmarks();
+    this.buildWalkableSecondFloorAndSkybridges();
     this.buildDoors();
     this.buildLockers();
     this.buildLighting();
@@ -375,23 +384,36 @@ export class LevelMap {
       )
     );
 
-    // 2. 在 10 栋真实开元校区建筑屋顶上方立起多层教学楼立面 + 发光楼宇大牌（抬头即见真实校园高楼！）
-    const upperWallMat = new THREE.MeshStandardMaterial({ color: 0x2a2438, roughness: 0.85, metalness: 0.12 });
-    const roofTrimMat = new THREE.MeshStandardMaterial({ color: 0x4c1d95, roughness: 0.55, metalness: 0.35 });
+    // 2. 1:1 复刻现实中河南科技大学开元校区外立面配色与真实高校层高：
+    //    公教/农医教/文科：学院红砖外墙 (#7c3932) + 灰白石材柱廊腰线 (#cbc6bd)
+    //    工科1-6号楼：沉稳灰白石材主立面 (#8c929a) + 学院红砖装饰线
+    //    开元图书馆主馆：6层 21m 宏伟体量 + 灰白石材框架 + 大面积深蓝玻璃幕墙！
+    const redBrickMat = createHaustBrickMaterial('#7c3932', '#bcb6ac', 5, 4);
+    const greyStoneMat = createHaustBrickMaterial('#858b93', '#bfc2c6', 4, 4);
+    const pillarWhiteMat = new THREE.MeshStandardMaterial({ color: 0xc8c4bc, roughness: 0.72, metalness: 0.08 });
+    const libGlassMat = new THREE.MeshStandardMaterial({
+      color: 0x1d3b5c,
+      emissive: 0x0b1a2b,
+      emissiveIntensity: 0.45,
+      roughness: 0.14,
+      metalness: 0.82
+    });
+    const roofTrimMat = new THREE.MeshStandardMaterial({ color: 0x4b1d7a, roughness: 0.55, metalness: 0.32 });
     const winLitMat = new THREE.MeshBasicMaterial({ color: 0xffe4a8 });
-    const winDarkMat = new THREE.MeshStandardMaterial({ color: 0x161b26, roughness: 0.25, metalness: 0.65 });
+    const winDarkMat = new THREE.MeshStandardMaterial({ color: 0x161f2e, roughness: 0.2, metalness: 0.72 });
 
+    // 真实高校层数（含1楼，每层标准 3.25m）：公教5层(16.25m)、图书馆6层(19.5m)、工科5层(16.25m)、农医教4层(13m)
     const bldgHeights = {
-      breaker: { floors: 4, label: '工科4-6号楼', sub: 'GONGKE BLDG 4-6' },
-      archive: { floors: 4, label: '公教3楼 · 嘉园', sub: 'GONGJIAO 3 · JIAYUAN' },
-      ward402: { floors: 4, label: '工科1-3号楼', sub: 'GONGKE BLDG 1-3' },
-      ward401: { floors: 5, label: '开元图书馆 · 公教2-5', sub: 'HAUST LIBRARY & GONGJIAO' },
-      ward403: { floors: 4, label: '工科5号楼 · 典藏', sub: 'GONGKE BLDG 5' },
-      obs: { floors: 3, label: '文科1-2号楼', sub: 'WENKE BLDG 1-2' },
-      sterile: { floors: 4, label: '农医教 · 菁园', sub: 'NONGYI · JINGYUAN' },
-      ward404: { floors: 4, label: '校史馆404 · 乾园', sub: 'MUSEUM 404 · QIANYUAN' },
-      lobby: { floors: 3, label: '公教1楼 · 开元南门', sub: 'GONGJIAO 1 · SAFE HOUSE' },
-      east_bay: { floors: 3, label: '工科6号楼 · 乾园商街', sub: 'GONGKE 6 · QIANYUAN' }
+      breaker: { floors: 4, style: 'gongke', label: '工科4-6号楼', sub: 'GONGKE BLDG 4-6 · 5F' },
+      archive: { floors: 4, style: 'gongjiao', label: '公教3楼 · 嘉园', sub: 'GONGJIAO 3 · 5F' },
+      ward402: { floors: 4, style: 'gongke', open2F: true, label: '工科1-3号楼', sub: 'GONGKE 1-3 · 二楼可入' },
+      ward401: { floors: 5, style: 'library', open2F: true, label: '开元图书馆 · 公教2-5', sub: 'HAUST LIBRARY 6F · 二楼可入' },
+      ward403: { floors: 4, style: 'gongke', open2F: true, label: '工科5号楼 · 典藏', sub: 'GONGKE 5 · 二楼可入' },
+      obs: { floors: 3, style: 'gongjiao', label: '文科1-2号楼', sub: 'WENKE BLDG 1-2 · 4F' },
+      sterile: { floors: 3, style: 'gongjiao', label: '农医教 · 菁园', sub: 'NONGYI TEACHING · 4F' },
+      ward404: { floors: 3, style: 'gongjiao', label: '校史馆404 · 乾园', sub: 'MUSEUM 404 · 4F' },
+      lobby: { floors: 3, style: 'gongjiao', label: '公教1楼 · 开元南门', sub: 'GONGJIAO 1 · SAFE HOUSE' },
+      east_bay: { floors: 3, style: 'gongke', label: '工科6号楼 · 乾园商街', sub: 'GONGKE 6 · 4F' }
     };
 
     const litWinMatrices = [];
@@ -399,19 +421,41 @@ export class LevelMap {
     const dummy = new THREE.Object3D();
 
     ROOMS_META.forEach((r) => {
-      const spec = bldgHeights[r.id] || { floors: 3, label: r.name, sub: 'HAUST KAIYUAN' };
+      const spec = bldgHeights[r.id] || { floors: 3, style: 'gongjiao', label: r.name, sub: 'HAUST KAIYUAN' };
       const bw = (r.x2 - r.x1 + 1) * CELL;
       const bd = (r.z2 - r.z1 + 1) * CELL;
       const cx = ((r.x1 + r.x2 + 1) / 2) * CELL;
       const cz = ((r.z1 + r.z2 + 1) / 2) * CELL;
-      const upperH = spec.floors * 2.4;
 
-      const upperBox = new THREE.Mesh(new THREE.BoxGeometry(bw + 0.2, upperH, bd + 0.2), upperWallMat);
-      upperBox.position.set(cx, WALL_H + upperH / 2, cz);
+      // 若该楼二楼已打通为可自由走进去探索的室内教室，则实心上层建筑体从 3 楼 (y = WALL_H * 2) 开始起建！
+      const startFloorY = spec.open2F ? WALL_H * 2 : WALL_H;
+      const solidFloors = spec.open2F ? Math.max(1, spec.floors - 1) : spec.floors;
+      const upperH = solidFloors * WALL_H;
+      const topY = startFloorY + upperH;
+
+      const facadeMat = spec.style === 'library' ? greyStoneMat : spec.style === 'gongke' ? greyStoneMat : redBrickMat;
+      const upperBox = new THREE.Mesh(new THREE.BoxGeometry(bw + 0.16, upperH, bd + 0.16), facadeMat);
+      upperBox.position.set(cx, startFloorY + upperH / 2, cz);
       campusGroup.add(upperBox);
 
-      const trim = new THREE.Mesh(new THREE.BoxGeometry(bw + 0.55, 0.34, bd + 0.55), roofTrimMat);
-      trim.position.set(cx, WALL_H + upperH + 0.17, cz);
+      // 开元图书馆主馆标志性大面积通透玻璃幕墙
+      if (spec.style === 'library') {
+        const glassFront = new THREE.Mesh(new THREE.PlaneGeometry(bw * 0.78, upperH * 0.84), libGlassMat);
+        glassFront.position.set(cx, startFloorY + upperH / 2, cz + bd / 2 + 0.12);
+        const glassBack = glassFront.clone();
+        glassBack.position.z = cz - bd / 2 - 0.12;
+        glassBack.rotation.y = Math.PI;
+        campusGroup.add(glassFront, glassBack);
+      }
+
+      // 灰白色石材楼层腰线与顶檐（高度还原河科大开元校区红砖配灰白框架建筑美学！）
+      for (let f = 0; f <= solidFloors; f++) {
+        const belt = new THREE.Mesh(new THREE.BoxGeometry(bw + 0.34, 0.22, bd + 0.34), pillarWhiteMat);
+        belt.position.set(cx, startFloorY + f * WALL_H, cz);
+        campusGroup.add(belt);
+      }
+      const trim = new THREE.Mesh(new THREE.BoxGeometry(bw + 0.6, 0.38, bd + 0.6), roofTrimMat);
+      trim.position.set(cx, topY + 0.22, cz);
       campusGroup.add(trim);
 
       // 楼顶面向校园主干道的高清河科大紫色大招牌
@@ -420,29 +464,29 @@ export class LevelMap {
       const faceEast = r.x2 <= 4;
       const faceWest = r.x1 >= 14;
       if (faceEast) {
-        roofSign.position.set(cx + bw / 2 + 0.16, WALL_H + upperH - 1.1, cz);
+        roofSign.position.set(cx + bw / 2 + 0.2, topY - 1.2, cz);
         roofSign.rotation.y = Math.PI / 2;
       } else if (faceWest) {
-        roofSign.position.set(cx - bw / 2 - 0.16, WALL_H + upperH - 1.1, cz);
+        roofSign.position.set(cx - bw / 2 - 0.2, topY - 1.2, cz);
         roofSign.rotation.y = -Math.PI / 2;
       } else {
-        roofSign.position.set(cx, WALL_H + upperH - 1.1, cz + bd / 2 + 0.16);
+        roofSign.position.set(cx, topY - 1.2, cz + bd / 2 + 0.2);
       }
       campusGroup.add(roofSign);
 
-      // 收集所有窗户矩阵，稍后统一用 2 个 InstancedMesh 批量绘制（《罪恶都市》级合批！）
-      for (let f = 0; f < spec.floors; f++) {
-        const wy = WALL_H + 1.2 + f * 2.3;
+      // 收集高层窗户矩阵，统一 InstancedMesh 批量绘制
+      for (let f = 0; f < solidFloors; f++) {
+        const wy = startFloorY + 1.55 + f * WALL_H;
         const winCountZ = Math.max(2, Math.floor(bd / 2.2));
         for (let i = 0; i < winCountZ; i++) {
           const wz = cz - bd / 2 + 1.1 + i * 2.1;
           const sides = faceEast ? [1] : faceWest ? [-1] : [-1, 1];
           for (const s of sides) {
-            dummy.position.set(cx + s * (bw / 2 + 0.13), wy, wz);
+            dummy.position.set(cx + s * (bw / 2 + 0.14), wy, wz);
             dummy.rotation.set(0, s > 0 ? Math.PI / 2 : -Math.PI / 2, 0);
             dummy.scale.set(1, 1, 1);
             dummy.updateMatrix();
-            if ((f + i + r.x1) % 4 === 0) litWinMatrices.push(dummy.matrix.clone());
+            if ((f + i + r.x1) % 3 === 0) litWinMatrices.push(dummy.matrix.clone());
             else darkWinMatrices.push(dummy.matrix.clone());
           }
         }
@@ -565,6 +609,213 @@ export class LevelMap {
     campusGroup.add(imTrunks, imFoliage);
 
     this.scene.add(campusGroup);
+  }
+
+  /**
+   * 1:1 真实可走进去探索的二楼教学楼室内教室 + 河科大标志性「空中风雨连廊 (Skybridge)」+ 实体步进楼梯！
+   * 玩家可从校园大道踏上 3D 楼梯直接走进公教2-5号楼二楼大教室、工科1-3号楼二楼、工科5号楼二楼，
+   * 凭栏俯瞰脚下琴湖月色与一楼巡逻的紫金鼎宝！
+   */
+  buildWalkableSecondFloorAndSkybridges() {
+    const grp = new THREE.Group();
+    const floorMat = this.assets.materials.floorTile || new THREE.MeshStandardMaterial({ color: 0x8e9699, roughness: 0.7 });
+    const bridgeFloorMat = new THREE.MeshStandardMaterial({ color: 0x7b787e, roughness: 0.75 });
+    const glassRailMat = new THREE.MeshStandardMaterial({
+      color: 0xaad4f5,
+      transparent: true,
+      opacity: 0.28,
+      roughness: 0.12,
+      metalness: 0.5,
+      side: THREE.DoubleSide
+    });
+    const metalRailMat = new THREE.MeshStandardMaterial({ color: 0xd0ccd6, metalness: 0.72, roughness: 0.3 });
+    const stairStepMat = new THREE.MeshStandardMaterial({ color: 0x9c9892, roughness: 0.8 });
+    const deskMat = new THREE.MeshStandardMaterial({ color: 0x6e4d32, roughness: 0.72 });
+    const pillarMat = new THREE.MeshStandardMaterial({ color: 0xcbc6bd, roughness: 0.68 });
+
+    const y2 = WALL_H; // 二楼地面精确高度 3.25m
+
+    // 工具：铺设一片二楼可步行平台（带碰撞登记 + 可选玻璃护栏与屋顶）
+    const addUpperDeck = (minX, maxX, minZ, maxZ, { mat = floorMat, roof = true, railN = false, railS = false, railW = false, railE = false } = {}) => {
+      const w = maxX - minX;
+      const d = maxZ - minZ;
+      const cx = (minX + maxX) / 2;
+      const cz = (minZ + maxZ) / 2;
+
+      const slab = new THREE.Mesh(new THREE.BoxGeometry(w, 0.16, d), mat);
+      slab.position.set(cx, y2 - 0.08, cz);
+      grp.add(slab);
+
+      if (roof) {
+        const ceil = new THREE.Mesh(new THREE.BoxGeometry(w, 0.16, d), pillarMat);
+        ceil.position.set(cx, y2 + WALL_H - 0.08, cz);
+        grp.add(ceil);
+      }
+
+      const railH = 1.05;
+      const addRail = (rw, rd, rx, rz) => {
+        const glass = new THREE.Mesh(new THREE.BoxGeometry(rw, railH, rd), glassRailMat);
+        glass.position.set(rx, y2 + railH / 2, rz);
+        const topBar = new THREE.Mesh(new THREE.BoxGeometry(rw + 0.04, 0.06, rd + 0.04), metalRailMat);
+        topBar.position.set(rx, y2 + railH, rz);
+        grp.add(glass, topBar);
+      };
+      if (railN) addRail(w, 0.05, cx, minZ + 0.04);
+      if (railS) addRail(w, 0.05, cx, maxZ - 0.04);
+      if (railW) addRail(0.05, d, minX + 0.04, cz);
+      if (railE) addRail(0.05, d, maxX - 0.04, cz);
+
+      this.upperWalkZones.push({ minX, maxX, minZ, maxZ });
+    };
+
+    // 1. 中央「公教2-5号楼 / 开元图书馆 二楼大教室」(x: 8..10, z: 4..6)
+    const cMinX = 8 * CELL;
+    const cMaxX = 11 * CELL;
+    const cMinZ = 4 * CELL;
+    const cMaxZ = 7 * CELL;
+    addUpperDeck(cMinX, cMaxX, cMinZ, cMaxZ, { mat: floorMat, roof: true, railN: true, railS: true });
+
+    // 二楼教室立柱（四角支撑3楼以上建筑体）
+    for (const px of [cMinX + 0.25, cMaxX - 0.25]) {
+      for (const pz of [cMinZ + 0.25, cMaxZ - 0.25]) {
+        const col = new THREE.Mesh(new THREE.BoxGeometry(0.35, WALL_H, 0.35), pillarMat);
+        col.position.set(px, y2 + WALL_H / 2, pz);
+        grp.add(col);
+      }
+    }
+
+    // 二楼教室正面超大墨绿粉笔黑板（写着河科大真实《高等数学》板书！）
+    const bbMat = createBlackboardMaterial('《高等数学》· 河南科技大学公教2楼201教室', [
+      '1. 洛必达法则：lim f(x)/g(x) = lim f\'(x)/g\'(x)',
+      '2. 泰勒展开：e^x = 1 + x + x²/2! + x³/3! + ...',
+      '3. 开元校区早八考勤提醒：明德博学，日新笃行',
+      '★ 提示：站在空中连廊玻璃窗前可俯瞰琴湖与紫金鼎宝！'
+    ]);
+    const blackboard = new THREE.Mesh(new THREE.PlaneGeometry(4.4, 1.8), bbMat);
+    blackboard.position.set((cMinX + cMaxX) / 2, y2 + 1.75, cMinZ + 0.14);
+    grp.add(blackboard);
+
+    // 教室讲台 + 整齐排布的 2 排课桌（InstancedMesh 合批）
+    const podium = new THREE.Mesh(new THREE.BoxGeometry(1.4, 0.92, 0.65), deskMat);
+    podium.position.set((cMinX + cMaxX) / 2, y2 + 0.46, cMinZ + 1.05);
+    grp.add(podium);
+
+    const deskGeo = new THREE.BoxGeometry(1.25, 0.72, 0.52);
+    const deskIm = new THREE.InstancedMesh(deskGeo, deskMat, 8);
+    const dummy = new THREE.Object3D();
+    let dIdx = 0;
+    for (let row = 0; row < 2; row++) {
+      for (let col = 0; col < 4; col++) {
+        dummy.position.set(cMinX + 1.2 + col * 1.75, y2 + 0.36, cMinZ + 2.8 + row * 1.85);
+        dummy.rotation.set(0, 0, 0);
+        dummy.updateMatrix();
+        deskIm.setMatrixAt(dIdx++, dummy.matrix);
+      }
+    }
+    grp.add(deskIm);
+
+    // 2. 西侧「工科1-3号楼 二楼机电实验室廊」(x: 1..4, z: 5..7)
+    const wMinX = 1 * CELL;
+    const wMaxX = 5 * CELL;
+    const wMinZ = 5 * CELL;
+    const wMaxZ = 8 * CELL;
+    addUpperDeck(wMinX, wMaxX, wMinZ, wMaxZ, { mat: floorMat, roof: true, railN: true, railS: true, railW: true });
+
+    const labBoard = new THREE.Mesh(
+      new THREE.PlaneGeometry(3.8, 1.5),
+      createBlackboardMaterial('工科1-3号楼 · 机电轴承实验中心 (2F)', [
+        '· 洛阳轴承工业基地 · 国家重点学科传承',
+        '· 齿轮传动与精密机械实训室',
+        '· 沿东侧空中连廊可直通公教2-5号楼与工科5号楼'
+      ])
+    );
+    labBoard.position.set((wMinX + wMaxX) / 2, y2 + 1.7, wMinZ + 0.14);
+    grp.add(labBoard);
+
+    // 3. 东侧「工科5号楼 二楼开元图书阅览室」(x: 14..17, z: 5..7)
+    const eMinX = 14 * CELL;
+    const eMaxX = 18 * CELL;
+    const eMinZ = 5 * CELL;
+    const eMaxZ = 8 * CELL;
+    addUpperDeck(eMinX, eMaxX, eMinZ, eMaxZ, { mat: floorMat, roof: true, railN: true, railS: true, railE: true });
+
+    const libBoard = new THREE.Mesh(
+      new THREE.PlaneGeometry(3.8, 1.5),
+      createBlackboardMaterial('工科5号楼 · 开元图书馆二楼阅览区 (2F)', [
+        '· 河南科技大学图书馆（洛阳市科技图书馆）',
+        '· 馆藏文献 380 万余册 · 肇始于 1952',
+        '· 夜间请保持安静，可从空中连廊俯瞰开元校园'
+      ])
+    );
+    libBoard.position.set((eMinX + eMaxX) / 2, y2 + 1.7, eMinZ + 0.14);
+    grp.add(libBoard);
+
+    // 4. 河科大标志性「东西向二楼空中风雨连廊 (Skybridge)」横跨东西主干大道！
+    // 西连廊：连接 工科1-3号楼(5*CELL) <-> 公教2-5号楼(8*CELL)
+    addUpperDeck(5 * CELL, 8 * CELL, 5.45 * CELL, 6.55 * CELL, {
+      mat: bridgeFloorMat,
+      roof: true,
+      railN: true,
+      railS: false // 南侧接楼梯口
+    });
+    // 东连廊：连接 公教2-5号楼(11*CELL) <-> 工科5号楼(14*CELL)
+    addUpperDeck(11 * CELL, 14 * CELL, 5.45 * CELL, 6.55 * CELL, {
+      mat: bridgeFloorMat,
+      roof: true,
+      railN: true,
+      railS: false // 南侧接楼梯口
+    });
+
+    // 5. 建造 2 座真实可步行的宽敞 3D 阶梯楼梯（从一楼大道无缝走上二楼空中连廊！）
+    const buildStaircase = (centerX, zBottom, zTop, width = 1.65) => {
+      const steps = 16;
+      const len = zBottom - zTop; // 玩家从南向北(zBottom -> zTop)上楼
+      const stepH = y2 / steps;
+      const stepD = len / steps;
+
+      for (let i = 0; i < steps; i++) {
+        const h = (i + 1) * stepH;
+        const step = new THREE.Mesh(new THREE.BoxGeometry(width, stepH, stepD + 0.03), stairStepMat);
+        step.position.set(centerX, h - stepH / 2, zBottom - (i + 0.5) * stepD);
+        grp.add(step);
+      }
+
+      // 楼梯两侧倾斜金属扶手
+      const diagLen = Math.hypot(len, y2);
+      const slopeAng = Math.atan2(y2, len);
+      for (const s of [-1, 1]) {
+        const rail = new THREE.Mesh(new THREE.BoxGeometry(0.06, 0.08, diagLen), metalRailMat);
+        rail.position.set(centerX + s * (width / 2), y2 / 2 + 0.95, (zBottom + zTop) / 2);
+        rail.rotation.x = slopeAng;
+        grp.add(rail);
+      }
+
+      // 楼梯口醒目紫色指引牌「↑ 二楼教室 / 空中连廊」
+      const stairSign = new THREE.Mesh(
+        new THREE.PlaneGeometry(1.5, 0.52),
+        createSignMaterial('↑ 二楼教室 · 连廊', 'UPSTAIRS 2F SKYBRIDGE', '#4c1d95', '#fef3c7')
+      );
+      stairSign.position.set(centerX, 2.35, zBottom + 0.08);
+      grp.add(stairSign);
+
+      this.stairRamps.push({
+        minX: centerX - width / 2,
+        maxX: centerX + width / 2,
+        minZ: zTop,
+        maxZ: zBottom,
+        zStart: zBottom,
+        zEnd: zTop,
+        yStart: 0,
+        yEnd: y2
+      });
+    };
+
+    // 西大道主楼梯 (gx=6.4, 从 z=8.15 上到 z=6.55 接西空中连廊)
+    buildStaircase(6.45 * CELL, 8.15 * CELL, 6.55 * CELL, 1.55);
+    // 东大道主楼梯 (gx=12.55, 从 z=8.15 上到 z=6.55 接东空中连廊)
+    buildStaircase(12.55 * CELL, 8.15 * CELL, 6.55 * CELL, 1.55);
+
+    this.scene.add(grp);
   }
 
   buildDoors() {
@@ -1779,6 +2030,58 @@ export class LevelMap {
         }
       }
     }
+  }
+
+  /**
+   * 计算玩家在 (x, z) 处的真实物理地面高度（0m 一楼地面 <-> 3.25m 二楼教室与空中连廊）
+   */
+  getFloorHeightAt(x, z, currentY = 0) {
+    // 1. 若正走在某座 3D 楼梯上，按前后位置丝滑线性插值脚底高度！
+    for (const s of this.stairRamps) {
+      if (x >= s.minX - 0.12 && x <= s.maxX + 0.12 && z >= s.minZ - 0.15 && z <= s.maxZ + 0.15) {
+        const t = THREE.MathUtils.clamp((s.zStart - z) / (s.zStart - s.zEnd), 0, 1);
+        return s.yStart + (s.yEnd - s.yStart) * t;
+      }
+    }
+    // 2. 若玩家已在二楼高度，保持在二楼地板高度 y = WALL_H
+    if (currentY >= WALL_H * 0.6) {
+      for (const z2 of this.upperWalkZones) {
+        if (x >= z2.minX - 0.25 && x <= z2.maxX + 0.25 && z >= z2.minZ - 0.25 && z <= z2.maxZ + 0.25) {
+          return WALL_H;
+        }
+      }
+    }
+    return 0;
+  }
+
+  /**
+   * 3D 立体多层碰撞检测：
+   * - 一楼 (y < 1.8m) 走原有墙体/门/家具碰撞；
+   * - 楼梯与二楼 (y >= 1.8m) 严格限制在二楼室内教室、玻璃护栏空中连廊与楼梯扶手内，绝不穿墙、绝不掉下楼！
+   */
+  collides3D(x, y, z, radius = 0.36) {
+    // 位于楼梯中上段或二楼平台时，检查目标点是否落在二楼可步行区或楼梯范围内
+    if (y >= 1.65) {
+      for (const z2 of this.upperWalkZones) {
+        if (x >= z2.minX + radius && x <= z2.maxX - radius && z >= z2.minZ + radius && z <= z2.maxZ - radius) {
+          return false;
+        }
+      }
+      for (const s of this.stairRamps) {
+        if (x >= s.minX + 0.18 && x <= s.maxX - 0.18 && z >= s.minZ - 0.45 && z <= s.maxZ + 0.35) {
+          return false;
+        }
+      }
+      return true;
+    }
+    // 位于楼梯下半段时，左右受楼梯扶手约束，前后畅通
+    for (const s of this.stairRamps) {
+      if (z >= s.minZ && z <= s.maxZ && x >= s.minX - 0.1 && x <= s.maxX + 0.1) {
+        if (x < s.minX + 0.18 || x > s.maxX - 0.18) return true;
+        return false;
+      }
+    }
+    return this.collides(x, z, radius, false);
   }
 
   collides(x, z, radius = 0.38, ignoreDoors = false) {

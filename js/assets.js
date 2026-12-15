@@ -302,6 +302,97 @@ export function createSignMaterial(text, subText = '', bgColor = '#2b1b42', text
 }
 
 /**
+ * 1:1 复刻河南科技大学开元校区标志性「学院红砖 / 灰白石材」外立面纹理
+ */
+export function createHaustBrickMaterial(baseHex = '#7c3932', mortarHex = '#b9b4aa', repeatX = 4, repeatY = 4) {
+  const canvas = document.createElement('canvas');
+  canvas.width = 512;
+  canvas.height = 512;
+  const ctx = canvas.getContext('2d');
+
+  ctx.fillStyle = mortarHex;
+  ctx.fillRect(0, 0, 512, 512);
+
+  const rows = 16;
+  const cols = 8;
+  const bh = 512 / rows;
+  const bw = 512 / cols;
+  const gap = 3;
+
+  for (let r = 0; r < rows; r++) {
+    const offset = (r % 2) * (bw * 0.5);
+    for (let c = -1; c <= cols; c++) {
+      const shade = 0.88 + Math.random() * 0.22;
+      ctx.fillStyle = baseHex;
+      ctx.fillRect(c * bw + offset + gap * 0.5, r * bh + gap * 0.5, bw - gap, bh - gap);
+      ctx.fillStyle = shade > 1 ? `rgba(255,255,255,${(shade - 1) * 0.24})` : `rgba(0,0,0,${(1 - shade) * 0.35})`;
+      ctx.fillRect(c * bw + offset + gap * 0.5, r * bh + gap * 0.5, bw - gap, bh - gap);
+    }
+  }
+
+  const tex = new THREE.CanvasTexture(canvas);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  tex.wrapS = THREE.RepeatWrapping;
+  tex.wrapT = THREE.RepeatWrapping;
+  tex.repeat.set(repeatX, repeatY);
+  tex.anisotropy = 12;
+  return new THREE.MeshStandardMaterial({ map: tex, roughness: 0.84, metalness: 0.06 });
+}
+
+/**
+ * 生成河科大公教楼/工科楼二楼教室真实墨绿粉笔黑板（带真实大学板书！）
+ */
+export function createBlackboardMaterial(courseTitle, lines = []) {
+  const canvas = document.createElement('canvas');
+  canvas.width = 1024;
+  canvas.height = 512;
+  const ctx = canvas.getContext('2d');
+
+  // 墨绿黑板底色 + 轻微粉笔擦痕
+  const bg = ctx.createLinearGradient(0, 0, 1024, 512);
+  bg.addColorStop(0, '#1a382c');
+  bg.addColorStop(1, '#122920');
+  ctx.fillStyle = bg;
+  ctx.fillRect(0, 0, 1024, 512);
+
+  ctx.fillStyle = 'rgba(255,255,255,0.03)';
+  for (let i = 0; i < 36; i++) {
+    ctx.fillRect(Math.random() * 900, Math.random() * 440, 80 + Math.random() * 140, 22 + Math.random() * 35);
+  }
+
+  // 木质黑板边框
+  ctx.strokeStyle = '#6e4c30';
+  ctx.lineWidth = 18;
+  ctx.strokeRect(9, 9, 1006, 494);
+
+  // 粉笔板书标题
+  ctx.fillStyle = '#f2f0e6';
+  ctx.font = 'bold 42px "Microsoft YaHei", sans-serif';
+  ctx.fillText(courseTitle, 54, 86);
+
+  ctx.strokeStyle = 'rgba(242, 240, 230, 0.55)';
+  ctx.lineWidth = 3;
+  ctx.beginPath();
+  ctx.moveTo(54, 108);
+  ctx.lineTo(960, 108);
+  ctx.stroke();
+
+  // 粉笔正文公式/笔记
+  ctx.font = '30px "Microsoft YaHei", Consolas, sans-serif';
+  let y = 168;
+  lines.forEach((ln, idx) => {
+    ctx.fillStyle = idx === lines.length - 1 ? '#fde68a' : 'rgba(242, 240, 230, 0.9)';
+    ctx.fillText(ln, 62, y);
+    y += 62;
+  });
+
+  const tex = new THREE.CanvasTexture(canvas);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  tex.anisotropy = 8;
+  return new THREE.MeshStandardMaterial({ map: tex, roughness: 0.88, metalness: 0.04 });
+}
+
+/**
  * 生成河南科技大学开元校区官方墙面导览牌（2x 超清 1536×1024，汉字锐利如印刷品）
  */
 export function createCampusGuideMaterial(title, subtitle, sections = []) {
