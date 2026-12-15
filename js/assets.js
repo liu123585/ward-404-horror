@@ -49,6 +49,7 @@ export class AssetManager {
     this.materials = {};
     this.models = {};
     this.gltfRaw = {}; // 保存带 animations 的原始 gltf 数据
+    this.realMapData = null; // 河南科技大学开元校区 OSM 真实卫星测绘数据
     this.maxAnisotropy = Math.min(16, renderer.capabilities.getMaxAnisotropy());
   }
 
@@ -181,6 +182,16 @@ export class AssetManager {
 
     this.materials.baseboard = this.materials.rustMetal.clone();
     this.materials.baseboard.color.setHex(0x3a3734);
+
+    // 加载河南科技大学开元校区 100% 真实卫星测绘矢量数据 (192栋建筑/437条道路/5片琴湖水系/真实蜜雪冰城坐标)
+    try {
+      const mapRes = await fetch('./assets/data/haust_real_map.json');
+      if (mapRes.ok) {
+        this.realMapData = await mapRes.json();
+      }
+    } catch (e) {
+      console.warn('真实校园地图加载失败:', e);
+    }
 
     // 6 并发批量加载全部 3D 模型（公网 CDN 秒级拉完）
     const allModels = [

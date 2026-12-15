@@ -478,8 +478,8 @@ export class StalkerEntity {
   }
 
   reset() {
-    // 开局出生在东南乾园/菁园大道远处 (17, 0, 26)，远离正北开元北大门安全区！
-    this.root.position.set(17, 0, 26);
+    // 开局出生在东侧真实大道远处（远离中心开元安全岗），立刻开始沿真实道路巡逻！
+    this.root.position.set(78, 0, -24);
     this.root.visible = true;
     this.faceLight.intensity = 0;
 
@@ -540,6 +540,9 @@ export class StalkerEntity {
   }
 
   getAllAccessibleWaypoints() {
+    if (this.map?.patrolWaypoints?.length > 0) {
+      return this.map.patrolWaypoints.map((p) => p.clone());
+    }
     return OPEN_CAMPUS_WAYPOINTS.map((p) => p.clone());
   }
 
@@ -623,8 +626,9 @@ export class StalkerEntity {
     const distToPlayer = Math.hypot(pPos.x - pos.x, pPos.z - pos.z);
     if (this.evadeCooldown > 0) this.evadeCooldown -= dt;
 
-    // 开元北大门广场 (z <= -48) 为绝对安全区，紫金鼎宝绝不踏入！
-    const playerInSafeRoom = pPos.z <= -48;
+    // 开元安全值班岗方圆 14m 内为绝对安全区，紫金鼎宝绝不踏入！
+    const sp = this.map?.spawnPos || { x: 12, z: -24 };
+    const playerInSafeRoom = Math.hypot(pPos.x - sp.x, pPos.z - sp.z) <= 14.5;
 
     const playerHiddenInDark = !playerInfo.flashlightOn || playerInfo.isHiding || playerInSafeRoom;
 

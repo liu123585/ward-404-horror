@@ -1,7 +1,7 @@
 import * as THREE from '../vendor/three.module.min.js';
 import { AssetManager } from './assets.js';
 import { HorrorAudio } from './audio.js';
-import { CampusWorld, CAMPUS_LANDMARKS, KEYPAD_CODE } from './campus_world.js';
+import { CampusWorld, KEYPAD_CODE } from './campus_world.js';
 import { StalkerEntity } from './entity.js';
 
 // === DOM 元素 ===
@@ -525,9 +525,10 @@ function resetGame() {
     }
   }
 
-  // 玩家出生在正北「开元北大门」内侧安全区，强制重置 camera.rotation.z = 0 彻底杜绝视角倒立！
-  player.pos.set(0, 0, -52);
-  player.yaw = Math.PI; // 面朝正南直望大鼎广场、暖黄路灯大道与开元图书馆
+  // 玩家出生在中心「开元安全值班岗」前（正立视角绝不倒立！），一眼看到真实路灯大道与四周开元真实楼群！
+  const sp = levelMap?.spawnPos || { x: 12, z: -24 };
+  player.pos.set(sp.x, 0, sp.z);
+  player.yaw = 0;
   player.pitch = 0;
   camera.rotation.order = 'YXZ';
   camera.rotation.set(0, player.yaw, 0);
@@ -949,61 +950,112 @@ function updateScriptedHorrorEvents() {
   }
 }
 
+let realMinimapCache = null;
+
+function ensureRealMinimapCache() {
+  if (realMinimapCache || !levelMap?.realData) return;
+  const SIZE = 1200; // 1200×1200 高清真实卫星地图离屏底图
+  const HALF = SIZE / 2;
+  const MAP_SCALE = 1.42; // 每游戏米对应 1.42px，覆盖完整 840m×840m 开元校区！
+  realMinimapCache = document.createElement('canvas');
+  realMinimapCache.width = SIZE;
+  realMinimapCache.height = SIZE;
+  const c = realMinimapCache.getContext('2d');
+
+  c.fillStyle = '#14201a';
+  c.fillRect(0, 0, SIZE, SIZE);
+
+  const tx = (x) => HALF + x * MAP_SCALE;
+  const tz = (z) => HALF + z * MAP_SCALE;
+
+  // 1. 真实 5 片琴湖水系
+  c.fillStyle = '#1f6fa8';
+  for (const w of levelMap.realData.waters || []) {
+    if (!w.pts || w.pts.length < 3) continue;
+    c.beginPath();
+    c.moveTo(tx(w.pts[0][0]), tz(w.pts[0][1]));
+    for (let i = 1; i < w.pts.length; i++) c.lineTo(tx(w.pts[i][0]), tz(w.pts[i][1]));
+    c.closePath();
+    c.fill();
+  }
+
+  // 2. 真实 437 条校园道路网
+  c.strokeStyle = '#535c6b';
+  c.lineCap = 'round';
+  c.lineJoin = 'round';
+  for (const r of levelMap.realData.roads || []) {
+    if (!r.pts || r.pts.length < 2) continue;
+    c.lineWidth = Math.max(2, (r.w || 2.8) * MAP_SCALE * 0.85);
+    c.beginPath();
+    c.moveTo(tx(r.pts[0][0]), tz(r.pts[0][1]));
+    for (let i = 1; i < r.pts.length; i++) c.lineTo(tx(r.pts[i][0]), tz(r.pts[i][1]));
+    c.stroke();
+  }
+
+  // 3. 真实 192 栋开元建筑多边形轮廓
+  for (const b of levelMap.realData.buildings || []) {
+    if (!b.pts || b.pts.length < 3) continue;
+    c.fillStyle = b.style === 'stone' ? '#6d7a8c' : '#964b42';
+    c.beginPath();
+    c.moveTo(tx(b.pts[0][0]), tz(b.pts[0][1]));
+    for (let i = 1; i < b.pts.length; i++) c.lineTo(tx(b.pts[i][0]), tz(b.pts[i][1]));
+    c.closePath();
+    c.fill();
+    c.strokeStyle = 'rgba(255,255,255,0.22)';
+    c.lineWidth = 1;
+    c.stroke();
+  }
+
+  // 4. 真实蜜雪冰城 / 肯德基红点标记
+  c.fillStyle = '#ff3b47';
+  for (const p of levelMap.realData.pois || []) {
+    c.beginPath();
+    c.arc(tx(p.x), tz(p.z), 5, 0, Math.PI * 2);
+    c.fill();
+  }
+
+  // 5. 53 栋真实命名楼宇高对比度描边字
+  c.font = 'bold 14px "Microsoft YaHei", sans-serif';
+  c.textAlign = 'center';
+  c.textBaseline = 'middle';
+  c.lineWidth = 3;
+  c.strokeStyle = 'rgba(6, 8, 12, 0.95)';
+  c.fillStyle = '#fef3c7';
+  for (const b of levelMap.realData.buildings || []) {
+    if (!b.name) continue;
+    c.strokeText(b.name, tx(b.cx), tz(b.cz));
+    c.fillText(b.name, tx(b.cx), tz(b.cz));
+  }
+}
+
 /**
- * 渲染开放式「河南科技大学开元校区」2x 超清战术导航雷达：
- * - 北方向上固定（顶部 N），玩家居中跟随，清晰标出主干道、湛蓝琴湖与全部真实建筑地标！
+ * 渲染 100% 真实卫星测绘级「河南科技大学开元校区」高清导航雷达！
  */
 function renderMinimap() {
   if (!levelMap || !minimapCtx) return;
+  ensureRealMinimapCache();
   const ctx = minimapCtx;
   const W = minimapCanvas.width;
   const H = minimapCanvas.height;
   const halfW = W / 2;
   const halfH = H / 2;
-  const isMob = mobileState.isMobile;
-  const scale = isMob ? 3.2 : 3.8; // 每米对应的像素
+  const zoom = mobileState.isMobile ? 0.72 : 0.9;
+  const MAP_SCALE = 1.42;
 
-  ctx.fillStyle = '#1b2c23'; // 校园绿地底色
+  ctx.fillStyle = '#14201a';
   ctx.fillRect(0, 0, W, H);
 
-  ctx.save();
-  ctx.translate(halfW - player.pos.x * scale, halfH - player.pos.z * scale);
-
-  // 1. 校园十字与环形柏油大道
-  ctx.fillStyle = '#474f5c';
-  ctx.fillRect(-5 * scale, -58 * scale, 10 * scale, 114 * scale); // 开元中轴大道
-  ctx.fillRect(-45 * scale, -6 * scale, 90 * scale, 8 * scale);   // 日新路
-  ctx.fillRect(-45 * scale, 22 * scale, 90 * scale, 7.5 * scale); // 南环路
-  ctx.fillRect(-20 * scale, -48 * scale, 6.4 * scale, 98 * scale);
-  ctx.fillRect(14 * scale, -48 * scale, 6.4 * scale, 98 * scale);
-
-  // 2. 中央湛蓝「琴湖」与汉白玉桥
-  ctx.fillStyle = '#2680bd';
-  ctx.fillRect(-12 * scale, 3 * scale, 24 * scale, 16 * scale);
-  ctx.fillStyle = '#d8d4cc';
-  ctx.fillRect(-2.2 * scale, 2.5 * scale, 4.4 * scale, 17 * scale);
-
-  // 3. 12 大开元校区真实地标建筑色块与高对比度描边中文名
-  const fontSize = isMob ? 21 : 17;
-  ctx.font = `bold ${fontSize}px "Microsoft YaHei", sans-serif`;
-  ctx.textAlign = 'center';
-  ctx.textBaseline = 'middle';
-  ctx.lineWidth = isMob ? 4 : 3;
-  ctx.strokeStyle = 'rgba(8, 10, 14, 0.95)';
-
-  for (const lm of CAMPUS_LANDMARKS) {
-    const lx = lm.x * scale;
-    const lz = lm.z * scale;
-    ctx.fillStyle = lm.color;
-    ctx.fillRect(lx - 18, lz - 12, 36, 24);
-    ctx.fillStyle = '#ffffff';
-    ctx.strokeText(lm.name, lx, lz);
-    ctx.fillText(lm.name, lx, lz);
+  if (realMinimapCache) {
+    const cx = realMinimapCache.width / 2 + player.pos.x * MAP_SCALE;
+    const cz = realMinimapCache.height / 2 + player.pos.z * MAP_SCALE;
+    ctx.save();
+    ctx.translate(halfW, halfH);
+    ctx.scale(zoom, zoom);
+    ctx.drawImage(realMinimapCache, -cx, -cz);
+    ctx.restore();
   }
 
-  ctx.restore();
-
-  // 4. 中心玩家方向箭头 + 视野扇形
+  // 中心玩家方向箭头 + 视野扇形
   const dirX = -Math.sin(player.yaw);
   const dirZ = -Math.cos(player.yaw);
   const angle = Math.atan2(dirZ, dirX);
@@ -1012,7 +1064,7 @@ function renderMinimap() {
   ctx.translate(halfW, halfH);
   ctx.beginPath();
   ctx.moveTo(0, 0);
-  ctx.arc(0, 0, isMob ? 54 : 62, angle - 0.52, angle + 0.52);
+  ctx.arc(0, 0, mobileState.isMobile ? 52 : 62, angle - 0.52, angle + 0.52);
   ctx.closePath();
   ctx.fillStyle = 'rgba(255, 245, 200, 0.28)';
   ctx.fill();
@@ -1131,7 +1183,7 @@ function animate(now) {
       moveZ /= len;
 
       const relicBoost = 1 + state.relics * 0.05;
-      const speed = (isSprinting ? 5.15 : isSilentWalking ? 2.15 : 3.05) * relicBoost;
+      const speed = (isSprinting ? 8.4 : isSilentWalking ? 2.6 : 4.8) * relicBoost;
       const sin = Math.sin(player.yaw);
       const cos = Math.cos(player.yaw);
       const vx = (moveX * cos + moveZ * sin) * speed * dt;
@@ -1373,10 +1425,11 @@ function animate(now) {
       deathScreen.classList.remove('hidden');
     }
   } else if (state.mode === 'TITLE' && levelMap) {
-    // 标题背景：固定正立视角缓缓俯瞰暖黄路灯照亮的开元大道、大鼎广场与开元图书馆（绝不调用 lookAt 导致 z 轴翻转！）
-    camera.position.set(Math.sin(elapsed * 0.14) * 5.5, 4.4, -52);
+    // 标题背景：在真实卫星开元校区中心大道上空缓缓巡航俯瞰暖黄路灯与 192 栋真实楼宇（严禁 Z 轴翻转！）
+    const sp = levelMap.spawnPos || { x: 12, z: -24 };
+    camera.position.set(sp.x + Math.sin(elapsed * 0.14) * 8, 9.5, sp.z + 18);
     camera.rotation.order = 'YXZ';
-    camera.rotation.set(-0.08, Math.PI + Math.sin(elapsed * 0.12) * 0.14, 0);
+    camera.rotation.set(-0.18, Math.sin(elapsed * 0.12) * 0.25, 0);
     flashlight.intensity = 0;
     flashFill.intensity = 0;
     levelMap.update(dt, elapsed, false, 0, camera.position);
