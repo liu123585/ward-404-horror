@@ -49,7 +49,7 @@ export function gateway(w) {
       for (let i = 0; i < 3; i++) {
         let x = s * (23.3 + i * 3.6);
         box(g, 0x777d7c, x, 7.4, f * 3.04, 1.4, 14.7, 0.1);
-        for (let j = 0; j < 52; j++) box(g, stone, x, 0.23 + j * 0.28, f * 3.14, 1.36, 0.2, 0.2);
+        for (let j = 1; j < 52; j++) box(g, stone, x, 0.23 + j * 0.28, f * 3.14, 1.36, 0.2, 0.2);
       }
       for (let i = 0; i < 6; i++) {
         const x = s * (14.9 + i * 3.34);
@@ -72,8 +72,6 @@ export function gateway(w) {
       box(g, stone, x, h - 1, 0, 0.7, 0.7, 5.6);
       w.block(x, 0, 0.9, 5);
     }
-    booth(g, 11.8 * s, 1);
-    w.block(11.8 * s, 1, 3.4, 4.5);
     for (let j = 0; j < 11; j++) {
       let x = s * (34.6 + j * 2.5),
         z = -0.5 - j * 1.12;
@@ -89,17 +87,6 @@ export function gateway(w) {
       for (let a of [-1, 1]) box(g, 0xc6cacf, x, 0.55, 0.45, 0.07, 1.25, 0.07).rotation.z = a * 0.5;
     }
     w.block(0, 0.45, 11.8, 0.2);
-    for (let j = 0; j < 5; j++) {
-      let x = s * (6.3 + j * 1.45);
-      cyl(g, metal, x, 0.41, -3.6, 0.1, 0.82);
-      cyl(g, 0xffd056, x, 0.67, -3.6, 0.108, 0.112);
-      if (j === 0 || j === 4) w.block(x, -3.6, 0.2, 0.2);
-    }
-    for (let j = 0; j < 5; j++) {
-      const x = s * (15.6 + j * 2.3);
-      cyl(g, 0xe96537, x, 0.33, -8, 0.24, 0.6).scale.set(0.19, 0.63, 0.19);
-      cyl(g, pale, x, 0.4, -8, 0.2, 0.13);
-    }
   }
   granite(g, 0, 18.2, 0, 68, 6.2, 6);
   box(g, trim, 0, 21.36, 0, 68.3, 0.14, 6.24);
@@ -143,30 +130,35 @@ export function library(w) {
       p.fillRect(j * 32, 0, 2, 512);
     }
   });
-  box(g, blue, -9, 13, 5, 110, 26, 108);
-  w.block(-151, 118, 110, 108);
   function wing(x, z, a, len) {
     const b = group(g, x, 0, z, a);
-    box(b, glass, 0, 12, 0, len, 24, 4);
+    box(
+      b,
+      new T.MeshLambertMaterial({ color: 0x75bad1, transparent: true, opacity: 0.28, depthWrite: false }),
+      0,
+      14.5,
+      0,
+      len,
+      19,
+      0.15,
+    );
     for (let j = 0; j < 5; j++) {
       box(b, pale, 0, j * 4.65 + 4.44, -2.1, len + 1, 0.95, 1.45);
       for (let k = -len / 2; k < len / 2; k += 2) box(b, trim, k, j * 4.65 + 2, -2.11, 0.08, 4, 0.17);
     }
     for (let k = -len / 2; k <= len / 2; k += 4)
-      box(b, stone, k, 11.9, -2.5, k % 12 === 0 ? 1.1 : 0.62, 23.8, 1.4);
+      if (x !== -19 || Math.abs(k) > 4) box(b, stone, k, 11.9, -2.5, k % 12 === 0 ? 1.1 : 0.62, 23.8, 1.4);
     box(b, pale, 0, 23.7, -2.55, len + 2, 1.2, 1.75);
   }
   wing(-19, -60, 0, 96);
   wing(64, 16, -Math.PI / 2, 88);
   wing(-64, 0, Math.PI / 2, 120);
   wing(0, 60, Math.PI, 128);
-  w.block(-161, 53, 96, 6);
+
   w.block(-78, 129, 6, 88);
   w.block(-206, 113, 6, 122);
   w.block(-142, 173, 130, 6);
   for (let y of [5, 10, 15, 20, 25]) {
-    box(g, pale, -15, y, 0, 102, 0.52, 122);
-    box(g, pale, 51, y, 15, 30, 0.52, 92);
     cyl(g, blue, 52, y - 2.5, -48, 13.5, 4.98, 64);
     cyl(g, metal, 52, y, -48, 13.86, 0.52, 64);
     cyl(g, pale, 52, y + 0.3, -48, 13.92, 0.15, 64);
@@ -178,7 +170,7 @@ export function library(w) {
   }
   for (let i = -60; i <= 60; i += 12)
     for (let s of [-1, 1]) {
-      if (i < 38 || s === 1) box(g, pale, i, 14, s * 59, 1, 28, 1);
+      if ((i < 38 || s === 1) && i !== -24) box(g, pale, i, 14, s * 59, 1, 28, 1);
       if (i > -36 || s === -1) box(g, pale, s * 63, 14, i, 1, 28, 1);
     }
   for (let i = 0; i < 6; i++)
@@ -191,7 +183,7 @@ export function library(w) {
   for (let z = -28; z < 60; z += 4) box(g, trim, 63.1, 26, z, 0.36, 2, 0.34);
   for (let x = -60; x < 63; x += 4) box(g, trim, x, 26, -59, 0.36, 2, 0.34);
   box(g, pale, 0, 27.45, 0, 141, 0.38, 136);
-  for (let k = 0; k < 12; k++) box(g, stone, 16, 0.09 * k, -70 + k * 0.7, 23, 0.18, 1.1);
+
   sign(g, '图 书 馆', 0, 6, -63.3, 14, 3.8, '#ffeaad', '#524538', Math.PI, script);
   bake(g);
 }
@@ -256,7 +248,7 @@ export function arch(w) {
   const r = (b[0] - a[0]) * 0.5,
     deck = group(w.scene, x, 0, z);
   const h = (t) => 0.057 + 2.75 * Math.max(0, 1 - (t * t) / (r * r));
-  w.bridgeHeight = (px, pz) => (Math.abs(pz - z) < 2.55 && Math.abs(px - x) < r ? h(px - x) - 0.05 : 0);
+
   for (let i = -24; i < 24; i++) {
     const u = (i * r) / 24,
       v = ((i + 1) * r) / 24,
@@ -289,49 +281,4 @@ export function arch(w) {
   }
   bake(deck);
   w.chunks.push([deck, x, z, 370]);
-  const willow = new T.Group(),
-    sprigs = canopy();
-  for (let j = 0; j < 10; j++) {
-    const a = j * 0.628,
-      dx = Math.cos(a),
-      dz = Math.sin(a);
-    rod(willow, 0x6e604a, [0, 2.8, 0], [dx * 2.7, 5.8, dz * 2.7], 0.11);
-    for (let k = 0; k < 10; k++) {
-      let t = a + k * 0.035,
-        u = Math.cos(t),
-        v = Math.sin(t),
-        R = 2.1 + rnd() * 1.8;
-      const col = [0x91af40, 0x7f9c39, 0x669044][k % 3];
-      const start = [u * R, 5.2 + rnd() * 1.3, v * R];
-      rod(willow, col, [u * 1.2, 6.2, v * 1.2], start, 0.036);
-      const leaves = put(
-        willow,
-        new T.PlaneGeometry(),
-        sprigs,
-        u * R,
-        start[1] - 1.6,
-        v * R,
-        0.43 + rnd() * 0.72,
-        3 + rnd() * 2.7,
-      );
-      leaves.rotation.set(0.15, t + 0.5, 0, 'YXZ');
-      if (k % 3 === 0)
-        put(willow, new T.PlaneGeometry(), sprigs, u * R * 0.7, 5.95, v * R * 0.7, 4.3, 3.4).rotation.y = t;
-      const blade = put(willow, new T.CylinderGeometry(0.026, 0.009, 1, 4), col, u * R, 0, v * R);
-      const len = 1.1 + rnd() * 2.75;
-      blade.scale.y = len;
-      blade.position.y = start[1] - len / 2;
-    }
-  }
-  cyl(willow, 0x695642, 0, 1.98, 0, 0.32, 4);
-  cyl(willow, 0xddd8c9, 0, 0.67, 0, 0.33, 1.34);
-  bake(willow);
-  for (let q of [-1, 1])
-    for (let j of [-3, -2, 1, 2]) {
-      const m = willow.clone();
-      m.position.set(x + q * 11, 0, z + j * 10);
-      m.rotation.y = j;
-      m.scale.setScalar(0.9 + rnd() * 0.28);
-      w.scene.add(m);
-    }
 }

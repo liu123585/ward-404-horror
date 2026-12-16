@@ -3,19 +3,34 @@ import { mergeGeometries } from '../vendor/BufferGeometryUtils.js';
 export { T };
 export const TAU = Math.PI * 2,
   clamp = T.MathUtils.clamp;
+export const isIOS =
+  /iPad|iPhone|iPod/.test(navigator.userAgent) ||
+  (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+export const isMobile =
+  isIOS ||
+  matchMedia('(pointer:coarse)').matches ||
+  (navigator.maxTouchPoints > 0 && /Android|Mobile|HarmonyOS/i.test(navigator.userAgent));
 let seed = 1952;
 export function rnd() {
   seed = (Math.imul(1664525, seed) + 1013904223) >>> 0;
   return seed / 4294967296;
 }
 export function canvas(w, h, draw) {
+  const maxDim = isIOS ? 384 : isMobile ? 512 : 4096;
+  const scale = Math.min(1, maxDim / Math.max(w, h, 1));
+  const rw = Math.max(16, Math.round(w * scale)),
+    rh = Math.max(16, Math.round(h * scale));
   const c = document.createElement('canvas');
-  c.width = w;
-  c.height = h;
-  draw(c.getContext('2d'), w, h);
+  c.width = rw;
+  c.height = rh;
+  draw(c.getContext('2d'), rw, rh);
   const t = new T.CanvasTexture(c);
   t.colorSpace = T.SRGBColorSpace;
-  t.anisotropy = 8;
+  t.anisotropy = isMobile ? 1 : 8;
+  if (isIOS) {
+    t.generateMipmaps = false;
+    t.minFilter = T.LinearFilter;
+  }
   t.wrapS = t.wrapT = T.RepeatWrapping;
   return t;
 }
@@ -26,7 +41,8 @@ export function mat(c) {
   return mats.get(c);
 }
 export function surface(base, dx = 0, dy = 0, grain = 14, stagger = false) {
-  return canvas(512, 512, (g, w, h) => {
+  const sz = isMobile ? 256 : 512;
+  return canvas(sz, sz, (g, w, h) => {
     g.fillStyle = base;
     g.fillRect(0, 0, w, h);
     if (dx)
@@ -77,19 +93,21 @@ export function rod(g, c, a, b, r) {
   const v = new T.Vector3(...a),
     u = new T.Vector3(...b),
     mid = v.clone().lerp(u, 0.5);
-  const m = cyl(g, c, mid.x, mid.y, mid.z, r, v.distanceTo(u));
+  const m = cyl(g, c, mid.x, mid.y, mid.z, r, v.distanceTo(u), 5);
   m.quaternion.setFromUnitVectors(new T.Vector3(0, 1, 0), u.sub(v).normalize());
   return m;
 }
 export function tile(g, c, x, y, z, w, d, repeat = 1, angle = 0) {
-  const geo = flat.clone(),
+  const geo =
+      Math.max(w, d) > 8 ? new T.PlaneGeometry(1, 1, Math.ceil(w / 3), Math.ceil(d / 3)) : flat.clone(),
     uv = geo.attributes.uv;
-  for (let i = 0; i < 4; i++) uv.setXY(i, (uv.getX(i) * w) / repeat, (uv.getY(i) * d) / repeat);
+  for (let i = 0; i < uv.count; i++) uv.setXY(i, (uv.getX(i) * w) / repeat, (uv.getY(i) * d) / repeat);
   const m = put(g, geo, c, x, y, z, w, d, 1);
   m.rotation.set(-Math.PI / 2, angle, 0, 'YXZ');
   m.castShadow = false;
   return m;
 }
+const labels = new Map();
 export function sign(
   g,
   s,
@@ -104,40 +122,59 @@ export function sign(
   font = 'Microsoft YaHei, sans-serif',
   weight = 700,
 ) {
-  const tex = canvas(Math.min(4096, Math.round((256 * w) / h)), 256, (p, W, H) => {
-    if (bg) {
-      p.fillStyle = bg;
-      p.fillRect(0, 0, W, H);
-    }
-    p.fillStyle = fg;
-    p.textAlign = 'center';
-    p.textBaseline = 'middle';
-    p.font = weight + ' ' + Math.min(190, W / (s.length + 0.4)) + 'px ' + font;
-    p.fillText(s, W / 2, H * 0.53, W * 0.96);
-  });
-  const material = new T.MeshBasicMaterial({ map: tex, transparent: !bg, alphaTest: 0.1, depthWrite: !!bg });
+  let id = [s, fg, bg, font, w, h].join('|'),
+    material = labels.get(id);
+  if (!material) {
+    const H0 = isIOS ? (bg ? 64 : 112) : bg ? 96 : 256;
+    const maxW = isIOS ? 512 : bg ? 1536 : 4096;
+    const tex = canvas(Math.min(maxW, Math.round((H0 * w) / h)), H0, (p, W, H) => {
+      if (bg) {
+        p.fillStyle = bg;
+        p.fillRect(0, 0, W, H);
+      }
+      p.fillStyle = fg;
+      p.textAlign = 'center';
+      p.textBaseline = 'middle';
+      p.font = weight + ' ' + Math.min(H * 0.75, W / (s.length + 0.4)) + 'px ' + font;
+      p.fillText(s, W / 2, H * 0.53, W * 0.96);
+    });
+    material = new T.MeshBasicMaterial({ map: tex, transparent: !bg, alphaTest: 0.1, depthWrite: !!bg });
+    labels.set(id, material);
+  }
   const m = put(g, flat, material, x, y, z, w, h);
   m.rotation.y = rot;
   m.receiveShadow = false;
   return m;
 }
 // Bake meshes in a local coordinate frame. Keep small movable groups independent.
+const paint = new T.MeshLambertMaterial({ vertexColors: true });
 export function bake(root) {
   root.updateWorldMatrix(true, true);
   const inverse = root.matrixWorld.clone().invert(),
     batches = new Map();
   root.traverse((m) => {
     if (!m.isMesh) return;
-    const key = m.material.uuid + Number(m.castShadow);
-    if (!batches.has(key)) batches.set(key, { m, geos: [] });
+    const solid =
+      m.material.isMeshLambertMaterial &&
+      !m.material.map &&
+      !m.material.transparent &&
+      !m.material.vertexColors;
+    const key = (solid ? paint : m.material).uuid + Number(m.castShadow);
+    if (!batches.has(key)) batches.set(key, { m, solid, geos: [] });
     let geo = m.geometry.index ? m.geometry.toNonIndexed() : m.geometry.clone();
+    if (solid) {
+      let rgb = new Float32Array(geo.attributes.position.count * 3);
+      for (let j = 0; j < rgb.length; j += 3) m.material.color.toArray(rgb, j);
+      geo.setAttribute('color', new T.BufferAttribute(rgb, 3));
+      geo.deleteAttribute('uv');
+    }
     geo.applyMatrix4(new T.Matrix4().multiplyMatrices(inverse, m.matrixWorld));
     batches.get(key).geos.push(geo);
   });
   root.clear();
-  for (const { m, geos } of batches.values()) {
+  for (const { m, solid, geos } of batches.values()) {
     const geo = mergeGeometries(geos, false);
-    const out = new T.Mesh(geo, m.material);
+    const out = new T.Mesh(geo, solid ? paint : m.material);
     out.castShadow = m.castShadow;
     out.receiveShadow = m.receiveShadow;
     root.add(out);
@@ -202,7 +239,7 @@ export function sky(scene, low) {
   scene.add(dome);
   scene.add(new T.HemisphereLight(0xe5f1ff, 0xf2dec4, 1.65));
   const sun = new T.DirectionalLight(0xfff0cd, 2.04);
-  sun.castShadow = true;
+  sun.castShadow = !isIOS;
   sun.shadow.mapSize.setScalar(low ? 1024 : 2048);
   Object.assign(sun.shadow.camera, { left: -62, right: 62, top: 62, bottom: -62, near: 1, far: 265 });
   sun.shadow.normalBias = 0.045;

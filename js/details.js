@@ -9,7 +9,7 @@ function planter() {
   box(g, rim, 0, 0.5, 0, 6.7, 0.16, 1.87);
   box(g, green, 0, 0.72, 0, 6.35, 0.4, 1.57);
   const bud = new T.IcosahedronGeometry(1, 0);
-  for (let i = 0; i < 140; i++) {
+  for (let i = 0; i < 72; i++) {
     const x = rnd() * 6.24 - 3.12,
       z = rnd() * 1.42 - 0.71;
     put(g, bud, i % 2 ? 0x5e913e : green, x, 0.94, z, 0.24, 0.14 + rnd() * 0.23, 0.23);
@@ -101,12 +101,6 @@ export function details(w) {
       plants.push([x + 34 * s, z - 18]);
       rests.push([x + 26 * s, z - 19]);
     }
-    for (let k = -3; k <= 3; k++) {
-      box(frame, 0x839897, x + k, 1.98, z - 11.07, 0.068, 3.8, 0.11);
-      box(frame, 0xe7e9db, x + k + 0.19, 1.35, z - 11.18, 0.046, 0.68, 0.05);
-    }
-    box(frame, iron, x, 3.44, z - 11.08, 7, 0.11, 0.14);
-    sign(frame, b.name, x, 3.55, z - 15.54, 6, 0.91, '#f7e4bc', '#334545');
   }
   for (const [x, z, text] of [
     [-23, 31, '开元图书馆  →'],
@@ -121,8 +115,22 @@ export function details(w) {
     sign(frame, '河南科技大学', x, 1.82, z - 0.08, 3.06, 0.48, '#fff', '#105956');
   }
   for (let [x, z, a = 0, k = 1] of plants)
-    w.block(x, z, k * (1.5 + 4.8 * Math.abs(Math.cos(a))), k * (1.5 + 4.8 * Math.abs(Math.sin(a))));
-  instances(w.scene, planter(), plants);
+    w.steps.push([
+      x,
+      z,
+      k * (0.9 + 2.4 * Math.abs(Math.cos(a))),
+      k * (0.9 + 2.4 * Math.abs(Math.sin(a))),
+      0.95 * k,
+    ]);
+  for (let pt of [...plants, ...rests]) pt[4] = w.land(pt[0], pt[1]);
+  const proto = planter();
+  for (let j = -1; j < 7; j++) {
+    let g = group(w.scene);
+    let points = plants.filter((p) => Math.floor(p[1] / 100) === j);
+    if (points.length) instances(g, proto, points);
+    w.chunks.push([g, 0, 50 + 100 * j, 195]);
+  }
   instances(w.scene, bench(), rests);
   bake(frame);
+  w.drape(frame);
 }

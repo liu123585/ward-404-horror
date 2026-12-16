@@ -1,25 +1,40 @@
 import { T, TAU, box, cyl, rod, tile, put, group, bake, canvas, surface, instances, rnd } from './kit.js';
-const bark = 0x776150,
-  white = 0xd7d6cb;
+const loader = new T.TextureLoader(),
+  tex = (name) => loader.load('./assets/textures/' + name + '.jpg');
+const bark = tex('plane-bark'),
+  white = 0xd7d6cb,
+  leaf = tex('Diffuse'),
+  alpha = tex('Alpha');
+leaf.colorSpace = bark.colorSpace = T.SRGBColorSpace;
+const clock = { value: 0 };
 export function canopy() {
-  const texture = canvas(512, 512, (p) => {
-    for (let i = 0; i < 180; i++) {
-      const a = rnd() * TAU,
-        r = Math.sqrt(rnd()) * 194,
-        x = 256 + Math.cos(a) * r,
-        y = 260 + Math.sin(a) * r;
-      const l = 22 + (512 - y) * 0.067 + rnd() * 11;
-      for (let j = 0; j < 51; j++) {
-        const u = x + rnd() * 85 - 42,
-          v = y + rnd() * 86 - 43;
-        p.fillStyle = 'hsl(' + (79 + rnd() * 31) + ' 49% ' + (l + (y - v) * 0.28 + rnd() * 11 - 9) + '%)';
-        p.beginPath();
-        p.ellipse(u, v, 4 + rnd() * 9, 3 + rnd() * 4, rnd() * TAU, 0, TAU);
-        p.fill();
-      }
-    }
+  let m = new T.MeshLambertMaterial({
+    map: leaf,
+    alphaMap: alpha,
+    side: T.DoubleSide,
+    alphaTest: 0.29,
+    alphaToCoverage: true,
+    color: 0xcef893,
   });
-  return new T.MeshLambertMaterial({ map: texture, alphaTest: 0.43, side: T.DoubleSide });
+  m.onBeforeCompile = (s) => {
+    s.uniforms.wind = clock;
+    s.fragmentShader = s.fragmentShader.replace(
+      '#include <alphamap_fragment>',
+      `vec2 q = vAlphaMapUv - 0.5;
+      vec2 foliageUv = fract(2.9 * vAlphaMapUv);
+      float detail = texture2D(alphaMap, foliageUv).g;
+      float edge = length(q) + .035*sin(q.x*46.)*cos(q.y*39.);
+      diffuseColor.a *= detail * (1. - smoothstep(.35,.495,edge));
+      diffuseColor.rgb *= vec3(.76,1.14,.82) * (0.8 + .35 * detail);`
+    );
+    s.vertexShader =
+      'uniform float wind;\n' +
+      s.vertexShader.replace(
+        '#include <begin_vertex>',
+        '#include <begin_vertex>\n transformed.x+=sin(wind*1.6+instanceMatrix[3].x+position.y*.63)*.024*position.y;',
+      );
+  };
+  return m;
 }
 function tree() {
   const g = new T.Group();
@@ -39,8 +54,8 @@ function tree() {
       x = i === 4 ? 0 : Math.sin(a) * 2.05,
       z = i === 4 ? 0 : Math.cos(a) * 2.05;
     for (let j = 0; j < 3; j++) {
-      const m = put(g, new T.PlaneGeometry(), leaves, x, i === 4 ? 9.25 : 6.85 + i * 0.26, z, 6.25, 5.1);
-      m.rotation.set(j === 2 ? -1.27 : 0.18, a + j * 1.57, 0, 'YXZ');
+      const m = put(g, new T.PlaneGeometry(), leaves, x, i === 4 ? 9.25 : 6.85 + i * 0.26, z, 7.14, 6.2);
+      m.rotation.set(j === 2 ? -1.27 : 0.18, a + j * 1.57, (i * 3 + j) * 2.4, 'YXZ');
     }
   }
   return bake(g);
@@ -66,19 +81,37 @@ export function foliage(w, treeSites, lightSites) {
   const t = tree(),
     l = lamp(),
     b = new T.Group();
-  const geo = new T.IcosahedronGeometry(1, 1);
-  for (let j = 0; j < 3; j++)
-    put(b, geo, [0x507832, 0x7c9f32, 0x406c34][j], j * 0.71, 0.43, j * 0.26, 0.95, 0.64, 0.84);
+  const geo = new T.PlaneGeometry();
+  const leaves = canopy();
+  for (let j = 0; j < 3; j++) put(b, geo, leaves, 0, 0.52, 0, 2.7, 1.45).rotation.y = j * 1.05;
   bake(b);
+  const willow = new T.Group();
+  cyl(willow, bark, 0, 2, 0, 0.28, 4, 8);
+  for (let i = 0; i < 12; i++) {
+    let a = i * 2.4,
+      x = 3 * Math.sin(a),
+      z = 3 * Math.cos(a);
+    rod(willow, bark, [0, 2.6, 0], [x, 6, z], 0.102);
+    put(willow, geo, leaves, x * 0.65, 6, z * 0.65, 4, 3).rotation.y = a;
+    for (let j = 0; j < 3; j++) put(willow, geo, leaves, x + j * 0.4, 4, z, 1.35, 5.6).rotation.y = a + j;
+  }
+  bake(willow);
+  w.anim.push((x, z, t) => (clock.value = t));
   const chunks = new Map();
   const add = (id, site) => {
     let [x, z] = site,
       k = Math.floor(x / 115) + ':' + Math.floor(z / 115);
-    if (!chunks.has(k)) chunks.set(k, [[], [], []]);
+    if (!chunks.has(k)) chunks.set(k, [[], [], [], []]);
+    site[4] = w.land(x, z);
     chunks.get(k)[id].push(site);
   };
   for (const [x, z] of treeSites) {
-    add(0, [x, z, rnd() * TAU, (Math.abs(x) < 23 && z > 32 ? 1.16 : 0.82) + rnd() * 0.39]);
+    add(w.waters.some((r) => r.pts.some(([u, v]) => Math.abs(u - x) + Math.abs(v - z) < 18)) ? 3 : 0, [
+      x,
+      z,
+      rnd() * TAU,
+      (Math.abs(x) < 23 && z > 32 ? 1.16 : 0.82) + rnd() * 0.39,
+    ]);
     if (rnd() < 0.6) add(2, [x, z, rnd() * TAU, 0.7 + rnd() * 0.5]);
   }
   for (const p of lightSites) add(1, p);
@@ -86,9 +119,18 @@ export function foliage(w, treeSites, lightSites) {
     const [x, z] = key.split(':').map(Number),
       g = group(w.scene);
     sites.forEach((ls, i) => {
-      if (ls.length) instances(g, [t, l, b][i], ls);
+      if (ls.length) instances(g, [t, l, b, willow][i], ls);
     });
-    w.chunks.push([g, x * 115 + 57, z * 115 + 57, 307]);
+    let far = group(w.scene),
+      low = new T.Group();
+    cyl(low, bark, 0, 2.5, 0, 0.26, 5, 4);
+    for (let j = 0; j < 2; j++) put(low, geo, leaves, 0, 7.4, 0, 8.5, 7.7).rotation.set(0, j * 1.57, j * 2.3);
+    instances(far, low, [...sites[0], ...sites[3]]);
+    w.anim.push((u, v) => {
+      let d = Math.hypot(u - x * 115 - 57, v - z * 115 - 57);
+      g.visible = d < 166;
+      far.visible = d >= 166 && d < 345;
+    });
   }
 }
 export function roads(w) {
@@ -110,6 +152,11 @@ export function roads(w) {
       (Math.abs(x) < 21 && z < 310) ||
       (z < 17 && Math.abs(x) < 68) ||
       (z < 209 && z > 10 && x > -224 && x < -47) ||
+      w.lake(x, z) != null ||
+      w.zones.some((q) => Math.abs(x - q.x) < q.a + 3 && Math.abs(z - q.z) < q.b + 6) ||
+      w.garages.some(([u, v]) => Math.abs(x - u) < 23 && Math.abs(z - v - 30) < 39) ||
+      w.gates.some(([u, v]) => Math.abs(x - u) < 19 && Math.abs(z - v) < 23) ||
+      (Math.abs(x + 525) < 28 && z < 170) ||
       w.solid(x, z, 0.38)
     )
       return false;
@@ -183,7 +230,7 @@ export function roads(w) {
       b = chunk(0, z);
     box(b, 0xd3cabb, 0, 0.19, z, 14, 0.34, 24);
     box(b, bed, 0, 0.53, z, 13.45, 0.53, 23.5);
-    w.block(0, z, 14, 24);
+    w.steps.push([0, z, 7, 12, 0.82]);
     const buds = new T.IcosahedronGeometry(1, 0);
     for (let i = 0; i < 700; i++) {
       const px = (rnd() - 0.5) * 12.95,
@@ -239,10 +286,12 @@ export function roads(w) {
   for (const [key, g] of chunks) {
     const [x, z] = key.split(':').map(Number);
     bake(g);
+    w.drape(g);
     w.chunks.push([g, x * 165, z * 165, 435]);
   }
   const proto = new T.Group();
   box(proto, 0xffd995, 0, 0.052, 0, 0.14, 0.009, 3.1).castShadow = false;
+  for (let pt of marks) pt[4] = w.land(pt[0], pt[1]);
   instances(w.scene, proto, marks);
   const stripe = new T.Group();
   box(stripe, 0xf0eee3, 0, 0.053, 0, 0.4, 0.01, 3.4).castShadow = false;

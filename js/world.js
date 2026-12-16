@@ -1,3 +1,6 @@
+import { terrain } from './terrain.js';
+import { buildHall, vertical, linkGap } from './halls.js';
+import { district } from './district.js';
 import { T, box, cyl, rod, put, tile, sign, group, bake, canvas, mat, surface, rnd, clamp } from './kit.js';
 import { details } from './details.js';
 import { roads } from './landscape.js';
@@ -107,7 +110,7 @@ const names = [
   '综合教学楼',
 ];
 export class Campus {
-  constructor(scene, d) {
+  constructor(scene, d, dem) {
     this.scene = scene;
     this.chunks = [];
     this.blocks = [];
@@ -121,12 +124,44 @@ export class Campus {
     this.buildings = d.buildings.map((b) => ({
       ...b,
       pts: b.pts.map(project),
-      name: b.name.replace(/^工科(\d)$/, '工科$1号楼').replace(/^([菁乾]园\d+)$/, '$1号楼'),
+      name: (b.name.startsWith('肿')
+        ? '河南科技大学第一附属医院（开元院区）'
+        : b.name === '食堂'
+          ? '乾园食堂'
+          : b.name
+      )
+        .replace(/^工科(\d)$/, '工科$1号楼')
+        .replace(/^([菁乾]园\d+)$/, '$1号楼'),
       c: project([b.cx, b.cz]),
     }));
+    this.linkGap = linkGap;
+    this.routes = [];
+    this.props = [];
+    this.zones = [];
+    this.steps = [];
+    this.doors = [];
+    this.anim = [];
+    this.wanted = 0;
+    for (let [i, n] of [
+      [45, 4],
+      [46, 5],
+      [53, 8],
+    ])
+      this.buildings[i].name = '嘉园' + n + '号楼';
+    this.buildings.push({
+      name: '嘉园7号楼',
+      c: [-684, 428],
+      h: 20,
+      pts: [
+        [-738, 417],
+        [-630, 417],
+        [-630, 439],
+        [-738, 439],
+      ],
+      estimatedDorm: true,
+    });
+    terrain(this, dem);
     this.water();
-    const ground = surface('#88ad57', 0, 0, 42);
-    tile(scene, ground, 0, -0.054, 740, 3500, 3500, 5);
     this.build();
     gateway(this);
     library(this);
@@ -135,7 +170,17 @@ export class Campus {
     this.bridge();
     this.shops(d.pois);
     details(this);
+    district(this);
+    vertical(this);
     roads(this);
+    this.cells = new Map();
+    for (let b of this.blocks)
+      for (let x = Math.floor((b[0] - 1) / 24); x <= Math.floor((b[2] + 1) / 24); x++)
+        for (let z = Math.floor((b[1] - 1) / 24); z <= Math.floor((b[3] + 1) / 24); z++) {
+          let k = x + z * 128;
+          if (!this.cells.has(k)) this.cells.set(k, []);
+          this.cells.get(k).push(b);
+        }
   }
   block(x, z, w, d) {
     this.blocks.push([x - w / 2, z - d / 2, x + w / 2, z + d / 2]);
@@ -150,9 +195,29 @@ export class Campus {
         segmentDistance(x, z, a, b, c, d) < w + r,
     );
   }
-  solid(x, z, r = 0.38, ignoreWater = false) {
-    if (x < -1030 || x > 900 || z < -100 || z > 1680) return true;
-    for (const [a, b, c, d, p] of this.blocks)
+  solid(x, z, r = 0.38, ignoreWater = false, y = -100) {
+    if (
+      y > 3.4 &&
+      linkGap(x, z) &&
+      this.zones.some(
+        (q) => q.n.startsWith('公教') && Math.abs(x - q.x) < q.a + 1 && Math.abs(z - q.z) < q.b + 1,
+      )
+    )
+      return false;
+    const L = this.lift;
+    if (L && Math.abs(x - L.x) < 2.65 + r && Math.abs(z - L.z) < 2.67 + r) {
+      if (
+        Math.abs(x - L.x) > 2.38 - r ||
+        z > L.z + 2.34 - r ||
+        ((Math.abs(L.y - y) > 0.4 || L.open < 0.8) && z < L.z - 2.1)
+      )
+        return true;
+    }
+
+    if (x < -1030 || x > 900 || z < -303 || z > 1680) return true;
+    for (const [a, b, c, d, p] of this.cells && r <= 1
+      ? this.cells.get(Math.floor(x / 24) + 128 * Math.floor(z / 24)) || []
+      : this.blocks)
       if (
         x + r > a &&
         x - r < c &&
@@ -166,14 +231,6 @@ export class Campus {
           inside(p, x, z - r))
       )
         return true;
-    if (!ignoreWater && this.bridgeHeight?.(x, z) > 0) return false;
-    if (
-      !ignoreWater &&
-      this.waters.some((w) => inside(w.pts, x, z)) &&
-      !(Math.abs(x) < 19 && z > 211 && z < 331) &&
-      !this.onRoad(x, z)
-    )
-      return true;
     return false;
   }
   water() {
@@ -190,7 +247,8 @@ export class Campus {
     for (const w of this.waters) {
       const geom = new T.ShapeGeometry(new T.Shape(w.pts.map(([x, z]) => new T.Vector2(x, -z))));
       geom.rotateX(-Math.PI / 2);
-      put(this.scene, geom, map, 0, -0.006, 0);
+      let lake = put(this.scene, geom, map, 0, w.pts[0][1] > 900 ? 1.6 : -1.65, 0);
+      lake.castShadow = false;
     }
   }
   bridge() {
@@ -222,9 +280,12 @@ export class Campus {
         iz = Math.round(z / 190),
         key = ix + ':' + iz;
       if (!groups.has(key)) groups.set(key, group(this.scene));
-      const g = groups.get(key);
-      shell(g, b);
-      this.blocks.push([...bounds(b.pts), b.pts]);
+      const g = group(groups.get(key), 0, b.level, 0);
+      if (b.name && !/医院|茶水|浴池/.test(b.name)) buildHall(this, b);
+      else {
+        shell(g, b);
+        this.blocks.push([...bounds(b.pts), b.pts]);
+      }
       if (b.name) {
         const match = b.name.match(/工科(\d)/);
         const [a, f, c] = bounds(b.pts);
@@ -272,29 +333,10 @@ export class Campus {
       ].map(([a, b]) => [x + a, z + b]);
       const b = { pts, name, c: [x, z], h: 21, style: 'brick', estimated: true };
       this.buildings.push(b);
-      shell(g, b);
-      this.block(x, z, 86, 20);
-      for (let s of [-1, 1]) {
-        for (let k = -40; k <= 40; k += 8) box(g, stone, x + k, 10.5, z + s * 11, 0.95, 21, 1.28);
-        for (let k of [4.1, 11, 18.1, 21.4]) box(g, stone, x, k, z + s * 11, 88, 0.56, 1.9);
-        box(g, 0x3a5161, x, 2, z + s * 10.45, 8, 4, 0.8);
-        box(g, stone, x, 4.22, z + s * 12, 14, 0.55, 7);
-      }
-      sign(g, name, x, 19.6, z - 12, 14, 2.1, '#fff7ed', '#813d33');
-      if (i === 5) sign(g, names[1], x, 5.9, z - 12, 19, 1.7);
+      b.rect = [x - 43, z - 10, x + 43, z + 10];
+      b.level = this.land(x, z);
+      buildHall(this, b);
     });
-    for (const [x, z, len, a] of [
-      [-156.5, 660, 28, 0],
-      [-100, 692, 45, Math.PI / 2],
-      [-247, 690, 41, Math.PI / 2],
-    ]) {
-      let h = group(g, x, 0, z, a);
-      box(h, 0x79a6b8, 0, 9, 0, len, 3.8, 5);
-      for (let s of [-1, 1]) box(h, stone, 0, 9 + s * 2, 0, len, 0.42, 5.6);
-      for (let i = -len / 2; i < len / 2; i += 2) box(h, 0xc4c2bc, i, 9, 0, 0.13, 4, 5.16);
-    }
-    bake(g);
-    this.chunks.push([g, -90, 710, 720]);
   }
   shops(pois) {
     const g = group(this.scene);
@@ -312,16 +354,46 @@ export class Campus {
         color = i === 6 ? '#126fbd' : i === 5 ? '#007267' : '#c12326';
       // OSM POIs often lie inside the restaurant. Place the till on the reachable side.
       while (this.solid(x, z, 5, true) && z > 400) z -= 2;
-      box(g, 0xf2e7cf, x, 1.9, z, 9, 3.8, 5);
-      box(g, 0x24424b, x, 1.65, z - 2.54, 8.7, 2.92, 0.1);
-      for (let j = -4; j <= 4; j += 2) box(g, 0xdfd7c8, x + j, 1.7, z - 2.66, 0.11, 3, 0.12);
+      if (i === 1 || i === 6) {
+        box(g, 0xf9eddb, x, 1.9, z + 2.48, 9, 3.8, 0.12);
+        box(g, 0xfff7e7, x, 3.73, z, 9, 0.14, 5);
+        for (let s of [-1, 1]) {
+          box(g, 0xf9eddb, x + s * 4.45, 1.9, z, 0.16, 3.8, 5);
+          this.block(x + s * 4.45, z, 0.16, 5);
+        }
+        this.block(x, z + 2.48, 9, 0.14);
+        if (i === 6) {
+          for (let k = 0; k < 4; k++) {
+            box(g, 0x2d4858, x, 0.48 + k * 0.61, z + 1.45, 8, 0.09, 1.2);
+            for (let j = -5; j <= 5; j++) {
+              box(g, j % 2 ? 0xc1935f : 0xe7b87d, x + j * 0.68, 0.77 + k * 0.61, z + 1.43, 0.61, 0.46, 0.82);
+              box(g, 0xfffbf2, x + j * 0.68, 0.76 + k * 0.61, z + 1, 0.32, 0.17, 0.03);
+            }
+          }
+          sign(g, '出示取件码', x, 3, z + 1, 3, 0.48);
+        } else {
+          box(g, 0xaab6bd, x + 2, 1, z + 1.68, 1.55, 2, 1.22);
+          sign(g, '制冰机', x + 2, 1.71, z + 1, 1.28, 0.39);
+          box(g, 0x303f4a, x + 1, 0.99, z - 2.32, 0.75, 0.57, 0.18);
+          sign(g, '冰鲜柠檬水    4元', x - 2, 2.5, z + 1.38, 3.7, 0.88, '#ba3138', '#fff6dc');
+          cyl(g, 0xf8d53d, x - 4.8, 1, z - 3, 0.69, 0.14).rotation.x = Math.PI / 2;
+          sign(g, '柠檬同学', x - 4.8, 0.44, z - 3.1, 1.5, 0.46, 'white', '#d12b33');
+          for (let s of [-1, 1])
+            cyl(g, 0x312e30, x - 4.8 + s * 0.22, 1.07, z - 3.09, 0.068, 0.08).rotation.x = Math.PI / 2;
+        }
+      } else {
+        box(g, 0xf2e7cf, x, 1.9, z, 9, 3.8, 5);
+        box(g, 0x24424b, x, 1.65, z - 2.54, 8.7, 2.92, 0.1);
+        for (let j = -4; j <= 4; j += 2) box(g, 0xdfd7c8, x + j, 1.7, z - 2.66, 0.11, 3, 0.12);
+      }
       box(g, color, x, 3.54, z - 2.85, 9.4, 1.13, 0.92);
       sign(g, name, x, 3.52, z - 3.33, 7, 1, 'white', color);
       for (let k = 0; k < 18; k++)
         box(g, k % 2 ? 0xfff4df : color, x - 4.25 + k * 0.5, 2.74, z - 3.34, 0.5, 0.08, 1.68).rotation.x =
           -0.22;
       box(g, paleColor, x, 0.57, z - 2.96, 6.8, 1.14, 0.78);
-      this.block(x, z, 9, 6.3);
+      if (i === 1 || i === 6) this.block(x, z - 2.96, 6.8, 0.78);
+      else this.block(x, z, 9, 6.3);
       this.stops.push({
         x,
         z: z - 4.6,
@@ -332,10 +404,17 @@ export class Campus {
       });
     });
     bake(g);
+    this.drape(g);
   }
   update(x, z, t) {
+    for (let fn of this.anim) fn(x, z, t);
+    this.ripple.offset.y = Math.sin(t * 0.7) * 0.013;
     this.ripple.offset.x = t * 0.015;
-    for (let [g, a, b, r] of this.chunks) g.visible = Math.abs(a - x) < r && Math.abs(b - z) < r;
+    for (let [g, a, b, r] of this.chunks)
+      g.visible =
+        (g.userData.floor == null || Math.abs(g.userData.floor - this.eye) < 4.6) &&
+        Math.abs(a - x) < r &&
+        Math.abs(b - z) < r;
   }
 }
 const paleColor = 0xf5eee5;

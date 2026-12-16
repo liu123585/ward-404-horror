@@ -36,7 +36,7 @@ export function enable() {
   motor.connect(motorGain).connect(bus);
   motor.start();
 }
-function tone(f, to, t, d, v) {
+export function tone(f, to, t, d, v) {
   if (!ctx) return;
   const o = ctx.createOscillator(),
     g = ctx.createGain(),
@@ -67,4 +67,63 @@ export function travel(active, ride, distance, speed) {
       tone(140, 65, 0, 0.082, 0.068);
     }
   }
+}
+
+let serial = 0;
+let voiceMap = null;
+let voicePromise = null;
+let currentVoice = null;
+const audioCache = new Map();
+
+function loadVoices() {
+  if (voiceMap) return Promise.resolve(voiceMap);
+  if (!voicePromise) {
+    voicePromise = fetch('./assets/audio/npc/voices.json')
+      .then((r) => (r.ok ? r.json() : {}))
+      .then((m) => (voiceMap = m || {}))
+      .catch(() => (voiceMap = {}));
+  }
+  return voicePromise;
+}
+loadVoices();
+
+export function speak(text, k = 0) {
+  const id = ++serial;
+  if (currentVoice) {
+    try {
+      currentVoice.pause();
+      currentVoice.currentTime = 0;
+    } catch {}
+    currentVoice = null;
+  }
+  function backup() {
+    if (serial !== id) return;
+    for (let i = 0; i < 6; i++) {
+      let f = 220 + (k % 4) * 42 + [0, 50, 82, 30, 0][i % 5];
+      tone(f, f * 0.92, i * 0.085, 0.095, 0.075);
+    }
+  }
+  loadVoices().then((map) => {
+    if (serial !== id) return;
+    const url = map && map[text];
+    if (!url) {
+      backup();
+      return;
+    }
+    try {
+      let a = audioCache.get(url);
+      if (!a) {
+        a = new Audio(url);
+        a.preload = 'auto';
+        audioCache.set(url, a);
+      }
+      a.currentTime = 0;
+      a.volume = 0.92;
+      currentVoice = a;
+      const p = a.play();
+      if (p && p.catch) p.catch(() => backup());
+    } catch {
+      backup();
+    }
+  });
 }

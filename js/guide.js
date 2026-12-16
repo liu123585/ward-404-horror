@@ -74,7 +74,9 @@ export function guide(w, points) {
       let x = r + (X(q.x, q.z) - cx) * u,
         y = r + (Z(q.x, q.z) - cz) * u;
       if (x < 0 || x > size || y < 0 || y > size || (!zoomed && Math.hypot(x - r, y - r) > r - 10)) continue;
-      const name = q.name.replace('进入', '').replace('河南科技大学', '').split(' · ')[0],
+      const name = q.name.includes('第一附属医院')
+          ? q.name
+          : q.name.replace('进入', '').replace('河南科技大学', '').split(' · ')[0],
         len = p.measureText(name).width;
       if (q.mark || points.includes(q)) {
         p.fillStyle = q.done ? '#547874' : '#cd582c';

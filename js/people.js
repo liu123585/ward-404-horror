@@ -77,8 +77,11 @@ export function person(parent, model, height = 1.76) {
   bake(helmet);
   const shade = tile(root, shadow, 0, 0.025, 0, 1.06, 0.78, 1);
   shade.geometry.attributes.uv.copy(new T.PlaneGeometry().attributes.uv);
-  function pose(t = 0, ride = false, moving = false) {
+  function pose(t = 0, ride = false, moving = false, act = {}, now = 0) {
     body.position.y = bindY + (ride ? -0.113 : moving ? -0.023 * Math.abs(Math.sin(t)) : 0);
+    body.position.y += moving ? 0 : Math.sin(now * 3) * 0.007;
+    body.rotation.x = act.swim ? 1.12 : 0;
+    if (act.swim) body.position.y += 0.48;
     for (const l of limbs) {
       let s = l.side,
         k = moving ? Math.sin(t) * s : 0;
@@ -92,6 +95,37 @@ export function person(parent, model, height = 1.76) {
         l.elbow(-0.1 * s, -1, 0.3 - k * 0.43);
         l.thigh(0.07 * s, -1, k * 0.55);
         l.knee(0.02 * s, -1, k * 0.48 - Math.max(0, s * Math.cos(t)) * (moving ? 0.52 : 0));
+      }
+      if (act.swim) {
+        l.arm(s * 0.76, Math.cos(t) * 0.6, Math.sin(t) * s);
+        l.elbow(-s * 0.4, -0.42, Math.sin(t) * s);
+        l.thigh(0.1 * s, -0.22, -1);
+        l.knee(0, k * 0.48, -1);
+      } else if (act.air) {
+        l.thigh(0.12 * s, -0.66, s * 0.68);
+        l.knee(0, -1, -0.7);
+        l.arm(s, -0.2, 0.15);
+      } else if (act.punch) {
+        let j = act.punch;
+        if (act.combo === 2 && s > 0) {
+          l.thigh(0.12, -1 + j, j);
+          l.knee(0, -1 + j, j);
+        } else if ((act.combo === 0 ? 1 : -1) === s) {
+          l.arm(s * 0.2, -1 + j, j);
+          l.elbow(act.combo === 1 ? 0.7 : 0, -0.45 + j * 0.45, 1);
+        }
+      } else if (now - act.down < 0.64) {
+        l.arm(s * 0.8, -0.74, 0);
+        l.elbow(-s * 0.82, -0.26, 0.35);
+      } else if (act.talk > now || act.flee > now) {
+        if (s > 0 || act.line % 2 || act.flee > now) {
+          l.arm(s * 0.62, -0.46, 0.8);
+          l.elbow(
+            s * 0.35,
+            act.flee > now ? 1 : act.line % 3 === 0 ? -0.18 : 0.48 + Math.sin(now * 6) * 0.65,
+            0.62,
+          );
+        }
       }
       l.ankle(0, -0.43, 1);
     }
@@ -207,6 +241,11 @@ export function walkers(w, models, low) {
   add(26, -8, 9, 0, 1);
   for (let s of [-1, 1]) for (let i = 0; i < 17; i++) add(s * 17.75, 30 + i * 32, 0, 9);
   for (let i = 0; i < 8; i++) add(-57 - i * 12, 32, 6, 0);
+  for (let [x, z] of w.gates) {
+    add(x + 5, z + 5, 0, 0);
+    Object.assign(people.at(-1), { guard: true, name: '校园保安' });
+  }
+  for (let q of w.routes) add(q.x + 4, q.z, 2, 0);
   for (let spot of w.stops) add(spot.x - 3, spot.z - 2, 0, 0);
   for (const [x, z] of [
     [0, 595],
@@ -251,26 +290,30 @@ export function walkers(w, models, low) {
     [-680, 720],
     [359, 615],
   ]) {
-    const rack = group(w.scene, x, 0, z);
+    const rack = group(w.scene, x, w.land(x, z), z);
     for (let i = -2; i <= 2; i++) {
       const bikeModel = bike(rack);
       bikeModel.root.position.set(i * 0.98, 0.056, 0);
       bikeModel.root.rotation.y = -0.46;
+      if (!i) {
+        w.scene.attach(bikeModel.root);
+        w.props.push(bikeModel.root);
+      }
     }
     bake(rack);
     w.chunks.push([rack, x, z, 104]);
   }
   let next = 0,
     nearby = [];
-  return (player, t) => {
+  return (player, t, dt) => {
     for (let { s, cycle, rider } of cyclists) {
       const z = s === 1 ? 557 - ((t * 5.1 + 415) % 533) : 24 + ((t * 4.7 + 23) % 533),
         x = s * 13.8;
       const show = Math.hypot(x - player.x, z - player.z) < 68;
       cycle.root.visible = rider.root.visible = show;
       if (show) {
-        cycle.root.position.set(x, 0.058, z);
-        rider.root.position.set(x, 0.058, z + s * 0.21);
+        cycle.root.position.set(x, 0.058 + w.bridgeHeight(x, z), z);
+        rider.root.position.set(x, 0.058 + w.bridgeHeight(x, z), z + s * 0.21);
         cycle.root.rotation.y = rider.root.rotation.y = s > 0 ? Math.PI : 0;
         for (let wheel of cycle.wheels) wheel.rotation.x = t * 16;
       }
@@ -296,17 +339,42 @@ export function walkers(w, models, low) {
       const l = Math.hypot(p.dx, p.dz),
         u = ((t * 1.31) / (l || 1) + p.k * 1.51) % 4,
         f = u < 2 ? 1 : -1;
-      const x = p.x + (1 - Math.abs(u - 2)) * p.dx,
+      let x = p.x + (1 - Math.abs(u - 2)) * p.dx,
         z = p.z + (1 - Math.abs(u - 2)) * p.dz;
-      if (w.solid(x, z)) {
+      if (p.talk > t || p.down > t || p.flee > t) {
+        if (p.flee > t && p.down <= t) {
+          let angle = Math.atan2(p.fx - player.x, p.fz - player.z),
+            a = p.fx + dt * 4 * Math.sin(angle),
+            b = p.fz + dt * 4 * Math.cos(angle);
+          if (!w.solid(a, b) && w.lake(a, b) == null) {
+            p.fx = a;
+            p.fz = b;
+          }
+        }
+        let f = clamp((p.down - t - 1.64) / 0.36, 0, 1);
+        x = p.fx + (p.originX != null && p.down > t ? (p.originX - p.fx) * f * f : 0);
+        z = p.fz + (p.originZ != null && p.down > t ? (p.originZ - p.fz) * f * f : 0);
+        p.x = x;
+        p.z = z;
+        p.dx = p.dz = 0;
+      }
+      if (w.solid(x, z) || (w.lake(x, z) != null && w.deck(x, z) == null)) {
         a.root.visible = false;
         continue;
       }
       a.root.visible = true;
       a.root.position.set(x, 0.051 + w.bridgeHeight(x, z), z);
-      a.root.rotation.y = l ? Math.atan2(f * p.dx, f * p.dz) : Math.atan2(player.x - x, player.z - z);
+      const yaw = l
+        ? Math.atan2(f * p.dx, f * p.dz)
+        : Math.atan2(player.x - x, player.z - z) + (p.flee > t ? Math.PI : 0);
+      a.root.rotation.y +=
+        Math.atan2(Math.sin(yaw - a.root.rotation.y), Math.cos(yaw - a.root.rotation.y)) *
+        (1 - Math.exp(-dt * 10));
+      a.root.rotation.x = 0;
+      a.root.rotation.z = p.down > t ? Math.min(1.43, (p.down - t) * 4, (2 + t - p.down) * 6) : 0;
+      if (p.down > t) a.root.position.y += 0.23 + Math.max(0, Math.sin((p.down - t - 1.52) * 6.5)) * 1.1;
       if (Math.hypot(x - player.x, z - player.z) < 30 || !a.last || t - a.last > 0.11) {
-        a.pose(t * 6.8 + p.k, false, l > 0);
+        a.pose(t * (p.flee > t ? 13 : 6.3) + p.k, false, (l > 0 || p.flee > t) && !(p.down > t), p, t);
         a.last = t;
       }
     }

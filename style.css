@@ -497,3 +497,20 @@ h2 {
 .mobile #radar {
   pointer-events: auto;
 }
+
+#stars {
+  position: absolute;
+  right: 18px;
+  top: 32%;
+  color: #ffdc69;
+  font-size: 22px;
+  text-shadow: 0 1px 4px #172335;
+}
+#pad button:nth-child(4) {
+  bottom: 2%;
+  left: -36%;
+}
+#pad button:nth-child(5) {
+  bottom: 45%;
+  left: -22%;
+}

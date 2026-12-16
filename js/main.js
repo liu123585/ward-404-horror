@@ -1,8 +1,9 @@
-import { T, group, sky, clamp, orb, sign, box, bake } from './kit.js';
+import { T, group, sky, clamp, orb, sign, box, bake, isIOS } from './kit.js';
 import { Campus } from './world.js';
 import { person, bike, cast, walkers } from './people.js';
 import * as sound from './sound.js';
-import { room } from './rooms.js';
+import { activity } from './play.js';
+let game;
 import { guide } from './guide.js';
 const $ = (id) => document.getElementById(id),
   app = $('app'),
@@ -17,14 +18,18 @@ const mobile =
       matchMedia('(any-pointer:coarse) and (hover:none)').matches));
 document.body.classList.toggle('mobile', mobile);
 $('apple').hidden = !mobile || !/iPad|iPhone|Macintosh/.test(navigator.userAgent) || navigator.standalone;
-const renderer = new T.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' });
-renderer.shadowMap.enabled = true;
+const renderer = new T.WebGLRenderer({
+  canvas,
+  antialias: !isIOS,
+  powerPreference: isIOS ? 'default' : 'high-performance',
+});
+renderer.shadowMap.enabled = !isIOS;
 renderer.shadowMap.type = T.PCFSoftShadowMap;
 const scene = new T.Scene(),
-  camera = new T.PerspectiveCamera(59, 1, 0.08, 900);
+  camera = new T.PerspectiveCamera(59, 1, 0.08, isIOS ? 650 : 900);
 camera.rotation.order = 'YXZ';
 const sun = sky(scene, mobile),
-  P = { x: -8.5, z: -49, yaw: 0, speed: 0, ride: false },
+  P = { y: 0, vy: 0, x: -8.5, z: -49, yaw: 0, speed: 0, ride: false },
   keys = new Set();
 let world,
   self,
@@ -47,7 +52,7 @@ let view = 0.138,
   count = 0,
   until = 0,
   latest = 0,
-  ratio = Math.min(2, devicePixelRatio),
+  ratio = isIOS ? Math.min(1.2, devicePixelRatio) : mobile ? Math.min(1.5, devicePixelRatio) : Math.min(2, devicePixelRatio),
   lastView = 0,
   quality = 0;
 const spots = [
@@ -64,32 +69,6 @@ const spots = [
   { name: '菁园12号楼', x: -349, z: 1261, yaw: 0 },
   { name: '琴湖拱桥', x: -365, z: 683, yaw: -Math.PI / 2 },
 ];
-let indoor = null,
-  savedView;
-const roomCache = new Map();
-function visit(type) {
-  leave();
-  if (P.ride) useBike();
-  if (!roomCache.has(type)) roomCache.set(type, room(type));
-  indoor = roomCache.get(type);
-  indoor.x = 0;
-  indoor.z = 1;
-  savedView = [view, pitch];
-  view = 0;
-  pitch = -0.12;
-  $('radar').hidden = $('ride').hidden = true;
-  near = null;
-  play();
-  notify(type + ' · ' + (mobile ? '点互动离开' : '按 E 离开'), 2.8);
-}
-function leave() {
-  if (!indoor) return;
-  indoor = null;
-  [view, pitch] = savedView;
-  $('radar').hidden = $('ride').hidden = false;
-  near = null;
-  until = 0;
-}
 const marks = [
   ['龙门石窟', -6, -20],
   ['洛阳牡丹', -59, 31],
@@ -189,7 +168,6 @@ function pause() {
   option('回到北门', () => jump(spots[0]));
   if (mobile) option('一键横屏', landscape);
   option('回到首页', () => {
-    leave();
     panel.hidden = true;
     mode = 'home';
     home.hidden = false;
@@ -197,9 +175,12 @@ function pause() {
   });
 }
 function jump(s) {
-  leave();
   near = null;
   const [x, z] = safe(s.x, s.z);
+  P.y = world.bridgeHeight(x, z);
+  P.vy = 0;
+  P.swim = P.air = false;
+  scooter.root.visible = true;
   Object.assign(P, { x, z, yaw: s.yaw || 0, speed: 0, ride: false });
   view = P.yaw;
   pitch = s === spots[1] ? 0.096 : -0.073;
@@ -213,7 +194,7 @@ function safe(x, z, r = 0.7) {
     for (let k = 0; k < 12; k++) {
       let a = x + i * Math.cos(k * 0.524),
         b = z + i * Math.sin(k * 0.524);
-      if (!world.solid(a, b, r)) return [a, b];
+      if (!world.solid(a, b, r) && (!world.lake(a, b) || world.deck(a, b) != null)) return [a, b];
     }
   return [P.x, P.z];
 }
@@ -228,7 +209,9 @@ function showMap() {
   drawMap($('atlas'), P, true);
 }
 function useBike() {
-  if (indoor) return;
+  if (P.swim || P.air) return;
+  scooter.root.visible = true;
+  if (P.y - world.bridgeHeight(P.x, P.z) > 1) return;
   if (P.ride) {
     const [x, z] = safe(P.x + 1.3 * Math.cos(P.yaw), P.z - 1.3 * Math.sin(P.yaw));
     P.x = x;
@@ -249,8 +232,19 @@ function useBike() {
   $('ride').textContent = P.ride ? '下车' : '骑车';
 }
 function interact() {
-  if (indoor) {
-    leave();
+  const L = world.lift;
+  if (L.inside(P) && L.open > 0.8) {
+    openPanel('lift', '图书馆 · 选择楼层');
+    for (let i = 0; i < 5; i++)
+      option(i + 1 + ' 楼 · ' + (i ? '自习区与书库' : '大厅'), () => {
+        L.target = i * 5;
+        play();
+      });
+    return;
+  }
+  if (Math.abs(P.x - L.x) < 4 && Math.abs(P.z - L.z + 3) < 2) {
+    L.target = Math.round(P.y / 5) * 5;
+    notify('已呼叫电梯');
     return;
   }
   if (!near) {
@@ -258,7 +252,8 @@ function interact() {
     return;
   }
   if (near.dialog) {
-    notify(near.name + '　' + near.dialog, 5);
+    if (!near.actor.owner) return;
+    game.talk(near.actor, time);
     return;
   }
   if (near.enter) {
@@ -295,7 +290,7 @@ function snap(portrait = false) {
     renderer.setSize(w, h, false);
     camera.aspect = w / h;
     camera.updateProjectionMatrix();
-    renderer.render(indoor?.scene || scene, camera);
+    renderer.render(scene, camera);
     p.drawImage(canvas, 0, 0);
     p.fillStyle = '#10272de8';
     p.fillRect(0, h - 106, w, 106);
@@ -335,6 +330,8 @@ function action(k) {
     return;
   }
   if (mode !== 'play') return;
+  if (k === 'Space') game.leap();
+  if (k === 'Punch') game.punch(time);
   if (k === 'KeyF') useBike();
   if (k === 'KeyV') snap();
   if (k === 'KeyE') interact();
@@ -407,6 +404,7 @@ let finger;
 canvas.onpointerdown = (e) => {
   if (mode !== 'play') return;
   if (!mobile) {
+    if (e.button === 0 && document.pointerLockElement === canvas) game.punch(time);
     lock();
     return;
   }
@@ -422,7 +420,7 @@ canvas.onpointermove = (e) => {
 };
 canvas.onlostpointercapture = () => (finger = null);
 const axis = (a, b) => Number(keys.has(a)) - Number(keys.has(b));
-function move(dt) {
+function move(dt, draw = true) {
   const forward = clamp(axis('KeyW', 'KeyS') - joyY, -1, 1),
     turn = clamp(axis('KeyD', 'KeyA') + joyX, -1, 1),
     fast = keys.has('ShiftLeft') || keys.has('ShiftRight');
@@ -439,17 +437,14 @@ function move(dt) {
     dx = P.speed * Math.sin(P.yaw) * dt;
     dz = P.speed * Math.cos(P.yaw) * dt;
   } else {
-    const speed = ((fast ? 6.6 : 3.3) * dt) / Math.max(1, Math.hypot(forward, turn));
+    const speed =
+      ((P.swim ? (fast ? 3.9 : 2.2) : fast ? 6.6 : 3.3) * dt) / Math.max(1, Math.hypot(forward, turn));
     dx = (Math.sin(view) * forward - Math.cos(view) * turn) * speed;
     dz = (Math.cos(view) * forward + Math.sin(view) * turn) * speed;
-    if (dx || dz) P.yaw = Math.atan2(dx, dz);
-  }
-  if (indoor) {
-    sound.travel(true, false, Math.hypot(dx, dz), 0);
-    indoor.move(dx, dz);
-    camera.position.set(indoor.x, 1.62, indoor.z);
-    camera.rotation.set(pitch, Math.PI + view, 0, 'YXZ');
-    return;
+    if (dx || dz) {
+      let a = Math.atan2(dx, dz) - P.yaw;
+      P.yaw += Math.atan2(Math.sin(a), Math.cos(a)) * (1 - Math.exp(-dt * 17));
+    }
   }
   const len = Math.hypot(dx, dz),
     n = Math.max(1, Math.ceil(len / 0.18)),
@@ -457,29 +452,35 @@ function move(dt) {
   let startX = P.x,
     startZ = P.z;
   for (let i = 0; i < n; i++) {
-    if (dx && !world.solid(P.x + dx / n, P.z, r)) P.x += dx / n;
-    if (dz && !world.solid(P.x, P.z + dz / n, r)) P.z += dz / n;
+    if (dx && game.allowed(P.x + dx / n, P.z, r)) P.x += dx / n;
+    if (dz && game.allowed(P.x, P.z + dz / n, r)) P.z += dz / n;
   }
   const walked = Math.hypot(P.x - startX, P.z - startZ);
-  sound.travel(true, P.ride, walked, P.speed);
-  const ground = world.bridgeHeight(P.x, P.z);
+  if (!P.air && !P.swim) sound.travel(true, P.ride, walked, P.speed);
+  else if (draw) sound.travel(false, false, 0, 0);
+  game.integrate(dt, time, scooter);
+  const ground = P.y;
   if (P.ride) {
-    if (walked < len * 0.4) P.speed *= 0.5;
+    if (walked < len * 0.4) P.speed *= Math.exp(-dt * 30);
     scooter.root.position.set(P.x, 0.058 + ground, P.z);
     scooter.root.rotation.set(0, P.yaw, turn * P.speed * 0.009, 'YXZ');
     for (const wheel of scooter.wheels) wheel.rotation.x += (walked * Math.sign(P.speed)) / 0.304;
   }
-  step += walked * 3.6;
+  step += walked * (P.swim ? 2.6 : fast ? 3.1 : 4.5) + (P.swim ? dt * 1.2 : 0);
+  if (!draw) return;
   self.root.rotation.y = P.yaw;
   self.root.position.set(
     P.x - (P.ride ? 0.21 : 0) * Math.sin(P.yaw),
-    0.057 + ground,
+    0.057 + ground - 0.1 * Math.max(0, 1 - (time - (P.land ?? -1)) * 6),
     P.z - (P.ride ? 0.21 : 0) * Math.cos(P.yaw),
   );
-  self.pose(step, P.ride, walked > 0.001);
-  const lenCam = P.ride ? 5.45 : 3.92;
+  self.pose(step, P.ride, walked > 0.00001, P, time);
+  const lenCam = world.lift.inside(P) ? 1.7 : P.ride ? 5.45 : 3.92;
   let back = 0.42;
-  while (back < lenCam && !world.solid(P.x - Math.sin(view) * back, P.z - Math.cos(view) * back, 0.12, true))
+  while (
+    back < lenCam &&
+    !world.solid(P.x - Math.sin(view) * back, P.z - Math.cos(view) * back, 0.12, true, P.y)
+  )
     back += 0.18;
   camera.position.set(
     P.x - Math.sin(view) * back,
@@ -489,14 +490,6 @@ function move(dt) {
   camera.rotation.set(pitch, Math.PI + view, 0, 'YXZ');
 }
 function ui(castNow) {
-  if (indoor) {
-    $('tips').textContent = 'WASD　参观　　V　拍照　　M　地图　　Esc　暂停';
-    $('location').textContent = indoor.type;
-    $('nameplate').hidden = $('pace').hidden = true;
-    $('prompt').textContent = (mobile ? '互动' : '[E]') + ' 离开' + indoor.type;
-    $('toast').hidden = time >= until;
-    return;
-  }
   let candidate = null,
     limit = 4.6;
   for (let q of [
@@ -504,9 +497,14 @@ function ui(castNow) {
     ...marks,
     ...castNow
       .filter((a) => a.root.visible)
-      .map((a) => ({ ...a.owner, x: a.root.position.x, z: a.root.position.z })),
+      .map((a) => ({ ...a.owner, actor: a, x: a.root.position.x, z: a.root.position.z })),
   ]) {
-    if (q.done) continue;
+    if (
+      q.done ||
+      (q.actor && Math.abs(q.actor.root.position.y - P.y) > 2) ||
+      (!q.actor && Math.abs(world.bridgeHeight(q.x, q.z) - P.y) > 2)
+    )
+      continue;
     const d = distance(q);
     if (d < limit) {
       limit = d;
@@ -525,7 +523,7 @@ function ui(castNow) {
   const tag = $('nameplate');
   tag.hidden = true;
   if (near?.dialog) {
-    const v = new T.Vector3(near.x, 2.13, near.z).project(camera);
+    const v = new T.Vector3(near.x, near.actor.root.position.y + 2.13, near.z).project(camera);
     if (v.z < 1 && Math.abs(v.x) < 0.94 && Math.abs(v.y) < 0.92) {
       tag.hidden = false;
       tag.textContent = near.name;
@@ -534,35 +532,59 @@ function ui(castNow) {
     }
   }
   $('location').textContent = [...spots].sort((a, b) => distance(a) - distance(b))[0].name;
+  let L = world.lift;
+  if (Math.abs(P.x - L.x) < 4 && Math.abs(P.z - L.z) < 5)
+    $('prompt').textContent =
+      (mobile ? '互动' : '[E]') +
+      (L.inside(P) ? ' 选择楼层' : ' 呼叫电梯') +
+      ' · ' +
+      (1 + Math.round(L.y / 5)) +
+      ' F';
   $('pace').hidden = !P.ride;
   $('speed').textContent = Math.round(Math.abs(P.speed) * 3.6);
   $('ride').textContent = P.ride ? '下车' : '骑车';
+  if (mobile) {
+    document.querySelector('[data-code="Space"]').textContent = P.ride ? '刹车' : P.swim ? '上岸' : '跳跃';
+  }
   $('toast').hidden = time >= until;
   $('tips').textContent = P.ride
     ? 'WASD　驾驶　　Shift　加速　　空格　刹车　　F　下车　　V　拍照　　M　地图'
-    : 'WASD　移动　　Shift　加速　　F　骑车　　E　互动　　V　拍照　　M　地图　　Esc　暂停';
+    : 'WASD 移动　Shift 加速　空格 跳跃　左键 连招　F 骑车　E 互动　V 拍照　M 地图';
   drawMap($('mini'), P);
 }
-let prev = 0;
+let prev = 0,
+  acc = 0;
+// Fixed substeps consume real elapsed time. Rendering remains on every native RAF.
+function advance(dt) {
+  const h = 1 / 240;
+  acc += dt;
+  while (acc + 1e-10 >= h) {
+    time += h;
+    acc -= h;
+    move(h, acc + 1e-10 < h);
+  }
+}
 function frame(now) {
-  const dt = Math.min(0.068, Math.max(0, (now - prev) / 1000));
+  const dt = Math.min(0.25, Math.max(0, (now - prev) / 1000));
   prev = now;
   if (mode === 'play' || mode === 'home') {
-    time += dt;
+    if (mode === 'home') time += dt;
     if (mode === 'home') {
       camera.position.set(3, 3.35, -(camera.aspect < 1.1 ? Math.max(68, 70 / camera.aspect) : 47));
       camera.rotation.set(camera.aspect < 1.1 ? 0.038 : 0.094, Math.PI - 0.065, 0, 'YXZ');
-    } else move(dt);
+    } else advance(dt);
+    world.eye = P.y;
     world.update(mode === 'home' ? 0 : P.x, mode === 'home' ? 0 : P.z, time);
     sun(camera.position);
-    let castNow = crowd(mode === 'home' ? { x: 0, z: -30 } : P, time);
+    let castNow = crowd(mode === 'home' ? { x: 0, z: -30 } : P, time, dt);
+    camera.position.y += game.tick(castNow, dt, time);
     for (let m of marks) m.model.rotation.y = time * 0.72;
     camera.updateMatrixWorld();
     if (mode === 'play' && time > latest) {
       ui(castNow);
       latest = time + 0.078;
     }
-    renderer.render(indoor?.scene || scene, camera);
+    renderer.render(scene, camera);
     if (dt > 0.04) quality++;
     else quality = Math.max(0, quality - 1);
     if (quality > 40 && ratio > 1) {
@@ -574,27 +596,27 @@ function frame(now) {
   requestAnimationFrame(frame);
 }
 async function init() {
-  const [data, models] = await Promise.all([
+  const [data, models, dem] = await Promise.all([
     fetch('./assets/data/haust_real_map.json').then((r) => r.json()),
     cast(),
+    fetch('./assets/data/relief.bin')
+      .then((r) => r.arrayBuffer())
+      .then((b) => new Int16Array(b)),
   ]);
-  world = new Campus(scene, data);
-  for (let [type, x, z] of [
-    ['教室', -100, 646],
-    ['教室', -213, 646],
-    ['阅览室', -126, 42],
-    ['四人间', -324, 1286],
-    ['六人间', -525, 253],
-  ]) {
-    world.stops.push({ name: '进入' + type, x, z, enter: () => visit(type) });
-  }
-  for (let type of ['教室', '阅览室', '四人间', '六人间']) {
-    const b = document.createElement('button');
-    b.className = 'sample';
-    b.textContent = type + ' · 样板间';
-    b.onclick = () => visit(type);
-    $('places').append(b);
-  }
+  world = new Campus(scene, data, dem);
+  game = activity(world, P, models, notify);
+  spots.push(
+    { name: '小北门', x: -526, z: 132, yaw: Math.PI },
+    { name: '龙祥街 · 龙翔商业街', x: -525, z: 23, yaw: Math.PI },
+    { name: '西门', x: -1001, z: 935, yaw: 1.57 },
+    { name: '南门', x: -140, z: 1516, yaw: Math.PI },
+    { name: '亲水木桥', x: 148, z: 520, yaw: 1.57 },
+    { name: '图书馆电梯', x: -161, z: 71 },
+    { name: '图书馆车库', x: -40, z: 96 },
+    { name: '工科车库', x: 260, z: 792 },
+    { name: '河南科技大学第一附属医院（开元院区）', x: 630, z: 1027 },
+    ...world.routes.filter((q) => !spots.some((s) => s.name === q.name)),
+  );
   self = person(scene, models[0]);
   scooter = bike(scene);
   self.root.position.set(P.x, 0.06, P.z);
@@ -602,7 +624,7 @@ async function init() {
   park();
   crowd = walkers(world, models, mobile);
   for (const m of marks) {
-    m.model = group(scene, m.x, 1.36, m.z);
+    m.model = group(scene, m.x, 1.36 + world.bridgeHeight(m.x, m.z), m.z);
     orb(m.model, 0xffbd37, 0, 0, 0, 0.32, 0.32, 0.08);
     sign(m.model, '洛', 0, 0, -0.092, 0.49, 0.52, '#852c20', null, Math.PI, 'KaiTi,serif');
     sign(m.model, '洛', 0, 0, 0.092, 0.49, 0.52, '#852c20', null, 0, 'KaiTi,serif');
@@ -619,7 +641,7 @@ async function init() {
     const b = document.createElement('button');
     b.textContent = q.name;
     b.onclick = () => jump(q);
-    $('places').insertBefore(b, $('places').querySelector('.sample'));
+    $('places').append(b);
   }
   frame(performance.now());
   $('start').disabled = false;
