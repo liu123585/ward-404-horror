@@ -1,0 +1,367 @@
+import { T, clamp, box, sign, group, bake } from './kit.js';
+import { vehicle, animate, seated } from './vehicles.js';
+import { person } from './people.js';
+import { tone, speak, bell } from './sound.js';
+import { gauge } from './dial.js';
+const colors = [0xf4f4f0, 0x232f40, 0xbac5cb, 0x2862a2],
+  cycleColors = [0x128aff, 0xffc119, 0x18cfb3];
+const pick = (items) => items[Math.floor(Math.random() * items.length)];
+export function fleet(w, P, models, notify) {
+  const list = [],
+    scene = w.scene;
+  let current = null,
+    actors = [],
+    lastHorn = -2;
+  const dry = (x, z) => !w.solid(x, z, 0.38) && (w.lake(x, z) == null || w.deck(x, z) != null);
+  const nearShed = (x, z) => w.sheds.some(([a, b]) => Math.abs(x - a) < 6.45 && Math.abs(z - b) < 2.55);
+  function add(kind, x, z, yaw = 0, color = colors[list.length % 4]) {
+    const v = vehicle(scene, kind, color);
+    v.root.position.set(x, w.bridgeHeight(x, z) + 0.055, z);
+    v.root.rotation.order = 'YXZ';
+    v.root.rotation.y = yaw;
+    v.spawn = v.root.position.clone();
+    v.homeYaw = yaw;
+    list.push(v);
+    return v;
+  }
+  add('cycle', -9.74, -48.6, 0.22, cycleColors[1]);
+  for (let [x, z] of [
+    [-35, -16],
+    [35, -16],
+    [-71, 28],
+    [-114, 630],
+    [-331, 1275],
+    [-684, 719],
+    [360, 608],
+    [-528, 18],
+    [-521, -66],
+    [-517, 135],
+    [-20, 205],
+    [22, 379],
+  ]) {
+    for (let j = -2; j <= 2; j++) if (dry(x + j, z)) add('cycle', x + j, z, -0.36, cycleColors[(j + 2) % 3]);
+  }
+  for (let [x, z] of w.sheds)
+    for (let side of [-1, 1]) add('ev', x + side * 2.5, z, Math.PI, side > 0 ? 0x812d42 : 0x37546b);
+  for (let [x, z] of w.garages)
+    for (let i = -4; i <= 4; i++)
+      for (let s of [-1, 1]) {
+        if (i === 0 || i === 2) continue;
+        add(
+          i % 2 ? 'suv' : 'sedan',
+          x + i * 3 + 1.5,
+          z + 46 + s * 12,
+          s < 0 ? 0 : Math.PI,
+          colors[(i + 4) % 4],
+        );
+      }
+  for (let [x, z] of [
+    [-26, -31],
+    [25, -36],
+    [-83, 26],
+    [-136, 631],
+    [345, 608],
+    [-529, -43],
+    [275, 784],
+  ]) {
+    for (let j = 0; j < 3; j++)
+      if (dry(x + (x === -529 ? 0 : 3 * j), z + (x === -529 ? 6 * j : 0)))
+        add(
+          j === 1 ? 'suv' : 'sedan',
+          x + (x === -529 ? 0 : 3 * j),
+          z + (x === -529 ? 6 * j : 0),
+          0,
+          colors[(list.length + j) % 4],
+        );
+  }
+  for (let [x, z] of [
+    [-531, 73],
+    [-434, 1418],
+    [-530, 529],
+    [-22, -19],
+  ])
+    add('parcel', x, z, 0, 0x2375ae);
+  add('truck', 18, -35, 0, 0xf1f1e5);
+  add('patrol', -17, -22, 0, 0xf4f6f8);
+  for (let [i, kind] of ['cycle', 'sedan', 'truck', 'suv', 'parcel', 'cycle', 'patrol', 'ev'].entries()) {
+    const dir = i % 2 ? 1 : -1;
+    let v = add(
+      kind,
+      -dir * (kind === 'cycle' ? 15.8 : 12.3),
+      40 + i * 65,
+      dir > 0 ? 0 : Math.PI,
+      kind === 'cycle' ? cycleColors[i % 3] : colors[i % 4],
+    );
+    v.traffic = {
+      dir,
+      lane: Math.abs(v.root.position.x),
+      speed: kind === 'truck' ? 3.1 : kind === 'cycle' ? 4.6 : 6.3,
+    };
+    v.owner = person(scene, models[i % 4]);
+  }
+  const response = add('patrol', 0, 0, 0, 0xffffff);
+  response.root.visible = false;
+  response.response = true;
+  w.response = response;
+  const notice = group(scene, -13.8, 0, -39);
+  for (let s of [-1, 1]) box(notice, 0x667684, s * 1.55, 1.14, 0, 0.081, 2.28, 0.09);
+  box(notice, 0xf3f9fc, 0, 1.75, 0, 4.56, 1.64, 0.12);
+  box(notice, 0x145799, 0, 1.75, -0.07, 4.47, 1.56, 0.04);
+  for (let [i, msg] of [
+    '温馨提示：校园内禁止骑行共享电动车，',
+    '请文明骑行共享单车或合规登记的个人电动车',
+  ].entries())
+    sign(notice, msg, 0, 2.01 - i * 0.52, -0.105, 4.24, 0.46, 'white', '#145799');
+  bake(notice);
+  w.block(-13.8, -39, 4.55, 0.18);
+  function nearest() {
+    if (P.ride || P.swim || P.air) return null;
+    let best = null,
+      r = 3.5;
+    for (let v of list) {
+      if (!v.root.visible) continue;
+      let q = v.root.position,
+        d = Math.hypot(P.x - q.x, P.y + 0.055 - q.y, P.z - q.z);
+      if (d <= r && Math.abs(P.y + 0.055 - q.y) < 1.35) {
+        best = v;
+        r = d;
+      }
+    }
+    return best;
+  }
+  function leave(water = false) {
+    if (!current) return;
+    const v = current;
+    v.charging = false;
+    if (water) {
+      v.root.position.copy(v.spawn);
+      v.root.rotation.set(0, v.homeYaw, 0, 'YXZ');
+    } else v.root.rotation.set(0, P.yaw, 0, 'YXZ');
+    v.lean = v.steer = 0;
+    animate(v, 0);
+    v.boost = false;
+    current = null;
+    P.ride = false;
+    P.speed = 0;
+    gauge(null);
+  }
+  function toggle() {
+    if (current) {
+      let d = current.narrow ? 1.12 : 1.67;
+      for (let a of [1.57, -1.57, 2.5, -2.5, 3.14, 0]) {
+        let x = P.x + d * Math.sin(P.yaw + a),
+          z = P.z + d * Math.cos(P.yaw + a);
+        if (dry(x, z) && Math.abs(w.bridgeHeight(x, z) - P.y) < 0.48) {
+          leave();
+          P.x = x;
+          P.z = z;
+          P.y = w.bridgeHeight(x, z);
+          bell(false);
+          return true;
+        }
+      }
+      notify('请先驶到空旷处再下车');
+      return false;
+    }
+    const v = nearest();
+    if (!v) return false;
+    current = v;
+    let q = v.root.position;
+    Object.assign(P, {
+      x: q.x,
+      z: q.z,
+      y: q.y - 0.055,
+      ride: true,
+      speed: v.traffic?.speed || 0,
+      yaw: v.root.rotation.y,
+    });
+    if (v.traffic || v.response) {
+      v.traffic = null;
+      v.response = false;
+      if (v === response) w.response = null;
+      v.owner ??= person(scene, models[1]);
+      v.owner.root.visible = true;
+      v.owner.root.position.copy(q);
+      v.owner.root.position.x += 1.54;
+      v.chase = 3;
+      notify(pick(['同学，那是我的车！', '我刚停好，你就开走啦？', '哎，给我留个座儿！']), 3);
+    }
+    bell();
+    return true;
+  }
+  function drive(dt, forward, turn, fast, stop) {
+    const v = current,
+      bike = v.kind === 'cycle',
+      ev = v.kind === 'ev';
+    v.charging = ev && nearShed(P.x, P.z);
+    if (v.charging) v.energy = Math.min(100, v.energy + dt * 24);
+    if (v.energy < 0.01) v.tired = true;
+    if (v.energy >= 18) v.tired = false;
+    v.boost = bike && fast && forward > 0 && !stop && !v.tired;
+    if (bike) v.energy = clamp(v.energy + dt * (v.boost ? -13 : 7), 0, 100);
+    let speed = fast && (!bike || v.boost) ? v.max : v.normal;
+    if (ev && v.energy <= 0) speed = 1.35;
+    let target = stop ? 0 : forward * (forward < 0 ? Math.min(3, speed) : speed);
+    const rate = stop
+      ? 13
+      : !forward
+        ? 2.1
+        : target * P.speed < 0
+          ? 9
+          : v.kind === 'truck'
+            ? 2
+            : bike
+              ? 3.2
+              : 4.6;
+    P.speed += clamp(target - P.speed, -dt * rate, dt * rate);
+    v.steer = T.MathUtils.damp(
+      v.steer,
+      -turn * Math.min(0.56, Math.atan((1.85 * v.base) / (Math.abs(P.speed) || 0.01))),
+      8.5,
+      dt,
+    );
+    const omega = (P.speed * Math.tan(v.steer)) / v.base;
+    v.lean = T.MathUtils.damp(
+      v.lean,
+      v.narrow ? -clamp(Math.atan((P.speed * omega) / 9.81), -0.42, 0.42) : 0,
+      7,
+      dt,
+    );
+    return omega * dt;
+  }
+  function sync(d, draw) {
+    let v = current;
+    if (!v) return;
+    if (v.kind === 'ev' && !v.charging) v.energy = Math.max(0, v.energy - Math.abs(d) * 0.044);
+    animate(v, d);
+    if (draw) {
+      const sx = Math.sin(P.yaw) * v.base * 0.5,
+        sz = Math.cos(P.yaw) * v.base * 0.5;
+      const h = (x, z) => w.bridgeHeight(x, z);
+      const pitch = clamp(Math.atan2(h(P.x - sx, P.z - sz) - h(P.x + sx, P.z + sz), v.base), -0.26, 0.26);
+      v.root.position.set(P.x, P.y + 0.055, P.z);
+      v.root.rotation.set(pitch, P.yaw, v.lean, 'YXZ');
+    }
+  }
+  function horn(t) {
+    if (!current || t - lastHorn < 0.48) return;
+    lastHorn = t;
+    let k = current.kind;
+    if (k === 'cycle') {
+      for (let n of [0, 0.145]) for (let f of [1570, 2490, 3240]) tone(f, f * 0.995, n, 0.39, 0.094);
+    } else if (k === 'ev' || k === 'parcel') for (let n of [0, 0.17]) tone(920, 915, n, 0.137, 0.18);
+    else {
+      let f = k === 'truck' ? 115 : 202;
+      for (let ratio of [1, 1.25, 2, 2.5, 3])
+        tone(f * ratio, f * ratio * 0.984, 0, k === 'truck' ? 0.72 : 0.48, 0.16);
+    }
+    let count = 0;
+    for (let a of actors) {
+      if (!a.root.visible || !a.owner || a.owner.down > t) continue;
+      const q = a.root.position,
+        x = q.x - P.x,
+        z = q.z - P.z,
+        s = Math.sin(P.yaw),
+        c = Math.cos(P.yaw);
+      if (x * s + z * c <= 0 || Math.hypot(x, z) > 10 || Math.abs(q.y - P.y) > 1.6) continue;
+      let side = x * c - z * s >= 0 ? 1 : -1;
+      for (let d of [2.65, 1.6, -1.6]) {
+        let u = q.x + side * c * d,
+          b = q.z - side * s * d;
+        if (dry(u, b)) {
+          Object.assign(a.owner, { dodge: t + 2.1, tx: u, tz: b, fx: q.x, fz: q.z, dx: 0, dz: 0 });
+          count++;
+          break;
+        }
+      }
+    }
+    if (count) {
+      let msg = pick([
+        '同学，进门慢点。',
+        '捎我一段呗，快迟到了！',
+        '早八还有五分钟，快走！',
+        '我这杯柠檬水才四块！',
+      ]);
+      notify(msg, 2.4);
+      speak(msg);
+    }
+  }
+  function update(dt, t, cast) {
+    actors = cast;
+    for (let v of list) {
+      if (v.response) continue;
+      let q = v.root.position;
+      if (v.traffic) {
+        let { dir, speed } = v.traffic,
+          d = speed * dt;
+        const lane = v.traffic.lane;
+        const dx = P.x - q.x,
+          dz = P.z - q.z;
+        if (
+          Math.hypot(dx, dz) < 3.4 &&
+          dx * Math.sin(v.root.rotation.y) + dz * Math.cos(v.root.rotation.y) > 0
+        )
+          d = 0;
+        // Cross to the opposite carriageway beyond the median, without teleporting or reversing in place.
+        if (v.traffic.curve != null) {
+          const a = Math.min(Math.PI, v.traffic.curve + d / lane);
+          v.traffic.curve = a;
+          v.steer = Math.atan(v.base / lane);
+          q.x = -dir * lane * Math.cos(a);
+          q.z = (dir > 0 ? 535 : 18) + dir * lane * Math.sin(a);
+          v.root.rotation.y = (dir > 0 ? 0 : Math.PI) + a;
+          if (a >= Math.PI) {
+            v.traffic.dir = -dir;
+            v.traffic.curve = null;
+            v.steer = 0;
+          }
+        } else {
+          q.z += dir * d;
+          if (q.z > 535 || q.z < 18) v.traffic.curve = 0;
+        }
+        q.y = w.bridgeHeight(q.x, q.z) + 0.055;
+        animate(v, d);
+      }
+      const dist = Math.hypot(P.x - q.x, P.z - q.z);
+      v.root.visible = v === current || dist < 145;
+      if (v.kind === 'ev' && v !== current && v.energy < 100 && nearShed(q.x, q.z))
+        v.energy = Math.min(100, v.energy + dt * 24);
+      if (v.traffic && v.owner) {
+        if (dist < 52) seated(v.owner, v, t);
+        else v.owner.root.visible = false;
+      }
+      if (v.chase > 0) {
+        let a = v.owner,
+          p = a.root.position,
+          angle = Math.atan2(P.x - p.x, P.z - p.z);
+        v.chase -= dt;
+        a.root.visible = v.chase > 0;
+        if (p.distanceTo(q) > 1.8 && Math.hypot(P.x - p.x, P.z - p.z) > 1.7) {
+          p.x += Math.sin(angle) * dt * 3.6;
+          p.z += Math.cos(angle) * dt * 3.6;
+          p.y = w.bridgeHeight(p.x, p.z) + 0.05;
+        }
+        a.root.rotation.set(0, angle, 0);
+        a.pose(t * 12, false, true, {}, t);
+      }
+    }
+    const n = nearest(),
+      el = document.getElementById('board');
+    let msg = n ? '按 F ' + (n.narrow ? '骑行' : '上车') + ' · ' + n.name : '';
+    if (el.textContent !== msg) el.textContent = msg;
+    gauge(current, P.speed, t);
+  }
+  return {
+    list,
+    nearest,
+    toggle,
+    drive,
+    sync,
+    update,
+    leave,
+    horn,
+    get active() {
+      return current;
+    },
+  };
+}

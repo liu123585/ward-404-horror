@@ -1,3 +1,4 @@
+import { animate } from './vehicles.js';
 import { T, box, group, cyl, sign, bake, clamp, put, orb } from './kit.js';
 import { person } from './people.js';
 import { tone, speak } from './sound.js';
@@ -33,13 +34,7 @@ export function activity(w, P, models, notify) {
     drops.push(m);
   }
   const guards = [1, 2].map((k) => person(scene, models[k])),
-    car = group(scene);
-  box(car, 0xe8f0f6, 0, 0.68, 0, 1.8, 0.75, 3.3);
-  box(car, 0x304756, 0, 1.36, -0.21, 1.7, 0.74, 2.2);
-  for (let s of [-1, 1])
-    for (let j of [-1, 1]) cyl(car, 0x252930, s * 0.87, 0.4, j, 0.38, 0.23).rotation.z = 1.57;
-  sign(car, '校园巡逻', 0, 0.8, 1.67, 1.42, 0.36, 'white', '#225693', 0);
-  bake(car);
+    car = w.response.root;
   const lights = [0x248dff, 0xfd4444].map((c, i) =>
     box(car, new T.MeshBasicMaterial({ color: c }), i - 0.5, 1.8, 0, 0.72, 0.18, 0.34),
   );
@@ -152,7 +147,7 @@ export function activity(w, P, models, notify) {
         return false;
     return true;
   }
-  function integrate(dt, t, scooter) {
+  function integrate(dt, t, fleet) {
     elevator(w.lift, P, dt);
     gates(w, P, dt, notify);
     let ground = floor(w, P, P.x, P.z),
@@ -164,7 +159,7 @@ export function activity(w, P, models, notify) {
         if (P.ride) {
           P.ride = false;
           P.speed = 0;
-          scooter.root.visible = false;
+          fleet.leave(true);
         }
       }
       P.swim = true;
@@ -279,6 +274,7 @@ export function activity(w, P, models, notify) {
     let inside = w.zones.some((q) => Math.abs(P.x - q.x) < q.a && Math.abs(P.z - q.z) < q.b);
     if (t > timeout) heat = 0;
     patrol.forEach((m, i) => {
+      if (!i && !w.response) return;
       const active = heat > 0 && i <= heat && !inside && !P.swim;
       if (active && !m.visible) m.position.set(P.x + 7 - i * 4, 0, P.z - 16 - i * 3);
       m.visible = active;
@@ -291,7 +287,10 @@ export function activity(w, P, models, notify) {
       if (r > (i ? 1.5 : 3)) {
         let x = q.x + Math.sin(angle) * speed * dt,
           z = q.z + Math.cos(angle) * speed * dt;
-        if (!w.solid(x, z)) q.set(x, w.bridgeHeight(x, z), z);
+        if (!w.solid(x, z)) {
+          if (!i) animate(w.response, speed * dt);
+          q.set(x, w.bridgeHeight(x, z) + 0.055, z);
+        }
       } else if (i && t > (P.warn || 0)) {
         P.warn = t + 2;
         P.speed = 0;

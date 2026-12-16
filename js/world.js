@@ -160,8 +160,11 @@ export class Campus {
       ],
       estimatedDorm: true,
     });
+  }
+  async assemble(d, dem, stage) {
     terrain(this, dem);
     this.water();
+    await stage(55, '正在构建校园建筑与连廊…');
     this.build();
     gateway(this);
     library(this);
@@ -172,6 +175,7 @@ export class Campus {
     details(this);
     district(this);
     vertical(this);
+    await stage(72, '正在铺设道路与林荫绿带…');
     roads(this);
     this.cells = new Map();
     for (let b of this.blocks)

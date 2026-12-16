@@ -202,6 +202,7 @@ export function district(w) {
     bake(g);
     w.chunks.push([g, q.x, q.z, 106]);
   }
+  w.sheds = sites;
   instances(w.scene, shed, sites);
   for (let [x, z] of w.garages) {
     let g = group(w.scene, x, w.land(x, z), z);

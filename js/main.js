@@ -1,6 +1,9 @@
+import { treesReady } from './landscape.js';
+import { fleet } from './fleet.js';
+import { seated } from './vehicles.js';
 import { T, group, sky, clamp, orb, sign, box, bake, isIOS } from './kit.js';
 import { Campus } from './world.js';
-import { person, bike, cast, walkers } from './people.js';
+import { person, cast, walkers } from './people.js';
 import * as sound from './sound.js';
 import { activity } from './play.js';
 let game;
@@ -33,7 +36,7 @@ const sun = sky(scene, mobile),
   keys = new Set();
 let world,
   self,
-  scooter,
+  traffic,
   crowd,
   drawMap,
   mode = 'home',
@@ -52,7 +55,11 @@ let view = 0.138,
   count = 0,
   until = 0,
   latest = 0,
-  ratio = isIOS ? Math.min(1.2, devicePixelRatio) : mobile ? Math.min(1.5, devicePixelRatio) : Math.min(2, devicePixelRatio),
+  ratio = isIOS
+    ? Math.min(1.2, devicePixelRatio)
+    : mobile
+      ? Math.min(1.5, devicePixelRatio)
+      : Math.min(2, devicePixelRatio),
   lastView = 0,
   quality = 0;
 const spots = [
@@ -180,11 +187,12 @@ function jump(s) {
   P.y = world.bridgeHeight(x, z);
   P.vy = 0;
   P.swim = P.air = false;
-  scooter.root.visible = true;
+  traffic.leave();
+  self.root.visible = true;
   Object.assign(P, { x, z, yaw: s.yaw || 0, speed: 0, ride: false });
   view = P.yaw;
   pitch = s === spots[1] ? 0.096 : -0.073;
-  park();
+
   play();
   $('toast').hidden = true;
   until = 0;
@@ -198,38 +206,17 @@ function safe(x, z, r = 0.7) {
     }
   return [P.x, P.z];
 }
-function park() {
-  const [x, z] = safe(P.x - 1.03 * Math.cos(P.yaw), P.z + 1.03 * Math.sin(P.yaw));
-  scooter.root.position.set(x, 0.052 + world.bridgeHeight(x, z), z);
-  scooter.root.rotation.y = P.yaw + 0.29;
-}
 function showMap() {
   if (!drawMap) return;
   openPanel('map', '开元校区 · 选择地点前往');
   drawMap($('atlas'), P, true);
 }
-function useBike() {
-  if (P.swim || P.air) return;
-  scooter.root.visible = true;
-  if (P.y - world.bridgeHeight(P.x, P.z) > 1) return;
-  if (P.ride) {
-    const [x, z] = safe(P.x + 1.3 * Math.cos(P.yaw), P.z - 1.3 * Math.sin(P.yaw));
-    P.x = x;
-    P.z = z;
-    P.ride = false;
-  } else {
-    if (distance(scooter.root.position) < 3) {
-      P.x = scooter.root.position.x;
-      P.z = scooter.root.position.z;
-    }
-    P.ride = true;
-    P.yaw = view = Math.abs(P.z + 49) < 2 && Math.abs(P.x + 9) < 2 ? 0 : view;
-    pitch = -0.125;
-  }
-  sound.bell(P.ride);
-  P.speed = 0;
+function mount() {
+  if (!traffic.toggle()) return;
+  self.root.visible = true;
   view = P.yaw;
-  $('ride').textContent = P.ride ? '下车' : '骑车';
+  pitch = P.ride ? -0.15 : -0.071;
+  latest = 0;
 }
 function interact() {
   const L = world.lift;
@@ -332,10 +319,11 @@ function action(k) {
   if (mode !== 'play') return;
   if (k === 'Space') game.leap();
   if (k === 'Punch') game.punch(time);
-  if (k === 'KeyF') useBike();
+  if (k === 'KeyF') mount();
   if (k === 'KeyV') snap();
   if (k === 'KeyE') interact();
-  if (k === 'KeyM' || k === 'KeyH') showMap();
+  if (k === 'KeyM') showMap();
+  if (k === 'KeyH') traffic.horn(time);
 }
 window.addEventListener('keydown', (e) => {
   if (!e.repeat) {
@@ -427,9 +415,7 @@ function move(dt, draw = true) {
   let dx = 0,
     dz = 0;
   if (P.ride) {
-    const goal = keys.has('Space') ? 0 : forward * (forward < 0 ? 4 : fast ? 16 : 9.6);
-    P.speed = T.MathUtils.damp(P.speed, goal, keys.has('Space') ? 9 : forward ? 2 : 3.2, dt);
-    const a = -turn * dt * (1.84 - Math.min(0.97, Math.abs(P.speed) * 0.06)) * (P.speed < -0.1 ? -1 : 1);
+    const a = traffic.drive(dt, forward, turn, fast, keys.has('Space'));
     P.yaw += a;
     view += a;
     if (time - lastView > 1.35 && Math.abs(P.speed) > 0.2)
@@ -448,34 +434,47 @@ function move(dt, draw = true) {
   }
   const len = Math.hypot(dx, dz),
     n = Math.max(1, Math.ceil(len / 0.18)),
-    r = P.ride ? 0.51 : 0.3;
+    r = P.ride ? (traffic.active.narrow ? 0.38 : 0.93) : 0.3;
   let startX = P.x,
     startZ = P.z;
   for (let i = 0; i < n; i++) {
+    if (P.ride) {
+      if (game.allowed(P.x + dx / n, P.z + dz / n, r)) {
+        P.x += dx / n;
+        P.z += dz / n;
+      } else P.speed = 0;
+      continue;
+    }
     if (dx && game.allowed(P.x + dx / n, P.z, r)) P.x += dx / n;
     if (dz && game.allowed(P.x, P.z + dz / n, r)) P.z += dz / n;
   }
   const walked = Math.hypot(P.x - startX, P.z - startZ);
-  if (!P.air && !P.swim) sound.travel(true, P.ride, walked, P.speed);
+  if (!P.air && !P.swim) sound.travel(true, P.ride, walked, traffic.active?.kind === 'cycle' ? 0 : P.speed);
   else if (draw) sound.travel(false, false, 0, 0);
-  game.integrate(dt, time, scooter);
+  game.integrate(dt, time, traffic);
   const ground = P.y;
   if (P.ride) {
     if (walked < len * 0.4) P.speed *= Math.exp(-dt * 30);
-    scooter.root.position.set(P.x, 0.058 + ground, P.z);
-    scooter.root.rotation.set(0, P.yaw, turn * P.speed * 0.009, 'YXZ');
-    for (const wheel of scooter.wheels) wheel.rotation.x += (walked * Math.sign(P.speed)) / 0.304;
+    traffic.sync(walked * Math.sign(P.speed), draw);
   }
   step += walked * (P.swim ? 2.6 : fast ? 3.1 : 4.5) + (P.swim ? dt * 1.2 : 0);
   if (!draw) return;
-  self.root.rotation.y = P.yaw;
-  self.root.position.set(
-    P.x - (P.ride ? 0.21 : 0) * Math.sin(P.yaw),
-    0.057 + ground - 0.1 * Math.max(0, 1 - (time - (P.land ?? -1)) * 6),
-    P.z - (P.ride ? 0.21 : 0) * Math.cos(P.yaw),
-  );
-  self.pose(step, P.ride, walked > 0.00001, P, time);
-  const lenCam = world.lift.inside(P) ? 1.7 : P.ride ? 5.45 : 3.92;
+  if (P.ride) seated(self, traffic.active, time);
+  else {
+    self.root.visible = true;
+    self.root.rotation.set(0, P.yaw, 0, 'YXZ');
+    self.root.position.set(P.x, 0.057 + ground - 0.1 * Math.max(0, 1 - (time - (P.land ?? -1)) * 6), P.z);
+    self.pose(step, P.ride, walked > 0.00001, P, time);
+  }
+  const lenCam = world.lift.inside(P)
+    ? 1.7
+    : P.ride
+      ? traffic.active.narrow
+        ? 5.05
+        : traffic.active.kind === 'truck'
+          ? 9
+          : 7.4
+      : 3.92;
   let back = 0.42;
   while (
     back < lenCam &&
@@ -484,7 +483,11 @@ function move(dt, draw = true) {
     back += 0.18;
   camera.position.set(
     P.x - Math.sin(view) * back,
-    Math.max(0.45, 1.34 - back * Math.sin(pitch)) + ground,
+    Math.max(
+      0.45,
+      (P.ride && !traffic.active.narrow ? (traffic.active.kind === 'truck' ? 2.8 : 1.92) : 1.34) -
+        back * Math.sin(pitch),
+    ) + ground,
     P.z - Math.cos(view) * back,
   );
   camera.rotation.set(pitch, Math.PI + view, 0, 'YXZ');
@@ -540,16 +543,14 @@ function ui(castNow) {
       ' · ' +
       (1 + Math.round(L.y / 5)) +
       ' F';
-  $('pace').hidden = !P.ride;
-  $('speed').textContent = Math.round(Math.abs(P.speed) * 3.6);
-  $('ride').textContent = P.ride ? '下车' : '骑车';
+  $('ride').textContent = P.ride ? '下车' : '上车';
   if (mobile) {
     document.querySelector('[data-code="Space"]').textContent = P.ride ? '刹车' : P.swim ? '上岸' : '跳跃';
   }
   $('toast').hidden = time >= until;
   $('tips').textContent = P.ride
-    ? 'WASD　驾驶　　Shift　加速　　空格　刹车　　F　下车　　V　拍照　　M　地图'
-    : 'WASD 移动　Shift 加速　空格 跳跃　左键 连招　F 骑车　E 互动　V 拍照　M 地图';
+    ? 'WASD　驾驶　　Shift　加速　　空格　刹车　　F　下车　 H 鸣笛　　V　拍照　　M　地图'
+    : 'WASD 移动　Shift 加速　空格 跳跃　左键 连招　E 互动　V 拍照　M 地图';
   drawMap($('mini'), P);
 }
 let prev = 0,
@@ -577,6 +578,7 @@ function frame(now) {
     world.update(mode === 'home' ? 0 : P.x, mode === 'home' ? 0 : P.z, time);
     sun(camera.position);
     let castNow = crowd(mode === 'home' ? { x: 0, z: -30 } : P, time, dt);
+    traffic.update(dt, time, castNow);
     camera.position.y += game.tick(castNow, dt, time);
     for (let m of marks) m.model.rotation.y = time * 0.72;
     camera.updateMatrixWorld();
@@ -596,14 +598,37 @@ function frame(now) {
   requestAnimationFrame(frame);
 }
 async function init() {
+  function progress(n, msg) {
+    $('phase').textContent = msg;
+    $('percent').textContent = n + '%';
+    $('bar').style.transform = 'scaleX(' + n / 100 + ')';
+  }
+  async function stage(n, msg) {
+    progress(n, msg);
+    await new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done)));
+  }
+  let done = 0;
+  const loaded = () => progress(++done * 5, '正在读取地形与人物资源…');
+  const resource = async (file, format) => {
+    let r = await fetch('./assets/data/' + file);
+    if (!r.ok) throw Error(file);
+    let result = await r[format]();
+    loaded();
+    return result;
+  };
+  await stage(0, '正在拉取开元卫星地形…');
   const [data, models, dem] = await Promise.all([
-    fetch('./assets/data/haust_real_map.json').then((r) => r.json()),
-    cast(),
-    fetch('./assets/data/relief.bin')
-      .then((r) => r.arrayBuffer())
-      .then((b) => new Int16Array(b)),
+    resource('haust_real_map.json', 'json'),
+    cast(loaded),
+    resource('relief.bin', 'arrayBuffer').then((b) => new Int16Array(b)),
+    treesReady,
   ]);
+  if (dem.length !== 93 * 91) throw Error('高程数据不完整');
+  await stage(35, '正在生成开元校区地势…');
   world = new Campus(scene, data, dem);
+  await world.assemble(data, dem, stage);
+  await stage(85, '正在就位多车种车队与 NPC…');
+  traffic = fleet(world, P, models, notify);
   game = activity(world, P, models, notify);
   spots.push(
     { name: '小北门', x: -526, z: 132, yaw: Math.PI },
@@ -618,10 +643,10 @@ async function init() {
     ...world.routes.filter((q) => !spots.some((s) => s.name === q.name)),
   );
   self = person(scene, models[0]);
-  scooter = bike(scene);
+
   self.root.position.set(P.x, 0.06, P.z);
   self.pose();
-  park();
+
   crowd = walkers(world, models, mobile);
   for (const m of marks) {
     m.model = group(scene, m.x, 1.36 + world.bridgeHeight(m.x, m.z), m.z);
@@ -629,6 +654,7 @@ async function init() {
     sign(m.model, '洛', 0, 0, -0.092, 0.49, 0.52, '#852c20', null, Math.PI, 'KaiTi,serif');
     sign(m.model, '洛', 0, 0, 0.092, 0.49, 0.52, '#852c20', null, 0, 'KaiTi,serif');
   }
+  await stage(93, '正在绘制校园导览图…');
   drawMap = guide(world, [...spots, ...marks]);
   for (const m of marks) {
     const b = document.createElement('button');
@@ -643,12 +669,17 @@ async function init() {
     b.onclick = () => jump(q);
     $('places').append(b);
   }
+  await stage(97, '正在渲染开元北门…');
   frame(performance.now());
+  await stage(100, '准备就绪');
+  await new Promise((r) => setTimeout(r, 340));
+  home.classList.remove('loading');
   $('start').disabled = false;
   $('start').textContent = '进入校园　→';
 }
 init().catch((err) => {
   console.error(err);
+  home.classList.remove('loading');
   $('start').textContent = '加载失败 · 重新加载';
   $('start').disabled = false;
   $('start').onclick = () => location.reload();

@@ -3,7 +3,7 @@ import { GLTFLoader } from '../vendor/GLTFLoader.js';
 import { MeshoptDecoder } from '../vendor/meshopt_decoder.module.js';
 import { clone } from '../vendor/SkeletonUtils.js';
 const loader = new GLTFLoader().setMeshoptDecoder(MeshoptDecoder);
-export async function cast() {
+export async function cast(onLoad = () => {}) {
   return Promise.all(
     ['li', 'zhang', 'zhao', 'chen'].map(async (key) => {
       const model = (await loader.loadAsync('./assets/models/npc/npc_' + key + '.glb')).scene;
@@ -15,6 +15,7 @@ export async function cast() {
           o.material.roughness = 0.82;
         }
       });
+      onLoad();
       return model;
     }),
   );
@@ -48,8 +49,33 @@ export function person(parent, model, height = 1.76) {
       bone.quaternion.copy(p.multiply(root.quaternion).multiply(q));
     };
   }
+  // Solve a two-bone chain in rider space against the actual moving grips/pedals.
+  function chain(side, names, axis) {
+    const [a, b, c] = names.map((n) => body.getObjectByName(side + n).getWorldPosition(new T.Vector3()));
+    const u = a.distanceTo(b),
+      v = b.distanceTo(c),
+      d = new T.Vector3(),
+      mid = new T.Vector3();
+    return (first, second, x, y, z, offset) => {
+      d.set(x, y - offset, z).sub(a);
+      const r = clamp(d.length(), Math.abs(u - v) + 0.001, u + v - 0.001);
+      d.normalize();
+      const along = (r * r + u * u - v * v) / (2 * r);
+      mid
+        .copy(axis)
+        .addScaledVector(d, -axis.dot(d))
+        .normalize()
+        .multiplyScalar(Math.sqrt(Math.max(0, u * u - along * along)))
+        .addScaledVector(d, along);
+      first(mid.x, mid.y, mid.z);
+      d.multiplyScalar(r).sub(mid);
+      second(d.x, d.y, d.z);
+    };
+  }
   const limbs = ['Right', 'Left'].map((s, i) => ({
     side: i * 2 - 1,
+    reach: chain(s, ['Arm', 'ForeArm', 'Hand'], new T.Vector3((i * 2 - 1) * 0.4, -1, -0.2)),
+    pedal: chain(s, ['UpLeg', 'Leg', 'Foot'], new T.Vector3(0, 0, 1)),
     arm: joint(s, 'Arm', 'ForeArm'),
     elbow: joint(s, 'ForeArm', 'Hand'),
     thigh: joint(s, 'UpLeg', 'Leg'),
@@ -82,10 +108,38 @@ export function person(parent, model, height = 1.76) {
     body.position.y += moving ? 0 : Math.sin(now * 3) * 0.007;
     body.rotation.x = act.swim ? 1.12 : 0;
     if (act.swim) body.position.y += 0.48;
+    const vehicle = act.vehicle;
+    if (vehicle) {
+      body.position.y = bindY + (vehicle.kind === 'cycle' ? -0.047 : -0.128);
+      helmet.position.y = 1.538 + body.position.y - bindY + 0.113;
+    }
     for (const l of limbs) {
       let s = l.side,
         k = moving ? Math.sin(t) * s : 0;
-      if (ride) {
+      if (vehicle && (!vehicle.open || vehicle.kind === 'patrol')) {
+        l.reach(l.arm, l.elbow, s * 0.21, 1.18 + s * vehicle.steer * 0.19, 0.46, body.position.y - bindY);
+        l.pedal(l.thigh, l.knee, s * 0.14, 0.39, 0.46, body.position.y - bindY);
+      } else if (vehicle) {
+        const a = vehicle.steer,
+          k = vehicle.crank?.rotation.x ?? 0;
+        const x = s * 0.29 * Math.cos(a) - 0.26 * Math.sin(a),
+          z =
+            vehicle.base * 0.5 -
+            0.26 * Math.cos(a) -
+            s * 0.29 * Math.sin(a) +
+            (vehicle.kind === 'parcel' ? -0.01 : 0.215);
+        l.reach(l.arm, l.elbow, x, 1.17, z - 0.055, body.position.y - bindY);
+        if (vehicle.crank)
+          l.pedal(
+            l.thigh,
+            l.knee,
+            0.15 * s,
+            0.424 + 0.168 * s * Math.cos(k),
+            0.137 + 0.168 * s * Math.sin(k),
+            body.position.y - bindY,
+          );
+        else l.pedal(l.thigh, l.knee, 0.147 * s, 0.36, 0.33, body.position.y - bindY);
+      } else if (ride) {
         l.arm(0.31 * s, -0.69, 0.74);
         l.elbow(0.057 * s, -0.06, 1);
         l.thigh(0.18 * s, -0.09, 1);
@@ -129,86 +183,11 @@ export function person(parent, model, height = 1.76) {
       }
       l.ankle(0, -0.43, 1);
     }
-    helmet.visible = ride;
+    helmet.visible = ride && !!vehicle?.open && vehicle.kind !== 'patrol';
     shade.visible = !ride;
   }
   pose();
   return { root, pose, body };
-}
-export function bike(parent) {
-  const root = group(parent),
-    frame = group(root),
-    wheels = [],
-    sun = 0xffbc21,
-    black = 0x202e36,
-    steel = 0xbac7c7,
-    white = 0xfff8e3;
-  for (let z of [-0.63, 0.63]) {
-    const wheel = group(root, 0, 0.306, z);
-    wheels.push(wheel);
-    put(wheel, new T.TorusGeometry(0.253, 0.052, 10, 40), 0x1a2025, 0, 0, 0).rotation.y = Math.PI / 2;
-    put(wheel, new T.TorusGeometry(0.204, 0.017, 6, 36), steel, 0, 0, 0).rotation.y = Math.PI / 2;
-    cyl(wheel, black, 0, 0, 0, 0.09, 0.157).rotation.z = Math.PI / 2;
-    for (let k = 0; k < 12; k++)
-      rod(
-        wheel,
-        steel,
-        [0, 0, 0],
-        [0, 0.203 * Math.cos((k * TAU) / 12), 0.203 * Math.sin((k * TAU) / 12)],
-        0.009,
-      );
-    bake(wheel);
-    for (let s of [-1, 1]) rod(frame, black, [s * 0.085, 0.3, z], [s * 0.085, 0.68, z * 0.7], 0.027);
-  }
-  box(frame, black, 0, 0.294, 0.02, 0.39, 0.106, 0.74);
-  orb(frame, sun, 0, 0.59, -0.405, 0.207, 0.206, 0.364);
-  orb(frame, black, 0, 0.79, -0.314, 0.226, 0.081, 0.362);
-  box(frame, 0xfa3224, 0, 0.69, -0.807, 0.214, 0.069, 0.061);
-  sign(frame, '洛阳·0263', 0, 0.564, -0.882, 0.236, 0.1, '#173d3c', '#aff4c2');
-  rod(frame, sun, [0, 0.34, 0.27], [0, 1.15, 0.456], 0.076);
-  rod(frame, black, [-0.39, 1.125, 0.279], [0.39, 1.125, 0.279], 0.022);
-  rod(frame, black, [0, 1.125, 0.279], [0, 1.12, 0.48], 0.038);
-  box(frame, black, 0, 1.158, 0.36, 0.137, 0.042, 0.11);
-  box(frame, 0x8ce4eb, 0, 1.181, 0.36, 0.104, 0.008, 0.074);
-  for (let z of [-0.63, 0.63]) {
-    put(frame, new T.TorusGeometry(0.341, 0.035, 8, 32, 2.47), sun, 0, 0.306, z).rotation.set(
-      0,
-      Math.PI / 2,
-      0.32,
-      'YZX',
-    );
-  }
-  for (let s of [-1, 1]) {
-    rod(frame, steel, [s * 0.13, 0.45, -0.37], [s * 0.123, 0.48, -0.75], 0.014);
-    rod(frame, black, [s * 0.127, 0.748, -0.54], [s * 0.127, 0.748, -0.814], 0.023);
-    rod(frame, black, [s * 0.12, 0.34, 0.09], [s * 0.075, 0.54, 0.367], 0.041);
-    for (let k = 0; k < 6; k++)
-      box(frame, 0x343b41, s * 0.157, 0.355, k * 0.062 - 0.058, 0.048, 0.022, 0.023);
-  }
-  rod(frame, black, [-0.129, 0.748, -0.814], [0.129, 0.748, -0.814], 0.023);
-  box(frame, 0x333a41, 0, 0.69, -0.77, 0.274, 0.104, 0.067);
-  for (let s of [-1, 1]) {
-    rod(frame, black, [s * 0.205, 1.125, 0.279], [s * 0.388, 1.125, 0.279], 0.028);
-    rod(frame, steel, [s * 0.204, 1.13, 0.279], [s * 0.355, 1.39, 0.52], 0.009);
-    orb(frame, black, s * 0.36, 1.391, 0.524, 0.082, 0.054, 0.031);
-    orb(frame, steel, s * 0.36, 1.391, 0.499, 0.071, 0.044, 0.015);
-  }
-  orb(frame, sun, 0, 1.095, 0.562, 0.131, 0.118, 0.108);
-  orb(frame, white, 0, 1.1, 0.61, 0.112, 0.095, 0.074);
-  for (let j = 0; j < 4; j++) {
-    let y = 0.72 + j * 0.067;
-    for (let s of [-1, 1]) {
-      rod(frame, black, [s * 0.21, y, 0.54], [s * 0.21, y, 0.89], 0.009);
-      rod(frame, black, [-0.21, y, 0.715 + s * 0.175], [0.21, y, 0.715 + s * 0.175], 0.009);
-    }
-  }
-  for (let j = -4; j <= 4; j++)
-    for (let z of [0.54, 0.89]) rod(frame, black, [j * 0.051, 0.72, z], [j * 0.051, 0.93, z], 0.008);
-  box(frame, black, 0, 0.717, 0.72, 0.42, 0.025, 0.34);
-  bake(frame);
-  const contact = tile(root, shadow, 0, 0.021, 0, 1.28, 2.36, 1);
-  contact.geometry.attributes.uv.copy(new T.PlaneGeometry().attributes.uv);
-  return { root, wheels };
 }
 export function walkers(w, models, low) {
   const people = [],
@@ -274,50 +253,9 @@ export function walkers(w, models, low) {
     }
     pool.push(avatar);
   }
-  const cyclists = [-1, 1].map((s, i) => ({
-    s,
-    cycle: bike(w.scene),
-    rider: person(w.scene, models[2 - i]),
-  }));
-  for (let c of cyclists) c.rider.pose(0, true);
-
-  for (const [x, z] of [
-    [-36, -15],
-    [37, -15],
-    [-74, 28],
-    [-116, 632],
-    [-331, 1276],
-    [-680, 720],
-    [359, 615],
-  ]) {
-    const rack = group(w.scene, x, w.land(x, z), z);
-    for (let i = -2; i <= 2; i++) {
-      const bikeModel = bike(rack);
-      bikeModel.root.position.set(i * 0.98, 0.056, 0);
-      bikeModel.root.rotation.y = -0.46;
-      if (!i) {
-        w.scene.attach(bikeModel.root);
-        w.props.push(bikeModel.root);
-      }
-    }
-    bake(rack);
-    w.chunks.push([rack, x, z, 104]);
-  }
   let next = 0,
     nearby = [];
   return (player, t, dt) => {
-    for (let { s, cycle, rider } of cyclists) {
-      const z = s === 1 ? 557 - ((t * 5.1 + 415) % 533) : 24 + ((t * 4.7 + 23) % 533),
-        x = s * 13.8;
-      const show = Math.hypot(x - player.x, z - player.z) < 68;
-      cycle.root.visible = rider.root.visible = show;
-      if (show) {
-        cycle.root.position.set(x, 0.058 + w.bridgeHeight(x, z), z);
-        rider.root.position.set(x, 0.058 + w.bridgeHeight(x, z), z + s * 0.21);
-        cycle.root.rotation.y = rider.root.rotation.y = s > 0 ? Math.PI : 0;
-        for (let wheel of cycle.wheels) wheel.rotation.x = t * 16;
-      }
-    }
     if (t >= next) {
       next = t + 0.28;
       nearby = people
@@ -341,7 +279,13 @@ export function walkers(w, models, low) {
         f = u < 2 ? 1 : -1;
       let x = p.x + (1 - Math.abs(u - 2)) * p.dx,
         z = p.z + (1 - Math.abs(u - 2)) * p.dz;
-      if (p.talk > t || p.down > t || p.flee > t) {
+      if (p.dodge > t && !(p.down > t)) {
+        let f = 1 - Math.exp(-dt * 5);
+        x = p.fx += (p.tx - p.fx) * f;
+        z = p.fz += (p.tz - p.fz) * f;
+        p.x = x;
+        p.z = z;
+      } else if (p.talk > t || p.down > t || p.flee > t) {
         if (p.flee > t && p.down <= t) {
           let angle = Math.atan2(p.fx - player.x, p.fz - player.z),
             a = p.fx + dt * 4 * Math.sin(angle),
@@ -374,7 +318,13 @@ export function walkers(w, models, low) {
       a.root.rotation.z = p.down > t ? Math.min(1.43, (p.down - t) * 4, (2 + t - p.down) * 6) : 0;
       if (p.down > t) a.root.position.y += 0.23 + Math.max(0, Math.sin((p.down - t - 1.52) * 6.5)) * 1.1;
       if (Math.hypot(x - player.x, z - player.z) < 30 || !a.last || t - a.last > 0.11) {
-        a.pose(t * (p.flee > t ? 13 : 6.3) + p.k, false, (l > 0 || p.flee > t) && !(p.down > t), p, t);
+        a.pose(
+          t * (p.flee > t ? 13 : 6.3) + p.k,
+          false,
+          (l > 0 || p.flee > t || p.dodge > t + 1.45) && !(p.down > t),
+          p,
+          t,
+        );
         a.last = t;
       }
     }

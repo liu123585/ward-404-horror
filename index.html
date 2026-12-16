@@ -14,13 +14,17 @@
   <body>
     <main id="app">
       <canvas id="world"></canvas>
-      <section id="home">
+      <section id="home" class="loading">
         <div class="brand"><b>河科大</b> 河南科技大学　/　开元校区</div>
         <div class="intro">
           <div class="latin">LUOYANG　 ·　 CAMPUS DRIVE</div>
           <h1>开元风云</h1>
+          <div id="loader" role="status">
+            <div><span id="phase">正在连接开元校区…</span><b id="percent">0%</b></div>
+            <div class="track"><i id="bar"></i></div>
+          </div>
           <div class="row">
-            <button id="start" class="gold" disabled>正在准备校园…</button><button data-map>校园地图</button
+            <button id="start" class="gold" disabled>进入校园　→</button><button data-map>校园地图</button
             ><button id="wide" class="touch">一键横屏</button>
           </div>
           <small id="apple" hidden>在 Safari 点分享，选择「添加到主屏幕」，从桌面打开可隐藏地址栏。</small>
@@ -34,9 +38,10 @@
         <div id="radar">
           <button data-map><canvas id="mini"></canvas></button><b>N</b>
         </div>
-        <div id="pace" hidden><strong id="speed">0</strong> km/h</div>
+        <div id="pace"><canvas id="dial" width="512" height="512"></canvas><span id="limit"></span></div>
+        <div id="board"></div>
         <div id="tips" class="pc">
-          WASD　移动　　Shift　加速　　F　骑车　　E　互动　　V　拍照　　M　地图　　Esc　暂停
+          WASD　移动　　Shift　加速　　　E　互动　　V　拍照　　M　地图　　Esc　暂停
         </div>
         <div id="nameplate" hidden></div>
         <div id="prompt"></div>
@@ -46,7 +51,7 @@
           <button id="pause">Ⅱ</button>
           <div id="stick"><i></i></div>
           <div id="pad">
-            <button data-code="KeyF" id="ride">骑车</button><button data-code="KeyE">互动</button
+            <button data-code="KeyF" id="ride">上车</button><button data-code="KeyE">互动</button
             ><button data-code="KeyV">拍照</button><button data-code="Space">跳跃</button
             ><button data-code="Punch">拳头</button><button data-code="ShiftLeft">加速</button>
           </div>

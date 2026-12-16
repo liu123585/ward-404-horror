@@ -1,10 +1,20 @@
 import { T, TAU, box, cyl, rod, tile, put, group, bake, canvas, surface, instances, rnd } from './kit.js';
 const loader = new T.TextureLoader(),
-  tex = (name) => loader.load('./assets/textures/' + name + '.jpg');
+  pending = [];
+function tex(name) {
+  let texture;
+  pending.push(
+    new Promise((resolve, reject) => {
+      texture = loader.load('./assets/textures/' + name + '.jpg', resolve, undefined, reject);
+    }),
+  );
+  return texture;
+}
 const bark = tex('plane-bark'),
   white = 0xd7d6cb,
   leaf = tex('Diffuse'),
   alpha = tex('Alpha');
+export const treesReady = Promise.all(pending);
 leaf.colorSpace = bark.colorSpace = T.SRGBColorSpace;
 const clock = { value: 0 };
 export function canopy() {
@@ -25,7 +35,7 @@ export function canopy() {
       float detail = texture2D(alphaMap, foliageUv).g;
       float edge = length(q) + .035*sin(q.x*46.)*cos(q.y*39.);
       diffuseColor.a *= detail * (1. - smoothstep(.35,.495,edge));
-      diffuseColor.rgb *= vec3(.76,1.14,.82) * (0.8 + .35 * detail);`
+      diffuseColor.rgb *= vec3(.76,1.14,.82) * (0.8 + .35 * detail);`,
     );
     s.vertexShader =
       'uniform float wind;\n' +
