@@ -1,3 +1,4 @@
+import { startBoarding, advanceBoarding } from './boarding.js';
 import { T, clamp, box, sign, group, bake } from './kit.js';
 import { vehicle, animate, seated } from './vehicles.js';
 import { person } from './people.js';
@@ -82,8 +83,7 @@ export function fleet(w, P, models, notify) {
   ])
     add('parcel', x, z, 0, 0x2375ae);
   add('truck', 18, -35, 0, 0xf1f1e5);
-  add('patrol', -17, -22, 0, 0xf4f6f8);
-  for (let [i, kind] of ['cycle', 'sedan', 'truck', 'suv', 'parcel', 'cycle', 'patrol', 'ev'].entries()) {
+  for (let [i, kind] of ['cycle', 'sedan', 'truck', 'suv', 'parcel', 'cycle', 'sedan', 'ev'].entries()) {
     const dir = i % 2 ? 1 : -1;
     let v = add(
       kind,
@@ -99,10 +99,6 @@ export function fleet(w, P, models, notify) {
     };
     v.owner = person(scene, models[i % 4]);
   }
-  const response = add('patrol', 0, 0, 0, 0xffffff);
-  response.root.visible = false;
-  response.response = true;
-  w.response = response;
   const notice = group(scene, -13.8, 0, -39);
   for (let s of [-1, 1]) box(notice, 0x667684, s * 1.55, 1.14, 0, 0.081, 2.28, 0.09);
   box(notice, 0xf3f9fc, 0, 1.75, 0, 4.56, 1.64, 0.12);
@@ -115,11 +111,11 @@ export function fleet(w, P, models, notify) {
   bake(notice);
   w.block(-13.8, -39, 4.55, 0.18);
   function nearest() {
-    if (P.ride || P.swim || P.air) return null;
+    if (P.board || P.ride || P.swim || P.air || P.windup > 0) return null;
     let best = null,
       r = 3.5;
     for (let v of list) {
-      if (!v.root.visible) continue;
+      if (!v.root.visible || v.flying) continue;
       let q = v.root.position,
         d = Math.hypot(P.x - q.x, P.y + 0.055 - q.y, P.z - q.z);
       if (d <= r && Math.abs(P.y + 0.055 - q.y) < 1.35) {
@@ -130,12 +126,16 @@ export function fleet(w, P, models, notify) {
     return best;
   }
   function leave(water = false) {
+    if (P.board?.v.door) P.board.v.door.rotation.y = 0;
+    if (P.board?.takeover && !P.board.released) P.board.v.owner.root.visible = false;
+    P.board = null;
+    P.braking = false;
     if (!current) return;
     const v = current;
     v.charging = false;
     if (water) {
-      v.root.position.copy(v.spawn);
-      v.root.rotation.set(0, v.homeYaw, 0, 'YXZ');
+      v.root.position.copy(v.bank || v.spawn);
+      v.root.rotation.set(0, v.bankYaw ?? v.homeYaw, 0, 'YXZ');
     } else v.root.rotation.set(0, P.yaw, 0, 'YXZ');
     v.lean = v.steer = 0;
     animate(v, 0);
@@ -146,50 +146,60 @@ export function fleet(w, P, models, notify) {
     gauge(null);
   }
   function toggle() {
-    if (current) {
-      let d = current.narrow ? 1.12 : 1.67;
-      for (let a of [1.57, -1.57, 2.5, -2.5, 3.14, 0]) {
-        let x = P.x + d * Math.sin(P.yaw + a),
-          z = P.z + d * Math.cos(P.yaw + a);
-        if (dry(x, z) && Math.abs(w.bridgeHeight(x, z) - P.y) < 0.48) {
-          leave();
-          P.x = x;
-          P.z = z;
-          P.y = w.bridgeHeight(x, z);
-          bell(false);
-          return true;
-        }
-      }
-      notify('请先驶到空旷处再下车');
+    if (P.board || P.braking || P.air || P.swim || P.windup > 0) return false;
+    if (current && Math.abs(P.speed) > 0.05) {
+      P.braking = true;
+      return true;
+    }
+    const v = current || nearest();
+    if (!v) return false;
+    const b = startBoarding(P, v, !!current, w);
+    if (!b) {
+      notify('驾驶位旁没有站立空间');
       return false;
     }
-    const v = nearest();
-    if (!v) return false;
-    current = v;
-    let q = v.root.position;
-    Object.assign(P, {
-      x: q.x,
-      z: q.z,
-      y: q.y - 0.055,
-      ride: true,
-      speed: v.traffic?.speed || 0,
-      yaw: v.root.rotation.y,
-    });
-    if (v.traffic || v.response) {
+    P.board = b;
+    P.vx = P.vz = P.speed = 0;
+    P.punch = 0;
+    if (v.traffic) {
       v.traffic = null;
-      v.response = false;
-      if (v === response) w.response = null;
-      v.owner ??= person(scene, models[1]);
+      b.takeover = true;
       v.owner.root.visible = true;
-      v.owner.root.position.copy(q);
-      v.owner.root.position.x += 1.54;
-      v.chase = 3;
-      notify(pick(['同学，那是我的车！', '我刚停好，你就开走啦？', '哎，给我留个座儿！']), 3);
     }
-    bell();
+    if (v.fallen) {
+      v.root.rotation.z = 0;
+      v.root.position.y = w.bridgeHeight(v.root.position.x, v.root.position.z) + 0.055;
+      v.fallen = false;
+    }
     return true;
   }
+  function transition(dt) {
+    const b = P.board;
+    if (!b) return;
+    const v = b.v,
+      done = advanceBoarding(P, b, dt);
+    if (b.takeover && !b.released && b.age > b.approach + (v.open ? 0.03 : 0.17)) {
+      b.released = true;
+      v.stumble = 2.6;
+      v.ownerStart = v.owner.root.position.clone();
+      notify(pick(['同学，那是我的车！', '我刚停好，你就开走啦？', '哎，给我留个座儿！']), 2.6);
+    }
+    if (!done) return;
+    if (b.exit) {
+      leave();
+      P.yaw = b.yaw - (v.open ? 0.24 : 1.27);
+    } else {
+      current = v;
+      P.ride = true;
+      P.yaw = b.yaw;
+      P.board = null;
+    }
+  }
   function drive(dt, forward, turn, fast, stop) {
+    if (P.braking) {
+      stop = true;
+      turn = 0;
+    }
     const v = current,
       bike = v.kind === 'cycle',
       ev = v.kind === 'ev';
@@ -202,18 +212,26 @@ export function fleet(w, P, models, notify) {
     let speed = fast && (!bike || v.boost) ? v.max : v.normal;
     if (ev && v.energy <= 0) speed = 1.35;
     let target = stop ? 0 : forward * (forward < 0 ? Math.min(3, speed) : speed);
-    const rate = stop
-      ? 13
-      : !forward
-        ? 2.1
-        : target * P.speed < 0
-          ? 9
-          : v.kind === 'truck'
-            ? 2
-            : bike
-              ? 3.2
-              : 4.6;
+    const rate = P.braking
+      ? 36
+      : stop
+        ? 13
+        : !forward
+          ? 2.1
+          : target * P.speed < 0
+            ? 9
+            : v.kind === 'truck'
+              ? 2
+              : bike
+                ? 3.2
+                : 4.6;
     P.speed += clamp(target - P.speed, -dt * rate, dt * rate);
+    if (P.braking && Math.abs(P.speed) < 0.05) {
+      P.braking = false;
+      P.speed = 0;
+      toggle();
+      return 0;
+    }
     v.steer = T.MathUtils.damp(
       v.steer,
       -turn * Math.min(0.56, Math.atan((1.85 * v.base) / (Math.abs(P.speed) || 0.01))),
@@ -240,6 +258,11 @@ export function fleet(w, P, models, notify) {
       const h = (x, z) => w.bridgeHeight(x, z);
       const pitch = clamp(Math.atan2(h(P.x - sx, P.z - sz) - h(P.x + sx, P.z + sz), v.base), -0.26, 0.26);
       v.root.position.set(P.x, P.y + 0.055, P.z);
+      if (w.lake(P.x, P.z) == null && !w.ramp(P.x, P.z)) {
+        v.bank ??= new T.Vector3();
+        v.bank.copy(v.root.position);
+        v.bankYaw = P.yaw;
+      }
       v.root.rotation.set(pitch, P.yaw, v.lean, 'YXZ');
     }
   }
@@ -286,15 +309,30 @@ export function fleet(w, P, models, notify) {
       speak(msg);
     }
   }
-  function update(dt, t, cast) {
+  function update(dt, t, cast, contact) {
     actors = cast;
     for (let v of list) {
-      if (v.response) continue;
       let q = v.root.position;
       if (v.traffic) {
         let { dir, speed } = v.traffic,
           d = speed * dt;
         const lane = v.traffic.lane;
+        if (contact && v.root.visible)
+          for (let n = 0; n <= d; n += 0.16) {
+            if (
+              contact(
+                v,
+                q.x + Math.sin(v.root.rotation.y) * n,
+                q.z + Math.cos(v.root.rotation.y) * n,
+                v.root.rotation.y,
+                speed,
+                t,
+              )
+            ) {
+              d = 0;
+              break;
+            }
+          }
         const dx = P.x - q.x,
           dz = P.z - q.z;
         if (
@@ -330,19 +368,23 @@ export function fleet(w, P, models, notify) {
         if (dist < 52) seated(v.owner, v, t);
         else v.owner.root.visible = false;
       }
-      if (v.chase > 0) {
-        let a = v.owner,
+      if (v.stumble > 0) {
+        const a = v.owner,
           p = a.root.position,
-          angle = Math.atan2(P.x - p.x, P.z - p.z);
-        v.chase -= dt;
-        a.root.visible = v.chase > 0;
-        if (p.distanceTo(q) > 1.8 && Math.hypot(P.x - p.x, P.z - p.z) > 1.7) {
-          p.x += Math.sin(angle) * dt * 3.6;
-          p.z += Math.cos(angle) * dt * 3.6;
-          p.y = w.bridgeHeight(p.x, p.z) + 0.05;
-        }
-        a.root.rotation.set(0, angle, 0);
-        a.pose(t * 12, false, true, {}, t);
+          age = 2.6 - v.stumble,
+          turn = v.root.rotation.y;
+        const u = clamp(age / 0.58, 0, 1),
+          back = 1 - (1 - u) ** 2;
+        p.copy(v.ownerStart);
+        p.x += Math.cos(turn) * back * 2.45 - Math.sin(turn) * u * 0.9;
+        p.z -= Math.sin(turn) * back * 2.45 + Math.cos(turn) * u * 0.9;
+        p.y =
+          T.MathUtils.lerp(v.ownerStart.y, w.bridgeHeight(p.x, p.z) + 0.055, back) +
+          0.09 * Math.abs(Math.sin(u * Math.PI * 2));
+        a.root.rotation.set(0, turn - u * 1.2, Math.sin(u * Math.PI) * 0.36, 'YXZ');
+        a.pose(u * Math.PI * 4, false, u < 1, { talk: t + v.stumble, line: 2 }, t);
+        v.stumble -= dt;
+        a.root.visible = v.stumble > 0;
       }
     }
     const n = nearest(),
@@ -355,6 +397,7 @@ export function fleet(w, P, models, notify) {
     list,
     nearest,
     toggle,
+    transition,
     drive,
     sync,
     update,

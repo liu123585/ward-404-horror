@@ -127,3 +127,38 @@ export function speak(text, k = 0) {
     }
   });
 }
+
+// Short filtered noise transients, mixed through the existing game bus.
+export function cue(kind) {
+  if (!ctx) return;
+  const [hz, end, duration, amp] = {
+    unlatch: [1800, 480, 0.092, 0.33],
+    shut: [680, 80, 0.22, 0.65],
+    step: [740, 130, 0.12, 0.21],
+    splash: [2800, 330, 0.54, 0.57],
+    swing: [880, 160, 0.17, 0.18],
+    impact: [770, 110, 0.145, 0.44],
+  }[kind];
+  const n = Math.ceil(ctx.sampleRate * duration),
+    buffer = ctx.createBuffer(1, n, ctx.sampleRate),
+    data = buffer.getChannelData(0);
+  for (let i = 0; i < n; i++) data[i] = Math.random() * 2 - 1;
+  const src = ctx.createBufferSource(),
+    filter = ctx.createBiquadFilter(),
+    gain = ctx.createGain(),
+    t = ctx.currentTime;
+  src.buffer = buffer;
+  filter.type = 'lowpass';
+  filter.frequency.setValueAtTime(hz, t);
+  filter.frequency.exponentialRampToValueAtTime(end, t + duration);
+  gain.gain.setValueAtTime(0.001, t);
+  gain.gain.linearRampToValueAtTime(amp, t + (kind === 'swing' ? 0.055 : 0.004));
+  gain.gain.exponentialRampToValueAtTime(0.0001, t + duration);
+  src.connect(filter).connect(gain).connect(bus);
+  src.start();
+  if (kind === 'shut') {
+    tone(119, 43, 0, 0.23, 0.29);
+    tone(336, 84, 0.033, 0.084, 0.12);
+  }
+  if (kind === 'unlatch') tone(590, 183, 0.018, 0.052, 0.092);
+}

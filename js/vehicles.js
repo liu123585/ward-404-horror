@@ -11,7 +11,6 @@ export const specs = {
   suv: ['SUV', 0.37, 2.74, 11, 18],
   truck: ['环卫车', 0.445, 3.21, 6, 8],
   parcel: ['快递三轮', 0.284, 1.68, 6.2, 9],
-  patrol: ['巡逻车', 0.32, 2.1, 8, 12],
 };
 const templates = new Map();
 const windowGlass = new T.MeshPhongMaterial({
@@ -41,8 +40,19 @@ function cabin(g, suv, col) {
   ];
   let geo = new T.BufferGeometry();
   geo.setAttribute('position', new T.Float32BufferAttribute(p.flat(), 3));
-  geo.setIndex([0, 4, 5, 0, 5, 1, 1, 5, 6, 1, 6, 2, 2, 6, 7, 2, 7, 3, 3, 7, 4, 3, 4, 0]);
+  geo.setIndex([0, 4, 5, 0, 5, 1, 2, 6, 7, 2, 7, 3, 3, 7, 4, 3, 4, 0]);
+  geo.setAttribute('uv', new T.Float32BufferAttribute(new Float32Array(16), 2));
   geo.computeVertexNormals();
+  box(
+    g,
+    windowGlass,
+    0.797,
+    (top + 0.98) / 2,
+    (rear - 0.31) / 2,
+    0.024,
+    top - 0.98,
+    -rear - 0.31,
+  ).rotation.z = 0.14;
   put(g, geo, windowGlass, 0, 0, 0);
   box(g, col, 0, top + 0.03, (r + f) / 2, 1.51, 0.082, f - r + 0.05);
   for (let i = 0; i < 4; i++) {
@@ -66,9 +76,8 @@ function build(kind, col) {
     parcel = kind === 'parcel',
     narrow = cycle || ev,
     truck = kind === 'truck',
-    cart = kind === 'patrol',
     suv = kind === 'suv';
-  const a = truck ? 1.08 : cart ? 0.77 : parcel ? 0.58 : 0.91;
+  const a = truck ? 1.08 : parcel ? 0.58 : 0.91;
   for (let end of [-1, 1])
     for (let side of narrow || (parcel && end === 1) ? [0] : [-1, 1]) {
       let pivot = group(root, side * (a - 0.062), r, (end * base) / 2);
@@ -153,51 +162,66 @@ function build(kind, col) {
     orb(body, dark, 0, cycle ? 0.856 : 0.768, parcel ? 0.01 : -0.215, 0.153, 0.055, 0.213);
     bake(front);
   } else {
-    const len = truck ? 5.7 : cart ? 3.32 : suv ? 4.62 : 4.48,
-      height = truck ? 1.28 : cart ? 1.86 : suv ? 1.76 : 1.47;
+    const len = truck ? 5.7 : suv ? 4.62 : 4.48;
     box(body, dark, 0, r + 0.03, 0, a * 1.75, 0.18, len - 0.21);
-    box(body, col, 0, truck ? 0.97 : 0.7, 0, 2 * a, truck ? 0.52 : 0.57, len);
+    // Door hinge and sill in local coordinates. +X is the driver's left.
+    const edge = truck ? 2.65 : 1.24,
+      back = truck ? 1.21 : -0.31,
+      h = truck ? 1.67 : 0.985,
+      top = truck ? 2.46 : suv ? 1.8 : 1.55;
+    const door = group(root, a, 0, edge);
+    door.name = 'door';
+    const width = edge - back;
+    box(door, col, -0.044, (h + 0.46) / 2, -width / 2, 0.095, h - 0.46, width);
+    box(door, dark, -0.11, (h + 0.46) / 2, -width / 2, 0.05, h - 0.5, width - 0.12);
+    box(door, steel, 0.02, h - 0.1, -width + 0.28, 0.034, 0.046, 0.22);
+    const frontTop = truck ? 0 : -0.73;
+    let glass = new T.BufferGeometry();
+    glass.setAttribute(
+      'position',
+      new T.Float32BufferAttribute(
+        [-0.05, h, -width, -0.05, h, 0, -0.16, top, frontTop, -0.16, top, -width],
+        3,
+      ),
+    );
+    glass.setIndex([0, 1, 2, 0, 2, 3]);
+    glass.computeVertexNormals();
+    put(door, glass, windowGlass, 0, 0, 0);
+    rod(door, col, [-0.16, top, -width], [-0.16, top, frontTop], 0.032);
+    box(door, dark, 0.06, h + 0.14, -0.32, 0.19, 0.093, 0.145);
+    bake(door);
+    for (let [lo, hi] of [
+      [-len / 2, back],
+      [edge, len / 2],
+    ])
+      box(body, col, 0, (h + 0.44) / 2, (lo + hi) / 2, 2 * a, h - 0.44, hi - lo);
+    box(body, col, -a + 0.05, (h + 0.44) / 2, (back + edge) / 2, 0.1, h - 0.44, width);
+    box(body, dark, 0, 0.428, 0, 2 * a, 0.07, len);
+    box(body, dark, 0.395, truck ? 1.36 : 0.62, truck ? 1.86 : 0, 0.58, 0.18, 0.6);
+
     for (let s of [-1, 1]) {
       box(body, red, s * a * 0.73, truck ? 1 : 0.82, -len / 2 - 0.015, a * 0.48, 0.13, 0.06);
       box(body, lamp, s * a * 0.74, truck ? 1 : 0.8, len / 2 + 0.016, a * 0.47, 0.13, 0.065);
       box(body, dark, s * a, 0.49, 0, 0.05, 0.09, base - 0.7);
-      box(body, dark, s * (a + 0.064), 1.15, 0.78, 0.19, 0.093, 0.145);
-      for (let j of [-1, 1]) box(body, steel, s * (a + 0.012), 0.91, j * 0.72, 0.035, 0.046, 0.21);
+      if (s < 0) box(body, dark, s * (a + 0.064), 1.15, 0.78, 0.19, 0.093, 0.145);
+      for (let j of [-1, 1])
+        if (s < 0 || j < 0) box(body, steel, s * (a + 0.012), 0.91, j * 0.72, 0.035, 0.046, 0.21);
     }
     box(body, dark, 0, 0.62, len / 2 + 0.01, a * 0.95, 0.26, 0.05);
     for (let i = 0; i < 4; i++) box(body, steel, 0, 0.54 + i * 0.054, len / 2 + 0.05, a * 0.87, 0.013, 0.022);
-    sign(body, cart ? '校园巡逻' : '豫 C · 2630', 0, 0.64, -len / 2 - 0.03, 0.65, 0.16, 'white', '#1e5689');
+    sign(body, '豫 C · 2630', 0, 0.64, -len / 2 - 0.03, 0.65, 0.16, 'white', '#1e5689');
     if (truck) {
-      box(body, 0xe8ece4, 0, 1.92, 1.91, 2.12, 1.47, 1.79);
-      box(body, 0x355363, 0, 2, 1.91, 2.15, 0.76, 1.83);
+      box(body, col, 0, 2.55, 1.91, 2.12, 0.18, 1.79);
+      box(body, col, 0, 1.9, 1.12, 2.12, 1.24, 0.19);
+      box(body, windowGlass, 0, 2.06, 2.77, 2.1, 0.81, 0.055);
+      box(body, windowGlass, -1.05, 2.06, 1.96, 0.06, 0.81, 1.55);
+      for (let s of [-1, 1]) box(body, col, s, 2.07, 2.69, 0.13, 0.8, 0.14);
       box(body, 0x4b9b7e, 0, 1.91, -0.92, 2.14, 1.56, 3.73);
       for (let i = 0; i < 7; i++) box(body, 0x89c2ae, 0, 1.95, -2.45 + i * 0.51, 2.19, 1.53, 0.077);
       sign(body, '校园环卫', 0, 1.97, -2.81, 1.64, 0.45, 'white', '#287560');
       for (let s of [-1, 1]) box(body, 0xffae32, s * 0.76, 2.78, 1.85, 0.23, 0.21, 0.34);
     } else {
-      const long = cart ? 2.9 : suv ? 3.26 : 2.65;
-      if (!cart) cabin(body, suv, col);
-      else {
-        box(body, dark, 0, 1, -0.44, 1.36, 0.54, 0.13);
-        box(body, dark, 0, 1.21, -1.27, 1.34, 0.54, 0.11);
-        sign(body, '校园巡逻', 0, 1.44, -1.31, 1.32, 0.29, '#fff', '#28518b');
-      }
-      if (cart) box(body, col, 0, height, -0.15, 1.71, 0.094, long);
-      if (cart)
-        for (let s of [-1, 1])
-          for (let j of [-1, 0, 1])
-            box(
-              body,
-              cart ? dark : col,
-              s * (cart ? 0.69 : 0.858),
-              (height + 0.93) / 2,
-              -0.15 + j * (long / 2 - 0.051),
-              0.07,
-              height - 0.9,
-              0.095,
-            );
-      if (cart)
-        for (let s of [-1, 1]) box(body, s > 0 ? 0xfc5438 : 0x1477ff, s * 0.25, 2, 0.47, 0.48, 0.12, 0.22);
+      cabin(body, suv, col);
     }
   }
   bake(body);
@@ -227,9 +251,10 @@ export function vehicle(scene, kind, col) {
     max,
     turn,
     wheels,
+    door: root.getObjectByName('door'),
     crank: root.getObjectByName('crank'),
     narrow: ['cycle', 'ev'].includes(kind),
-    open: ['cycle', 'ev', 'parcel', 'patrol'].includes(kind),
+    open: ['cycle', 'ev', 'parcel'].includes(kind),
     energy: kind === 'ev' ? 73 : 100,
     angle: 0,
     steer: 0,
@@ -248,15 +273,7 @@ export function seated(a, v, t) {
     local = new T.Vector3(
       !v.open ? 0.385 : 0,
       !v.open ? (v.kind === 'truck' ? 0.48 : v.kind === 'suv' ? -0.025 : -0.205) : 0,
-      !v.open
-        ? v.kind === 'truck'
-          ? 1.96
-          : 0.04
-        : v.kind === 'parcel'
-          ? 0.01
-          : v.kind === 'patrol'
-            ? 0.13
-            : -0.215,
+      !v.open ? (v.kind === 'truck' ? 1.96 : 0.04) : v.kind === 'parcel' ? 0.01 : -0.215,
     );
   a.root.position.copy(local.applyQuaternion(q.quaternion).add(q.position));
   a.root.quaternion.copy(q.quaternion);

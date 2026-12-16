@@ -1,3 +1,4 @@
+import { boardingPose } from './boarding.js';
 import { treesReady } from './landscape.js';
 import { fleet } from './fleet.js';
 import { seated } from './vehicles.js';
@@ -185,7 +186,10 @@ function jump(s) {
   near = null;
   const [x, z] = safe(s.x, s.z);
   P.y = world.bridgeHeight(x, z);
-  P.vy = 0;
+  P.vx = P.vz = P.windup = P.vy = 0;
+  P.swimBlend = 0;
+  P.climb = null;
+  P.gait = 0;
   P.swim = P.air = false;
   traffic.leave();
   self.root.visible = true;
@@ -214,11 +218,11 @@ function showMap() {
 function mount() {
   if (!traffic.toggle()) return;
   self.root.visible = true;
-  view = P.yaw;
-  pitch = P.ride ? -0.15 : -0.071;
+
   latest = 0;
 }
 function interact() {
+  if (P.board || P.braking) return;
   const L = world.lift;
   if (L.inside(P) && L.open > 0.8) {
     openPanel('lift', '图书馆 · 选择楼层');
@@ -409,6 +413,18 @@ canvas.onpointermove = (e) => {
 canvas.onlostpointercapture = () => (finger = null);
 const axis = (a, b) => Number(keys.has(a)) - Number(keys.has(b));
 function move(dt, draw = true) {
+  if (P.board) {
+    const b = P.board;
+    traffic.transition(dt);
+    const delta = b.yaw - view;
+    view += Math.atan2(Math.sin(delta), Math.cos(delta)) * (1 - Math.exp(-dt * 8));
+    pitch = T.MathUtils.damp(pitch, b.exit ? -0.071 : -0.15, 9, dt);
+    if (draw) {
+      boardingPose(self, P, b, time);
+      follow(P.y, b.seat, b.v);
+    }
+    return;
+  }
   const forward = clamp(axis('KeyW', 'KeyS') - joyY, -1, 1),
     turn = clamp(axis('KeyD', 'KeyA') + joyX, -1, 1),
     fast = keys.has('ShiftLeft') || keys.has('ShiftRight');
@@ -423,15 +439,18 @@ function move(dt, draw = true) {
     dx = P.speed * Math.sin(P.yaw) * dt;
     dz = P.speed * Math.cos(P.yaw) * dt;
   } else {
-    const speed =
-      ((P.swim ? (fast ? 3.9 : 2.2) : fast ? 6.6 : 3.3) * dt) / Math.max(1, Math.hypot(forward, turn));
-    dx = (Math.sin(view) * forward - Math.cos(view) * turn) * speed;
-    dz = (Math.cos(view) * forward + Math.sin(view) * turn) * speed;
-    if (dx || dz) {
+    const speed = (P.swim ? (fast ? 3.9 : 2.2) : fast ? 6.6 : 3.3) / Math.max(1, Math.hypot(forward, turn));
+    const rate = P.swim ? 6 : P.air ? 6 : forward || turn ? 13 : 17;
+    P.vx = T.MathUtils.damp(P.vx || 0, (Math.sin(view) * forward - Math.cos(view) * turn) * speed, rate, dt);
+    P.vz = T.MathUtils.damp(P.vz || 0, (Math.cos(view) * forward + Math.sin(view) * turn) * speed, rate, dt);
+    dx = Math.abs(P.vx) < 0.012 ? 0 : P.vx * dt;
+    dz = Math.abs(P.vz) < 0.012 ? 0 : P.vz * dt;
+    if ((dx || dz) && !P.climb) {
       let a = Math.atan2(dx, dz) - P.yaw;
       P.yaw += Math.atan2(Math.sin(a), Math.cos(a)) * (1 - Math.exp(-dt * 17));
     }
   }
+
   const len = Math.hypot(dx, dz),
     n = Math.max(1, Math.ceil(len / 0.18)),
     r = P.ride ? (traffic.active.narrow ? 0.38 : 0.93) : 0.3;
@@ -439,7 +458,10 @@ function move(dt, draw = true) {
     startZ = P.z;
   for (let i = 0; i < n; i++) {
     if (P.ride) {
-      if (game.allowed(P.x + dx / n, P.z + dz / n, r)) {
+      if (
+        game.allowed(P.x + dx / n, P.z + dz / n, r) &&
+        !game.contact(traffic.active, P.x + dx / n, P.z + dz / n, P.yaw, P.speed, time)
+      ) {
         P.x += dx / n;
         P.z += dz / n;
       } else P.speed = 0;
@@ -457,24 +479,25 @@ function move(dt, draw = true) {
     if (walked < len * 0.4) P.speed *= Math.exp(-dt * 30);
     traffic.sync(walked * Math.sign(P.speed), draw);
   }
-  step += walked * (P.swim ? 2.6 : fast ? 3.1 : 4.5) + (P.swim ? dt * 1.2 : 0);
+  P.gait = T.MathUtils.damp(P.gait || 0, P.ride ? 0 : walked / dt, 20, dt);
+  step += P.swim
+    ? dt * 1.65 + walked * 2.45
+    : ((walked * Math.PI) / (1.47 + Math.max(0, P.gait - 3.3) * 0.21)) * 2;
+
   if (!draw) return;
   if (P.ride) seated(self, traffic.active, time);
   else {
     self.root.visible = true;
     self.root.rotation.set(0, P.yaw, 0, 'YXZ');
-    self.root.position.set(P.x, 0.057 + ground - 0.1 * Math.max(0, 1 - (time - (P.land ?? -1)) * 6), P.z);
+    self.root.position.set(P.x, 0.057 + ground, P.z);
     self.pose(step, P.ride, walked > 0.00001, P, time);
   }
+  follow(ground, P.ride ? 1 : 0, traffic.active);
+}
+function follow(ground, blend, v) {
   const lenCam = world.lift.inside(P)
     ? 1.7
-    : P.ride
-      ? traffic.active.narrow
-        ? 5.05
-        : traffic.active.kind === 'truck'
-          ? 9
-          : 7.4
-      : 3.92;
+    : T.MathUtils.lerp(3.92, v?.narrow ? 5.05 : v?.kind === 'truck' ? 9 : 7.4, blend);
   let back = 0.42;
   while (
     back < lenCam &&
@@ -485,7 +508,7 @@ function move(dt, draw = true) {
     P.x - Math.sin(view) * back,
     Math.max(
       0.45,
-      (P.ride && !traffic.active.narrow ? (traffic.active.kind === 'truck' ? 2.8 : 1.92) : 1.34) -
+      T.MathUtils.lerp(1.34, v?.narrow ? 1.34 : v?.kind === 'truck' ? 2.8 : 1.92, blend) -
         back * Math.sin(pitch),
     ) + ground,
     P.z - Math.cos(view) * back,
@@ -578,8 +601,9 @@ function frame(now) {
     world.update(mode === 'home' ? 0 : P.x, mode === 'home' ? 0 : P.z, time);
     sun(camera.position);
     let castNow = crowd(mode === 'home' ? { x: 0, z: -30 } : P, time, dt);
-    traffic.update(dt, time, castNow);
-    camera.position.y += game.tick(castNow, dt, time);
+    traffic.update(dt, time, castNow, game.contact);
+    camera.position.y += game.tick(castNow, dt, time, traffic);
+    if (P.swim && mode === 'play') camera.position.y = Math.max(camera.position.y, P.y + 1.04);
     for (let m of marks) m.model.rotation.y = time * 0.72;
     camera.updateMatrixWorld();
     if (mode === 'play' && time > latest) {

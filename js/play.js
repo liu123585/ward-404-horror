@@ -1,14 +1,11 @@
-import { animate } from './vehicles.js';
 import { T, box, group, cyl, sign, bake, clamp, put, orb } from './kit.js';
-import { person } from './people.js';
-import { tone, speak } from './sound.js';
+
+import { tone, speak, cue } from './sound.js';
 import { floor, elevator } from './halls.js';
 import { gates } from './district.js';
 export function activity(w, P, models, notify) {
   let scene = w.scene,
     actors = [],
-    heat = 0,
-    timeout = 0,
     last = -10,
     hit = false,
     shake = 0,
@@ -33,12 +30,6 @@ export function activity(w, P, models, notify) {
     m.visible = false;
     drops.push(m);
   }
-  const guards = [1, 2].map((k) => person(scene, models[k])),
-    car = w.response.root;
-  const lights = [0x248dff, 0xfd4444].map((c, i) =>
-    box(car, new T.MeshBasicMaterial({ color: c }), i - 0.5, 1.8, 0, 0.72, 0.18, 0.34),
-  );
-  const patrol = [car, ...guards.map((a) => a.root)];
   for (let [x, z] of [
     [-16, -8],
     [16, -8],
@@ -58,23 +49,19 @@ export function activity(w, P, models, notify) {
     bake(g);
     w.props.push(g);
   }
-  function escalate(t) {
-    heat = Math.min(3, heat + 1);
-    timeout = t + 15;
-    notify('同学请靠边停车！', 2);
-    speak('同学，请靠边停车！', 3);
-  }
   function punch(t) {
-    if (P.ride || P.swim || t - last < 0.32) return;
+    if (P.board || P.air || P.windup || P.ride || P.swim || t - last < 0.27) return;
     P.combo = t - last < 0.95 ? (P.combo + 1) % 3 : 0;
     last = t;
     hit = false;
+    cue('swing');
     tone(380, 60, 0, 0.17, 0.08);
   }
   function talk(a, t) {
     let p = a.owner,
       o = a.root.position;
-    Object.assign(p, { talk: t + 3.4, fx: o.x, fz: o.z });
+    if (p.down > t || p.flee > t) return;
+    Object.assign(p, { talkStart: t, fx: o.x, fz: o.z, dodge: 0 });
     const list = p.guard
       ? [
           '同学，进门慢点。',
@@ -92,39 +79,61 @@ export function activity(w, P, models, notify) {
           '我这杯柠檬水才四块！',
           '去龙祥街整碗牛肉汤？',
         ];
-    list.push(
-      P.ride
-        ? '捎我一段呗，快迟到了！'
-        : new Date().getHours() < 9
-          ? '早八还有五分钟，快走！'
-          : '走路去公教正好消食。',
-      P.z > 1000 ? '菁园的快递取了吗？' : P.z < 150 ? '图书馆还有座吗？' : '你看琴湖边的柳树。',
-    );
-    let k = Math.floor(Math.random() * list.length);
-    if (k === p.line) k = (k + 1) % list.length;
-    p.line = k;
-    speak(list[k], p.k);
-    notify(p.name + '　' + list[k], 4);
+    const hour = new Date().getHours();
+    const place =
+      P.x < -460 && P.z < 140
+        ? '去龙祥街整碗牛肉汤？'
+        : P.z > 1000
+          ? '菁园的快递取了吗？'
+          : P.z < 150
+            ? '图书馆还有座吗？'
+            : P.x > 290
+              ? '去工科楼记得看楼号，绕一圈可就要迟到了。'
+              : '你看琴湖边的柳树。';
+    const state = P.ride
+      ? '捎我一段呗，快迟到了！'
+      : hour >= 6 && hour < 9
+        ? '早八还有五分钟，快走！'
+        : '走路去公教正好消食。';
+    const choices = [state, place, ...list].filter((x) => !p.recent?.includes(x));
+    const msg =
+      choices[
+        Math.floor(Math.random() * (Math.random() < 0.58 ? Math.min(2, choices.length) : choices.length))
+      ];
+    p.recent = [msg, ...(p.recent || [])].slice(0, 3);
+    p.line = ((p.line ?? Math.floor(Math.random() * 4)) + 1) % 4;
+    p.talk = t + clamp(0.55 + msg.length * 0.17, 2, 5);
+    speak(msg, p.k);
+    notify(p.name + '　' + msg, p.talk - t);
   }
   function leap() {
-    if (P.ride || P.air) return;
-    P.vy = P.swim ? 7.6 : 5.6;
-    P.air = true;
-    P.swim = false;
-    tone(170, 310, 0, 0.12, 0.05);
+    if (P.ride || P.board || P.air || P.windup > 0) return;
+    if (P.swim) {
+      let best;
+      for (let j = 0; j < 24; j++) {
+        let a = P.yaw + (j * Math.PI) / 12;
+        for (let d = 0.45; d < 3.8; d += 0.3) {
+          let x = P.x + Math.sin(a) * d,
+            z = P.z + Math.cos(a) * d;
+          if (w.lake(x, z) != null || w.solid(x, z)) continue;
+          let y = w.land(x, z);
+          if (y - P.y < 2 && (!best || d < best.d)) best = { x, z, y, d, from: [P.x, P.y, P.z], age: 0 };
+          break;
+        }
+      }
+      if (best) {
+        P.climb = best;
+        P.swim = false;
+        P.air = true;
+        P.vx = P.vz = 0;
+        P.yaw = Math.atan2(best.x - P.x, best.z - P.z);
+      } else notify('游近岸边，再按空格上岸', 1.4);
+      return;
+    }
+    P.windup = 0.085;
   }
   function allowed(x, z, r) {
     if (w.solid(x, z, r, false, P.y)) return false;
-    if (P.ride)
-      for (let a of actors) {
-        if (
-          a.root.visible &&
-          !(a.owner.down > 0 && a.root.rotation.z > 0.1) &&
-          Math.abs(a.root.position.y - P.y) < 1.4 &&
-          Math.hypot(a.root.position.x - x, a.root.position.z - z) < 0.77
-        )
-          return false;
-      }
     if (w.lift.inside(P) && w.lift.target !== w.lift.y && !w.lift.inside({ x, z })) return false;
     if (w.ramp(P.x, P.z) < -3.8 && !w.ramp(x, z)) return false;
     if (
@@ -136,7 +145,8 @@ export function activity(w, P, models, notify) {
       return false;
     let h = floor(w, P, x, z);
     if (h > P.y + 0.36 && !P.swim && w.lake(P.x, P.z) == null) return false;
-    if (P.swim && w.lake(x, z) == null) return false;
+    if (P.climb) return false;
+    if (P.swim && w.lake(x, z) == null && h - P.y > 1.22) return false;
     if (P.y - h > 2 && !P.air && !P.swim && w.lake(x, z) == null) return false;
     for (let d of w.doors)
       if (
@@ -148,13 +158,44 @@ export function activity(w, P, models, notify) {
     return true;
   }
   function integrate(dt, t, fleet) {
+    if (P.windup > 0) {
+      P.windup = Math.max(0, P.windup - dt);
+      if (!P.windup) {
+        P.air = true;
+        P.vy = 5.6;
+        tone(145, 258, 0, 0.09, 0.06);
+      }
+    }
+    P.crouch =
+      P.windup > 0
+        ? Math.sin((1 - P.windup / 0.085) * Math.PI * 0.76)
+        : Math.max(0, 1 - (t - (P.land ?? -2)) / 0.16);
+    if (P.climb) {
+      const b = P.climb,
+        u = Math.min(1, (b.age += dt) / 0.51),
+        k = u * u * (3 - 2 * u);
+      P.x = T.MathUtils.lerp(b.from[0], b.x, k);
+      P.z = T.MathUtils.lerp(b.from[2], b.z, k);
+      P.y = T.MathUtils.lerp(b.from[1], b.y, k) + 0.47 * Math.sin(Math.PI * u);
+      if (u === 1) {
+        P.climb = null;
+        P.air = false;
+        P.vy = 0;
+        P.land = t;
+        cue('step');
+      }
+    }
     elevator(w.lift, P, dt);
     gates(w, P, dt, notify);
     let ground = floor(w, P, P.x, P.z),
       water = w.deck(P.x, P.z) == null ? w.lake(P.x, P.z) : null;
-    if (water != null && ground < water - 0.89 && P.y <= water - 0.68 && P.vy <= 0) {
+    if (P.climb) {
+      P.swim = false;
+    } else if (water != null && ground < water - 0.79 && P.y <= water - 0.68 && P.vy <= 0) {
       if (!P.swim) {
         P.splash = t;
+        P.splashAt = [P.x, water, P.z];
+        cue('splash');
         for (let i = 0; i < 13; i++) tone(170 + Math.random() * 420, 64, i * 0.016, 0.17, 0.053);
         if (P.ride) {
           P.ride = false;
@@ -165,9 +206,9 @@ export function activity(w, P, models, notify) {
       P.swim = true;
       P.air = false;
       P.vy = 0;
-      P.y = water - 0.85 + 0.04 * Math.sin(4 * t);
+      P.y = T.MathUtils.damp(P.y, water - 0.85 + 0.045 * Math.sin(4 * t), 14, dt);
     } else if (!P.air && P.swim && water != null) {
-      P.y = water - 0.85;
+      P.y = T.MathUtils.damp(P.y, water - 0.83, 14, dt);
     } else {
       P.swim = false;
       if (P.air || P.y > ground + 0.34) {
@@ -176,19 +217,23 @@ export function activity(w, P, models, notify) {
         P.vy -= 12.4 * dt;
       }
       if (!P.air || P.y <= ground) {
-        if (P.air) P.land = t;
+        if (P.air) {
+          P.land = t;
+          cue('step');
+        }
         P.air = false;
         P.y = ground;
         P.vy = 0;
       }
     }
+    P.swimBlend = T.MathUtils.damp(P.swimBlend || 0, P.swim ? 1 : 0, 14, dt);
     const age = t - last;
-    P.punch = age < 0.36 ? Math.sin(age * 8.7266) : 0;
+    P.punch = age < 0.36 && !P.board && !P.ride ? Math.sin(age * 8.7266) : 0;
     if (P.swim && t > next) {
       next = t + 0.21;
       let m = rings.shift();
       rings.push(m);
-      m.position.set(P.x, water + 0.02, P.z);
+      m.position.set(P.x - 0.32 * Math.sin(P.yaw), water + 0.02, P.z - 0.32 * Math.cos(P.yaw));
       m.birth = t;
     }
     for (let m of rings) {
@@ -204,120 +249,162 @@ export function activity(w, P, models, notify) {
       m.visible = v < 0.54;
       if (m.visible)
         m.position.set(
-          P.x + Math.cos(i * 4) * v * 2,
-          P.y + 0.92 + v * (3 + (i % 3)) - 9 * v * v,
-          P.z + Math.sin(i * 4) * v * 2,
+          P.splashAt[0] + Math.cos(i * 4) * v * 2,
+          P.splashAt[1] + 0.03 + v * (3 + (i % 3)) - 9 * v * v,
+          P.splashAt[2] + Math.sin(i * 4) * v * 2,
         );
     });
   }
-  function tick(list, dt, t) {
-    actors = list;
-    let strike = !hit && t - last > 0.115 && t - last < 0.35;
-    if (strike) hit = true;
-    let sx = Math.sin(P.yaw),
-      sz = Math.cos(P.yaw);
-    for (let m of w.props) {
-      let q = m.position,
-        v = m.userData;
-      if (strike && Math.hypot(q.x - P.x - sx, q.z - P.z - sz) < 1.5) {
-        Object.assign(v, { speed: 6, x: sx, z: sz, vy: 3 });
-        tone(140, 38, 0, 0.24, 0.24);
-        shake = 0.08;
+  function bounce(a, t, sx, sz, speed, crash) {
+    const p = a.owner,
+      q = a.root.position;
+    if (p.down > t || p.recover > t) return;
+    const force = clamp(0.83 + speed * 0.32, 0.83, 5);
+    let x = q.x,
+      z = q.z;
+    for (let d = 0.12; d < force; d += 0.12) {
+      const u = q.x + d * sx,
+        v = q.z + d * sz;
+      if (w.solid(u, v) || w.lake(u, v) != null) break;
+      x = u;
+      z = v;
+    }
+    Object.assign(p, {
+      down: t + 2.36,
+      recover: t + 3.3,
+      originX: q.x,
+      originZ: q.z,
+      fx: x,
+      fz: z,
+      impact: t,
+      lift: Math.min(0.97, speed * 0.085),
+      dodge: 0,
+      talk: 0,
+      flee: 0,
+      quipped: false,
+      run: !crash && Math.random() < 0.65,
+    });
+    if (!a.star) {
+      a.star = sign(a.root, '✦  ✧  ✦', 0, 2, 0, 1.12, 0.37, '#ffda4d', null, 0);
+      a.star.material.side = T.DoubleSide;
+    }
+    shake = 0.055 + Math.min(0.1, speed * 0.01);
+    cue('impact');
+    tone(172, 42, 0, 0.16, 0.24);
+  }
+  function contact(v, x, z, yaw, speed, t) {
+    if (!speed) return false;
+    const s = Math.sin(yaw),
+      c = Math.cos(yaw),
+      side = v.narrow ? 0.58 : v.kind === 'parcel' ? 0.93 : v.kind === 'truck' ? 1.37 : 1.19,
+      len = v.narrow ? 1.22 : v.kind === 'parcel' ? 1.62 : v.kind === 'truck' ? 3.12 : 2.57;
+    for (let a of actors) {
+      if (!a.owner || !a.root.visible) continue;
+      let q = a.root.position,
+        dx = q.x - x,
+        dz = q.z - z,
+        u = dx * c - dz * s,
+        h = dx * s + dz * c;
+      if (
+        Math.abs(q.y - v.root.position.y) > 1.55 ||
+        Math.abs(u) > side ||
+        Math.abs(h) > len ||
+        h * speed < 0
+      )
+        continue;
+      if (Math.abs(speed) > 0.22 && !(a.owner.down > t)) {
+        const dir = Math.sign(speed),
+          l = u < 0 ? -0.64 : 0.64;
+        bounce(a, t, 0.77 * s * dir + c * l, 0.77 * c * dir - s * l, Math.abs(speed), true);
       }
-      if (v.speed > 0.02) {
-        q.x += v.x * v.speed * dt;
-        q.z += v.z * v.speed * dt;
-        v.speed *= Math.exp(-3 * dt);
-        v.vy -= 10 * dt;
-        q.y = Math.max(w.land(q.x, q.z) + 0.16, q.y + v.vy * dt);
-        m.rotation.z = Math.min(1.45, m.rotation.z + dt * 4);
+      return true;
+    }
+    return false;
+  }
+  function tick(list, dt, t, fleet) {
+    actors = list;
+    const strike = !P.board && !P.ride && !hit && t - last >= 0.115 && t - last < 0.5;
+    if (strike) hit = true;
+    const sx = Math.sin(P.yaw),
+      sz = Math.cos(P.yaw);
+    function toss(m, v) {
+      let q = m.position,
+        b = m.userData;
+      if (strike && Math.abs(q.y - P.y) < 1.25 && Math.hypot(q.x - P.x - sx, q.z - P.z - sz) < 1.27) {
+        Object.assign(b, {
+          vx: sx * (P.combo === 2 ? 8 : 5),
+          vz: sz * (P.combo === 2 ? 8 : 5),
+          vy: P.combo === 2 ? 4 : 2.65,
+          flight: true,
+        });
+        if (v) v.flying = true;
+        cue('impact');
+        tone(164, 52, 0, 0.15, 0.17);
+        shake = 0.085;
+      }
+      if (!b.flight) return;
+      for (let left = dt; left > 0; left -= 1 / 120) {
+        const h = Math.min(left, 1 / 120),
+          x = q.x + b.vx * h,
+          z = q.z + b.vz * h;
+        if (!w.solid(x, z, 0.18) && w.lake(x, z) == null) {
+          q.x = x;
+          q.z = z;
+        } else {
+          b.vx *= -0.32;
+          b.vz *= -0.32;
+        }
+        b.vy -= 12 * h;
+        q.y += b.vy * h;
+        m.rotation.z = Math.min(1.53, m.rotation.z + h * 5);
+        const ground = w.bridgeHeight(q.x, q.z) + (v ? 0.28 : 0.2);
+        if (q.y <= ground && b.vy < 0) {
+          q.y = ground;
+          b.vy *= -0.27;
+          b.vx *= 0.56;
+          b.vz *= 0.56;
+          if (b.vy < 0.26) {
+            b.flight = false;
+            if (v) {
+              v.flying = false;
+              v.fallen = true;
+            }
+            break;
+          }
+        }
       }
     }
+    for (let m of w.props) toss(m);
+    for (let v of fleet.list)
+      if (v.kind === 'cycle' && v !== fleet.active && !v.traffic && v !== P.board?.v && (strike || v.flying))
+        toss(v.root, v);
     for (let a of actors) {
-      if (!a.root.visible) continue;
+      if (a.star) a.star.visible = false;
+      if (!a.root.visible || !a.owner) continue;
       let p = a.owner,
         q = a.root.position,
         dx = q.x - P.x,
-        dz = q.z - P.z,
-        r = Math.hypot(dx, dz);
-      if (a.star) {
-        a.star.visible = p.down > t;
+        dz = q.z - P.z;
+      if (strike && Math.abs(q.y - P.y) < 1.5 && Math.hypot(dx, dz) < 2.12 && dx * sx + dz * sz > 0)
+        bounce(a, t, sx, sz, P.combo === 2 ? 5 : 2, false);
+      if (p.down > t && a.star) {
+        a.star.visible = true;
         a.star.quaternion.copy(a.root.quaternion).invert();
-        a.star.rotation.y += P.yaw + Math.PI;
+        a.star.rotateY(P.yaw + Math.PI);
+        a.star.position.set(0.16 * Math.sin(t * 6), 2, 0.32 * Math.cos(t * 6));
       }
-      if (p.down > t || Math.abs(q.y - P.y) > 1.6) continue;
-      if (
-        (strike && r < 2.25 && dx * sx + dz * sz > -0.15) ||
-        (P.ride && Math.abs(P.speed) > 0.7 && r < 1.23)
-      ) {
-        let force = P.ride ? Math.min(4, Math.abs(P.speed) * 0.32) : 0.67;
-        Object.assign(p, {
-          down: t + 2,
-          originX: q.x,
-          originZ: q.z,
-          fx: q.x + sx * force,
-          fz: q.z + sz * force,
-          flee: p.guard ? 0 : t + 5,
-          quipped: false,
-        });
-        if (!a.star) a.star = sign(a.root, '★ ★ ★', 0, 2, 0, 1.1, 0.35, '#ffd935', null, 0);
-        P.speed *= -0.14;
-        shake = 0.13;
-        tone(190, 39, 0, 0.17, 0.25);
-        escalate(t);
-      }
-      if (p.down < t && !p.quipped) {
+      if (p.down <= t && !p.quipped) {
         p.quipped = true;
-        notify(p.guard ? '同学请停一下！' : '我刚买的蜜雪冰城洒了！', 2);
+        p.flee = p.run ? t + 3.6 : 0;
+        if (t - p.down < 0.4) {
+          const line = ['同学，进门慢点。', '我这杯柠檬水才四块！', '早八还有五分钟，快走！'][p.k % 3];
+          notify(p.name + '　' + line, 2.2);
+          speak(line, p.k);
+        }
       }
     }
-    let inside = w.zones.some((q) => Math.abs(P.x - q.x) < q.a && Math.abs(P.z - q.z) < q.b);
-    if (t > timeout) heat = 0;
-    patrol.forEach((m, i) => {
-      if (!i && !w.response) return;
-      const active = heat > 0 && i <= heat && !inside && !P.swim;
-      if (active && !m.visible) m.position.set(P.x + 7 - i * 4, 0, P.z - 16 - i * 3);
-      m.visible = active;
-      if (!active) return;
-      let q = m.position,
-        angle = Math.atan2(P.x - q.x, P.z - q.z),
-        r = Math.hypot(q.x - P.x, q.z - P.z),
-        speed = i ? 4.8 : 8;
-      if (r < 9) timeout = t + 15;
-      if (r > (i ? 1.5 : 3)) {
-        let x = q.x + Math.sin(angle) * speed * dt,
-          z = q.z + Math.cos(angle) * speed * dt;
-        if (!w.solid(x, z)) {
-          if (!i) animate(w.response, speed * dt);
-          q.set(x, w.bridgeHeight(x, z) + 0.055, z);
-        }
-      } else if (i && t > (P.warn || 0)) {
-        P.warn = t + 2;
-        P.speed = 0;
-        shake = 0.1;
-        let u = P.x + Math.sin(angle) * 0.58,
-          v = P.z + Math.cos(angle) * 0.58;
-        if (allowed(u, v, 0.3)) {
-          P.x = u;
-          P.z = v;
-        }
-        notify('校园保卫处 · 安全出行，文明骑车！');
-      }
-      m.rotation.y = angle;
-      if (i)
-        guards[i - 1].pose(
-          t * 13,
-          false,
-          r > 1.5,
-          r <= 1.5 ? { punch: Math.abs(Math.sin(t * 5)), combo: 0 } : {},
-          t,
-        );
-    });
-    lights.forEach((m, i) => (m.visible = Math.sin(t * 5) * (i ? 1 : -1) > 0));
-    const stars = document.getElementById('stars');
-    if (stars.textContent.length !== heat) stars.textContent = '★'.repeat(heat);
     shake *= Math.exp(-10 * dt);
     return shake * Math.sin(t * 91);
   }
-  return { tick, integrate, allowed, leap, talk, punch };
+  return { tick, integrate, allowed, leap, talk, punch, contact };
 }

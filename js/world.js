@@ -141,7 +141,7 @@ export class Campus {
     this.steps = [];
     this.doors = [];
     this.anim = [];
-    this.wanted = 0;
+
     for (let [i, n] of [
       [45, 4],
       [46, 5],
