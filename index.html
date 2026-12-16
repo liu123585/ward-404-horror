@@ -1,315 +1,72 @@
-<!DOCTYPE html>
+<!doctype html>
 <html lang="zh-CN">
-<head>
-  <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
-  <meta name="apple-mobile-web-app-capable" content="yes" />
-  <meta name="mobile-web-app-capable" content="yes" />
-  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
-  <meta name="apple-mobile-web-app-title" content="河科大GTA" />
-  <meta name="theme-color" content="#2563eb" />
-  <link rel="manifest" href="./manifest.json" />
-  <title>河南科技大学 GTA：开元风云 | 1:1 真实卫星校园开放世界</title>
-  <link rel="stylesheet" href="./style.css" />
-</head>
-<body>
-  <!-- 3D 渲染容器 -->
-  <canvas id="game-canvas"></canvas>
-
-  <!-- 极简过渡层（大白天开放世界不再使用暗黑暗角压暗画面） -->
-  <div id="vignette" class="hidden"></div>
-  <div id="fear-overlay" class="hidden"></div>
-  <div id="locker-overlay" class="hidden">
-    <div class="locker-slit"></div>
-    <div class="locker-slit"></div>
-    <div class="locker-slit"></div>
-    <div class="locker-slit"></div>
-  </div>
-  <div id="jumpscare-flash"></div>
-  <div id="static-noise" class="hidden"></div>
-
-  <!-- 游戏内极简 HUD（借鉴《逃生》《失忆症》的克制风格） -->
-  <div id="hud" class="hidden">
-    <!-- 左上角河科大开元校区时间戳 -->
-    <div class="hud-top-left">
-      <div class="rec-line"><span class="rec-dot"></span><span>HAUST KAIYUAN // 开元大道263号 · 1952</span></div>
-      <div id="objective-text" class="objective">目标：探索开元教学楼，集齐 4 枚总闸保险丝逃离 (0/4)</div>
-    </div>
-
-    <!-- 右上角：《穿越火线》/《绝地求生》风格极简雷达小地图（仅显示顶部 N） -->
-    <div class="hud-top-right">
-      <div class="minimap-radar">
-        <span class="radar-n">N</span>
-        <canvas id="minimap-canvas" width="360" height="360"></canvas>
-      </div>
-
-      <div class="stat-panel">
-        <div class="stat-item">
-          <span class="stat-label">洛阳打卡</span>
-          <span id="relic-count" class="stat-value">0 / 4</span>
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,user-scalable=no" />
+    <meta name="theme-color" content="#132e32" />
+    <meta name="apple-mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-title" content="开元风云" />
+    <link rel="icon" href="data:," />
+    <link rel="manifest" href="manifest.json" />
+    <link rel="stylesheet" href="style.css" />
+    <title>河南科技大学 GTA · 开元风云</title>
+  </head>
+  <body>
+    <main id="app">
+      <canvas id="world"></canvas>
+      <section id="home">
+        <div class="brand"><b>河科大</b> 河南科技大学　/　开元校区</div>
+        <div class="intro">
+          <div class="latin">LUOYANG　 ·　 CAMPUS DRIVE</div>
+          <h1>开元风云</h1>
+          <div class="row">
+            <button id="start" class="gold" disabled>正在准备校园…</button><button data-map>校园地图</button
+            ><button id="wide" class="touch">一键横屏</button>
+          </div>
+          <small id="apple" hidden>在 Safari 点分享，选择「添加到主屏幕」，从桌面打开可隐藏地址栏。</small>
         </div>
-        <div class="stat-item">
-          <span class="stat-label">时速</span>
-          <span id="fuse-count" class="stat-value">0 km/h</span>
+      </section>
+      <div id="hud" hidden>
+        <div id="place">
+          <i></i><strong id="location">开元北门</strong><span id="cash">¥ 100</span
+          ><span id="count">印记 0/4</span>
         </div>
-        <div class="stat-item pc-only-stat">
-          <span class="stat-label">小电驴 [F]</span>
-          <span id="flash-status" class="flash-status on">步行中</span>
+        <div id="radar">
+          <button data-map><canvas id="mini"></canvas></button><b>N</b>
         </div>
-        <div class="stat-item pc-only-stat">
-          <span class="stat-label">打卡拍 [V]</span>
-          <span id="cam-status" class="flash-status on">就绪</span>
+        <div id="pace" hidden><strong id="speed">0</strong> km/h</div>
+        <div id="tips" class="pc">
+          WASD　移动　　Shift　加速　　F　骑车　　E　互动　　V　拍照　　M　地图　　Esc　暂停
+        </div>
+        <div id="nameplate" hidden></div>
+        <div id="prompt"></div>
+        <div id="toast" hidden></div>
+        <div class="touch">
+          <button id="pause">Ⅱ</button>
+          <div id="stick"><i></i></div>
+          <div id="pad">
+            <button data-code="KeyF" id="ride">骑车</button><button data-code="KeyE">互动</button
+            ><button data-code="KeyV">拍照</button><button data-code="ShiftLeft">加速</button>
+          </div>
         </div>
       </div>
-    </div>
-
-    <!-- 中心极简准星与交互提示 -->
-    <div id="crosshair"></div>
-    <div id="interact-prompt" class="hidden"></div>
-
-    <!-- 字幕/心理独白/事件提示 -->
-    <div id="subtitle-box" class="hidden"></div>
-
-    <!-- 左下角耐力条（仅消耗时显现）与蹲伏/躲藏状态 -->
-    <div class="hud-bottom-left">
-      <div id="stance-tag" class="stance-tag hidden">蹲伏潜行</div>
-      <div id="stamina-wrap" class="stamina-wrap hidden">
-        <div class="bar-track stamina-track"><div id="stamina-bar" class="bar-fill stamina-fill"></div></div>
-      </div>
-    </div>
-
-    <!-- 左侧分阶段主线任务导航栏（类似《我的世界》/《迷你世界》新手任务追踪，完成当前阶段自动跳转下一阶段） -->
-    <div id="quest-tracker" class="tutorial-card">
-      <div class="tutorial-title">
-        <span id="quest-stage-title">任务阶段 1/4 · 熟悉环境</span>
-        <span class="tutorial-sub">[H] 隐藏</span>
-      </div>
-      <ul id="quest-list" class="tutorial-list"></ul>
-      <div id="quest-tip" class="quest-tip">
-        提示：遇到怪物立刻按 <span class="key-badge">F</span> 关手电即隐身无敌，等它环绕走远再开灯！
-      </div>
-    </div>
-
-    <!-- 点击画面锁定鼠标提示条（仅在未锁定时出现） -->
-    <div id="lock-hint" class="lock-hint hidden">点击画面任意位置隐藏并锁定鼠标 · 按 [ESC] 呼出鼠标</div>
-
-    <!-- 右下角极简按键提示（《罪恶都市》同款键位：F 上下小电驴！） -->
-    <div class="hud-bottom-right">
-      WASD 移动/骑车 · F 骑上/离开共享小电驴(罪恶都市同款) · Shift 冲刺/加速 · E 对话/打卡/买蜜雪 · V 存图发抖音 · H 导览
-    </div>
-
-    <!-- 拍立得实拍预览悬浮卡片（按 V / 点 📷 拍照后弹出，一键保存发抖音！） -->
-    <div id="photo-toast" class="photo-toast hidden">
-      <img id="photo-preview" alt="子夜开元实拍" />
-      <div class="photo-toast-bar">
-        <span>洛阳·开元大道263号 实拍</span>
-        <a id="photo-download" download="子夜开元_河科大实拍.png">存图发抖音</a>
-      </div>
-    </div>
-
-    <!-- 手机 / 平板专属手游触控层（仅自动检测到触控小屏设备时显示，PC 端完全隐藏） -->
-    <div id="mobile-controls" class="mobile-controls">
-      <!-- 顶部手机快捷栏：一键横屏 + 任务折叠 + 暂停 -->
-      <div class="mobile-top-bar">
-        <button id="btn-mobile-landscape" class="mob-pill mob-pill-accent" type="button">↻ 一键横屏</button>
-        <button id="btn-mobile-quest" class="mob-pill" type="button">任务</button>
-        <button id="btn-mobile-pause" class="mob-pill" type="button">暂停</button>
-      </div>
-
-      <!-- 竖屏温和提示条（手机竖屏时提醒一键横屏获得更大视野） -->
-      <div id="portrait-tip" class="portrait-tip hidden">
-        <span>竖屏视野较窄，推荐点击上方</span>
-        <button id="btn-portrait-landscape" class="portrait-tip-btn" type="button">↻ 一键横屏</button>
-      </div>
-
-      <!-- 右半屏空白区域：第一人称划屏转视角触控板 -->
-      <div id="mobile-look-pad" class="mobile-look-pad"></div>
-
-      <!-- 左下角：经典手游虚拟摇杆（《我的世界》/《和平精英》双指手感，上推满自动冲刺） -->
-      <div id="mobile-joystick-zone" class="mobile-joystick-zone">
-        <div id="joy-base" class="joy-base">
-          <div class="joy-dir joy-up">▲</div>
-          <div class="joy-dir joy-down">▼</div>
-          <div class="joy-dir joy-left">◀</div>
-          <div class="joy-dir joy-right">▶</div>
-          <div id="joy-knob" class="joy-knob"></div>
-        </div>
-      </div>
-
-      <!-- 右下角：大厂手游弧形功能按钮组（GTA 罪恶都市清爽布局：骑小电驴 / 交互 / 拍照 / 冲刺） -->
-      <div class="mobile-action-pad">
-        <button id="btn-touch-car" class="mob-btn mob-btn-car" type="button">
-          <span class="mob-icon">🛵</span>
-          <span id="mob-car-label" class="mob-label">骑车</span>
-        </button>
-        <button id="btn-touch-cam" class="mob-btn mob-btn-cam" type="button">
-          <span class="mob-icon">📷</span>
-          <span id="mob-cam-label" class="mob-label">拍照</span>
-        </button>
-        <button id="btn-touch-flash" class="mob-btn mob-btn-flash hidden" type="button">
-          <span class="mob-icon">🔦</span>
-          <span class="mob-label">手电</span>
-        </button>
-        <button id="btn-touch-silent" class="mob-btn mob-btn-silent hidden" type="button">
-          <span class="mob-icon">🤫</span>
-          <span class="mob-label">静步</span>
-        </button>
-        <button id="btn-touch-sprint" class="mob-btn mob-btn-sprint" type="button">
-          <span class="mob-icon">⚡</span>
-          <span class="mob-label">加速</span>
-        </button>
-        <button id="btn-touch-interact" class="mob-btn mob-btn-interact" type="button">
-          <span class="mob-icon">✋</span>
-          <span id="mob-interact-label" class="mob-label">交互</span>
-        </button>
-      </div>
-    </div>
-  </div>
-
-  <!-- 医院泛黄档案/纸条阅读浮层 -->
-  <div id="note-modal" class="modal hidden">
-    <div class="note-paper">
-      <div class="note-header">
-        <span id="note-code">圣慈康复疗养院 · B2封存档案</span>
-        <span id="note-date">1997.10.29</span>
-      </div>
-      <h2 id="note-title">值班交接记录</h2>
-      <div id="note-body" class="note-body"></div>
-      <div id="quiz-box" class="quiz-box hidden">
-        <div class="quiz-title">河科大校园文化暗号 · 请补全校歌歌词：</div>
-        <div id="quiz-question" class="quiz-question">“滔滔黄河，巍巍（　　）；桃李芬芳，根在（　　）。”</div>
-        <div id="quiz-options" class="quiz-options">
-          <button class="quiz-opt" data-ans="A" type="button">A. 嵩岳 · 河洛</button>
-          <button class="quiz-opt" data-ans="B" type="button">B. 太行 · 中原</button>
-          <button class="quiz-opt" data-ans="C" type="button">C. 秦岭 · 龙门</button>
-          <button class="quiz-opt" data-ans="D" type="button">D. 泰山 · 洛水</button>
-        </div>
-        <div id="quiz-feedback" class="quiz-feedback"></div>
-      </div>
-      <div class="note-footer">按 [E] 或 [ESC] 或点击此处收起档案</div>
-    </div>
-  </div>
-
-  <!-- 404 校史馆复古电子密码键盘弹窗 -->
-  <div id="keypad-modal" class="modal hidden">
-    <div class="keypad-box">
-      <div class="keypad-header">河科大校史馆 404 · 电子门禁锁</div>
-      <div id="keypad-display" class="keypad-display">_ _ _ _</div>
-      <div id="keypad-msg" class="keypad-msg">请输入河南科技大学 4 位建校年份密码（线索在教务档案与图书馆）</div>
-      <div class="keypad-grid">
-        <button class="kp-btn" data-key="1">1</button>
-        <button class="kp-btn" data-key="2">2</button>
-        <button class="kp-btn" data-key="3">3</button>
-        <button class="kp-btn" data-key="4">4</button>
-        <button class="kp-btn" data-key="5">5</button>
-        <button class="kp-btn" data-key="6">6</button>
-        <button class="kp-btn" data-key="7">7</button>
-        <button class="kp-btn" data-key="8">8</button>
-        <button class="kp-btn" data-key="9">9</button>
-        <button class="kp-btn kp-action" data-key="CLR">清除</button>
-        <button class="kp-btn" data-key="0">0</button>
-        <button class="kp-btn kp-ok" data-key="OK">确认</button>
-      </div>
-      <button id="keypad-close" class="btn-secondary keypad-cancel">取消 [ESC]</button>
-    </div>
-  </div>
-
-  <!-- 标题主菜单 / 加载界面 -->
-  <div id="title-screen" class="overlay-screen">
-    <div class="title-inner">
-      <div class="title-eyebrow">HAUST GTA // 中国·洛阳·开元大道263号 · 1:1 真实卫星测绘</div>
-      <h1 class="game-title">河南科技大学 GTA：开元风云</h1>
-      <p class="game-subtitle">
-        阳光明媚大白天，1:1 真实卫星测绘复刻河南科技大学开元校区 192 栋大楼、437 条真实道路、琴湖水系、菁12/嘉园/乾园三家蜜雪冰城与二食堂肯德基！<br />
-        按 <b>[F]</b> 键（《罪恶都市》同款）骑上校园共享小电驴满校自由飙车，打卡 4 大洛阳文化印记，按 <b>[V]</b> 一键存图发抖音！
-      </p>
-
-      <div id="loading-box" class="loading-box">
-        <div id="loading-text">正在加载 192 栋真实开元大楼、共享小电驴与校园师生...</div>
-        <div class="loading-track"><div id="loading-bar" class="loading-bar"></div></div>
-      </div>
-
-      <div id="start-actions" class="start-actions hidden">
-        <div class="start-btn-group">
-          <button id="btn-start" class="btn-primary">进入开元开放世界</button>
-          <button id="btn-title-landscape" class="btn-secondary mobile-only-landscape" type="button">↻ 一键横屏（推荐）</button>
-        </div>
-        <div class="warning-note">🛵 《罪恶都市》同款键位：WASD 移动/骑车 · [F] 骑上/离开共享小电驴 · [E] 对话/买蜜雪 · [V] 拍照发抖音！</div>
-      </div>
-
-      <div class="controls-grid">
-        <div><span>W A S D</span> 移动 / 骑小电驴</div>
-        <div><span>F 键</span> 上下共享小电驴（罪恶都市同款）</div>
-        <div><span>Shift</span> 奔跑 / 小电驴加速</div>
-        <div><span>E 键</span> NPC对话 / 喝蜜雪 / 洛阳打卡</div>
-        <div><span>V 键</span> 拍带河科大定位水印图发抖音</div>
-        <div><span>ESC</span> 暂停 / 呼出鼠标</div>
-      </div>
-    </div>
-  </div>
-
-  <!-- iPhone Safari 无网址栏真全屏引导弹窗（解决苹果禁用网页 requestFullscreen 限制） -->
-  <div id="ios-fs-modal" class="modal hidden">
-    <div class="modal-card">
-      <h2>iPhone 无网址栏真全屏</h2>
-      <p class="modal-desc">
-        苹果 Safari 限制普通网页直接隐藏地址栏。只需 1 次操作即可像原生 App 一样 <b>100% 全屏横屏（连网址栏都没有）</b>：<br /><br />
-        1. 点击 Safari 底部中间的 <b>「分享 ↑」</b> 按钮；<br />
-        2. 向下滑点击 <b>「添加到主屏幕」</b>；<br />
-        3. 从手机桌面点击 <b>「河科大夜谭」</b> 图标打开，立刻享受无边框真全屏！
-      </p>
-      <div class="btn-row">
-        <button id="btn-ios-fs-close" class="btn-primary" type="button">我知道了</button>
-      </div>
-    </div>
-  </div>
-
-  <!-- 暂停菜单 -->
-  <div id="pause-screen" class="overlay-screen hidden">
-    <div class="modal-card">
-      <h2>已暂停</h2>
-      <p class="modal-desc">开元校区午夜巡查仍在继续。调整呼吸后可继续探索。</p>
-      <div class="setting-row">
-        <label for="sens-slider">鼠标灵敏度</label>
-        <input id="sens-slider" type="range" min="0.4" max="2.2" step="0.1" value="1.0" />
-      </div>
-      <div class="setting-row">
-        <label for="vol-slider">主音量</label>
-        <input id="vol-slider" type="range" min="0" max="1" step="0.05" value="0.85" />
-      </div>
-      <div class="btn-row">
-        <button id="btn-resume" class="btn-primary">继续游戏</button>
-        <button id="btn-restart-pause" class="btn-secondary">重新开始</button>
-      </div>
-    </div>
-  </div>
-
-  <!-- 死亡结算界面 -->
-  <div id="death-screen" class="overlay-screen hidden">
-    <div class="modal-card death-card">
-      <div class="signal-lost">CAUGHT BY DINGBAO // 午夜滞留被抓获</div>
-      <h2>紫金鼎宝抓住了你</h2>
-      <p id="death-tip" class="modal-desc">提示：公教1楼·安全值班室是绝对安全屋！在走廊听到沉重脚步声时，立刻按 [F] 关手电筒隐身，或按住 [Alt/C] 静步听声避开它。</p>
-      <div class="btn-row">
-        <button id="btn-retry" class="btn-primary">重新挑战</button>
-      </div>
-    </div>
-  </div>
-
-  <!-- 逃生结局界面 -->
-  <div id="win-screen" class="overlay-screen hidden">
-    <div class="modal-card win-card">
-      <div class="win-eyebrow">ESCAPED // 开元大道263号</div>
-      <h2>你成功逃出了开元教学楼！</h2>
-      <p id="win-stats" class="modal-desc">
-        厚重的闸门在你身后轰然合拢，广播里的校歌渐渐平息。清晨的微光洒在琴湖水面上——明天早八高数课，总算不用迟到了！
-      </p>
-      <div class="btn-row">
-        <button id="btn-play-again" class="btn-primary">再来一局</button>
-      </div>
-    </div>
-  </div>
-
-  <script type="module" src="./js/main.js"></script>
-</body>
+      <section id="panel" hidden>
+        <article>
+          <button id="close" aria-label="关闭">×</button>
+          <h2 id="heading"></h2>
+          <div id="options"></div>
+          <div id="guide" hidden>
+            <div class="mapPaper">
+              <canvas id="atlas"></canvas><small>底图 © OpenStreetMap 贡献者　·　校园示意</small>
+            </div>
+            <div id="places"></div>
+          </div>
+          <div id="print" hidden>
+            <img alt="校园留影" id="photo" /><a id="save" download="开元风云.png">保存照片</a>
+          </div>
+        </article>
+      </section>
+    </main>
+    <script type="module" src="js/main.js"></script>
+  </body>
 </html>

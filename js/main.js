@@ -1,2057 +1,633 @@
-import * as THREE from '../vendor/three.module.min.js';
-import { AssetManager } from './assets.js';
-import { HorrorAudio } from './audio.js';
-import { CampusWorld } from './campus_world.js';
-const KEYPAD_CODE = '1952';
-
-// === DOM 元素 ===
-const canvas = document.getElementById('game-canvas');
-const hud = document.getElementById('hud');
-const titleScreen = document.getElementById('title-screen');
-const pauseScreen = document.getElementById('pause-screen');
-const deathScreen = document.getElementById('death-screen');
-const winScreen = document.getElementById('win-screen');
-const loadingBox = document.getElementById('loading-box');
-const loadingBar = document.getElementById('loading-bar');
-const loadingText = document.getElementById('loading-text');
-const startActions = document.getElementById('start-actions');
-
-const objectiveText = document.getElementById('objective-text');
-const fuseCountEl = document.getElementById('fuse-count');
-const relicCountEl = document.getElementById('relic-count');
-const flashStatusEl = document.getElementById('flash-status');
-const camStatusEl = document.getElementById('cam-status');
-const photoToast = document.getElementById('photo-toast');
-const photoPreview = document.getElementById('photo-preview');
-const photoDownload = document.getElementById('photo-download');
-const btnTouchCam = document.getElementById('btn-touch-cam');
-const mobCamLabel = document.getElementById('mob-cam-label');
-const btnTouchCar = document.getElementById('btn-touch-car');
-const mobCarLabel = document.getElementById('mob-car-label');
-const invKeyEl = document.getElementById('inv-key');
-const invCrowbarEl = document.getElementById('inv-crowbar');
-const invCardEl = document.getElementById('inv-card');
-const crosshair = document.getElementById('crosshair');
-const interactPrompt = document.getElementById('interact-prompt');
-const subtitleBox = document.getElementById('subtitle-box');
-const stanceTag = document.getElementById('stance-tag');
-const staminaWrap = document.getElementById('stamina-wrap');
-const staminaBar = document.getElementById('stamina-bar');
-const fearOverlay = document.getElementById('fear-overlay');
-const lockerOverlay = document.getElementById('locker-overlay');
-const jumpscareFlash = document.getElementById('jumpscare-flash');
-const staticNoise = document.getElementById('static-noise');
-
-const noteModal = document.getElementById('note-modal');
-const noteCode = document.getElementById('note-code');
-const noteDate = document.getElementById('note-date');
-const noteTitle = document.getElementById('note-title');
-const noteBody = document.getElementById('note-body');
-const quizBox = document.getElementById('quiz-box');
-const quizFeedback = document.getElementById('quiz-feedback');
-const keypadModal = document.getElementById('keypad-modal');
-const keypadDisplay = document.getElementById('keypad-display');
-const keypadMsg = document.getElementById('keypad-msg');
-const questTracker = document.getElementById('quest-tracker');
-const questStageTitle = document.getElementById('quest-stage-title');
-const questList = document.getElementById('quest-list');
-const questTip = document.getElementById('quest-tip');
-const lockHint = document.getElementById('lock-hint');
-const minimapCanvas = document.getElementById('minimap-canvas');
-const minimapCtx = minimapCanvas.getContext('2d');
-
-// === 手机 / 平板触控 DOM 引用与状态 ===
-const btnMobileLandscape = document.getElementById('btn-mobile-landscape');
-const btnTitleLandscape = document.getElementById('btn-title-landscape');
-const btnPortraitLandscape = document.getElementById('btn-portrait-landscape');
-const portraitTip = document.getElementById('portrait-tip');
-const btnMobileQuest = document.getElementById('btn-mobile-quest');
-const btnMobilePause = document.getElementById('btn-mobile-pause');
-const mobileLookPad = document.getElementById('mobile-look-pad');
-const mobileJoyZone = document.getElementById('mobile-joystick-zone');
-const joyBase = document.getElementById('joy-base');
-const joyKnob = document.getElementById('joy-knob');
-const btnTouchFlash = document.getElementById('btn-touch-flash');
-const btnTouchSilent = document.getElementById('btn-touch-silent');
-const btnTouchSprint = document.getElementById('btn-touch-sprint');
-const btnTouchInteract = document.getElementById('btn-touch-interact');
-const mobInteractLabel = document.getElementById('mob-interact-label');
-const iosFsModal = document.getElementById('ios-fs-modal');
-const btnIosFsClose = document.getElementById('btn-ios-fs-close');
-
-const isIOSDevice = /iPhone|iPad|iPod/i.test(navigator.userAgent);
-const isStandalonePWA = Boolean(window.navigator.standalone || window.matchMedia?.('(display-mode: fullscreen)').matches || window.matchMedia?.('(display-mode: standalone)').matches);
-
-const mobileState = {
-  isMobile: false,
-  forceLandscape: false,
-  joyX: 0,
-  joyY: 0,
-  joyTouchId: null,
-  joyCenterX: 0,
-  joyCenterY: 0,
-  lookTouchId: null,
-  lookLastX: 0,
-  lookLastY: 0,
-  silentToggle: false,
-  sprintToggle: false
-};
-
-function detectMobileOrTablet() {
-  const coarse = window.matchMedia?.('(pointer: coarse)').matches;
-  const hasTouch = 'ontouchstart' in window || navigator.maxTouchPoints > 0;
-  const minDim = Math.min(window.innerWidth, window.innerHeight);
-  const mobileUA = /Android|iPhone|iPad|iPod|HarmonyOS|Mobile|Tablet/i.test(navigator.userAgent);
-  return Boolean(coarse || (hasTouch && (minDim <= 1024 || mobileUA)));
+import { T, group, sky, clamp, orb, sign, box, bake } from './kit.js';
+import { Campus } from './world.js';
+import { person, bike, cast, walkers } from './people.js';
+import * as sound from './sound.js';
+import { room } from './rooms.js';
+import { guide } from './guide.js';
+const $ = (id) => document.getElementById(id),
+  app = $('app'),
+  canvas = $('world'),
+  hud = $('hud'),
+  home = $('home'),
+  panel = $('panel');
+const mobile =
+  matchMedia('(pointer:coarse)').matches ||
+  (navigator.maxTouchPoints > 0 &&
+    (/Android|iPhone|iPad|Mobile|HarmonyOS/i.test(navigator.userAgent) ||
+      matchMedia('(any-pointer:coarse) and (hover:none)').matches));
+document.body.classList.toggle('mobile', mobile);
+$('apple').hidden = !mobile || !/iPad|iPhone|Macintosh/.test(navigator.userAgent) || navigator.standalone;
+const renderer = new T.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' });
+renderer.shadowMap.enabled = true;
+renderer.shadowMap.type = T.PCFSoftShadowMap;
+const scene = new T.Scene(),
+  camera = new T.PerspectiveCamera(59, 1, 0.08, 900);
+camera.rotation.order = 'YXZ';
+const sun = sky(scene, mobile),
+  P = { x: -8.5, z: -49, yaw: 0, speed: 0, ride: false },
+  keys = new Set();
+let world,
+  self,
+  scooter,
+  crowd,
+  drawMap,
+  mode = 'home',
+  playing = false,
+  panelFrom = 'home',
+  force = false,
+  turned = false,
+  time = 0,
+  step = 0;
+let view = 0.138,
+  pitch = -0.071,
+  joyX = 0,
+  joyY = 0,
+  near,
+  cash = 100,
+  count = 0,
+  until = 0,
+  latest = 0,
+  ratio = Math.min(2, devicePixelRatio),
+  lastView = 0,
+  quality = 0;
+const spots = [
+  { name: '开元北门', x: -8.5, z: -49, yaw: 0 },
+  { name: '开元图书馆', x: -42, z: 14, yaw: -0.78 },
+  { name: '琴湖桥', x: -12, z: 246, yaw: 0 },
+  { name: '大鼎广场', x: 0, z: 556, yaw: 0 },
+  { name: '公教楼群', x: -117, z: 602, yaw: 0.22 },
+  { name: '博园', x: 88, z: 800, yaw: 0 },
+  { name: '工科楼群', x: 367, z: 613, yaw: 0 },
+  { name: '嘉园餐厅', x: -668, z: 444, yaw: 0 },
+  { name: '第二学生食堂', x: -680, z: 717, yaw: 0 },
+  { name: '乾园食堂', x: 539, z: 823, yaw: 0 },
+  { name: '菁园12号楼', x: -349, z: 1261, yaw: 0 },
+  { name: '琴湖拱桥', x: -365, z: 683, yaw: -Math.PI / 2 },
+];
+let indoor = null,
+  savedView;
+const roomCache = new Map();
+function visit(type) {
+  leave();
+  if (P.ride) useBike();
+  if (!roomCache.has(type)) roomCache.set(type, room(type));
+  indoor = roomCache.get(type);
+  indoor.x = 0;
+  indoor.z = 1;
+  savedView = [view, pitch];
+  view = 0;
+  pitch = -0.12;
+  $('radar').hidden = $('ride').hidden = true;
+  near = null;
+  play();
+  notify(type + ' · ' + (mobile ? '点互动离开' : '按 E 离开'), 2.8);
 }
-
-function getLogicalViewportSize() {
-  if (mobileState.forceLandscape) {
-    return { w: window.innerHeight, h: window.innerWidth };
-  }
-  return { w: window.innerWidth, h: window.innerHeight };
+function leave() {
+  if (!indoor) return;
+  indoor = null;
+  [view, pitch] = savedView;
+  $('radar').hidden = $('ride').hidden = false;
+  near = null;
+  until = 0;
 }
-
-function getLogicalTouchPoint(touch) {
-  if (mobileState.forceLandscape) {
-    // 页面顺时针旋转 90° 后的精准触摸坐标重映射
-    return { x: touch.clientY, y: window.innerWidth - touch.clientX };
-  }
-  return { x: touch.clientX, y: touch.clientY };
-}
-
-function isNaturallyLandscapeNow() {
-  return window.innerWidth > window.innerHeight || Boolean(window.matchMedia?.('(orientation: landscape)').matches);
-}
-
-function applyForceLandscapeBounds() {
-  if (mobileState.forceLandscape) {
-    document.body.classList.add('force-landscape');
-    document.body.style.left = `${window.innerWidth}px`;
-    document.body.style.width = `${window.innerHeight}px`;
-    document.body.style.height = `${window.innerWidth}px`;
-  } else {
-    document.body.classList.remove('force-landscape');
-    document.body.style.left = '';
-    document.body.style.width = '';
-    document.body.style.height = '';
-  }
-}
-
-function clearForceLandscape() {
-  if (mobileState.forceLandscape || document.body.classList.contains('force-landscape')) {
-    mobileState.forceLandscape = false;
-    applyForceLandscapeBounds();
-  }
-}
-
-function updateLandscapeUI() {
-  const isNaturallyLandscape = isNaturallyLandscapeNow();
-  const isNowLandscape = isNaturallyLandscape || mobileState.forceLandscape;
-  let label = '↻ 一键横屏';
-  if (mobileState.forceLandscape) label = '✕ 退出横屏';
-  else if (isNaturallyLandscape) label = isStandalonePWA ? '✓ 真全屏' : document.fullscreenElement ? '✕ 退出全屏' : '⛶ 真全屏';
-
-  if (btnMobileLandscape) {
-    btnMobileLandscape.textContent = label;
-    btnMobileLandscape.classList.toggle('hidden', isStandalonePWA && isNaturallyLandscape);
-  }
-  if (btnTitleLandscape) btnTitleLandscape.textContent = isNowLandscape ? '✓ 已处于横屏' : '↻ 一键横屏（推荐）';
-  if (portraitTip) {
-    portraitTip.classList.toggle('hidden', !mobileState.isMobile || isNowLandscape);
-  }
-}
-
-function syncDeviceMode() {
-  mobileState.isMobile = detectMobileOrTablet();
-  document.body.classList.toggle('is-mobile', mobileState.isMobile);
-  // 铁律：只要非移动设备，或手机/浏览器本身已经处于物理/原生横屏，立刻彻底清除 CSS 旋转，绝不二重旋转！
-  if (!mobileState.isMobile || isNaturallyLandscapeNow()) {
-    clearForceLandscape();
-  } else if (mobileState.forceLandscape) {
-    applyForceLandscapeBounds();
-  }
-  updateLandscapeUI();
-}
-
-let landscapeFallbackTimer = null;
-
-async function toggleLandscapeMode() {
-  if (!mobileState.isMobile) return;
-  if (landscapeFallbackTimer) {
-    clearTimeout(landscapeFallbackTimer);
-    landscapeFallbackTimer = null;
-  }
-
-  const isNaturallyLandscape = isNaturallyLandscapeNow();
-
-  // 情况 1：当前已启用 CSS 强制横屏 -> 退出强制横屏
-  if (mobileState.forceLandscape) {
-    clearForceLandscape();
-    try {
-      screen.orientation?.unlock?.();
-    } catch (_) {}
-    try {
-      if (document.fullscreenElement) await document.exitFullscreen();
-    } catch (_) {}
-    resizeViewport();
-    return;
-  }
-
-  // 情况 2：当前手机本身已经是物理/原生横屏 -> 切换无网址栏全屏（安卓原生全屏，iPhone 弹出添加到主屏幕真全屏引导！）
-  if (isNaturallyLandscape) {
-    const docEl = document.documentElement;
-    const reqFs = docEl.requestFullscreen || docEl.webkitRequestFullscreen;
-    if (document.fullscreenElement) {
-      try {
-        await document.exitFullscreen();
-      } catch (_) {}
-      setTimeout(resizeViewport, 120);
-      return;
-    }
-    if (reqFs && !isIOSDevice) {
-      try {
-        await reqFs.call(docEl);
-        setTimeout(resizeViewport, 120);
-        return;
-      } catch (_) {}
-    }
-    // iPhone Safari 禁止普通网页隐藏网址栏 -> 弹出 2 步添加到主屏幕真全屏指引
-    if (iosFsModal && !isStandalonePWA) {
-      iosFsModal.classList.remove('hidden');
-    }
-    return;
-  }
-
-  // 情况 3：当前处于竖屏 -> 优先尝试原生全屏 + 方向锁定横屏
-  let nativeLocked = false;
-  try {
-    const docEl = document.documentElement;
-    const reqFs = docEl.requestFullscreen || docEl.webkitRequestFullscreen;
-    if (reqFs && !document.fullscreenElement) {
-      await reqFs.call(docEl);
-    }
-    if (screen.orientation && typeof screen.orientation.lock === 'function') {
-      await screen.orientation.lock('landscape');
-      nativeLocked = true;
-    }
-  } catch (_) {
-    nativeLocked = false;
-  }
-
-  // 给原生旋转留足 380ms 动画时间；仅当 380ms 后依然死锁在竖屏才启用精准像素级 CSS 强制横屏
-  landscapeFallbackTimer = setTimeout(() => {
-    landscapeFallbackTimer = null;
-    if (!nativeLocked && !isNaturallyLandscapeNow()) {
-      mobileState.forceLandscape = true;
-      applyForceLandscapeBounds();
-    } else {
-      clearForceLandscape();
-    }
-    resizeViewport();
-  }, 380);
-}
-
-// === Three.js 核心初始化（阳光明媚大白天开放校园 GTA：2.0x 超清抗锯齿 + 380m 通透蓝天视野） ===
-const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' });
-let currentPixelRatio = Math.min(window.devicePixelRatio || 1, 2.0);
-renderer.setPixelRatio(currentPixelRatio);
-renderer.setSize(window.innerWidth, window.innerHeight);
-renderer.shadowMap.enabled = false;
-renderer.toneMapping = THREE.ACESFilmicToneMapping;
-renderer.toneMappingExposure = 1.15;
-
-const scene = new THREE.Scene();
-scene.background = new THREE.Color(0x87cefa);
-scene.fog = new THREE.FogExp2(0xdbeefe, 0.0022);
-
-const camera = new THREE.PerspectiveCamera(68, window.innerWidth / window.innerHeight, 0.05, 650);
-scene.add(camera);
-
-// 第一人称手持真实 3D 复古手电筒容器（绑定在摄像机右下角）
-const handGroup = new THREE.Group();
-handGroup.position.set(0.25, -0.21, -0.42);
-handGroup.visible = false;
-camera.add(handGroup);
-let flashlightLensMat = null;
-let handEquipLift = 0; // 开灯抬起 / 关灯压低平滑过渡值
-
-// 单束宽光锥强光手电（合并原双 SpotLight 为单束高性能强光，片元计算直降一半！）
-const flashlight = new THREE.SpotLight(0xfff6e5, 82.0, 26, Math.PI / 3.4, 0.62, 1.0);
-flashlight.castShadow = false;
-const flashTarget = new THREE.Object3D();
-scene.add(flashlight);
-scene.add(flashTarget);
-flashlight.target = flashTarget;
-
-const flashFill = new THREE.PointLight(0xe5decb, 2.2, 8.5, 1.0);
-scene.add(flashFill);
-
-// === 核心子系统 ===
-const assets = new AssetManager(renderer);
-const audio = new HorrorAudio();
-let levelMap = null;
-let entity = null;
-
-// === 游戏运行状态 ===
-const state = {
-  mode: 'LOADING', // LOADING | TITLE | PLAYING | NOTE | KEYPAD | PAUSED | JUMPSCARE | DEAD | WIN
-  fuses: 0,
-  relics: 0,
-  camCooldown: 0,
-  powerRestored: false,
-  emergencyLights: false,
-  flashlightOn: true,
-  stamina: 100,
-  exhausted: false,
-  isHiding: false,
-  isDriving: false,
-  currentLocker: null,
-  mouseSensitivity: 1.0,
-  playTime: 0,
-  anthemQuizSolved: false,
-  inventory: {
-    key_archive: false,
-    crowbar: false,
-    card_403: false
-  },
-  activeKeypadDoor: null,
-  keypadInput: '',
-  events: {
-    firstBangTriggered: false,
-    wheelchairTurned: false,
-    ward404PhantomArmed: false,
-    ward404PhantomTriggered: false
-  },
-  quest: {
-    stage: 1, // 1:大厅起步 -> 2:找钥匙和撬棍 -> 3:探索档案室与402 -> 4:进入403拿密码 -> 5:解密404 -> 6:配电房合闸与逃生
-    moved: false,
-    readFirstNote: false,
-    openedLobbyDoor: false,
-    fusesGot: { fuse_1: false, fuse_2: false, fuse_3: false, fuse_4: false },
-    readClue1: false,
-    readClue2: false,
-    unlocked404: false,
-    reachedLobbyFinal: false
-  }
-};
-
-// 第一人称控制器变量（引入 targetYaw/targetPitch 丝滑插值，彻底根治高轮询率鼠标转视角卡顿感！）
-const player = {
-  pos: new THREE.Vector3(),
-  yaw: 0,
-  pitch: 0,
-  targetYaw: 0,
-  targetPitch: 0,
-  eyeHeight: 1.66,
-  bobPhase: 0,
-  stepTimer: 0,
-  swayYaw: 0,
-  swayPitch: 0,
-  cameraShake: 0
-};
-
-const keys = {};
-const raycaster = new THREE.Raycaster();
-const centerNDC = new THREE.Vector2(0, 0);
-let currentTarget = null;
-let subtitleTimer = 0;
-let jumpscareTimer = 0;
-let minimapAccum = 0;
-let raycastAccum = 0;
-
-function showSubtitle(text, duration = 4.2) {
-  subtitleBox.textContent = text;
-  subtitleBox.classList.remove('hidden');
-  subtitleTimer = duration;
-}
-
-function updateFlashlightUI() {
-  if (!flashStatusEl) return;
-  if (state.isDriving) {
-    flashStatusEl.textContent = '骑行中';
-    flashStatusEl.className = 'flash-status on';
-  } else {
-    flashStatusEl.textContent = '步行中';
-    flashStatusEl.className = 'flash-status off';
-  }
-}
-
-function updateInventoryUI() {
-  invKeyEl?.classList.toggle('owned', state.inventory.key_archive);
-  invCrowbarEl?.classList.toggle('owned', state.inventory.crowbar);
-  invCardEl?.classList.toggle('owned', state.inventory.card_403);
-}
-
-let lastQuestCache = '';
-function renderQuestTracker() {
-  const isMob = mobileState.isMobile;
-  const title = '河科大开元校区 · 自由云游导览';
-  const items = isMob
-    ? [
-        { done: state.isDriving, html: '点右下角【🛵 骑车】骑上共享小电驴满校飙车' },
-        { done: state.relics >= 1, html: `收集洛阳文化打卡印记 (${state.relics}/4)` },
-        { done: false, html: '按右上角卫星地图打卡菁12蜜雪冰城 & 二食堂肯德基' }
-      ]
-    : [
-        { done: state.isDriving, html: '按 <span class="key-badge">F</span> 骑上/离开【河科大共享小电驴】(罪恶都市同款)' },
-        { done: state.relics >= 1, html: `骑车云游全校，打卡 4 大洛阳文化印记 (${state.relics}/4)` },
-        { done: false, html: '按 <span class="key-badge">V</span> 拍下带河科大定位水印的高清图存图发抖音！' }
-      ];
-  const tipHtml = isMob
-    ? '提示：看右上角 1:1 真实卫星地图，骑小电驴 1 分钟畅游文科楼、工科1-6、乾园与菁12蜜雪冰城！'
-    : '提示：按 <span class="key-badge">F</span> 一键扫码骑上共享小电驴，按住 <span class="key-badge">Shift</span> 极速飙车！';
-
-  const listHtml = items
-    .map((it) => `<li class="${it.done ? 'done' : ''}">${it.done ? '✓ ' : '☐ '}${it.html}</li>`)
-    .join('');
-  const cacheKey = `${title}|${listHtml}|${tipHtml}`;
-  if (cacheKey === lastQuestCache) return;
-  lastQuestCache = cacheKey;
-
-  questStageTitle.textContent = title;
-  questList.innerHTML = listHtml;
-  questTip.innerHTML = tipHtml;
-}
-
-function updateObjectiveUI() {
-  if (relicCountEl) relicCountEl.textContent = `${state.relics} / 4`;
-  updateFlashlightUI();
-  objectiveText.textContent = `河南科技大学 GTA：按 [F] 骑共享小电驴畅游 192 栋真实开元大楼 · 洛阳打卡 (${state.relics}/4)`;
-  objectiveText.style.color = '#ffffff';
-  renderQuestTracker();
-}
-
-function resetGame() {
-  // 重置地图上可拾取物与状态
-  if (levelMap) {
-    for (const d of levelMap.doors || []) {
-      d.isOpen = false;
-      d.angle = 0;
-      d.targetAngle = 0;
-      d.lockType = d.initialLock;
-      if (d.barricadeGroup) d.barricadeGroup.visible = true;
-      if (d.lockLightMat) {
-        d.lockLightMat.color.setHex(0xcc2222);
-        d.lockLightMat.emissive.setHex(0xcc2222);
-      }
-    }
-    for (const mesh of levelMap.interactables || []) {
-      const it = mesh.userData.interactable;
-      if (it && (it.type === 'fuse' || it.type === 'item' || it.type === 'relic')) {
-        it.collected = false;
-        it.group.visible = true;
-      }
-    }
-    if (levelMap.breakerBox) {
-      levelMap.breakerBox.activated = false;
-      levelMap.breakerBox.lampMat.color.setHex(0xb92222);
-      levelMap.breakerBox.lampMat.emissive.setHex(0xb92222);
-    }
-    if (levelMap.exitIndicatorMat) {
-      levelMap.exitIndicatorMat.color.setHex(0xaa1d1d);
-      levelMap.exitIndicatorMat.emissive.setHex(0xaa1d1d);
-    }
-    if (levelMap.spookyWheelchair) {
-      levelMap.spookyWheelchair.rotation.y = -Math.PI / 2;
-    }
-  }
-
-  // 玩家出生在中心「开元安全值班岗」前（正立视角绝不倒立！），一眼看到真实路灯大道与四周开元真实楼群！
-  const sp = levelMap?.spawnPos || { x: 12, z: -24 };
-  player.pos.set(sp.x, 0, sp.z);
-  player.yaw = 0;
-  player.pitch = 0;
-  camera.rotation.order = 'YXZ';
-  camera.rotation.set(0, player.yaw, 0);
-  player.targetYaw = player.yaw;
-  player.targetPitch = 0;
-  player.swayYaw = player.yaw;
-  player.swayPitch = 0;
-  player.eyeHeight = 1.66;
-  player.cameraShake = 0;
-  handGroup.visible = false; // 大白天开放世界无需手持恐怖手电筒！
-  camera.fov = 68;
+const marks = [
+  ['龙门石窟', -6, -20],
+  ['洛阳牡丹', -59, 31],
+  ['隋唐应天门', -9, 259],
+  ['洛阳牛肉汤', -345, 1280],
+].map(([name, x, z]) => ({ name, x, z, mark: true }));
+const distance = (a, b = P) => Math.hypot(a.x - b.x, a.z - b.z);
+function resize() {
+  turned = mobile && force && innerHeight > innerWidth;
+  const w = turned ? innerHeight : innerWidth,
+    h = turned ? innerWidth : innerHeight;
+  app.classList.toggle('rotate', turned);
+  app.style.width = w + 'px';
+  app.style.height = h + 'px';
+  renderer.setPixelRatio(ratio);
+  renderer.setSize(w, h, false);
+  camera.aspect = w / h;
   camera.updateProjectionMatrix();
-
-  state.fuses = 0;
-  state.relics = 0;
-  state.camCooldown = 0;
-  state.powerRestored = false;
-  state.emergencyLights = false;
-  state.flashlightOn = false;
-  state.stamina = 100;
-  state.exhausted = false;
-  state.isHiding = false;
-  state.isDriving = false;
-  if (mobCarLabel) mobCarLabel.textContent = '骑车';
-  btnTouchCar?.classList.remove('active');
-  if (levelMap?.eScooter) {
-    levelMap.eScooter.speed = 0;
-    levelMap.eScooter.yaw = 0;
-    levelMap.eScooter.rider.visible = false;
-    levelMap.eScooter.plate.visible = true;
-    levelMap.eScooter.mesh.position.set(sp.x + 3.2, 0, sp.z - 1.2);
-    levelMap.eScooter.mesh.rotation.y = 0;
-  }
-  state.currentLocker = null;
-  state.playTime = 0;
-  state.anthemQuizSolved = false;
-  state.inventory = { key_archive: false, crowbar: false, card_403: false };
-  state.activeKeypadDoor = null;
-  state.keypadInput = '';
-  state.events = {
-    firstBangTriggered: false,
-    wheelchairTurned: false,
-    ward404PhantomArmed: false,
-    ward404PhantomTriggered: false
-  };
-  state.quest = {
-    stage: 1,
-    moved: false,
-    readFirstNote: false,
-    openedLobbyDoor: false,
-    fusesGot: { fuse_1: false, fuse_2: false, fuse_3: false, fuse_4: false },
-    readClue1: false,
-    readClue2: false,
-    unlocked404: false,
-    reachedLobbyFinal: false
-  };
-
-  if (entity) entity.reset();
-
-  lockerOverlay.classList.add('hidden');
-  staticNoise.classList.add('hidden');
-  jumpscareFlash.style.opacity = '0';
-  fearOverlay.style.opacity = '0';
-  deathScreen.classList.add('hidden');
-  winScreen.classList.add('hidden');
-  pauseScreen.classList.add('hidden');
-  noteModal.classList.add('hidden');
-  keypadModal.classList.add('hidden');
-  questTracker.classList.remove('hidden');
-  updateObjectiveUI();
-
-  showSubtitle('欢迎来到【河南科技大学 GTA】！按 [F] 骑上右侧共享小电驴，在阳光明媚的 192 栋开元真楼间自由飙车！', 6.0);
 }
-
-// === 交互逻辑 ===
-function handleInteract() {
-  if (state.mode === 'NOTE') {
-    closeNote();
-    return;
-  }
-  if (state.mode !== 'PLAYING') return;
-
-  // 若正在铁皮柜躲藏，按 E 离开柜子
-  if (state.isHiding && state.currentLocker) {
-    state.isHiding = false;
-  state.isDriving = false;
-  if (mobCarLabel) mobCarLabel.textContent = '开车';
-  btnTouchCar?.classList.remove('active');
-  if (levelMap?.shuttleCar) {
-    levelMap.shuttleCar.speed = 0;
-    levelMap.shuttleCar.yaw = 0;
-    levelMap.shuttleCar.mesh.position.set(sp.x + 5.2, 0, sp.z + 2.5);
-    levelMap.shuttleCar.mesh.rotation.y = 0;
-  }
-    player.pos.set(state.currentLocker.exitPos.x, 0, state.currentLocker.exitPos.z);
-    state.currentLocker = null;
-    lockerOverlay.classList.add('hidden');
-    audio.playDoorSound(true, player.pos);
-      if (state.mode === 'PLAYING' && entity) entity.alertSound(player.pos, 9);
-    return;
-  }
-
-  if (!currentTarget) return;
-
-  switch (currentTarget.type) {
-    case 'door': {
-      // 处理各类门锁解谜机制
-      if (currentTarget.lockType === 'key_archive') {
-        if (!state.inventory.key_archive) {
-          audio.playClick(0.5);
-          showSubtitle('档案室的门反锁了！请先去中央【401病房】找到【档案室钥匙】。', 3.6);
-          return;
-        }
-        currentTarget.lockType = null;
-        audio.playClick(1.4);
-        showSubtitle('使用【档案室钥匙】打开了门锁！', 2.8);
-      } else if (currentTarget.lockType === 'crowbar') {
-        if (!state.inventory.crowbar) {
-          audio.playClick(0.5);
-          showSubtitle('门被厚木板钉死了！请先去东南角的【东侧维修间】找【生锈撬棍】。', 3.6);
-          return;
-        }
-        currentTarget.lockType = null;
-        if (currentTarget.barricadeGroup) currentTarget.barricadeGroup.visible = false;
-        audio.playDistantBang(player.pos);
-        showSubtitle('用【生锈撬棍】硬生生撬开了封门木板！巨大的声响惊动了黑暗中的怪物！', 4.2);
-        entity.activate(1.2);
-        entity.alertSound(player.pos, 24, false, state.flashlightOn);
-      } else if (currentTarget.lockType === 'card_403') {
-        if (!state.inventory.card_403) {
-          audio.playClick(0.45);
-          showSubtitle('电子门禁已锁定！请先在【402观察室】找到【403门禁卡】。', 3.6);
-          return;
-        }
-        currentTarget.lockType = null;
-        if (currentTarget.lockLightMat) {
-          currentTarget.lockLightMat.color.setHex(0x42c46b);
-          currentTarget.lockLightMat.emissive.setHex(0x42c46b);
-        }
-        audio.playClick(1.55);
-        showSubtitle('滴——【403门禁卡】验证通过，门禁已解锁！', 3.0);
-      } else if (currentTarget.lockType === 'keypad_404') {
-        openKeypad(currentTarget);
-        return;
-      }
-
-      currentTarget.isOpen = !currentTarget.isOpen;
-      currentTarget.targetAngle = currentTarget.isOpen ? Math.PI * 0.56 : 0;
-      if (!currentTarget.isOpen) {
-        levelMap.pushOutOfDoor(currentTarget, player.pos, 0.44);
-      }
-      if (currentTarget.isOpen && currentTarget.gx === 5 && currentTarget.gz === 14 && !state.quest.openedLobbyDoor) {
-        state.quest.openedLobbyDoor = true;
-        renderQuestTracker();
-      }
-      audio.playDoorSound(currentTarget.isOpen, new THREE.Vector3(currentTarget.wx, 1.2, currentTarget.wz));
-      entity.alertSound(new THREE.Vector3(currentTarget.wx, 0, currentTarget.wz), 11, false, state.flashlightOn);
-      break;
-    }
-
-    case 'item': {
-      if (currentTarget.collected) return;
-      currentTarget.collected = true;
-      currentTarget.group.visible = false;
-      state.inventory[currentTarget.id] = true;
-      audio.playClick(1.35);
-      updateObjectiveUI();
-      showSubtitle(`获得了关键道具：【${currentTarget.label}】！`, 3.2);
-      // 延迟 120ms 唤醒怪物，确保按 E 拾取钥匙/撬棍/门卡的当前帧 0 卡顿！
-      if (currentTarget.id === 'key_archive' || currentTarget.id === 'crowbar') {
-        setTimeout(() => entity?.activate(1), 120);
-      }
-      break;
-    }
-
-    case 'locker': {
-      state.isHiding = true;
-      state.currentLocker = currentTarget;
-      player.yaw = currentTarget.lookYaw;
-      player.pitch = 0;
-      player.targetYaw = currentTarget.lookYaw;
-      player.targetPitch = 0;
-      lockerOverlay.classList.remove('hidden');
-      audio.playDoorSound(false, player.pos);
-      if (state.flashlightOn) {
-        showSubtitle('手电筒的光会从柜缝漏出去！按 [F] 关掉手电！', 3.0);
-      }
-      break;
-    }
-
-    case 'fuse': {
-      if (currentTarget.collected) return;
-      currentTarget.collected = true;
-      currentTarget.group.visible = false;
-      state.fuses++;
-      if (currentTarget.id in state.quest.fusesGot) {
-        state.quest.fusesGot[currentTarget.id] = true;
-      }
-      audio.playClick(1.25);
-      updateObjectiveUI();
-
-      if (state.fuses === 1) {
-        state.emergencyLights = true;
-        audio.playPowerSwitch(true);
-        player.cameraShake = 0.25;
-        showSubtitle('应急红灯启动了……那个怪物已经苏醒！记住：遇到它立刻按 [F] 关手电即隐身无敌！', 5.5);
-        entity.activate(1.2);
-        entity.alertSound(player.pos, 18, false, state.flashlightOn);
-      } else if (state.fuses === 2) {
-        entity.activate(1.8);
-        audio.playDistantBang(new THREE.Vector3(17, 0, -2));
-        showSubtitle(`已收集 ${state.fuses}/4 枚保险丝……日新路上紫金鼎宝的脚步声越来越近了！`, 4.2);
-      } else if (state.fuses === 3) {
-        entity.activate(2.4);
-        showSubtitle('还差最后 1 枚保险丝！就在上了建校年份密码锁的【校史馆 404 厅】里！', 4.5);
-      } else if (state.fuses === 4) {
-        entity.activate(2.8);
-        state.events.ward404PhantomArmed = true;
-      }
-      break;
-    }
-
-    case 'car': {
-      toggleDriveShuttleCar();
-      break;
-    }
-
-    case 'mixue': {
-      state.stamina = 100;
-      state.exhausted = false;
-      audio.playClick(1.55);
-      showSubtitle('🍋 你在【菁12楼下·蜜雪冰城】干了一杯 ¥4 冰鲜柠檬水！体力瞬间回满 100%！', 4.5);
-      break;
-    }
-
-    case 'relic': {
-      if (currentTarget.collected) return;
-      currentTarget.collected = true;
-      currentTarget.group.visible = false;
-      state.relics++;
-      audio.playClick(1.45);
-      updateObjectiveUI();
-      showSubtitle(`✨ 收集【${currentTarget.label}】(${state.relics}/4)！${currentTarget.desc}`, 5.2);
-      break;
-    }
-
-    case 'npc': {
-      const npc = currentTarget.npcData;
-      openNote({
-        code: `河南科技大学 · ${npc.title}`,
-        date: '人物对话',
-        title: npc.name,
-        body: npc.dialog,
-        hasAnthemQuiz: !!npc.hasAnthemQuiz
-      });
-      break;
-    }
-
-    case 'note': {
-      if (currentTarget.noteData.id === 'note_1') state.quest.readFirstNote = true;
-      if (currentTarget.noteData.id === 'note_2') state.quest.readClue1 = true;
-      if (currentTarget.noteData.id === 'note_3') state.quest.readClue2 = true;
-      renderQuestTracker();
-      openNote(currentTarget.noteData);
-      break;
-    }
-
-    case 'breaker': {
-      if (currentTarget.activated) return;
-      if (state.fuses < 4) {
-        audio.playClick(0.6);
-        showSubtitle(`保险丝槽还空着，必须集齐 4 枚保险丝（当前 ${state.fuses}/4）。`, 3.2);
-        return;
-      }
-      currentTarget.activated = true;
-      state.powerRestored = true;
-      currentTarget.lampMat.color.setHex(0x42c46b);
-      currentTarget.lampMat.emissive.setHex(0x42c46b);
-      levelMap.exitIndicatorMat.color.setHex(0x42c46b);
-      levelMap.exitIndicatorMat.emissive.setHex(0x42c46b);
-
-      audio.playPowerSwitch(true);
-      player.cameraShake = 0.45;
-      updateObjectiveUI();
-      showSubtitle('总闸已合！公教1楼出口防爆门已通电，但巨响激怒了紫金鼎宝——快逃回公教1楼！', 5.5);
-
-      entity.activate(3.4);
-      entity.alertSound(player.pos, 99, true, state.flashlightOn);
-      break;
-    }
-
-    case 'exit': {
-      if (!state.powerRestored) {
-        audio.playClick(0.5);
-        showSubtitle('防爆门断电锁死了，必须去西北角【工科4-6号楼·配电房】装入 4 枚保险丝合闸。', 3.5);
-        return;
-      }
-      triggerWin();
-      break;
-    }
-  }
-}
-
-function openNote(data) {
-  state.mode = 'NOTE';
-  document.exitPointerLock?.();
-  noteCode.textContent = data.code;
-  noteDate.textContent = data.date;
-  noteTitle.textContent = data.title;
-  noteBody.textContent = data.body;
-  if (quizBox) {
-    if (data.hasAnthemQuiz) {
-      quizBox.classList.remove('hidden');
-      quizFeedback.textContent = state.anthemQuizSolved
-        ? '✅ 暗号已核验！校史馆 404 门禁密码为【1952】，校友体力恢复 +50% 生效中！'
-        : '点选正确答案核验河科大本校学子身份：';
-      document.querySelectorAll('.quiz-opt').forEach((b) => {
-        b.classList.remove('wrong');
-        b.classList.toggle('correct', state.anthemQuizSolved && b.dataset.ans === 'A');
-      });
-    } else {
-      quizBox.classList.add('hidden');
-    }
-  }
-  noteModal.classList.remove('hidden');
-  audio.playClick(0.9);
-}
-
-function requestLockSafe() {
-  if (mobileState.isMobile) return;
+window.addEventListener('resize', resize);
+window.addEventListener('orientationchange', () => setTimeout(resize, 200));
+resize();
+async function landscape() {
+  if (!mobile) return;
+  force = true;
+  resize();
   try {
-    const p = canvas.requestPointerLock?.();
-    if (p && typeof p.catch === 'function') p.catch(() => {});
-  } catch (_) {}
+    if (!document.fullscreenElement) await document.documentElement.requestFullscreen?.();
+  } catch {}
+  try {
+    await screen.orientation.lock('landscape');
+  } catch {}
+  resize();
 }
-
-function closeNote() {
-  noteModal.classList.add('hidden');
-  state.mode = 'PLAYING';
-  requestLockSafe();
+$('wide').onclick = landscape;
+function notify(msg, duration = 3) {
+  $('toast').textContent = msg;
+  $('toast').hidden = false;
+  until = time + duration;
 }
-
-// === 404 电子密码键盘交互 ===
-function openKeypad(doorObj) {
-  state.mode = 'KEYPAD';
-  state.activeKeypadDoor = doorObj;
-  state.keypadInput = '';
+function resetInputs() {
+  keys.clear();
+  joyX = joyY = 0;
+  $('stick').firstElementChild.style.transform = 'none';
+}
+function lock() {
+  if (!mobile && document.pointerLockElement !== canvas)
+    try {
+      canvas.requestPointerLock?.()?.catch(() => notify('按住鼠标拖动视角，单击画面重新锁定'));
+    } catch {}
+}
+function play() {
+  if (!world || !self) return;
+  latest = 0;
+  sound.enable();
+  document.activeElement?.blur();
+  if (mobile && !playing) landscape();
+  playing = true;
+  mode = 'play';
+  panel.hidden = home.hidden = true;
+  hud.hidden = false;
+  resetInputs();
+  lock();
+}
+function openPanel(kind, title) {
+  if (mode === 'home' || mode === 'play') panelFrom = mode;
+  mode = kind;
+  sound.travel(false, false, 0, 0);
+  resetInputs();
+  document.activeElement?.blur();
   document.exitPointerLock?.();
-  updateKeypadDisplay();
-  keypadMsg.textContent = '请输入河南科技大学 4 位建校年份密码（线索在公教3楼档案室与工科5号楼）';
-  keypadMsg.style.color = '#a6a298';
-  keypadModal.classList.remove('hidden');
-  audio.playClick(1.0);
+  hud.hidden = home.hidden = true;
+  panel.hidden = false;
+  $('guide').hidden = kind !== 'map';
+  $('print').hidden = kind !== 'photo';
+  $('heading').textContent = title;
+  $('options').replaceChildren();
 }
-
-function closeKeypad() {
-  keypadModal.classList.add('hidden');
-  state.activeKeypadDoor = null;
-  state.mode = 'PLAYING';
-  requestLockSafe();
+function closePanel() {
+  panel.hidden = true;
+  if (panelFrom === 'home') {
+    mode = 'home';
+    home.hidden = false;
+  } else play();
 }
-
-function updateKeypadDisplay() {
-  const padded = (state.keypadInput + '____').slice(0, 4).split('').join(' ');
-  keypadDisplay.textContent = padded;
+function option(s, fn) {
+  let b = document.createElement('button');
+  b.textContent = s;
+  b.onclick = fn;
+  $('options').append(b);
 }
-
-function handleKeypadInput(key) {
-  if (state.mode !== 'KEYPAD') return;
-  if (key === 'CLR') {
-    state.keypadInput = '';
-    audio.playClick(0.7);
-    updateKeypadDisplay();
+function pause() {
+  if (mode !== 'play') return;
+  openPanel('pause', '开元风云');
+  option('继续漫游', play);
+  option('校园地图', showMap);
+  option('回到北门', () => jump(spots[0]));
+  if (mobile) option('一键横屏', landscape);
+  option('回到首页', () => {
+    leave();
+    panel.hidden = true;
+    mode = 'home';
+    home.hidden = false;
+    playing = false;
+  });
+}
+function jump(s) {
+  leave();
+  near = null;
+  const [x, z] = safe(s.x, s.z);
+  Object.assign(P, { x, z, yaw: s.yaw || 0, speed: 0, ride: false });
+  view = P.yaw;
+  pitch = s === spots[1] ? 0.096 : -0.073;
+  park();
+  play();
+  $('toast').hidden = true;
+  until = 0;
+}
+function safe(x, z, r = 0.7) {
+  for (let i = 0; i < 48; i++)
+    for (let k = 0; k < 12; k++) {
+      let a = x + i * Math.cos(k * 0.524),
+        b = z + i * Math.sin(k * 0.524);
+      if (!world.solid(a, b, r)) return [a, b];
+    }
+  return [P.x, P.z];
+}
+function park() {
+  const [x, z] = safe(P.x - 1.03 * Math.cos(P.yaw), P.z + 1.03 * Math.sin(P.yaw));
+  scooter.root.position.set(x, 0.052 + world.bridgeHeight(x, z), z);
+  scooter.root.rotation.y = P.yaw + 0.29;
+}
+function showMap() {
+  if (!drawMap) return;
+  openPanel('map', '开元校区 · 选择地点前往');
+  drawMap($('atlas'), P, true);
+}
+function useBike() {
+  if (indoor) return;
+  if (P.ride) {
+    const [x, z] = safe(P.x + 1.3 * Math.cos(P.yaw), P.z - 1.3 * Math.sin(P.yaw));
+    P.x = x;
+    P.z = z;
+    P.ride = false;
+  } else {
+    if (distance(scooter.root.position) < 3) {
+      P.x = scooter.root.position.x;
+      P.z = scooter.root.position.z;
+    }
+    P.ride = true;
+    P.yaw = view = Math.abs(P.z + 49) < 2 && Math.abs(P.x + 9) < 2 ? 0 : view;
+    pitch = -0.125;
+  }
+  sound.bell(P.ride);
+  P.speed = 0;
+  view = P.yaw;
+  $('ride').textContent = P.ride ? '下车' : '骑车';
+}
+function interact() {
+  if (indoor) {
+    leave();
     return;
   }
-  if (key === 'OK') {
-    if (state.keypadInput === KEYPAD_CODE) {
-      const d = state.activeKeypadDoor;
-      if (d) {
-        d.lockType = null;
-        d.isOpen = true;
-        d.targetAngle = Math.PI * 0.56;
-        if (d.lockLightMat) {
-          d.lockLightMat.color.setHex(0x42c46b);
-          d.lockLightMat.emissive.setHex(0x42c46b);
-        }
-      }
-      state.quest.unlocked404 = true;
-      audio.playClick(1.6);
-      audio.playDoorSound(true, player.pos);
-      closeKeypad();
-      renderQuestTracker();
-      showSubtitle('滴——密码正确！404 禁闭室的门缓缓弹开了……', 3.8);
-    } else {
-      audio.playClick(0.35);
-      keypadMsg.textContent = '密码错误！提示：结合档案室（前半段）与 403 诊疗室（后半段）病历。';
-      keypadMsg.style.color = '#e07272';
-      state.keypadInput = '';
-      updateKeypadDisplay();
-    }
+  if (!near) {
+    notify('走近同学、店铺或洛阳印记再互动');
     return;
   }
-  if (/^[0-9]$/.test(key) && state.keypadInput.length < 4) {
-    state.keypadInput += key;
-    audio.playClick(1.1);
-    updateKeypadDisplay();
+  if (near.dialog) {
+    notify(near.name + '　' + near.dialog, 5);
+    return;
   }
+  if (near.enter) {
+    near.enter();
+    return;
+  }
+  if (near.shop) {
+    if (cash < near.price) return notify('余额不足');
+    sound.bell();
+    cash -= near.price;
+    notify(near.price ? '已购买' + near.shop + '　−¥' + near.price : '快递已取出，记得带回宿舍！');
+  } else {
+    sound.bell();
+    near.done = true;
+    near.button.textContent = '已收集 · ' + near.name;
+    near.model.visible = false;
+    count++;
+    notify(count === 4 ? '集齐四枚洛阳印记，开元留念！' : '收集了「' + near.name + '」印记');
+  }
+  $('cash').textContent = '¥ ' + cash;
+  $('count').textContent = '印记 ' + count + '/4';
+  near = null;
 }
-
-function triggerFatalJumpscare() {
-  state.mode = 'JUMPSCARE';
-  jumpscareTimer = 0;
-  handGroup.visible = false;
-  lockerOverlay.classList.add('hidden');
-  hud.classList.add('hidden');
-  audio.playJumpscare(true);
-}
-
-function triggerWin() {
-  state.mode = 'WIN';
-  document.exitPointerLock?.();
-  hud.classList.add('hidden');
-  const mins = Math.floor(state.playTime / 60);
-  const secs = Math.floor(state.playTime % 60);
-  document.getElementById('win-stats').textContent =
-    `厚重的闸门在你身后轰然合拢，广播里的《河南科技大学校歌》渐渐平息。清晨的微光洒在琴湖水面上——明天早八高数课总算不用迟到了！（逃生耗时：${mins}分${secs}秒）`;
-  winScreen.classList.remove('hidden');
-  audio.playPowerSwitch(true);
-}
-
-// === 开放校园动态事件脚本 ===
-function updateScriptedHorrorEvents() {
-  if (state.quest.stage === 6 && state.powerRestored && player.pos.z <= -48 && !state.quest.reachedLobbyFinal) {
-    state.quest.reachedLobbyFinal = true;
-    renderQuestTracker();
-  }
-
-  // 阳光大白天开放校园无需触发恐怖闪现事件
-}
-
-let realMinimapCache = null;
-
-function ensureRealMinimapCache() {
-  if (realMinimapCache || !levelMap?.realData) return;
-  const SIZE = 1200; // 1200×1200 高清真实卫星地图离屏底图
-  const HALF = SIZE / 2;
-  const MAP_SCALE = 1.42; // 每游戏米对应 1.42px，覆盖完整 840m×840m 开元校区！
-  realMinimapCache = document.createElement('canvas');
-  realMinimapCache.width = SIZE;
-  realMinimapCache.height = SIZE;
-  const c = realMinimapCache.getContext('2d');
-
-  c.fillStyle = '#14201a';
-  c.fillRect(0, 0, SIZE, SIZE);
-
-  const tx = (x) => HALF + x * MAP_SCALE;
-  const tz = (z) => HALF + z * MAP_SCALE;
-
-  // 1. 真实 5 片琴湖水系
-  c.fillStyle = '#1f6fa8';
-  for (const w of levelMap.realData.waters || []) {
-    if (!w.pts || w.pts.length < 3) continue;
-    c.beginPath();
-    c.moveTo(tx(w.pts[0][0]), tz(w.pts[0][1]));
-    for (let i = 1; i < w.pts.length; i++) c.lineTo(tx(w.pts[i][0]), tz(w.pts[i][1]));
-    c.closePath();
-    c.fill();
-  }
-
-  // 2. 真实 437 条校园道路网
-  c.strokeStyle = '#535c6b';
-  c.lineCap = 'round';
-  c.lineJoin = 'round';
-  for (const r of levelMap.realData.roads || []) {
-    if (!r.pts || r.pts.length < 2) continue;
-    c.lineWidth = Math.max(2, (r.w || 2.8) * MAP_SCALE * 0.85);
-    c.beginPath();
-    c.moveTo(tx(r.pts[0][0]), tz(r.pts[0][1]));
-    for (let i = 1; i < r.pts.length; i++) c.lineTo(tx(r.pts[i][0]), tz(r.pts[i][1]));
-    c.stroke();
-  }
-
-  // 3. 真实 192 栋开元建筑多边形轮廓
-  for (const b of levelMap.realData.buildings || []) {
-    if (!b.pts || b.pts.length < 3) continue;
-    c.fillStyle = b.style === 'stone' ? '#6d7a8c' : '#964b42';
-    c.beginPath();
-    c.moveTo(tx(b.pts[0][0]), tz(b.pts[0][1]));
-    for (let i = 1; i < b.pts.length; i++) c.lineTo(tx(b.pts[i][0]), tz(b.pts[i][1]));
-    c.closePath();
-    c.fill();
-    c.strokeStyle = 'rgba(255,255,255,0.22)';
-    c.lineWidth = 1;
-    c.stroke();
-  }
-
-  // 4. 真实蜜雪冰城 / 肯德基红点标记
-  c.fillStyle = '#ff3b47';
-  for (const p of levelMap.realData.pois || []) {
-    c.beginPath();
-    c.arc(tx(p.x), tz(p.z), 5, 0, Math.PI * 2);
-    c.fill();
-  }
-
-  // 5. 53 栋真实命名楼宇高对比度描边字
-  c.font = 'bold 14px "Microsoft YaHei", sans-serif';
-  c.textAlign = 'center';
-  c.textBaseline = 'middle';
-  c.lineWidth = 3;
-  c.strokeStyle = 'rgba(6, 8, 12, 0.95)';
-  c.fillStyle = '#fef3c7';
-  for (const b of levelMap.realData.buildings || []) {
-    if (!b.name) continue;
-    c.strokeText(b.name, tx(b.cx), tz(b.cz));
-    c.fillText(b.name, tx(b.cx), tz(b.cz));
-  }
-}
-
-/**
- * 渲染 100% 真实卫星测绘级「河南科技大学开元校区」高清导航雷达！
- */
-function renderMinimap() {
-  if (!levelMap || !minimapCtx) return;
-  ensureRealMinimapCache();
-  const ctx = minimapCtx;
-  const W = minimapCanvas.width;
-  const H = minimapCanvas.height;
-  const halfW = W / 2;
-  const halfH = H / 2;
-  const zoom = mobileState.isMobile ? 0.72 : 0.9;
-  const MAP_SCALE = 1.42;
-
-  ctx.fillStyle = '#14201a';
-  ctx.fillRect(0, 0, W, H);
-
-  if (realMinimapCache) {
-    const cx = realMinimapCache.width / 2 + player.pos.x * MAP_SCALE;
-    const cz = realMinimapCache.height / 2 + player.pos.z * MAP_SCALE;
-    ctx.save();
-    ctx.translate(halfW, halfH);
-    ctx.scale(zoom, zoom);
-    ctx.drawImage(realMinimapCache, -cx, -cz);
-    ctx.restore();
-  }
-
-  // 中心玩家方向箭头 + 视野扇形
-  const dirX = -Math.sin(player.yaw);
-  const dirZ = -Math.cos(player.yaw);
-  const angle = Math.atan2(dirZ, dirX);
-
-  ctx.save();
-  ctx.translate(halfW, halfH);
-  ctx.beginPath();
-  ctx.moveTo(0, 0);
-  ctx.arc(0, 0, mobileState.isMobile ? 52 : 62, angle - 0.52, angle + 0.52);
-  ctx.closePath();
-  ctx.fillStyle = 'rgba(255, 245, 200, 0.28)';
-  ctx.fill();
-
-  ctx.rotate(angle);
-  ctx.beginPath();
-  ctx.moveTo(16, 0);
-  ctx.lineTo(-10, -10);
-  ctx.lineTo(-5, 0);
-  ctx.lineTo(-10, 10);
-  ctx.closePath();
-  ctx.fillStyle = '#ffffff';
-  ctx.fill();
-  ctx.strokeStyle = '#090d10';
-  ctx.lineWidth = 2.6;
-  ctx.stroke();
-  ctx.restore();
-}
-
-// === 主更新循环（含动态帧率保护：若连续低于 40 FPS 自动微降渲染分辨率确保丝滑不卡！） ===
-let lastTime = performance.now();
-let fpsFrames = 0;
-let fpsAccum = 0;
-let autoScaleDone = false;
-
-function animate(now) {
-  requestAnimationFrame(animate);
-  const dt = Math.min(0.05, (now - lastTime) / 1000);
-  lastTime = now;
-  const elapsed = now * 0.001;
-
-  if (state.mode === 'PLAYING' && !autoScaleDone) {
-    fpsFrames++;
-    fpsAccum += dt;
-    if (fpsAccum >= 2.0) {
-      const avgFps = fpsFrames / fpsAccum;
-      if (avgFps < 32 && currentPixelRatio > 1.25) {
-        currentPixelRatio = Math.max(1.25, currentPixelRatio * 0.85);
-        renderer.setPixelRatio(currentPixelRatio);
-        const { w, h } = getLogicalViewportSize();
-        renderer.setSize(w, h);
-      } else {
-        autoScaleDone = true;
-      }
-      fpsFrames = 0;
-      fpsAccum = 0;
-    }
-  }
-
-  if (state.mode === 'PLAYING') {
-    state.playTime += dt;
-
-    // === 《罪恶都市 GTA》灵魂模式：按 [F] 骑上「河科大共享小电驴」第三人称飙车云游！ ===
-    if (state.isDriving && levelMap?.eScooter) {
-      const bike = levelMap.eScooter;
-      let throttle = 0;
-      let steer = 0;
-      if (keys['KeyW']) throttle += 1;
-      if (keys['KeyS']) throttle -= 1;
-      if (keys['KeyA']) steer += 1;
-      if (keys['KeyD']) steer -= 1;
-      if (mobileState.joyY < -0.15) throttle += -mobileState.joyY;
-      if (mobileState.joyY > 0.15) throttle -= mobileState.joyY;
-      if (Math.abs(mobileState.joyX) > 0.12) steer -= mobileState.joyX;
-
-      const turbo = !!(keys['ShiftLeft'] || keys['ShiftRight'] || mobileState.sprintToggle);
-      const maxFwd = turbo ? 24.0 : 16.5;
-      const maxRev = -6.0;
-      if (throttle !== 0) {
-        bike.speed = THREE.MathUtils.clamp(bike.speed + throttle * (turbo ? 24 : 17) * dt, maxRev, maxFwd);
-      } else {
-        bike.speed *= Math.exp(-3.8 * dt);
-        if (Math.abs(bike.speed) < 0.08) bike.speed = 0;
-      }
-
-      if (Math.abs(bike.speed) > 0.2 && steer !== 0) {
-        const dirSign = bike.speed >= 0 ? 1 : -1;
-        bike.yaw += steer * 2.35 * dirSign * dt;
-      }
-
-      const vx = -Math.sin(bike.yaw) * bike.speed * dt;
-      const vz = -Math.cos(bike.yaw) * bike.speed * dt;
-      const nx = bike.mesh.position.x + vx;
-      const nz = bike.mesh.position.z + vz;
-      if (!levelMap.collides(nx, bike.mesh.position.z, 0.72)) {
-        bike.mesh.position.x = nx;
-      } else {
-        bike.speed *= -0.2;
-      }
-      if (!levelMap.collides(bike.mesh.position.x, nz, 0.72)) {
-        bike.mesh.position.z = nz;
-      } else {
-        bike.speed *= -0.2;
-      }
-
-      bike.mesh.rotation.y = bike.yaw;
-      for (const w of bike.wheels) {
-        w.rotation.x -= (bike.speed * dt) / 0.24;
-      }
-
-      // 实时刷新时速表 (km/h)
-      if (fuseCountEl) fuseCountEl.textContent = `${Math.round(Math.abs(bike.speed) * 2.4)} km/h`;
-
-      // GTA 经典第三人称小电驴追尾视角（车尾后上方 4.6m，视野开阔清爽！）
-      player.pos.set(bike.mesh.position.x, 0, bike.mesh.position.z);
-      player.yaw = bike.yaw;
-      player.targetYaw = bike.yaw;
-      handGroup.visible = false;
-
-      const camDist = 4.6;
-      const camTargetX = bike.mesh.position.x + Math.sin(bike.yaw) * camDist;
-      const camTargetZ = bike.mesh.position.z + Math.cos(bike.yaw) * camDist;
-      camera.position.x += (camTargetX - camera.position.x) * Math.min(1, dt * 10);
-      camera.position.z += (camTargetZ - camera.position.z) * Math.min(1, dt * 10);
-      camera.position.y += (2.45 - camera.position.y) * Math.min(1, dt * 10);
-
-      camera.rotation.order = 'YXZ';
-      camera.rotation.y = bike.yaw;
-      camera.rotation.x = -0.18;
-      camera.rotation.z = 0;
-
-      flashlight.intensity = 0;
-      flashFill.intensity = 0;
-      levelMap.update(dt, elapsed, false, 0, bike.mesh.position);
-      minimapAccum += dt;
-      if (minimapAccum >= 0.1) {
-        minimapAccum = 0;
-        renderMinimap();
-      }
-      if (subtitleTimer > 0) {
-        subtitleTimer -= dt;
-        if (subtitleTimer <= 0) subtitleBox.classList.add('hidden');
-      }
-      renderer.render(scene, camera);
-      return;
-    }
-
-    // 1. 第一人称步行移动与物理滑动碰撞（支持 PC 键鼠 + 手机/平板虚拟摇杆！）
-    const wantSilentWalk =
-      (!!(keys['AltLeft'] || keys['AltRight'] || keys['ControlLeft'] || keys['ControlRight'] || keys['KeyC']) ||
-        mobileState.silentToggle) &&
-      !state.exhausted &&
-      !state.isHiding;
-    const joyAutoSprint = mobileState.isMobile && mobileState.joyY < -0.88 && Math.abs(mobileState.joyX) < 0.55;
-    const wantSprint =
-      (!!(keys['ShiftLeft'] || keys['ShiftRight']) || mobileState.sprintToggle || joyAutoSprint) &&
-      !wantSilentWalk &&
-      !state.exhausted &&
-      !state.isHiding;
-
-    let moveX = 0;
-    let moveZ = 0;
-    if (!state.isHiding) {
-      if (keys['KeyW']) moveZ -= 1;
-      if (keys['KeyS']) moveZ += 1;
-      if (keys['KeyA']) moveX -= 1;
-      if (keys['KeyD']) moveX += 1;
-      if (mobileState.joyX !== 0 || mobileState.joyY !== 0) {
-        moveX += mobileState.joyX;
-        moveZ += mobileState.joyY;
-      }
-    }
-
-    const isMoving = Math.hypot(moveX, moveZ) > 0.08;
-    if (isMoving && !state.quest.moved) {
-      state.quest.moved = true;
-      renderQuestTracker();
-    }
-    const isSprinting = isMoving && wantSprint && state.stamina > 1;
-    const isSilentWalking = isMoving && wantSilentWalk && state.stamina > 1;
-    if (fuseCountEl) fuseCountEl.textContent = isMoving ? `${Math.round((isSprinting ? 8.4 : 4.8) * 2.2)} km/h` : '0 km/h';
-
-    if (isSprinting) {
-      state.stamina = Math.max(0, state.stamina - dt * 23);
-      if (state.stamina <= 0) state.exhausted = true;
-    } else if (isSilentWalking) {
-      // 静步监听与奔跑共用同一条体力条（消耗略低于冲刺）
-      state.stamina = Math.max(0, state.stamina - dt * 15);
-      if (state.stamina <= 0) state.exhausted = true;
-    } else {
-      const regenBoost = state.anthemQuizSolved ? 1.5 : 1.0;
-      state.stamina = Math.min(100, state.stamina + dt * (isMoving ? 10 : 20) * regenBoost);
-      if (state.exhausted && state.stamina >= 25) state.exhausted = false;
-    }
-
-    // 耐力 UI 更新
-    if (state.stamina < 99 || isSilentWalking) {
-      staminaWrap.classList.remove('hidden');
-      staminaBar.style.width = `${state.stamina}%`;
-      staminaBar.classList.toggle('low', state.exhausted || state.stamina < 25);
-    } else {
-      staminaWrap.classList.add('hidden');
-    }
-
-    stanceTag.classList.toggle('hidden', !wantSilentWalk && !state.isHiding);
-    if (state.isHiding) stanceTag.textContent = '铁皮柜内屏息躲藏 [E 出来]';
-    else if (wantSilentWalk) stanceTag.textContent = state.exhausted ? '体力耗尽（恢复中）' : '静步监听（自身无脚步声 · 耗体力）';
-
-    if (isMoving) {
-      const len = Math.hypot(moveX, moveZ);
-      moveX /= len;
-      moveZ /= len;
-
-      const relicBoost = 1 + state.relics * 0.05;
-      const speed = (isSprinting ? 8.4 : isSilentWalking ? 2.6 : 4.8) * relicBoost;
-      const sin = Math.sin(player.yaw);
-      const cos = Math.cos(player.yaw);
-      const vx = (moveX * cos + moveZ * sin) * speed * dt;
-      const vz = (-moveX * sin + moveZ * cos) * speed * dt;
-
-      // 分轴 3D 立体碰撞滑动（支持一楼门墙 + 3D 楼梯 + 二楼教室与玻璃空中连廊！）
-      if (!levelMap.collides3D(player.pos.x + vx, player.pos.y, player.pos.z, 0.36)) {
-        player.pos.x += vx;
-      }
-      if (!levelMap.collides3D(player.pos.x, player.pos.y, player.pos.z + vz, 0.36)) {
-        player.pos.z += vz;
-      }
-
-      // 头部起伏与真实脚步声（静步监听时完全静音，方便边走边清晰听怪物脚步！）
-      player.bobPhase += dt * (isSprinting ? 13.5 : isSilentWalking ? 5.0 : 8.5);
-      if (!isSilentWalking) {
-        player.stepTimer -= dt;
-        if (player.stepTimer <= 0) {
-          player.stepTimer = isSprinting ? 0.31 : 0.48;
-          audio.playPlayerFootstep('concrete', isSprinting, false);
-          if (isSprinting && entity) {
-            entity.alertSound(player.pos, 18.0, false, state.flashlightOn);
-          }
-        }
-      }
-    }
-
-    // 真实 3D 垂直楼层高度平滑过渡（走上楼梯丝滑升至二楼 3.25m 教室与空中连廊！）
-    const targetFloorY = state.isHiding ? 0 : levelMap.getFloorHeightAt(player.pos.x, player.pos.z, player.pos.y);
-    player.pos.y += (targetFloorY - player.pos.y) * Math.min(1, dt * 14);
-
-    // 高度平滑过渡（站立 / 静步微压低重心 / 躲柜）
-    const targetEye = state.isHiding ? 1.56 : wantSilentWalk ? 1.44 : 1.66;
-    player.eyeHeight += (targetEye - player.eyeHeight) * Math.min(1, dt * 10);
-
-    const bobY = isMoving ? Math.sin(player.bobPhase) * (isSprinting ? 0.065 : isSilentWalking ? 0.014 : 0.032) : Math.sin(elapsed * 1.6) * 0.008;
-    const bobX = isMoving ? Math.cos(player.bobPhase * 0.5) * (isSprinting ? 0.035 : isSilentWalking ? 0.006 : 0.014) : 0;
-
-    if (state.isHiding && state.currentLocker) {
-      camera.position.set(
-        state.currentLocker.hidePos.x,
-        state.currentLocker.hidePos.y + Math.sin(elapsed * 2.1) * 0.006,
-        state.currentLocker.hidePos.z
-      );
-    } else {
-      camera.position.set(player.pos.x + bobX, player.pos.y + player.eyeHeight + bobY, player.pos.z);
-    }
-
-    // 丝滑视角插值（指数阻尼跟手零延迟，彻底消除转头阶梯感与微卡顿！）
-    const lookSmooth = 1 - Math.exp(-34 * dt);
-    player.yaw += (player.targetYaw - player.yaw) * lookSmooth;
-    player.pitch += (player.targetPitch - player.pitch) * lookSmooth;
-
-    // 摄像机震动衰减
-    let shakePitch = 0;
-    let shakeYaw = 0;
-    if (player.cameraShake > 0) {
-      player.cameraShake = Math.max(0, player.cameraShake - dt * 1.6);
-      shakePitch = (Math.random() - 0.5) * player.cameraShake * 0.14;
-      shakeYaw = (Math.random() - 0.5) * player.cameraShake * 0.14;
-    }
-
-    camera.rotation.order = 'YXZ';
-    camera.rotation.y = player.yaw + shakeYaw;
-    camera.rotation.x = player.pitch + shakePitch;
-    camera.rotation.z = 0;
-
-    // 2. 第一人称手持 3D 复古手电筒惯性摆动、呼吸起伏与开关压低动画
-    player.swayYaw += (player.yaw - player.swayYaw) * Math.min(1, dt * 12);
-    player.swayPitch += (player.pitch - player.swayPitch) * Math.min(1, dt * 12);
-
-    handGroup.visible = !state.isHiding;
-    if (handGroup.visible) {
-      const targetLift = state.flashlightOn ? 0 : -0.075;
-      handEquipLift += (targetLift - handEquipLift) * Math.min(1, dt * 12);
-      const swayX = THREE.MathUtils.clamp((player.swayYaw - player.yaw) * 0.22, -0.05, 0.05);
-      const swayY = THREE.MathUtils.clamp((player.pitch - player.swayPitch) * 0.22, -0.04, 0.04);
-      const handBobX = isMoving ? Math.cos(player.bobPhase * 0.5) * (isSprinting ? 0.022 : 0.009) : 0;
-      const handBobY = isMoving ? Math.abs(Math.sin(player.bobPhase)) * (isSprinting ? -0.02 : -0.009) : Math.sin(elapsed * 1.8) * 0.004;
-
-      handGroup.position.set(0.22 + swayX + handBobX, -0.19 + handEquipLift + swayY + handBobY, -0.4);
-      handGroup.rotation.set(
-        (state.flashlightOn ? 0.05 : -0.22) + swayY * 1.4,
-        0.12 + swayX * 1.8,
-        -0.05 - swayX * 1.2
-      );
-      if (flashlightLensMat) {
-        flashlightLensMat.color.setHex(state.flashlightOn ? 0xfff6dd : 0x222628);
-      }
-    }
-
-    const flashDir = new THREE.Vector3(0, 0, -1).applyEuler(new THREE.Euler(player.swayPitch, player.swayYaw, 0, 'YXZ'));
-    flashlight.position.copy(camera.position).addScaledVector(flashDir, 0.14);
-    flashTarget.position.copy(camera.position).addScaledVector(flashDir, 8.0);
-    flashFill.position.copy(camera.position);
-
-    // 3. 更新 3D 音频听者位置
-    const camFwd = new THREE.Vector3(0, 0, -1).applyQuaternion(camera.quaternion);
-    const camUp = new THREE.Vector3(0, 1, 0).applyQuaternion(camera.quaternion);
-    audio.updateListener(camera.position, camFwd, camUp);
-
-    handGroup.visible = false;
-    flashlight.intensity = 0;
-    flashFill.intensity = 0;
-    levelMap.update(dt, elapsed, false, 0, camera.position);
-    fearOverlay.style.opacity = '0';
-
-    // 5. 射线检测可交互物体（节流至每 75ms 执行一次，大幅减少转视角 CPU 抖动）
-    if (state.isHiding) {
-      currentTarget = null;
-      crosshair.classList.remove('active');
-      interactPrompt.textContent = mobileState.isMobile ? '点击【离开】走出铁皮柜' : '[E] 离开铁皮柜';
-      interactPrompt.classList.remove('hidden');
-      if (btnTouchInteract) {
-        btnTouchInteract.classList.add('ready');
-        mobInteractLabel.textContent = '离开';
-      }
-    } else {
-      raycastAccum += dt;
-      if (raycastAccum >= 0.075) {
-        raycastAccum = 0;
-        raycaster.setFromCamera(centerNDC, camera);
-        raycaster.far = 2.85;
-        const hits = raycaster.intersectObjects(levelMap.interactables, false);
-        let found = null;
-        for (const h of hits) {
-          const obj = h.object.userData.interactable;
-          if (obj && !obj.collected) {
-            found = obj;
-            break;
-          }
-        }
-        currentTarget = found;
-        if (found) {
-          crosshair.classList.add('active');
-          const rawPrompt = found.getPrompt(state);
-          // 手机端去掉冗余的电脑 [E] 按键前缀，只保留干净利落的目标说明，且点击提示条本身也可直接交互！
-          interactPrompt.textContent = mobileState.isMobile ? rawPrompt.replace(/^\[E\]\s*/i, '') : rawPrompt;
-          interactPrompt.classList.remove('hidden');
-          if (btnTouchInteract) {
-            btnTouchInteract.classList.add('ready');
-            const shortMap = {
-              door: found.isOpen ? '关门' : '开门',
-              npc: '对话',
-              note: '阅读',
-              fuse: '拾取',
-              item: '拾取',
-              locker: '躲藏',
-              breaker: '合闸',
-              exit: '逃离',
-              mixue: '点单',
-              relic: '收集'
-            };
-            mobInteractLabel.textContent = shortMap[found.type] || '交互';
-          }
-        } else {
-          crosshair.classList.remove('active');
-          interactPrompt.classList.add('hidden');
-          if (btnTouchInteract) {
-            btnTouchInteract.classList.remove('ready');
-            mobInteractLabel.textContent = '交互';
-          }
-        }
-      }
-    }
-
-    // 更新灵视闪光相机冷却
-    if (state.camCooldown > 0) {
-      state.camCooldown = Math.max(0, state.camCooldown - dt);
-      const sec = Math.ceil(state.camCooldown);
-      if (camStatusEl) {
-        camStatusEl.textContent = sec > 0 ? `${sec}s` : '就绪';
-        camStatusEl.className = sec > 0 ? 'flash-status off' : 'flash-status on';
-      }
-      if (mobCamLabel) mobCamLabel.textContent = sec > 0 ? `${sec}s` : '闪光拍';
-    }
-
-    // 心理恐怖脚本事件 & 节流刷新战术雷达（10fps + 离屏静态底图缓存，极低 CPU 占用）
-    updateScriptedHorrorEvents();
-    minimapAccum += dt;
-    if (minimapAccum >= 0.1) {
-      minimapAccum = 0;
-      renderMinimap();
-    }
-
-    // 字幕定时隐藏
-    if (subtitleTimer > 0) {
-      subtitleTimer -= dt;
-      if (subtitleTimer <= 0) subtitleBox.classList.add('hidden');
-    }
-  } else if (state.mode === 'JUMPSCARE') {
-    jumpscareTimer += dt;
-    const progress = Math.min(1, jumpscareTimer / 1.45);
-
-    // 终极恐怖突脸演出：剧烈高频抖动 + 极速 FOV 骤缩 + 猩红/惨白高频爆闪 + 雪花干扰！
-    camera.fov = 68 - Math.min(28, progress * 34);
+let photoURL;
+function snap(portrait = false) {
+  const oldSize = renderer.getSize(new T.Vector2()),
+    old = camera.aspect;
+  const c = document.createElement('canvas'),
+    p = c.getContext('2d'),
+    w = (c.width = portrait ? 1080 : 1920),
+    h = (c.height = portrait ? 1920 : 1080);
+  try {
+    renderer.setPixelRatio(1);
+    renderer.setSize(w, h, false);
+    camera.aspect = w / h;
     camera.updateProjectionMatrix();
-    camera.rotation.z = (Math.random() - 0.5) * 0.42;
-    jumpscareFlash.style.opacity = Math.floor(progress * 28) % 2 === 0 ? '0.52' : '0.08';
-    flashlight.intensity = 0;
-    flashFill.intensity = 0;
-
-    entity.updateJumpscarePose(camera, dt, progress);
-
-    // 末段切入雪花噪点，去掉刺眼高频闪烁
-    jumpscareFlash.style.opacity = '0';
-    if (jumpscareTimer > 0.95) {
-      staticNoise.classList.remove('hidden');
-    }
-    if (jumpscareTimer >= 1.38) {
-      state.mode = 'DEAD';
-      camera.rotation.z = 0;
-      jumpscareFlash.style.opacity = '0';
-      document.exitPointerLock?.();
-      deathScreen.classList.remove('hidden');
-    }
-  } else if (state.mode === 'TITLE' && levelMap) {
-    // 标题背景：在真实卫星开元校区中心大道上空缓缓巡航俯瞰暖黄路灯与 192 栋真实楼宇（严禁 Z 轴翻转！）
-    const sp = levelMap.spawnPos || { x: 12, z: -24 };
-    camera.position.set(sp.x + Math.sin(elapsed * 0.14) * 8, 9.5, sp.z + 18);
-    camera.rotation.order = 'YXZ';
-    camera.rotation.set(-0.18, Math.sin(elapsed * 0.12) * 0.25, 0);
-    flashlight.intensity = 0;
-    flashFill.intensity = 0;
-    levelMap.update(dt, elapsed, false, 0, camera.position);
+    renderer.render(indoor?.scene || scene, camera);
+    p.drawImage(canvas, 0, 0);
+    p.fillStyle = '#10272de8';
+    p.fillRect(0, h - 106, w, 106);
+    p.fillStyle = '#f8df93';
+    p.font = 'bold 34px Microsoft YaHei';
+    p.fillText('开元风云  /  ' + $('location').textContent, 40, h - 41);
+    p.font = '26px Microsoft YaHei';
+    p.textAlign = 'right';
+    p.fillStyle = 'white';
+    p.fillText('中国·洛阳·开元大道263号', w - 40, h - 43);
+    openPanel('photo', '校园留影');
+    option(portrait ? '切换横图' : '切换竖图', () => snap(!portrait));
+    if (photoURL) URL.revokeObjectURL(photoURL);
+    $('save').hidden = true;
+    c.toBlob((b) => {
+      if (!b) return;
+      photoURL = URL.createObjectURL(b);
+      $('save').href = $('photo').src = photoURL;
+      $('save').hidden = false;
+      if (!mobile && !portrait) $('save').click();
+    }, 'image/png');
+  } finally {
+    renderer.setPixelRatio(ratio);
+    renderer.setSize(oldSize.x, oldSize.y, false);
+    camera.aspect = old;
+    camera.updateProjectionMatrix();
   }
-
-  renderer.render(scene, camera);
 }
-
-// === 视口自适应与事件绑定 ===
-function resizeViewport() {
-  syncDeviceMode();
-  const { w, h } = getLogicalViewportSize();
-  camera.aspect = w / Math.max(1, h);
-  camera.updateProjectionMatrix();
-  renderer.setSize(w, h);
-}
-
-function scheduleOrientationSync() {
-  resizeViewport();
-  setTimeout(resizeViewport, 180);
-  setTimeout(resizeViewport, 420);
-}
-
-window.addEventListener('resize', resizeViewport);
-window.addEventListener('orientationchange', scheduleOrientationSync);
-screen.orientation?.addEventListener?.('change', scheduleOrientationSync);
-window.matchMedia?.('(orientation: landscape)')?.addEventListener?.('change', scheduleOrientationSync);
-document.addEventListener('fullscreenchange', scheduleOrientationSync);
-
-let photoHideTimer = null;
-
-/**
- * 独家创意神器：「河科大灵视闪光相机」
- * 1) 闪光灯瞬间致盲定身前方 12.5m 内的紫金鼎宝 2.8 秒（绝境反杀逃生！）
- * 2) 零损耗即时合成带「子夜开元 · 洛阳开元大道263号」定位水印的实拍照片，支持一键存图发抖音！
- */
-function triggerCameraFlashPhoto() {
-  if (state.mode !== 'PLAYING') return;
-  if (state.camCooldown > 0) {
-    audio.playClick(0.5);
-    showSubtitle(`灵视相机闪光灯充能中（剩余 ${Math.ceil(state.camCooldown)} 秒）...`, 2.0);
+function action(k) {
+  if (k === 'Escape') {
+    if (mode === 'play') pause();
+    else if (!panel.hidden) closePanel();
     return;
   }
-
-  state.camCooldown = 10.0;
-  if (camStatusEl) {
-    camStatusEl.textContent = '10s';
-    camStatusEl.className = 'flash-status off';
+  if (k === 'KeyM' && mode === 'map') {
+    closePanel();
+    return;
   }
-  if (mobCamLabel) mobCamLabel.textContent = '10s';
-
-  audio.playClick(1.65);
-  jumpscareFlash.style.background = '#ffffff';
-  jumpscareFlash.style.opacity = '0.88';
-  setTimeout(() => {
-    jumpscareFlash.style.opacity = '0';
-    jumpscareFlash.style.background = '';
-  }, 150);
-
-  // 检查是否拍中紫金鼎宝 -> 强光致盲定身 2.8 秒！
-  const camFwd = new THREE.Vector3(0, 0, -1).applyQuaternion(camera.quaternion);
-  const stunned = entity?.stunByCameraFlash(player.pos, camFwd);
-  if (stunned) {
-    player.cameraShake = 0.28;
-    showSubtitle('📸 灵视闪光命中！紫金鼎宝被强光致盲定身 2.8 秒，快趁机逃跑！', 4.2);
-  } else {
-    showSubtitle('📸 已拍下《子夜开元》实拍照片！可点击左下/上方卡片一键存图发抖音！', 3.5);
-  }
-
-  // 即时渲染一帧并合成带洛阳·河科大定位水印的实拍照片
-  try {
-    renderer.render(scene, camera);
-    const snap = document.createElement('canvas');
-    snap.width = 960;
-    snap.height = 540;
-    const sctx = snap.getContext('2d');
-    sctx.drawImage(canvas, 0, 0, snap.width, snap.height);
-
-    // 底部紫金胶片水印条
-    sctx.fillStyle = 'rgba(20, 10, 36, 0.82)';
-    sctx.fillRect(0, 476, 960, 64);
-    sctx.strokeStyle = '#d9b667';
-    sctx.lineWidth = 2;
-    sctx.beginPath();
-    sctx.moveTo(0, 476);
-    sctx.lineTo(960, 476);
-    sctx.stroke();
-
-    sctx.fillStyle = '#fef3c7';
-    sctx.font = 'bold 24px "Microsoft YaHei", sans-serif';
-    sctx.fillText('《河南科技大学 GTA：开元风云》· 1:1 真实卫星校园', 24, 514);
-    sctx.fillStyle = '#c4b5fd';
-    sctx.font = '18px Consolas, "Microsoft YaHei", sans-serif';
-    sctx.textAlign = 'right';
-    sctx.fillText('📍 中国·洛阳·开元大道263号 · 骑共享小电驴打卡', 936, 514);
-
-    const dataUrl = snap.toDataURL('image/png');
-    if (photoPreview && photoDownload && photoToast) {
-      photoPreview.src = dataUrl;
-      photoDownload.href = dataUrl;
-      photoToast.classList.remove('hidden');
-      if (photoHideTimer) clearTimeout(photoHideTimer);
-      photoHideTimer = setTimeout(() => photoToast.classList.add('hidden'), 6500);
-    }
-  } catch (_) {}
+  if (mode !== 'play') return;
+  if (k === 'KeyF') useBike();
+  if (k === 'KeyV') snap();
+  if (k === 'KeyE') interact();
+  if (k === 'KeyM' || k === 'KeyH') showMap();
 }
-
-function toggleDriveShuttleCar() {
-  if (state.mode !== 'PLAYING' || !levelMap?.eScooter) return;
-  const bike = levelMap.eScooter;
-  if (state.isDriving) {
-    // 《罪恶都市》F 键下车：切回第一人称步行视角
-    state.isDriving = false;
-    bike.speed = 0;
-    bike.rider.visible = false;
-    bike.plate.visible = true;
-    const sideX = bike.mesh.position.x + Math.cos(bike.yaw) * 1.4;
-    const sideZ = bike.mesh.position.z - Math.sin(bike.yaw) * 1.4;
-    if (!levelMap.collides(sideX, sideZ, 0.45)) {
-      player.pos.set(sideX, 0, sideZ);
-    }
-    player.yaw = bike.yaw;
-    player.targetYaw = bike.yaw;
-    player.pitch = 0;
-    player.targetPitch = 0;
-    if (mobCarLabel) mobCarLabel.textContent = '骑车';
-    btnTouchCar?.classList.remove('active');
-    updateFlashlightUI();
-    renderQuestTracker();
-    audio.playClick(0.95);
-    showSubtitle('已停好共享小电驴，切回步行漫游！', 2.2);
-  } else {
-    // 《罪恶都市》F 键上车：离车远自动扫码召唤到身边立刻开骑！
-    const dist = Math.hypot(bike.mesh.position.x - player.pos.x, bike.mesh.position.z - player.pos.z);
-    if (dist > 6.5) {
-      bike.mesh.position.set(player.pos.x, 0, player.pos.z);
-      bike.yaw = player.yaw;
-      bike.mesh.rotation.y = bike.yaw;
-    }
-    state.isDriving = true;
-    bike.rider.visible = true;
-    bike.plate.visible = false;
-    if (mobCarLabel) mobCarLabel.textContent = '下车';
-    btnTouchCar?.classList.add('active');
-    updateFlashlightUI();
-    renderQuestTracker();
-    audio.playClick(1.35);
-    showSubtitle('🛵 滴滴！已扫码骑上【河科大共享小电驴】！WASD 骑行，按住 Shift 极速飙车，按 [F] 下车！', 4.2);
-  }
-}
-
-function toggleFlashlightAction() {
-  if (state.mode !== 'PLAYING') return;
-  state.flashlightOn = !state.flashlightOn;
-  updateFlashlightUI();
-  if (btnTouchFlash) btnTouchFlash.classList.toggle('active', state.flashlightOn);
-  audio.playClick(state.flashlightOn ? 1.15 : 0.8);
-  if (!state.flashlightOn && entity) {
-    const evaded = entity.onPlayerFlashlightOff(player.pos);
-    if (evaded) {
-      showSubtitle('你关掉了手电筒进入黑暗隐身……紫金鼎宝失去了你的踪迹，转身朝远处环绕走开了。', 3.8);
-    }
-  }
-}
-
-function applyLookDelta(dx, dy, sensScale = 0.0021) {
-  const sens = sensScale * state.mouseSensitivity;
-  player.targetYaw -= dx * sens;
-  player.targetPitch -= dy * sens;
-
-  if (state.isHiding && state.currentLocker) {
-    const base = state.currentLocker.lookYaw;
-    let rel = player.targetYaw - base;
-    while (rel > Math.PI) rel -= Math.PI * 2;
-    while (rel < -Math.PI) rel += Math.PI * 2;
-    rel = Math.max(-0.58, Math.min(0.58, rel));
-    player.targetYaw = base + rel;
-    player.targetPitch = Math.max(-0.35, Math.min(0.35, player.targetPitch));
-  } else {
-    player.targetPitch = Math.max(-Math.PI * 0.44, Math.min(Math.PI * 0.44, player.targetPitch));
-  }
-}
-
-// === 手机 / 平板多点触控：虚拟摇杆 + 划屏转视角 + 弧形功能按钮组 ===
-function setupMobileTouchControls() {
-  syncDeviceMode();
-
-  // 三个一键横屏入口（标题页、游戏内顶栏、竖屏提醒条）
-  [btnMobileLandscape, btnTitleLandscape, btnPortraitLandscape].forEach((btn) => {
-    btn?.addEventListener('click', (e) => {
-      e.preventDefault();
-      e.stopPropagation();
-      toggleLandscapeMode();
-    });
-  });
-
-  // 顶部任务栏折叠 / 暂停按钮
-  btnMobileQuest?.addEventListener('click', (e) => {
-    e.stopPropagation();
-    questTracker.classList.toggle('hidden');
-  });
-  btnMobilePause?.addEventListener('click', (e) => {
-    e.stopPropagation();
-    if (state.mode === 'PLAYING') {
-      state.mode = 'PAUSED';
-      pauseScreen.classList.remove('hidden');
-    }
-  });
-
-  btnIosFsClose?.addEventListener('click', () => {
-    iosFsModal?.classList.add('hidden');
-  });
-  iosFsModal?.addEventListener('click', (e) => {
-    if (e.target === iosFsModal) iosFsModal.classList.add('hidden');
-  });
-
-  // 右下角弧形按钮组 & 屏幕中间交互提示条均可一键触发交互
-  interactPrompt?.addEventListener('touchstart', (e) => {
-    if (!mobileState.isMobile) return;
-    e.preventDefault();
-    e.stopPropagation();
-    handleInteract();
-  }, { passive: false });
-
-  btnTouchInteract?.addEventListener('touchstart', (e) => {
-    e.preventDefault();
-    e.stopPropagation();
-    handleInteract();
-  }, { passive: false });
-  btnTouchInteract?.addEventListener('click', (e) => {
-    e.stopPropagation();
-    if (!('ontouchstart' in window)) handleInteract();
-  });
-
-  btnTouchCar?.addEventListener('touchstart', (e) => {
-    e.preventDefault();
-    e.stopPropagation();
-    toggleDriveShuttleCar();
-  }, { passive: false });
-
-  btnTouchCam?.addEventListener('touchstart', (e) => {
-    e.preventDefault();
-    e.stopPropagation();
-    triggerCameraFlashPhoto();
-  }, { passive: false });
-
-  btnTouchFlash?.addEventListener('touchstart', (e) => {
-    e.preventDefault();
-    e.stopPropagation();
-    toggleFlashlightAction();
-  }, { passive: false });
-
-  btnTouchSilent?.addEventListener('touchstart', (e) => {
-    e.preventDefault();
-    e.stopPropagation();
-    mobileState.silentToggle = !mobileState.silentToggle;
-    if (mobileState.silentToggle) {
-      mobileState.sprintToggle = false;
-      btnTouchSprint?.classList.remove('active');
-    }
-    btnTouchSilent.classList.toggle('active', mobileState.silentToggle);
-    audio.playClick(mobileState.silentToggle ? 0.72 : 1.0);
-  }, { passive: false });
-
-  btnTouchSprint?.addEventListener('touchstart', (e) => {
-    e.preventDefault();
-    e.stopPropagation();
-    mobileState.sprintToggle = !mobileState.sprintToggle;
-    if (mobileState.sprintToggle) {
-      mobileState.silentToggle = false;
-      btnTouchSilent?.classList.remove('active');
-    }
-    btnTouchSprint.classList.toggle('active', mobileState.sprintToggle);
-    audio.playClick(mobileState.sprintToggle ? 1.25 : 0.9);
-  }, { passive: false });
-
-  // 左下角虚拟摇杆（独立追踪 touch.identifier，完美支持多指同时转视角）
-  const maxJoyR = 44;
-  const resetJoystick = () => {
-    mobileState.joyTouchId = null;
-    mobileState.joyX = 0;
-    mobileState.joyY = 0;
-    if (joyKnob) joyKnob.style.transform = 'translate(0px, 0px)';
-  };
-
-  mobileJoyZone?.addEventListener('touchstart', (e) => {
-    if (state.mode !== 'PLAYING') return;
-    e.preventDefault();
-    for (const t of e.changedTouches) {
-      if (mobileState.joyTouchId !== null) break;
-      mobileState.joyTouchId = t.identifier;
-      const pt = getLogicalTouchPoint(t);
-      const rect = joyBase.getBoundingClientRect();
-      // 若处于 CSS 旋转，直接以手指按下的点为摇杆逻辑中心，跟手度堪比原生手游！
-      if (mobileState.forceLandscape) {
-        mobileState.joyCenterX = pt.x;
-        mobileState.joyCenterY = pt.y;
-      } else {
-        mobileState.joyCenterX = rect.left + rect.width / 2;
-        mobileState.joyCenterY = rect.top + rect.height / 2;
-      }
-      const dx = pt.x - mobileState.joyCenterX;
-      const dy = pt.y - mobileState.joyCenterY;
-      const dist = Math.hypot(dx, dy);
-      if (dist > 6) {
-        const clamped = Math.min(dist, maxJoyR);
-        const nx = (dx / dist) * clamped;
-        const ny = (dy / dist) * clamped;
-        joyKnob.style.transform = `translate(${nx}px, ${ny}px)`;
-        mobileState.joyX = nx / maxJoyR;
-        mobileState.joyY = ny / maxJoyR;
-      }
-    }
-  }, { passive: false });
-
-  mobileJoyZone?.addEventListener('touchmove', (e) => {
-    if (mobileState.joyTouchId === null) return;
-    e.preventDefault();
-    for (const t of e.changedTouches) {
-      if (t.identifier !== mobileState.joyTouchId) continue;
-      const pt = getLogicalTouchPoint(t);
-      const dx = pt.x - mobileState.joyCenterX;
-      const dy = pt.y - mobileState.joyCenterY;
-      const dist = Math.hypot(dx, dy);
-      if (dist < 6) {
-        mobileState.joyX = 0;
-        mobileState.joyY = 0;
-        joyKnob.style.transform = 'translate(0px, 0px)';
-      } else {
-        const clamped = Math.min(dist, maxJoyR);
-        const nx = (dx / dist) * clamped;
-        const ny = (dy / dist) * clamped;
-        joyKnob.style.transform = `translate(${nx}px, ${ny}px)`;
-        mobileState.joyX = nx / maxJoyR;
-        mobileState.joyY = ny / maxJoyR;
-      }
-    }
-  }, { passive: false });
-
-  const endJoy = (e) => {
-    for (const t of e.changedTouches) {
-      if (t.identifier === mobileState.joyTouchId) {
-        resetJoystick();
-      }
-    }
-  };
-  mobileJoyZone?.addEventListener('touchend', endJoy);
-  mobileJoyZone?.addEventListener('touchcancel', endJoy);
-
-  // 右半屏空白区域：第一人称丝滑划屏转视角（Look Pad）
-  mobileLookPad?.addEventListener('touchstart', (e) => {
-    if (state.mode !== 'PLAYING') return;
-    e.preventDefault();
-    for (const t of e.changedTouches) {
-      if (mobileState.lookTouchId !== null) break;
-      mobileState.lookTouchId = t.identifier;
-      const pt = getLogicalTouchPoint(t);
-      mobileState.lookLastX = pt.x;
-      mobileState.lookLastY = pt.y;
-    }
-  }, { passive: false });
-
-  mobileLookPad?.addEventListener('touchmove', (e) => {
-    if (state.mode !== 'PLAYING' || mobileState.lookTouchId === null) return;
-    e.preventDefault();
-    for (const t of e.changedTouches) {
-      if (t.identifier !== mobileState.lookTouchId) continue;
-      const pt = getLogicalTouchPoint(t);
-      const dx = pt.x - mobileState.lookLastX;
-      const dy = pt.y - mobileState.lookLastY;
-      mobileState.lookLastX = pt.x;
-      mobileState.lookLastY = pt.y;
-      if (Math.abs(dx) < 160 && Math.abs(dy) < 160) {
-        applyLookDelta(dx, dy, 0.0052);
-      }
-    }
-  }, { passive: false });
-
-  const endLook = (e) => {
-    for (const t of e.changedTouches) {
-      if (t.identifier === mobileState.lookTouchId) {
-        mobileState.lookTouchId = null;
-      }
-    }
-  };
-  mobileLookPad?.addEventListener('touchend', endLook);
-  mobileLookPad?.addEventListener('touchcancel', endLook);
-}
-
-setupMobileTouchControls();
-
 window.addEventListener('keydown', (e) => {
-  if (e.code === 'AltLeft' || e.code === 'AltRight') {
-    e.preventDefault();
+  if (!e.repeat) {
+    keys.add(e.code);
+    action(e.code);
   }
-  keys[e.code] = true;
-
-  // 密码盘模式支持直接用键盘输入数字/退格/回车/ESC
-  if (state.mode === 'KEYPAD') {
-    if (e.key >= '0' && e.key <= '9') handleKeypadInput(e.key);
-    else if (e.code === 'Backspace') handleKeypadInput('CLR');
-    else if (e.code === 'Enter') handleKeypadInput('OK');
-    else if (e.code === 'Escape') closeKeypad();
+});
+window.addEventListener('keyup', (e) => keys.delete(e.code));
+window.addEventListener('blur', () => {
+  resetInputs();
+  if (mode === 'play' && !mobile) pause();
+});
+document.addEventListener('visibilitychange', () => {
+  if (document.hidden && mode === 'play') pause();
+});
+document.addEventListener('pointerlockchange', () => {
+  if (!document.pointerLockElement && mode === 'play' && !mobile) pause();
+});
+$('start').onclick = play;
+$('pause').onclick = pause;
+$('close').onclick = closePanel;
+document.querySelectorAll('[data-map]').forEach((el) => (el.onclick = showMap));
+document.querySelectorAll('[data-code]').forEach((el) => {
+  el.onpointerdown = (e) => {
+    el.setPointerCapture(e.pointerId);
+    keys.add(el.dataset.code);
+    action(el.dataset.code);
+  };
+  el.onlostpointercapture = () => keys.delete(el.dataset.code);
+});
+const stick = $('stick');
+function stickMove(e) {
+  if (!stick.hasPointerCapture(e.pointerId)) return;
+  const rect = stick.getBoundingClientRect(),
+    x = e.clientX - rect.x - rect.width / 2,
+    y = e.clientY - rect.y - rect.height / 2;
+  let r = Math.max(rect.width * 0.33, Math.hypot(x, y));
+  joyX = (turned ? y : x) / r;
+  joyY = (turned ? -x : y) / r;
+  stick.firstElementChild.style.transform = 'translate(' + joyX * 75 + '%,' + joyY * 75 + '%)';
+}
+stick.onpointerdown = (e) => {
+  stick.setPointerCapture(e.pointerId);
+  stickMove(e);
+};
+stick.onpointermove = stickMove;
+stick.onlostpointercapture = () => {
+  joyX = joyY = 0;
+  stick.firstElementChild.style.transform = 'none';
+};
+function look(x, y, m) {
+  view -= x * m;
+  pitch = clamp(pitch - y * m, -0.91, 0.57);
+  lastView = time;
+}
+document.addEventListener('mousemove', (e) => {
+  if (
+    !mobile &&
+    mode === 'play' &&
+    (document.pointerLockElement || e.buttons) &&
+    Math.max(Math.abs(e.movementX), Math.abs(e.movementY)) <= 180
+  )
+    look(e.movementX, e.movementY, 0.0026);
+});
+let finger;
+canvas.onpointerdown = (e) => {
+  if (mode !== 'play') return;
+  if (!mobile) {
+    lock();
     return;
   }
-
-  if (state.mode === 'PLAYING') {
-    if ((e.code === 'KeyW' || e.code === 'KeyA' || e.code === 'KeyS' || e.code === 'KeyD') && !state.quest.moved) {
-      state.quest.moved = true;
-      renderQuestTracker();
-    } else if (e.code === 'KeyH') {
-      questTracker.classList.toggle('hidden');
-    }
+  finger = [e.pointerId, e.clientX, e.clientY];
+  canvas.setPointerCapture(e.pointerId);
+};
+canvas.onpointermove = (e) => {
+  if (mode !== 'play' || finger?.[0] !== e.pointerId) return;
+  const dx = e.clientX - finger[1],
+    dy = e.clientY - finger[2];
+  look(turned ? dy : dx, turned ? -dx : dy, 0.005);
+  finger = [e.pointerId, e.clientX, e.clientY];
+};
+canvas.onlostpointercapture = () => (finger = null);
+const axis = (a, b) => Number(keys.has(a)) - Number(keys.has(b));
+function move(dt) {
+  const forward = clamp(axis('KeyW', 'KeyS') - joyY, -1, 1),
+    turn = clamp(axis('KeyD', 'KeyA') + joyX, -1, 1),
+    fast = keys.has('ShiftLeft') || keys.has('ShiftRight');
+  let dx = 0,
+    dz = 0;
+  if (P.ride) {
+    const goal = keys.has('Space') ? 0 : forward * (forward < 0 ? 4 : fast ? 16 : 9.6);
+    P.speed = T.MathUtils.damp(P.speed, goal, keys.has('Space') ? 9 : forward ? 2 : 3.2, dt);
+    const a = -turn * dt * (1.84 - Math.min(0.97, Math.abs(P.speed) * 0.06)) * (P.speed < -0.1 ? -1 : 1);
+    P.yaw += a;
+    view += a;
+    if (time - lastView > 1.35 && Math.abs(P.speed) > 0.2)
+      view += Math.atan2(Math.sin(P.yaw - view), Math.cos(P.yaw - view)) * Math.min(1, dt * 3.3);
+    dx = P.speed * Math.sin(P.yaw) * dt;
+    dz = P.speed * Math.cos(P.yaw) * dt;
+  } else {
+    const speed = ((fast ? 6.6 : 3.3) * dt) / Math.max(1, Math.hypot(forward, turn));
+    dx = (Math.sin(view) * forward - Math.cos(view) * turn) * speed;
+    dz = (Math.cos(view) * forward + Math.sin(view) * turn) * speed;
+    if (dx || dz) P.yaw = Math.atan2(dx, dz);
   }
-  if (e.code === 'KeyE') {
-    handleInteract();
-  } else if (e.code === 'KeyF' && state.mode === 'PLAYING') {
-    // 《GTA 罪恶都市》原汁原味键位：F 键一键骑上/离开共享小电驴！
-    toggleDriveShuttleCar();
-  } else if (e.code === 'KeyV' && state.mode === 'PLAYING') {
-    triggerCameraFlashPhoto();
-  } else if (e.code === 'Escape' && state.mode === 'NOTE') {
-    closeNote();
+  if (indoor) {
+    sound.travel(true, false, Math.hypot(dx, dz), 0);
+    indoor.move(dx, dz);
+    camera.position.set(indoor.x, 1.62, indoor.z);
+    camera.rotation.set(pitch, Math.PI + view, 0, 'YXZ');
+    return;
   }
-});
-
-window.addEventListener('keyup', (e) => {
-  keys[e.code] = false;
-});
-
-window.addEventListener('mousemove', (e) => {
-  if (state.mode !== 'PLAYING' || document.pointerLockElement !== canvas) return;
-  if (Math.abs(e.movementX) > 180 || Math.abs(e.movementY) > 180) return;
-  applyLookDelta(e.movementX, e.movementY, 0.0021);
-});
-
-document.addEventListener('pointerlockchange', () => {
-  const locked = document.pointerLockElement === canvas;
-  document.body.classList.toggle('pointer-locked', locked);
-  if (locked) {
-    lockHint.classList.add('hidden');
-  } else if (state.mode === 'PLAYING') {
-    // 用户按 ESC 退出鼠标锁定时进入暂停菜单并显示鼠标
-    state.mode = 'PAUSED';
-    pauseScreen.classList.remove('hidden');
+  const len = Math.hypot(dx, dz),
+    n = Math.max(1, Math.ceil(len / 0.18)),
+    r = P.ride ? 0.51 : 0.3;
+  let startX = P.x,
+    startZ = P.z;
+  for (let i = 0; i < n; i++) {
+    if (dx && !world.solid(P.x + dx / n, P.z, r)) P.x += dx / n;
+    if (dz && !world.solid(P.x, P.z + dz / n, r)) P.z += dz / n;
   }
-});
-
-// 如果处于游玩中但鼠标意外未锁定，点击画面任意位置立刻重新锁定隐藏鼠标
-canvas.addEventListener('click', () => {
-  if (state.mode === 'PLAYING' && document.pointerLockElement !== canvas) {
-    requestLockSafe();
+  const walked = Math.hypot(P.x - startX, P.z - startZ);
+  sound.travel(true, P.ride, walked, P.speed);
+  const ground = world.bridgeHeight(P.x, P.z);
+  if (P.ride) {
+    if (walked < len * 0.4) P.speed *= 0.5;
+    scooter.root.position.set(P.x, 0.058 + ground, P.z);
+    scooter.root.rotation.set(0, P.yaw, turn * P.speed * 0.009, 'YXZ');
+    for (const wheel of scooter.wheels) wheel.rotation.x += (walked * Math.sign(P.speed)) / 0.304;
   }
-});
-
-noteModal.addEventListener('click', closeNote);
-
-// 校歌歌词暗号填空按钮交互（阻止冒泡避免点选项时误关弹窗）
-quizBox?.addEventListener('click', (e) => e.stopPropagation());
-document.querySelectorAll('.quiz-opt').forEach((btn) => {
-  btn.addEventListener('click', (e) => {
-    e.stopPropagation();
-    const ans = btn.dataset.ans;
-    document.querySelectorAll('.quiz-opt').forEach((b) => b.classList.remove('wrong', 'correct'));
-    if (ans === 'A') {
-      btn.classList.add('correct');
-      state.anthemQuizSolved = true;
-      state.quest.readClue2 = true;
-      audio.playClick(1.4);
-      quizFeedback.textContent =
-        '✅ 回答正确！“滔滔黄河，巍巍嵩岳；桃李芬芳，根在河洛”！已获得【校友体力恢复 +50% 加持】，校史馆 404 密码正是建校年份【1952】！';
-      renderQuestTracker();
-    } else {
-      btn.classList.add('wrong');
-      audio.playClick(0.55);
-      quizFeedback.textContent = '❌ 再想想哦～提示：洛阳名山（嵩岳）与河洛文化！';
-    }
-  });
-});
-
-document.querySelectorAll('.kp-btn').forEach((btn) => {
-  btn.addEventListener('click', () => handleKeypadInput(btn.dataset.key));
-});
-document.getElementById('keypad-close').addEventListener('click', closeKeypad);
-
-document.getElementById('sens-slider').addEventListener('input', (e) => {
-  state.mouseSensitivity = parseFloat(e.target.value);
-});
-
-document.getElementById('vol-slider').addEventListener('input', (e) => {
-  audio.setVolume(parseFloat(e.target.value));
-});
-
-function startPlay() {
-  titleScreen.classList.add('hidden');
-  hud.classList.remove('hidden');
-  resetGame();
-  state.mode = 'PLAYING';
-  // 重置手机端开关状态，且手机端进游戏默认折叠任务栏以免遮挡左下角摇杆（点顶部「任务」随时展开）
-  mobileState.silentToggle = false;
-  mobileState.sprintToggle = false;
-  btnTouchSilent?.classList.remove('active');
-  btnTouchSprint?.classList.remove('active');
-  btnTouchFlash?.classList.add('active');
-  if (mobileState.isMobile) {
-    questTracker.classList.add('hidden');
-    // 安卓 / 鸿蒙浏览器：点「开始游戏」同步顺带请求原生真全屏（隐藏网址栏）并锁定横屏，一步到位！
-    if (!isIOSDevice && !document.fullscreenElement) {
-      const docEl = document.documentElement;
-      const reqFs = docEl.requestFullscreen || docEl.webkitRequestFullscreen;
-      if (reqFs) {
-        Promise.resolve(reqFs.call(docEl))
-          .then(() => screen.orientation?.lock?.('landscape'))
-          .catch(() => {});
-      }
-    }
-  }
-  updateLandscapeUI();
-
-  if (!mobileState.isMobile) {
-    requestLockSafe();
-    // 如果当前浏览器环境未立刻进入锁定，顶部显示点击锁定提示
-    setTimeout(() => {
-      if (state.mode === 'PLAYING' && document.pointerLockElement !== canvas) {
-        lockHint.classList.remove('hidden');
-      }
-    }, 250);
-  }
-  // 异步初始化音频系统（不阻塞 PointerLock）
-  audio.init();
+  step += walked * 3.6;
+  self.root.rotation.y = P.yaw;
+  self.root.position.set(
+    P.x - (P.ride ? 0.21 : 0) * Math.sin(P.yaw),
+    0.057 + ground,
+    P.z - (P.ride ? 0.21 : 0) * Math.cos(P.yaw),
+  );
+  self.pose(step, P.ride, walked > 0.001);
+  const lenCam = P.ride ? 5.45 : 3.92;
+  let back = 0.42;
+  while (back < lenCam && !world.solid(P.x - Math.sin(view) * back, P.z - Math.cos(view) * back, 0.12, true))
+    back += 0.18;
+  camera.position.set(
+    P.x - Math.sin(view) * back,
+    Math.max(0.45, 1.34 - back * Math.sin(pitch)) + ground,
+    P.z - Math.cos(view) * back,
+  );
+  camera.rotation.set(pitch, Math.PI + view, 0, 'YXZ');
 }
-
-document.getElementById('btn-start').addEventListener('click', startPlay);
-document.getElementById('btn-retry').addEventListener('click', startPlay);
-document.getElementById('btn-play-again').addEventListener('click', startPlay);
-
-document.getElementById('btn-resume').addEventListener('click', () => {
-  pauseScreen.classList.add('hidden');
-  state.mode = 'PLAYING';
-  requestLockSafe();
-});
-
-document.getElementById('btn-restart-pause').addEventListener('click', startPlay);
-
-// === 启动资源加载 ===
-async function bootstrap() {
-  requestAnimationFrame(animate);
-  await assets.loadAll((ratio, label) => {
-    loadingBar.style.width = `${Math.round(ratio * 100)}%`;
-    loadingText.textContent = label;
-  });
-
-  loadingText.textContent = '正在生成阳光明媚的 1:1 真实卫星测绘河南科技大学开元校区...';
-  levelMap = new CampusWorld(scene, assets);
-  entity = null;
-
-  // 装配第一人称经典圆柱形真实 3D 强光手电筒 (flashlight_real.glb)
-  // 注意：该模型含 SkinnedMesh，必须直接使用原对象，不能 .clone(true) 否则骨架丢失导致不可见！
-  const flModel = assets.models.flashlight_real;
-  if (flModel) {
-    flModel.updateMatrixWorld(true);
-    const box = new THREE.Box3().setFromObject(flModel);
-    const size = new THREE.Vector3();
-    const center = new THREE.Vector3();
-    box.getSize(size);
-    box.getCenter(center);
-
-    // 归一化长度至 0.30 米，旋转长轴对准正前方 -Z
-    const maxLen = Math.max(size.x, size.y, size.z) || 1;
-    const s = 0.3 / maxLen;
-    const holder = new THREE.Group();
-    flModel.position.set(-center.x, -center.y, -center.z);
-    holder.add(flModel);
-    holder.scale.setScalar(s);
-    if (size.x >= size.y && size.x >= size.z) {
-      holder.rotation.y = -Math.PI / 2; // 灯头精准朝向正前方 -Z！
-    } else if (size.y >= size.x && size.y >= size.z) {
-      holder.rotation.x = -Math.PI / 2;
-    }
-    // 彻底替换掉原模型带 KHR_materials_transmission / alphaMode:BLEND 的透明材质，
-    // 保留真实高精度金属滚花法线贴图，转为 100% 实心深枪黑磨砂战术金属材质！
-    holder.traverse((o) => {
-      if (o.isMesh) {
-        o.frustumCulled = false;
-        const oldMat = o.material;
-        o.material = new THREE.MeshStandardMaterial({
-          color: 0x2a2f34,
-          normalMap: oldMat?.normalMap || null,
-          roughness: 0.38,
-          metalness: 0.76,
-          transparent: false,
-          opacity: 1.0,
-          depthWrite: true
-        });
-      }
-    });
-    handGroup.add(holder);
+function ui(castNow) {
+  if (indoor) {
+    $('tips').textContent = 'WASD　参观　　V　拍照　　M　地图　　Esc　暂停';
+    $('location').textContent = indoor.type;
+    $('nameplate').hidden = $('pace').hidden = true;
+    $('prompt').textContent = (mobile ? '互动' : '[E]') + ' 离开' + indoor.type;
+    $('toast').hidden = time >= until;
+    return;
   }
-
-  // GPU Shader 预编译与全场景纹理预热：彻底消灭游玩时第一次转头的瞬间卡顿！
-  if (entity?.root) entity.root.visible = true;
-  renderer.compile(scene, camera);
-  renderer.render(scene, camera);
-  if (entity?.root) entity.root.visible = false;
-  handGroup.visible = false;
-
-  state.mode = 'TITLE';
-  loadingBox.classList.add('hidden');
-  startActions.classList.remove('hidden');
+  let candidate = null,
+    limit = 4.6;
+  for (let q of [
+    ...world.stops,
+    ...marks,
+    ...castNow
+      .filter((a) => a.root.visible)
+      .map((a) => ({ ...a.owner, x: a.root.position.x, z: a.root.position.z })),
+  ]) {
+    if (q.done) continue;
+    const d = distance(q);
+    if (d < limit) {
+      limit = d;
+      candidate = q;
+    }
+  }
+  near = candidate;
+  $('prompt').textContent = near
+    ? (mobile ? '' : '[E] ') +
+      (near.shop
+        ? near.shop + (near.price ? '　¥' + near.price : '')
+        : near.mark
+          ? '收集 · ' + near.name
+          : near.name)
+    : '';
+  const tag = $('nameplate');
+  tag.hidden = true;
+  if (near?.dialog) {
+    const v = new T.Vector3(near.x, 2.13, near.z).project(camera);
+    if (v.z < 1 && Math.abs(v.x) < 0.94 && Math.abs(v.y) < 0.92) {
+      tag.hidden = false;
+      tag.textContent = near.name;
+      tag.style.left = (v.x + 1) * 50 + '%';
+      tag.style.top = (1 - v.y) * 50 + '%';
+    }
+  }
+  $('location').textContent = [...spots].sort((a, b) => distance(a) - distance(b))[0].name;
+  $('pace').hidden = !P.ride;
+  $('speed').textContent = Math.round(Math.abs(P.speed) * 3.6);
+  $('ride').textContent = P.ride ? '下车' : '骑车';
+  $('toast').hidden = time >= until;
+  $('tips').textContent = P.ride
+    ? 'WASD　驾驶　　Shift　加速　　空格　刹车　　F　下车　　V　拍照　　M　地图'
+    : 'WASD　移动　　Shift　加速　　F　骑车　　E　互动　　V　拍照　　M　地图　　Esc　暂停';
+  drawMap($('mini'), P);
 }
-
-bootstrap();
+let prev = 0;
+function frame(now) {
+  const dt = Math.min(0.068, Math.max(0, (now - prev) / 1000));
+  prev = now;
+  if (mode === 'play' || mode === 'home') {
+    time += dt;
+    if (mode === 'home') {
+      camera.position.set(3, 3.35, -(camera.aspect < 1.1 ? Math.max(68, 70 / camera.aspect) : 47));
+      camera.rotation.set(camera.aspect < 1.1 ? 0.038 : 0.094, Math.PI - 0.065, 0, 'YXZ');
+    } else move(dt);
+    world.update(mode === 'home' ? 0 : P.x, mode === 'home' ? 0 : P.z, time);
+    sun(camera.position);
+    let castNow = crowd(mode === 'home' ? { x: 0, z: -30 } : P, time);
+    for (let m of marks) m.model.rotation.y = time * 0.72;
+    camera.updateMatrixWorld();
+    if (mode === 'play' && time > latest) {
+      ui(castNow);
+      latest = time + 0.078;
+    }
+    renderer.render(indoor?.scene || scene, camera);
+    if (dt > 0.04) quality++;
+    else quality = Math.max(0, quality - 1);
+    if (quality > 40 && ratio > 1) {
+      ratio = Math.max(1, ratio - 0.25);
+      resize();
+      quality = 0;
+    }
+  }
+  requestAnimationFrame(frame);
+}
+async function init() {
+  const [data, models] = await Promise.all([
+    fetch('./assets/data/haust_real_map.json').then((r) => r.json()),
+    cast(),
+  ]);
+  world = new Campus(scene, data);
+  for (let [type, x, z] of [
+    ['教室', -100, 646],
+    ['教室', -213, 646],
+    ['阅览室', -126, 42],
+    ['四人间', -324, 1286],
+    ['六人间', -525, 253],
+  ]) {
+    world.stops.push({ name: '进入' + type, x, z, enter: () => visit(type) });
+  }
+  for (let type of ['教室', '阅览室', '四人间', '六人间']) {
+    const b = document.createElement('button');
+    b.className = 'sample';
+    b.textContent = type + ' · 样板间';
+    b.onclick = () => visit(type);
+    $('places').append(b);
+  }
+  self = person(scene, models[0]);
+  scooter = bike(scene);
+  self.root.position.set(P.x, 0.06, P.z);
+  self.pose();
+  park();
+  crowd = walkers(world, models, mobile);
+  for (const m of marks) {
+    m.model = group(scene, m.x, 1.36, m.z);
+    orb(m.model, 0xffbd37, 0, 0, 0, 0.32, 0.32, 0.08);
+    sign(m.model, '洛', 0, 0, -0.092, 0.49, 0.52, '#852c20', null, Math.PI, 'KaiTi,serif');
+    sign(m.model, '洛', 0, 0, 0.092, 0.49, 0.52, '#852c20', null, 0, 'KaiTi,serif');
+  }
+  drawMap = guide(world, [...spots, ...marks]);
+  for (const m of marks) {
+    const b = document.createElement('button');
+    b.textContent = '印记 · ' + m.name;
+    b.onclick = () => jump({ x: m.x, z: m.z - 2.5, yaw: 0 });
+    m.button = b;
+    $('places').append(b);
+  }
+  for (const q of spots) {
+    const b = document.createElement('button');
+    b.textContent = q.name;
+    b.onclick = () => jump(q);
+    $('places').insertBefore(b, $('places').querySelector('.sample'));
+  }
+  frame(performance.now());
+  $('start').disabled = false;
+  $('start').textContent = '进入校园　→';
+}
+init().catch((err) => {
+  console.error(err);
+  $('start').textContent = '加载失败 · 重新加载';
+  $('start').disabled = false;
+  $('start').onclick = () => location.reload();
+});

@@ -1,4 +1,5 @@
 import http from 'http';
+import { spawn } from 'node:child_process';
 import fs from 'fs';
 import path from 'path';
 import { fileURLToPath } from 'url';
@@ -52,9 +53,38 @@ const server = http.createServer((req, res) => {
   });
 });
 
+const autoOpen = process.platform === 'win32' && process.argv.includes('--open');
+function openGame() {
+  const url = 'http://127.0.0.1:' + PORT + '/';
+  const opener = spawn('explorer.exe', [url], { detached: true, stdio: 'ignore', windowsHide: true });
+  opener.on('error', () => console.log('请手动打开 ' + url));
+  opener.unref();
+}
+
+server.on('error', (err) => {
+  if (autoOpen && err.code === 'EADDRINUSE') {
+    console.log('本地端口已占用，正在检查是否已启动游戏…');
+    const check = http.get('http://127.0.0.1:' + PORT + '/', (response) => {
+      let html = '';
+      response.setEncoding('utf8');
+      response.on('data', (chunk) => { if (html.length < 8192) html += chunk; });
+      response.on('end', () => {
+        if (html.includes('开元风云')) openGame();
+        else console.log('请关闭占用端口的其他程序后重试。');
+      });
+    });
+    check.setTimeout(3000, () => check.destroy(new Error('请求超时')));
+    check.on('error', () => console.log('无法连接到已有服务。'));
+    return;
+  }
+  console.error(err.message);
+  process.exitCode = 1;
+});
+
 server.listen(PORT, '127.0.0.1', () => {
+  if (autoOpen) openGame();
   console.log(`\n========================================`);
-  console.log(`  WARD 404: NIGHT SHIFT 已启动`);
+  console.log(`  河南科技大学 · 开元风云 已启动`);
   console.log(`  请在浏览器打开: http://localhost:${PORT}`);
   console.log(`  按 Ctrl+C 可关闭本地服务器`);
   console.log(`========================================\n`);

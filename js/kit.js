@@ -1,0 +1,218 @@
+import * as T from '../vendor/three.module.min.js';
+import { mergeGeometries } from '../vendor/BufferGeometryUtils.js';
+export { T };
+export const TAU = Math.PI * 2,
+  clamp = T.MathUtils.clamp;
+let seed = 1952;
+export function rnd() {
+  seed = (Math.imul(1664525, seed) + 1013904223) >>> 0;
+  return seed / 4294967296;
+}
+export function canvas(w, h, draw) {
+  const c = document.createElement('canvas');
+  c.width = w;
+  c.height = h;
+  draw(c.getContext('2d'), w, h);
+  const t = new T.CanvasTexture(c);
+  t.colorSpace = T.SRGBColorSpace;
+  t.anisotropy = 8;
+  t.wrapS = t.wrapT = T.RepeatWrapping;
+  return t;
+}
+const mats = new Map();
+export function mat(c) {
+  if (c?.isMaterial) return c;
+  if (!mats.has(c)) mats.set(c, new T.MeshLambertMaterial(c?.isTexture ? { map: c } : { color: c }));
+  return mats.get(c);
+}
+export function surface(base, dx = 0, dy = 0, grain = 14, stagger = false) {
+  return canvas(512, 512, (g, w, h) => {
+    g.fillStyle = base;
+    g.fillRect(0, 0, w, h);
+    if (dx)
+      for (let y = 0; y < h; y += dy)
+        for (let x = stagger && (y / dy) % 2 ? -dx / 2 : 0; x < w; x += dx) {
+          g.fillStyle = 'rgba(33,38,42,' + rnd() * 0.09 + ')';
+          g.fillRect(x, y, dx, dy);
+          g.strokeStyle = '#20232966';
+          g.lineWidth = 1.5;
+          g.strokeRect(x, y, dx, dy);
+          g.strokeStyle = '#ffffff77';
+          g.lineWidth = 1;
+          g.strokeRect(x + 1.6, y + 1.6, dx - 2, dy - 2);
+        }
+    const p = g.getImageData(0, 0, w, h);
+    for (let i = 0; i < p.data.length; i += 4) {
+      let a = (rnd() - 0.5) * grain;
+      for (let j = 0; j < 3; j++) p.data[i + j] += a;
+    }
+    g.putImageData(p, 0, 0);
+  });
+}
+export function group(parent, x = 0, y = 0, z = 0, angle = 0) {
+  const o = new T.Group();
+  o.position.set(x, y, z);
+  o.rotation.y = angle;
+  parent.add(o);
+  return o;
+}
+const cube = new T.BoxGeometry(),
+  disk = new T.CylinderGeometry(1, 1, 1, 16),
+  ball = new T.SphereGeometry(1, 16, 10),
+  flat = new T.PlaneGeometry();
+export function put(g, geo, col, x, y, z, w = 1, h = 1, d = 1) {
+  const m = new T.Mesh(geo, mat(col));
+  m.scale.set(w, h, d);
+  m.position.set(x, y, z);
+  m.receiveShadow = true;
+  m.castShadow = geo !== flat;
+  g.add(m);
+  return m;
+}
+export const box = (g, c, x, y, z, w, h, d) => put(g, cube, c, x, y, z, w, h, d);
+export const cyl = (g, c, x, y, z, r, h, n = 16) =>
+  put(g, n === 16 ? disk : new T.CylinderGeometry(1, 1, 1, n), c, x, y, z, r, h, r);
+export const orb = (g, c, x, y, z, w, h, d) => put(g, ball, c, x, y, z, w, h, d);
+export function rod(g, c, a, b, r) {
+  const v = new T.Vector3(...a),
+    u = new T.Vector3(...b),
+    mid = v.clone().lerp(u, 0.5);
+  const m = cyl(g, c, mid.x, mid.y, mid.z, r, v.distanceTo(u));
+  m.quaternion.setFromUnitVectors(new T.Vector3(0, 1, 0), u.sub(v).normalize());
+  return m;
+}
+export function tile(g, c, x, y, z, w, d, repeat = 1, angle = 0) {
+  const geo = flat.clone(),
+    uv = geo.attributes.uv;
+  for (let i = 0; i < 4; i++) uv.setXY(i, (uv.getX(i) * w) / repeat, (uv.getY(i) * d) / repeat);
+  const m = put(g, geo, c, x, y, z, w, d, 1);
+  m.rotation.set(-Math.PI / 2, angle, 0, 'YXZ');
+  m.castShadow = false;
+  return m;
+}
+export function sign(
+  g,
+  s,
+  x,
+  y,
+  z,
+  w,
+  h,
+  fg = '#fff',
+  bg = '#153d43',
+  rot = Math.PI,
+  font = 'Microsoft YaHei, sans-serif',
+  weight = 700,
+) {
+  const tex = canvas(Math.min(4096, Math.round((256 * w) / h)), 256, (p, W, H) => {
+    if (bg) {
+      p.fillStyle = bg;
+      p.fillRect(0, 0, W, H);
+    }
+    p.fillStyle = fg;
+    p.textAlign = 'center';
+    p.textBaseline = 'middle';
+    p.font = weight + ' ' + Math.min(190, W / (s.length + 0.4)) + 'px ' + font;
+    p.fillText(s, W / 2, H * 0.53, W * 0.96);
+  });
+  const material = new T.MeshBasicMaterial({ map: tex, transparent: !bg, alphaTest: 0.1, depthWrite: !!bg });
+  const m = put(g, flat, material, x, y, z, w, h);
+  m.rotation.y = rot;
+  m.receiveShadow = false;
+  return m;
+}
+// Bake meshes in a local coordinate frame. Keep small movable groups independent.
+export function bake(root) {
+  root.updateWorldMatrix(true, true);
+  const inverse = root.matrixWorld.clone().invert(),
+    batches = new Map();
+  root.traverse((m) => {
+    if (!m.isMesh) return;
+    const key = m.material.uuid + Number(m.castShadow);
+    if (!batches.has(key)) batches.set(key, { m, geos: [] });
+    let geo = m.geometry.index ? m.geometry.toNonIndexed() : m.geometry.clone();
+    geo.applyMatrix4(new T.Matrix4().multiplyMatrices(inverse, m.matrixWorld));
+    batches.get(key).geos.push(geo);
+  });
+  root.clear();
+  for (const { m, geos } of batches.values()) {
+    const geo = mergeGeometries(geos, false);
+    const out = new T.Mesh(geo, m.material);
+    out.castShadow = m.castShadow;
+    out.receiveShadow = m.receiveShadow;
+    root.add(out);
+    for (const item of geos) item.dispose();
+  }
+  return root;
+}
+export function instances(parent, proto, locations) {
+  proto.updateMatrixWorld(true);
+  const o = new T.Object3D(),
+    mx = new T.Matrix4();
+  proto.traverse((m) => {
+    if (!m.isMesh) return;
+    const inst = new T.InstancedMesh(m.geometry, m.material, locations.length);
+    locations.forEach(([x, z, a = 0, s = 1, y = 0], i) => {
+      o.position.set(x, y, z);
+      o.rotation.y = a;
+      o.scale.setScalar(s);
+      o.updateMatrix();
+      inst.setMatrixAt(i, mx.multiplyMatrices(o.matrix, m.matrixWorld));
+    });
+    inst.castShadow = m.castShadow;
+    inst.receiveShadow = true;
+    parent.add(inst);
+  });
+}
+export const shadow = new T.MeshBasicMaterial({
+  map: canvas(128, 128, (p) => {
+    let a = p.createRadialGradient(64, 64, 0, 64, 64, 64);
+    a.addColorStop(0, '#12182aba');
+    a.addColorStop(0.54, '#131c2e65');
+    a.addColorStop(1, '#15213400');
+    p.fillStyle = a;
+    p.fillRect(0, 0, 128, 128);
+  }),
+  transparent: true,
+  depthWrite: false,
+});
+export function sky(scene, low) {
+  scene.background = new T.Color(0xc1e2f5);
+  scene.fog = new T.FogExp2(0xd1e6f2, 0.00355);
+  const dome = new T.Mesh(
+    new T.SphereGeometry(750, 40, 20),
+    new T.ShaderMaterial({
+      side: T.BackSide,
+      depthWrite: false,
+      vertexShader:
+        'varying vec3 v; void main(){v=position;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}',
+      fragmentShader: `varying vec3 v;
+ float hash(vec2 p){return fract(sin(dot(p,vec2(41.3,289.1)))*43758.545);}
+ float noise(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);return mix(mix(hash(i),hash(i+vec2(1,0)),f.x),mix(hash(i+vec2(0,1)),hash(i+1.),f.x),f.y);}
+ void main(){vec3 d=normalize(v); float a=clamp(d.y,0.,1.);
+ vec3 c=mix(vec3(.76,.89,1.),vec3(.035,.34,.83),pow(smoothstep(0.,.68,a),.62));
+ vec2 p=d.xz/(a+.04)*1.8;float f=0.,t=.55;
+ for(int j=0;j<5;j++){f+=t*noise(p);p=p*2.08+3.75;t*=.51;}
+ c=mix(c,vec3(1.,.99,.97),smoothstep(.55,.78,f)*smoothstep(.01,.18,a)*.91);
+ gl_FragColor=vec4(c,1.);
+ #include <colorspace_fragment>
+ }`,
+    }),
+  );
+  scene.add(dome);
+  scene.add(new T.HemisphereLight(0xe5f1ff, 0xf2dec4, 1.65));
+  const sun = new T.DirectionalLight(0xfff0cd, 2.04);
+  sun.castShadow = true;
+  sun.shadow.mapSize.setScalar(low ? 1024 : 2048);
+  Object.assign(sun.shadow.camera, { left: -62, right: 62, top: 62, bottom: -62, near: 1, far: 265 });
+  sun.shadow.normalBias = 0.045;
+  sun.shadow.bias = -0.00022;
+  scene.add(sun, sun.target);
+  return (pos) => {
+    dome.position.copy(pos);
+    let x = Math.round(pos.x / 3) * 3,
+      z = Math.round(pos.z / 3) * 3;
+    sun.target.position.set(x, 0, z);
+    sun.position.set(x - 67, 111, z - 70);
+  };
+}

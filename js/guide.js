@@ -1,0 +1,112 @@
+import { tilt } from './world.js';
+export function guide(w, points) {
+  const map = document.createElement('canvas');
+  map.width = map.height = 3600;
+  const g = map.getContext('2d'),
+    c = Math.cos(tilt),
+    s = Math.sin(tilt);
+  const X = (x, z) => 1800 + 1.5 * (x * c + z * s),
+    Z = (x, z) => 480 + 1.5 * (z * c - x * s);
+  g.fillStyle = '#b6d2a3';
+  g.fillRect(0, 0, 3600, 3600);
+  function poly(pts, color, width = 0) {
+    g.beginPath();
+    pts.forEach(([x, z], i) => g[i ? 'lineTo' : 'moveTo'](X(x, z), Z(x, z)));
+    if (width) {
+      g.strokeStyle = color;
+      g.lineWidth = width;
+      g.lineJoin = 'round';
+      g.lineCap = 'round';
+      g.stroke();
+    } else {
+      g.fillStyle = color;
+      g.fill();
+    }
+  }
+  for (let a of w.waters) poly(a.pts, '#569ec1');
+  for (let a of w.roads) poly(a.pts, '#fffef2', 1.65 * a.w);
+  for (let a of w.buildings) poly(a.pts, '#b69079');
+  poly(
+    [
+      [-210, 48],
+      [-76, 48],
+      [-76, 178],
+      [-210, 178],
+    ],
+    '#788d99',
+  );
+  poly(
+    [
+      [-34, 0],
+      [34, 0],
+    ],
+    '#687d84',
+    11,
+  );
+  const labels = [
+    ...points,
+    ...w.stops,
+    ...w.buildings.filter((b) => b.name).map((b) => ({ name: b.name, x: b.c[0], z: b.c[1] })),
+  ];
+  return (el, player, zoomed = false) => {
+    const size = zoomed ? 960 : Math.round(el.clientWidth * 2.35);
+    if (!size) return;
+    if (el.width !== size) el.width = el.height = size;
+    const p = el.getContext('2d'),
+      r = size / 2,
+      rx = X(player.x, player.z),
+      rz = Z(player.x, player.z);
+    const width = zoomed ? 3390 : 460,
+      u = size / width,
+      cx = zoomed ? 1800 : rx,
+      cz = zoomed ? 1680 : rz;
+    p.fillStyle = '#b6d2a3';
+    p.fillRect(0, 0, size, size);
+    p.drawImage(map, cx - width / 2, cz - width / 2, width, width, 0, 0, size, size);
+    const used = [],
+      fs = zoomed ? 26 : Math.max(25, Math.min(32, size * 0.091));
+    p.font = '700 ' + fs + 'px Microsoft YaHei';
+    p.textAlign = 'center';
+    p.textBaseline = 'middle';
+    p.lineWidth = fs * 0.21;
+    p.lineJoin = 'round';
+    for (const q of labels) {
+      let x = r + (X(q.x, q.z) - cx) * u,
+        y = r + (Z(q.x, q.z) - cz) * u;
+      if (x < 0 || x > size || y < 0 || y > size || (!zoomed && Math.hypot(x - r, y - r) > r - 10)) continue;
+      const name = q.name.replace('进入', '').replace('河南科技大学', '').split(' · ')[0],
+        len = p.measureText(name).width;
+      if (q.mark || points.includes(q)) {
+        p.fillStyle = q.done ? '#547874' : '#cd582c';
+        p.beginPath();
+        p.arc(x, y, 7, 0, 7);
+        p.fill();
+        y -= fs;
+      }
+      if (!zoomed && Math.abs(x - r) < len / 2 + 20 && Math.abs(y - r) < fs + 10) y = r + fs * 1.42;
+      if (!zoomed && Math.hypot(Math.abs(x - r) + len * 0.5, Math.abs(y - r) + fs * 0.51) > r - 3) continue;
+      if (used.some(([a, b, l]) => Math.abs(x - a) < (len + l) / 2 + 8 && Math.abs(y - b) < fs * 1.32))
+        continue;
+      used.push([x, y, len]);
+      p.strokeStyle = '#fffef3';
+      p.fillStyle = '#20383b';
+      p.strokeText(name, x, y);
+      p.fillText(name, x, y);
+    }
+    p.save();
+    p.translate(r + (rx - cx) * u, r + (rz - cz) * u);
+    p.rotate(Math.PI - player.yaw - tilt);
+    p.beginPath();
+    p.moveTo(0, -23);
+    p.lineTo(16, 17);
+    p.lineTo(0, 10);
+    p.lineTo(-16, 17);
+    p.closePath();
+    p.strokeStyle = '#fff';
+    p.lineWidth = 5;
+    p.stroke();
+    p.fillStyle = '#004ecd';
+    p.fill();
+    p.restore();
+  };
+}
