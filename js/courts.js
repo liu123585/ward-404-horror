@@ -1,4 +1,5 @@
 import { T, box, cyl, rod, sign, put, orb, group, bake, canvas } from './kit.js';
+import { athletics, fieldGames } from './athletics.js';
 import { stairs } from './venues.js';
 import { bell, tone } from './sound.js';
 
@@ -52,6 +53,7 @@ function paint(g, y, basket) {
 export function courts(w) {
   const [court, hall] = courtPads.map(p => ({ ...p, y: w.land(p.x, p.z) }));
   w.courts = { court, hall };
+  athletics(w);
   w.zones.push(court, hall);
   const g = group(w.scene, court.x, court.y, court.z);
   box(g, 0xa45e44, 0, -0.16, 0, 19.9, 0.36, 33);
@@ -112,6 +114,7 @@ export function courts(w) {
 
 export function sports(w, P, view, notify) {
   const { court, hall } = w.courts;
+  const outdoor = fieldGames(w,P,view,notify);
   const ball = group(w.scene), bird = group(w.scene), bat = group(w.scene);
   orb(ball, 0xe56626, 0, 0, 0, 0.124, 0.124, 0.124);
   for (const r of [0, 1.57]) frame(ball, 0, 0, 0, 0.123, iron, 0.006).rotation.y = r;
@@ -155,9 +158,10 @@ export function sports(w, P, view, notify) {
     }
     if (inside(hall, upper) && Math.abs(P.x - hall.x) < 3.8 && Math.abs(P.z - hall.z) < 7.3)
       return { name: '羽毛球 · 挥拍过网 ' + passes + ' 次', enter: swing };
-    return null;
+    return outdoor.nearby();
   }
   function tick(dt, time) {
+    outdoor.tick(dt);
     if (!inside(court)) { dribble = false; shot = null; }
     ball.visible = Math.hypot(P.x - court.x, P.z - court.z) < 62;
     if (shot) {

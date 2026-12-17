@@ -155,8 +155,11 @@ export function foliage(w, treeSites, lightSites) {
   }
 }
 export function roads(w) {
-  const asphalt = surface('#626873', 0, 0, 34),
-    walk = surface('#c2aca0', 128, 64, 23, true);
+  // Keep coincident junctions in the same depth order from a high FLY view.
+  const asphalt = new T.MeshLambertMaterial({map:surface('#626873',0,0,34),
+      polygonOffset:true,polygonOffsetUnits:-1,polygonOffsetFactor:-.2}),
+    walk = new T.MeshLambertMaterial({map:surface('#c2aca0',128,64,23,true),
+      polygonOffset:true,polygonOffsetUnits:1,polygonOffsetFactor:.2});
   const chunks = new Map(),
     trees = [],
     lights = [],
@@ -173,15 +176,21 @@ export function roads(w) {
       (Math.abs(x) < 21 && z < 310) ||
       (z < 17 && Math.abs(x) < 68) ||
       (z < 209 && z > 10 && x > -224 && x < -47) ||
-      Math.hypot(x - w.flag.x, z - w.flag.z) < 51 ||
+      w.fields.some(q=>Math.abs(x-q.x)<q.a+1 && Math.abs(z-q.z)<q.b+2) ||
+      (Math.abs(x+928)<29 && z>686 && z<712) ||
+      (Math.abs(x) < 55 && z > 400 && z < 668) || w.inApproach(x,z) ||
       (x > 478 && x < 607 && z > 897 && z < 939) ||
       (z < 100 && Math.abs(x + 525 - 0.403 * (z - 64)) < 25) ||
-      w.linkGap(x, z) ||
+      w.linkGap(x, z) || w.conference.floor(x, z) != null || w.bridgeClearance(x,z) ||
       w.lake(x, z) != null ||
       w.zones.some((q) => Math.abs(x - q.x) < q.a + 3 && Math.abs(z - q.z) < q.b + 6) ||
       w.garages.some(([u, v]) => Math.abs(x - u) < 23 && Math.abs(z - v - 30) < 39) ||
       w.gates.some(([u, v]) => Math.abs(x - u) < 19 && Math.abs(z - v) < 23) ||
       (Math.abs(x + 525) < 28 && z < 170) ||
+      (Math.abs(x+525)<12 && z>=170 && z<240) ||
+      (x>-530 && x< -469 && z>133 && z<161) ||
+      (Math.abs(z-935)<16 && x < -930) ||
+      (Math.abs(x+140)<12 && z>1392 && z<1540) ||
       w.solid(x, z, 0.38)
     )
       return false;
@@ -191,6 +200,7 @@ export function roads(w) {
     return true;
   };
   for (const r of w.roads) {
+    if (r.guideOnly) continue;
     let next = 3,
       dist = 0;
     for (let j = 1; j < r.pts.length; j++) {
@@ -210,7 +220,6 @@ export function roads(w) {
         z = (az + bz) / 2;
       if (L < 0.12 || Math.abs(x) > 1060 || z > 1770 || z < -200) continue;
       if (
-        Math.hypot(x - w.flag.x, z - w.flag.z) < 38 ||
         (z < 76 && Math.abs(x + 525 - 0.403 * (z - 64)) < 19)
       )
         continue;
@@ -227,7 +236,10 @@ export function roads(w) {
         const offset = s * (width / 2 - 0.21);
         tile(g, 0xf4eee0, x + offset * nx, 0.047, z + offset * nz, 0.105, L, 1, angle);
       }
-      for (let k = 3; k < L - 2; k += 7) marks.push([ax + (k * dx) / L, az + (k * dz) / L, angle]);
+      for (let k = 3; k < L - 2; k += 7) {
+        const px = ax + (k * dx) / L, pz = az + (k * dz) / L;
+        if (!w.inApproach(px,pz)) marks.push([px,pz,angle]);
+      }
       for (let k = next; k < L; k += 8.7) {
         dist++;
         for (let s of [-1, 1]) {
@@ -255,8 +267,8 @@ export function roads(w) {
   // Entrance and the planted median along the twin north drives.
   const g = chunk(0, 0);
   for (const s of [-1, 1]) {
-    tile(g, asphalt, s * 12.4, 0.04, 14, 10, 35, 4);
-    for (let i = 0; i < 12; i++) stripes.push([s * (8.1 + i * 0.75), 14, 0]);
+    tile(g, asphalt, s * 12.4, 0.04, 23.4, 10, 16.2, 4);
+    for (let i = 0; i < 12; i++) stripes.push([s * (8.1 + i * 0.75), 18, 0]);
     for (let i = 0; i < 11; i++) trees.push([s * (28 + i * 4.7), 6 + rnd() * 3]);
     for (let i = 0; i < 18; i++) trees.push([s * (54 + rnd() * 6), -48 + rnd() * 40]);
   }

@@ -23,16 +23,20 @@ export function guide(w, points) {
       g.fill();
     }
   }
-  for (let a of w.waters) poly(a.pts, '#569ec1');
+  for (let a of w.waters) poly(a.pts, a.schematic ? '#8fbfd0' : '#569ec1');
   for (let a of w.roads) poly(a.pts, '#fffef2', 1.65 * a.w);
+  for (const span of w.bridges) {
+    poly([span.a,span.b], span.schematic ? '#536f78' : '#806c55', span.width * 1.5 + 2);
+    poly([span.a,span.b], span.schematic ? '#e0e7dd' : '#f2dcac', span.width * 1.5);
+  }
   const circle = (x, z, r) =>
     Array.from({ length: 81 }, (_, i) => [
       x + Math.cos((i * Math.PI) / 40) * r,
       z + Math.sin((i * Math.PI) / 40) * r,
     ]);
-  poly(circle(w.flag.x, w.flag.z, 40), '#fffef2', 15);
-  poly(circle(w.flag.x, w.flag.z, 20), '#ddc999');
-  poly(circle(0, w.dingZ, 29), '#decebc');
+  for (const [z,a] of [[w.flag.z,33],[w.dingZ,29]])
+    poly([[-a,z-a],[a,z-a],[a,z+a],[-a,z+a]], '#decebc');
+  for (const chain of w.perimeter) poly(chain, '#59725a', 2.8);
   poly(
     [
       [490, 925],
@@ -42,6 +46,23 @@ export function guide(w, points) {
     7,
   );
   for (let a of w.buildings) poly(a.pts, '#b69079');
+  for (const q of w.fields) {
+    const {x,z,a,b}=q;
+    if(q.kind==='track') {
+      const path=[];
+      for(const s of [-1,1]) for(let i=0;i<=30;i++) {
+        const t=i*Math.PI/30;
+        path.push([x+s*41*Math.cos(t),z+s*(42.19+41*Math.sin(t))]);
+      }
+      poly([...path,path[0]],'#bc593e',15);
+      poly([[x-31,z-51],[x+31,z-51],[x+31,z+51],[x-31,z+51]],'#4d8b4b');
+      poly([[x-31,z],[x+31,z]],'#fff8de',1.35);
+      poly(circle(x,z,9.15),'#fff8de',1.35);
+    } else {
+      poly([[x-a,z-b],[x+a,z-b],[x+a,z+b],[x-a,z+b]],q.kind==='tennis'?'#3d84ab':'#ce7d47');
+      poly([[x-a,z],[x+a,z]],'#fff8de',1.35);
+    }
+  }
   for (const q of Object.values(w.courts)) {
     const {x, z, a, b} = q;
     poly([[x-a, z-b], [x+a, z-b], [x+a, z+b], [x-a, z+b]], q === w.courts.hall ? '#527a8a' : '#bf6a45');

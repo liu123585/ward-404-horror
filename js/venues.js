@@ -1,3 +1,4 @@
+import { slab } from './lifts.js';
 import { box, rod, sign, group, bake, clamp } from './kit.js';
 
 // Interaction coordinates refer to the usable side, never the middle of furniture.
@@ -28,7 +29,7 @@ export function stairs(w, q, count, step, u, v, run, width = 2.7) {
     return y + clamp(Math.round(h / step), 0, count - 1) * step;
   };
   const panel = (l, f, r, d, h) =>
-    box(g, 0xe5e1d5, (l + r) / 2, h - 0.13, (f + d) / 2, r - l, 0.26, d - f);
+    slab(g,q,q.tile || 0xe5e1d5,l,f,r,d,h);
   panel(-a, -b, a, b, 0);
   for (let i = 0; i < count - 1; i++) {
     const c = flight(i), l = c - width / 2, r = c + width / 2;

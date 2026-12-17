@@ -1,3 +1,4 @@
+import { nearbyLift } from './lifts.js';
 import { boardingPose } from './boarding.js';
 import { treesReady } from './landscape.js';
 import { fleet } from './fleet.js';
@@ -190,11 +191,9 @@ function pause() {
   links.setAttribute('aria-label', '游戏功能');
   $('options').append(links);
   const link = (label, fn) => option(label, fn, links);
-  if (tasks.active) link('退出当前任务', () => { tasks.cancel(); play(); });
   link('继续漫游', play);
   link('校园地图', showMap);
   link('回到北门', () => jump(spots[0]));
-  if (mobile) link('一键横屏', landscape);
   link('回到首页', () => {
     flight.stop();
     pitch = clamp(pitch, -.91, .57);
@@ -204,6 +203,8 @@ function pause() {
     home.hidden = false;
     playing = false;
   });
+  if (mobile) link('一键横屏', landscape);
+  if (tasks.active) link('退出当前任务', () => { tasks.cancel(); play(); });
 }
 function jump(s) {
   flight.stop();
@@ -283,7 +284,7 @@ function shopDirectory() {
     b.className = 'shopResult';
     b.textContent = label;
     const caption = document.createElement('small');
-    caption.textContent = tag + (s.store?.category ? ' · 游戏菜品区' : '');
+    caption.textContent = tag + (s.store?.photo ? ' · 实拍清单' + (s.store.color ? '' : ' / 配色待核实') : s.store?.category ? ' · 游戏菜品区' : '');
     b.append(caption);
     const target = s.kind === 'flush' ? { x: s.x, z: s.z + 6.7, y: s.y, yaw: Math.PI } : s;
     b.onclick = () => jump(target);
@@ -327,20 +328,29 @@ function mount() {
 }
 function interact() {
   if (P.board || P.braking) return;
-  const L = world.lift;
-  if (L.inside(P) && (L.open <= 0.8 || L.target !== L.y)) return;
-  if (L.inside(P) && L.open > 0.8) {
-    openPanel('lift', '图书馆 · 选择楼层');
-    for (let i = 0; i < L.floors; i++)
-      option(i + 1 + ' 楼 · ' + (i ? '自习区与书库' : '大厅'), () => {
-        L.target = i * L.step;
+  const L=nearbyLift(world,P);
+  if (L) {
+    if (P.air || L.target!==L.y) return;
+    const i=L.index(P.y);
+    if (!L.inside(P)) {
+      L.request(i);
+      return notify(L.levels[i]===L.y ? '门已开，请走进轿厢再选层' : '已呼叫电梯 · '+(i+1)+' F');
+    }
+    if (L.open<.9) return;
+    openPanel('lift',L.name+' · 选择楼层');
+    for (const [j,y] of L.levels.entries()) {
+      const label=L===world.lift ? ['读者大厅','自习区','中文书库','外文书库','阅览区'][j] : '';
+      option((j+1)+' 楼'+(j===i?' · 本层':'')+(label?' · '+label:''),()=>{
+        if (i!==j) {
+          P.vx=P.vz=0;
+          // Face the exit so forward walks out, not into the cab's back wall.
+          view=P.yaw=Math.PI;
+          pitch=-.08;
+          L.request(j);
+        }
         play();
       });
-    return;
-  }
-  if (Math.abs(P.x - L.x) < 4 && Math.abs(P.z - L.z + 3) < 2) {
-    L.target = T.MathUtils.clamp(Math.round(P.y / L.step), 0, L.floors - 1) * L.step;
-    notify('已呼叫电梯');
+    }
     return;
   }
   if (tasks.accept()) {
@@ -720,8 +730,8 @@ function follow(ground, blend, v) {
   if (P.flying) return flight.follow(view,pitch);
   if (!Number.isFinite(ground)) ground = P.y;
   blend = Number.isFinite(blend) ? clamp(blend,0,1) : 0;
-  const lenCam = world.lift.inside(P)
-    ? 1.7
+  const lenCam = nearbyLift(world,P)?.inside(P)
+    ? 1.15
     : T.MathUtils.lerp(3.92, v?.narrow ? 5.05 : v?.kind === 'truck' ? 9 : 7.4, blend);
   const inGarage = world.ramp(P.x, P.z, P.y) < -3.7;
   let back = 0.42;
@@ -745,10 +755,10 @@ function follow(ground, blend, v) {
     P.z - Math.cos(view) * back,
   );
   // Avoid looking through the next slab when aiming down in tight interiors.
-  const room = world.zones.find((q) => Math.abs(P.x - q.x) < q.a && Math.abs(P.z - q.z) < q.b);
+  const room = world.zones.find((q) => q.contains ? q.contains(P.x, P.z) : Math.abs(P.x - q.x) < q.a && Math.abs(P.z - q.z) < q.b);
   if (room) {
-    const height = room.n.includes('会议') ? 8 : room.n === '图书馆' ? world.lift.step : 4;
-    const base = room.floorAt || room.n.startsWith('公教') || room.n === '图书馆' ? ground : room.y;
+    const height=room.heightAt?.(P) ?? (room.n.includes('会议')?8:room.n==='图书馆'?world.lift.step:4);
+    const base=room.floorAt || room.lifts ? ground : room.y;
     camera.position.y = Math.min(camera.position.y, base + height - 0.45);
   } else if (world.below(P)) camera.position.y = Math.min(camera.position.y, world.marketY - 0.48);
   else if (inGarage) camera.position.y = Math.min(camera.position.y, ground + 3.23);
@@ -806,14 +816,15 @@ function ui(castNow) {
   else if (near?.role === 'president' && !P.ride && near.actor.owner.photoUntil > time)
     $('prompt').textContent = (mobile ? '' : '[E] ') + '与校长合影';
   $('location').textContent = [...spots].sort((a, b) => distance(a) - distance(b))[0].name;
-  let L = world.lift;
-  if (L.inside(P) || (Math.abs(P.x - L.x) < 4 && Math.abs(P.z - L.z + 3) < 2))
-    $('prompt').textContent =
-      (mobile ? '互动' : '[E]') +
-      (L.inside(P) ? (L.open > 0.8 ? ' 选择楼层' : ' 电梯运行中') : ' 呼叫电梯') +
-      ' · ' +
-      (1 + Math.round(L.y / L.step)) +
-      ' F';
+  const L=nearbyLift(world,P);
+  if (L) {
+    const floor=L.index(L.y)+1;
+    const moving=L.y!==L.target;
+    const hint=moving ? L.open>0 ? '关门中' : (L.target>L.y?'上行 ↑ ':'下行 ↓ ')+(L.index(L.target)+1)+' F'
+      : L.open<.9 ? '开门中' : L.inside(P) ? (mobile?'互动':'[E]')+' 选层 · 向门外走出梯'
+      : L.index(P.y)===floor-1 ? '门已开 · 走进轿厢选层' : (mobile?'互动':'[E]')+' 呼叫电梯';
+    $('prompt').textContent='电梯 '+floor+' F  ·  '+hint;
+  }
   $('ride').textContent = P.ride ? '下车' : '上车';
   if (mobile) {
     document.querySelector('[data-code="Space"]').textContent = P.ride ? '刹车' : P.swim ? '上岸' : '跳跃';

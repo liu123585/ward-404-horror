@@ -42,11 +42,13 @@ function campus(w, staff, places) {
       point(n, x - 11, y, z + 3.2, '晾衣杆 · 收衣服', 'laundry', 1.65);
       point(n, x - 5, y, front + 3.1, '宿舍 · 返寝登记', 'checkin', 1.25);
     } else if (n.includes('会议')) {
-      for (let u = -15; u <= 15; u += 5)
-        for (let v = -15; v < 9; v += 4) {
-          const level = floor(w, { x, y, z }, x + u, z + v);
-          point(n, x + u, level, z + v, '报告厅 · 参加讲座', 'lecture', 3.25);
-        }
+      for (const v of [-14, -11, -7, -3, 1, 5]) {
+        const [a, b] = q.at(0, v);
+        point(n, a, floor(w, { x, y, z }, a, b), b, '报告厅 · 参加讲座', 'lecture', 3.25);
+      }
+      const [nx, nz] = q.at(5, 3 - q.door);
+      point(n, nx, y, nz, '公告栏 · 楼内导览', 'notice', 1.81).route = directory.get(n);
+      continue;
     } else if (n === '体育馆' || n === '博园') {
       point(n, x, y, front + 5, n === '体育馆' ? '体育馆 · 热身训练' : '博园 · 自习签到',
         n === '体育馆' ? 'gym' : 'study', 3.5);
@@ -87,7 +89,7 @@ function campus(w, staff, places) {
     point(name, s.x + 1.6, s.y, s.z - 2.2, name + ' · 挂号', 'clinic', 2.05);
   }
   for (const [i, b] of w.buildings.entries()) {
-    const n = b.name || '未命名建筑 ' + (i + 1);
+    const n = b.name || '楼名待核实 · ' + (i + 1);
     let s = b.exteriorOnly ? null : directory.get(n);
     if (!s) {
       const pos = edge(b);
@@ -122,7 +124,7 @@ export function services(w, P, staff, api) {
   cyl(tray, 0xf8eee4, 0, 0.06, 0, 0.145, 0.082);
   orb(dish, 0xffbb55, 0, 0.13, 0, 0.128, 0.058, 0.12);
   tray.visible = false;
-  let serving = null, borrowed = null, studied = 0, registration = 0, clinic = null;
+  let pending = null, serving = null, borrowed = null, studied = 0, registration = 0, clinic = null;
   const completed = new Set();
   const recover = amount => {
     P.stamina = Math.min(100, P.stamina + amount);
@@ -134,16 +136,17 @@ export function services(w, P, staff, api) {
     option('返回', play);
   }
   function order(s) {
+    if (pending) return notify('已点餐，请到「' + pending.pickup.store.title + '」取餐口按 E');
     if (serving) return notify(serving.empty ? '请先送回空餐盘' : '餐盘在手，找张餐桌按 E 用餐');
     const { store } = s;
     const title = store.unknown ? '模拟简餐 · 档口待核实' : store.title;
     menu(title + ' · 游戏余额 ¥' + balance(), store.dishes.map((name, i) => {
       const cost = store.price + i * 2;
       return [name + '　¥' + cost, () => {
-        if (serving || !pay(cost)) return;
-        serving = { name, empty: false, energy: 30 + i * 10 };
+        if (pending || serving || !pay(cost)) return;
+        pending = { name, empty: false, energy: 30 + i * 10, pickup: s.pickup };
         bell();
-        notify('已刷卡 −¥' + cost + ' · 端着' + name + '，到餐桌按 E 用餐');
+        notify('已刷卡 −¥' + cost + ' · 面对窗口，向右到取餐口按 E');
       }];
     }));
   }
@@ -159,7 +162,17 @@ export function services(w, P, staff, api) {
   function use(s) {
     switch (s.kind) {
       case 'food': return order(s);
+      case 'pickup':
+        if (!pending) return notify('请先到同一窗口的点餐口选餐');
+        if (pending.pickup !== s) return notify('请到「' + pending.pickup.store.title + '」取餐口');
+        serving = pending;
+        pending = null;
+        bell();
+        return notify('已取' + serving.name + '，到餐桌按 E 用餐');
+      case 'condiment':
+        return notify(serving && !serving.empty ? '已添加调料' : '请先取餐');
       case 'seat':
+        if (pending) return notify('请先到「' + pending.pickup.store.title + '」取餐口按 E');
         if (!serving) return menu('就餐区 · 请先去窗口选餐', [
           ['坐下休息', () => notify('短暂休息 · ' + recover(4))],
           ['开关本层吊灯', () => {
@@ -200,8 +213,8 @@ export function services(w, P, staff, api) {
         return notify('双手已洗净');
       case 'drink': return notify('已接饮用水 · ' + recover(8));
       case 'card': return notify('游戏校园卡余额 ¥' + balance());
-      case 'stairs':
-      case 'lift': {
+      case 'lift': return notify('请走到电梯门前，进轿厢再选层');
+      case 'stairs': {
         const q = s.q;
         const landings = w.services.filter(p => p.q === q && p.kind === s.kind);
         return menu(q.n + ' · 选择楼层', landings.map((p, i) => [
@@ -217,7 +230,8 @@ export function services(w, P, staff, api) {
         return menu(s.site + ' · 窗口导览', items);
       }
       case 'retail':
-        return menu(s.name + ' · 游戏余额 ¥' + balance(), [['饮用水', 2, 8], ['面包', 5, 15], ['简餐', 9, 25]]
+        return menu(s.name + ' · 游戏余额 ¥' + balance(), (s.name === '饮料冰柜' ?
+          [['饮用水', 2, 8], ['饮料', 4, 12]] : [['饮用水', 2, 8], ['面包', 5, 15], ['简餐', 9, 25]])
           .map(([name, cost, amount]) => [name + '　¥' + cost, () => {
             if (!pay(cost)) return;
             bell(); notify('已购买' + name + ' · ' + recover(amount));

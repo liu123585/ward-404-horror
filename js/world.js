@@ -1,3 +1,7 @@
+import { streets, exterior, wayfinding } from './streets.js';
+import { crossings, waterEdges } from './crossings.js';
+import { perimeter } from './perimeter.js';
+import { shaftBlocked } from './lifts.js';
 import { terrain } from './terrain.js';
 import { courts } from './courts.js';
 import { buildHall, vertical, linkGap } from './halls.js';
@@ -115,6 +119,35 @@ export class Campus {
     this.tea = pois.find((p) => p.zone === 'tea');
     this.dingZ = 740;
     this.roads = d.roads.map((r) => ({ ...r, w: r.w * scale, pts: r.pts.map(project) }));
+    // Keep source indices stable for the bridge and verge tables. Replace the
+    // former roundabout and the two roads under the bronze ding before indexing.
+    for (const id of [274,275,277,278,279,299,300,375]) this.roads[id].pts = [];
+    this.roads[76].pts.at(-1)[1] = this.roads[77].pts[0][1] = 428;
+    for (const side of [-1,1]) {
+      const road = this.roads[side < 0 ? 374 : 52];
+      road.pts = [[13*side,428],[40*side,465],[40*side,626],[36*side,666]];
+      this.roads[side < 0 ? 57 : 58].pts = [[36*side,666],[36*side,776]];
+    }
+    this.roads[68].pts.at(-1)[0] = -40;
+    this.roads[276].pts[0][0] = 40;
+    this.roads[301].pts.shift();
+    this.roads[339].pts.push([-40,625]);
+    this.roads[303].pts.unshift([40,622]);
+    // Tie each gate to the nearest in-game road, rather than ending on a lawn.
+    this.roads[25].pts = [[-525,120],[-525,152],[-525,234]];
+    this.roads[26].pts.unshift([-525,152]);
+    this.roads[5].pts.at(-1)[1] = 1470;
+    this.roads[246].pts[0] = [-165,1470];
+    this.roads[247].pts = [[-187,1470],[-165,1470],[-140,1470]];
+    this.roads[318].pts = [[-140,1526],[-140,1470],[-140,1399]];
+    this.roads.push({w:14,pts:[[-1028,935],[-952,935],[-936,941]]});
+    // Perimeter carriageways remain on their respective sides of the west gate.
+    this.roads[119].pts.splice(-2,2,[-1008,950],[-1002,995],[-932,1027]);
+    this.roads[138].pts=[];
+    this.roads[139].pts=[];
+    this.roads[177].pts=[];
+    this.roads[178].pts=[];
+    this.roads[0].pts.splice(2,1,[-974,859],[-981,828]);
     this.segments = [];
     for (const r of this.roads)
       for (let i = 1; i < r.pts.length; i++) this.segments.push([...r.pts[i - 1], ...r.pts[i], r.w * 0.5]);
@@ -124,6 +157,7 @@ export class Campus {
       pts: b.pts.map(project),
       // Normalize existing source numbers only (B104/105/125/189/190). Never infer a college from a number.
       name: (b.name === '肿瘤大楼' ? '河南科技大学第一附属医院（开元院区）' : b.name)
+        .replace(/^河南科技大学开元会议中心$/, '会议中心')
         .replace(/^工科(\d)$/, '工科$1号楼')
         .replace(/^([菁乾]园\d+)$/, '$1号楼'),
       c: project([b.cx, b.cz]),
@@ -134,6 +168,9 @@ export class Campus {
     this.zones = [];
     this.steps = [];
     this.doors = [];
+    this.lifts = [];
+    this.shafts = new Map();
+    this.running = new Set();
     this.anim = [];
 
     // Campus guide: west row, between Jiayuan 6 and the canteen. Only the footprint is synthetic.
@@ -158,7 +195,10 @@ export class Campus {
       const [l, f, r, d] = bounds(b.pts);
       return b.name || !(f < 78 && d > -304 && l < -501 + 0.403 * (d - 64) && r > -549 + 0.403 * (f - 64));
     });
+    this.tilt = tilt;
+    waterEdges(this);
     terrain(this, dem);
+    crossings(this);
     this.water();
     await stage(55, '正在构建校园建筑与连廊…');
     this.build();
@@ -171,8 +211,11 @@ export class Campus {
     this.shops();
     details(this);
     district(this);
+    perimeter(this);
     vertical(this);
     await stage(72, '正在铺设道路与林荫绿带…');
+    streets(this);
+    wayfinding(this);
     roads(this);
     this.cells = new Map();
     for (let b of this.blocks)
@@ -186,6 +229,14 @@ export class Campus {
   block(x, z, w, d, top, bottom) {
     this.blocks.push([x - w / 2, z - d / 2, x + w / 2, z + d / 2, null, top, bottom]);
   }
+  // Keep thin angled rails and curved facades precise: the bounding
+  // rectangle is only a spatial index, never the final collision shape.
+  oriented(x, z, angle, width, depth) {
+    const c = Math.cos(angle), s = Math.sin(angle);
+    const pts = [[-1,-1],[-1,1],[1,1],[1,-1]].map(([i,j]) =>
+      [x + (c*i*width + s*j*depth)/2, z + (c*j*depth - s*i*width)/2]);
+    this.blocks.push([...bounds(pts), pts, null, null, {x,z,c,s,a:width/2,b:depth/2}]);
+  }
   onRoad(x, z, r = 0) {
     return this.segments.some(
       ([a, b, c, d, w]) =>
@@ -197,6 +248,7 @@ export class Campus {
     );
   }
   solid(x, z, r = 0.38, ignoreWater = false, y = -100) {
+    if (shaftBlocked(this,x,z,r,y)) return true;
     if (y > 3.4 && linkGap(x, z)) return false;
     if (
       y > 3.4 &&
@@ -212,18 +264,9 @@ export class Campus {
     )
       return true;
     if (this.below?.({ x, z, y }) && x >= 506) return false;
-    const L = this.lift;
-    if (L && Math.abs(x - L.x) < 2.65 + r && Math.abs(z - L.z) < 2.67 + r) {
-      if (
-        Math.abs(x - L.x) > 2.38 - r ||
-        z > L.z + 2.34 - r ||
-        ((Math.abs(L.y - y) > 0.4 || L.open < 0.8) && z < L.z - 2.1)
-      )
-        return true;
-    }
 
     if (x < -1030 || x > 900 || z < -303 || z > 1680) return true;
-    for (const [a, b, c, d, p, top, bottom] of this.cells && r <= 1
+    for (const [a, b, c, d, p, top, bottom, oriented] of this.cells && r <= 1
       ? this.cells.get(Math.floor(x / 24) + 128 * Math.floor(z / 24)) || []
       : this.blocks)
       if (
@@ -232,7 +275,10 @@ export class Campus {
         x - r < c &&
         z + r > b &&
         z - r < d &&
-        (!p ||
+        (oriented ?
+          Math.abs((x - oriented.x) * oriented.c - (z - oriented.z) * oriented.s) <= oriented.a + r &&
+          Math.abs((x - oriented.x) * oriented.s + (z - oriented.z) * oriented.c) <= oriented.b + r :
+          !p ||
           inside(p, x, z) ||
           inside(p, x + r, z) ||
           inside(p, x - r, z) ||
@@ -253,15 +299,19 @@ export class Campus {
     });
     map.repeat.set(0.043, 0.086);
     this.ripple = map;
+    const estimate = new T.MeshLambertMaterial({map, emissive:0x274452});
     for (const w of this.waters) {
       const geom = new T.ShapeGeometry(new T.Shape(w.pts.map(([x, z]) => new T.Vector2(x, -z))));
       geom.rotateX(-Math.PI / 2);
-      let lake = put(this.scene, geom, map, 0, w.pts[0][1] > 900 ? 1.6 : -1.65, 0);
+      let lake = put(this.scene, geom, w.schematic ? estimate : map, 0, !w.schematic && w.pts[0][1] > 840 ? 1.6 : -1.65, 0);
       lake.castShadow = false;
     }
   }
   bridge() {
     const g = group(this.scene);
+    box(g, 0x888a88, 0, -0.22, 268, 38.2, 0.48, 64);
+    for (const z of [247, 263, 279, 295]) for (const x of [-16, -5, 5, 16])
+      box(g,0x8e8984,x,-2.33,z,1.5,4.1,2.2);
     tile(g, 0xb9ad98, 0, 0.05, 268, 12, 64);
     for (let s of [-1, 1]) {
       for (let i = 0; i < 9; i++) tile(g, 0xffdd85, s * 12.3, 0.066, 240 + i * 7, 0.14, 3.35);
@@ -276,7 +326,7 @@ export class Campus {
           box(g, 0xe3dace, 19 * s, 1.16, z + 1.4, 0.25, 0.22, 2.8);
         }
       }
-      sign(g, '太 学 桥', 18.84 * s, 0.48, 269, 2.4, 0.69, '#ffc555', '#958474', (s * Math.PI) / 2);
+      sign(g, '太学桥', 18.84 * s, 0.48, 269, 2.4, 0.69, '#ffc555', '#958474', (-s * Math.PI) / 2);
       this.block(19 * s, 268, 0.35, 64);
     }
     bake(g);
@@ -297,22 +347,8 @@ export class Campus {
       if (b.name && !b.exteriorOnly && !/医院|茶水|浴池/.test(b.name)) buildHall(this, b);
       else {
         shell(g, b);
+        exterior(g, b);
         this.blocks.push([...bounds(b.pts), b.pts]);
-      }
-      if (b.name && b.labelPart !== false) {
-        const [a, f, c] = b.rect;
-        let pos = (a + c) / 2;
-        sign(
-          g,
-          b.name,
-          pos,
-          b.h + 1.28,
-          f,
-          Math.min(c - a, Math.max(9, b.name.length * 1.9)),
-          2.4,
-          '#fffbdd',
-          '#644c45',
-        );
       }
     }
     for (let [k, g] of groups) {

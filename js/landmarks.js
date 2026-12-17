@@ -193,39 +193,18 @@ export function library(w) {
 function flagSquare(w) {
   const { x, z } = w.flag,
     g = group(w.scene, x, 0, z);
-  const ring = (a, b, h, color) => {
-    const m = put(g, new T.RingGeometry(a, b, 144), color, 0, h, 0);
-    m.rotation.x = -Math.PI / 2;
-  };
-  ring(33, 47, 0.092, 0xcdc2a9);
-  ring(35, 45, 0.111, 0x505660);
-  for (let i of [35.4, 44.6]) ring(i, i + 0.16, 0.122, 0xfff5dc);
-  for (let i = 0; i < 48; i++) {
-    const a = (i * TAU) / 48;
-    box(g, 0xffdd82, 40 * Math.sin(a), 0.135, 40 * Math.cos(a), 2.5, 0.012, 0.15).rotation.y = a;
-    if (i % 4 === 2) {
-      const u = Math.sin(a) * 46,
-        v = Math.cos(a) * 46;
-      cyl(g, metal, u, 2.6, v, 0.09, 5.2, 8);
-      orb(g, 0xfff2d2, u, 5.3, v, 0.28, 0.32, 0.28);
-    }
+  // Retain the source flag pin and cloth, on a level pedestrian square.
+  tile(g, paving, -x, 0.066, 0, 66, 66, 5);
+  for (const s of [-1,1]) {
+    tile(g, 0x997f62, -x + s*31, .078, 0, .27, 62);
+    tile(g, 0x997f62, -x, .078, s*31, 62, .27);
   }
-  cyl(g, 0xc6bba6, 0, 2.03, 0, 20.4, 0.4, 120);
-  ring(17.7, 18, 2.242, 0x977046);
-  ring(6, 6.23, 2.241, 0x977046);
-  for (let j = 0; j < 4; j++) {
-    const a = group(g, 0, 0, 0, (j * Math.PI) / 2);
-    for (let i = 0; i < 12; i++) {
-      const rad = 33 - ((i + 0.5) * 13) / 12;
-      box(a, i % 2 ? 0xdcd3c4 : 0xc4b9a7, 0, 0.18 * i + 0.135, rad, 8.6, 0.24, 1.11);
-      for (let s of [-1, 1]) box(a, 0xa79684, 4.38 * s, 0.18 * i + 0.24, rad, 0.25, 0.46, 1.12);
-    }
-  }
-  cyl(g, stone, 0, 2.38, 0, 2.9, 0.3, 48);
-  cyl(g, 0x9c4434, 0, 2.74, 0, 1.86, 0.56, 48);
+  box(g, stone, 0, .18, 0, 4.4, .36, 4.4);
+  box(g, 0x9c4434, 0, .49, 0, 3.7, .38, 3.7);
+  box(g, 0xb9c6cf, 0, 2, 0, .38, 3, .38);
   cyl(g, 0xd3dade, 0, 16, 0, 0.137, 26.2, 16);
   orb(g, 0xf3bd59, 0, 29.25, 0, 0.26, 0.26, 0.26);
-  w.block(x, z, 3.7, 3.7);
+  w.block(x, z, 4.4, 4.4);
   bake(g);
   w.chunks.push([g, x, z, 472]);
   const cloth = canvas(900, 600, (ctx, W, H) => {
@@ -285,10 +264,18 @@ export function plaza(w) {
   flagSquare(w);
   const z = w.dingZ,
     g = group(w.scene, 0, w.land(0, z), z);
-  const stonework = paving.clone();
-  stonework.repeat.set(27, 27);
-  cyl(g, stonework, 0, 0.055, 0, 29, 0.06, 96);
-  for (let i = 0; i < 16; i++) tile(g, 0xb1aba1, 0, 0.091, 0, 0.19, 57, 1, (i * Math.PI) / 16);
+  tile(g, paving, 0, .067, 0, 58, 58, 4);
+  for (const s of [-1,1]) {
+    for (const k of [15,26,27.5]) {
+      tile(g, 0x9d8460, s*k, .08, 0, .26, 2*k);
+      tile(g, 0x9d8460, 0, .08, s*k, 2*k, .26);
+    }
+    for (const t of [-1,1]) {
+      box(g, 0xada599, s*24, .23, t*24, 4, .46, 4);
+      box(g, 0x48673a, s*24, .53, t*24, 3.6, .52, 3.6);
+      w.block(s*24,z+t*24,4,4);
+    }
+  }
   const jade = 0x37473f,
     patina = 0x657361;
   for (let k = 0; k < 11; k++) box(g, pale, 0, 0.15 + k * 0.25, 0, 23 - k * 0.86, 0.27, 22 - k * 0.86);

@@ -979,23 +979,40 @@ article h2 {
 }
 #options nav {
   flex-basis: 100%;
-  display: flex;
-  flex-wrap: wrap;
-  justify-content: center;
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
   border-top: 1px solid var(--ui-border);
-  margin-top: 6px;
-  padding-top: 6px;
+  padding-top: 12px;
 }
-#options nav button {
-  border: none;
-  background: transparent;
-  padding: 8px;
-  color: var(--ui-muted);
-  font-size: 12px;
+#panel[data-kind="pause"] #options button {
+  min-height: 48px;
+  padding: 10px 6px;
+  font-size: clamp(16px, 2.1vw, 18px);
+  font-weight: 650;
+  touch-action: manipulation;
 }
+#options nav button { color: var(--ui-primary); background: var(--ui-tint); }
 #options nav button:hover, #options nav button:focus-visible {
-  color: var(--ui-primary);
-  text-decoration: underline;
+  background: var(--ui-tint-active);
+  border-color: var(--ui-sky);
+}
+#options nav button:last-child:nth-child(odd) { grid-column: 1 / -1; }
+/* On touch screens the app may be rotated inside a portrait viewport. */
+@media (max-height: 520px) and (min-width: 525px),
+       (max-width: 520px) and (min-height: 525px) and (pointer: coarse) {
+  #panel[data-kind="pause"] article { padding: 12px 18px; }
+  #panel[data-kind="pause"] h2 { font-size: 17px; margin-bottom: 8px; }
+  #panel[data-kind="pause"] #options {
+    display: grid;
+    grid-template-columns: .74fr 1fr 1fr;
+    width: min(84vmax, 750px);
+    max-width: none;
+    align-items: center;
+  }
+  #panel[data-kind="pause"] canvas { align-self: center; justify-self: center; }
+  #options nav { border: 0; padding: 0; }
+  #panel[data-kind="pause"] #options button { min-height: 44px; padding: 6px 3px; }
 }
 #places .shopResult {
   background: #f8fafc;

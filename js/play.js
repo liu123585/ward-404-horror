@@ -1,8 +1,9 @@
 import { T, box, group, cyl, sign, bake, clamp, put, orb } from './kit.js';
 
 import { tone, speak, cue } from './sound.js';
-import { floor, elevator } from './halls.js';
-import { gates, northPassage } from './district.js';
+import { floor } from './halls.js';
+import { nearbyLift, moveLifts } from './lifts.js';
+import { gates, gatePassage } from './district.js';
 import { target, react } from './reactions.js';
 export function activity(w, P, models, notify) {
   let scene = w.scene,
@@ -36,7 +37,7 @@ export function activity(w, P, models, notify) {
     [16, -8],
     [-19, -8],
     [19, -8],
-    [-525, 105],
+    [-505, 110],
     [-330, 1277],
   ]) {
     let g = group(scene, x, w.land(x, z) + 0.045, z);
@@ -70,40 +71,24 @@ export function activity(w, P, models, notify) {
       o = a.root.position;
     if (p.reaction || p.down>t || p.flee>t) return;
     Object.assign(p, { talkStart: t, fx: o.x, fz: o.z, dodge: 0 });
-    const list = p.guard
-      ? [
-          '同学，进门慢点。',
-          '校园卡收好啦。',
-          '天热，别忘带水。',
-          '小北门出去就能吃夜宵。',
-          '车停在棚子里啊。',
-          '等行人先走。',
-        ]
-      : [
-          p.dialog,
-          '琴湖的风一吹，早八都清醒了。',
-          '下次一起去看牡丹吧。',
-          '今天菁园餐厅排队了吗？',
-          '我这杯柠檬水才四块！',
-          '去龙祥街整碗牛肉汤？',
-        ];
+    // Keep each actor in one register. These are exact keys in the original
+    // 20-take voice pack, including the older 二食堂 name.
+    const list=p.guard ? [
+      '同学，进门慢点。','校园卡收好啦。','车停在棚子里啊。','等行人先走。','天热，别忘带水。',
+    ] : a.look?.female ? [
+      '琴湖的风一吹，早八都清醒了。','下次一起去看牡丹吧。','今天二食堂排队了吗？',
+      '我这杯柠檬水才四块！','去龙祥街整碗牛肉汤？','菁园的快递取了吗？','图书馆还有座吗？',
+      '你看琴湖边的柳树。','今天去二食堂？我先去找个座儿。','菁园十二号楼下，老规矩，冰鲜柠檬水。',
+    ] : [
+      '早上的琴湖最安静。沿这条路往里走，过桥就能看到树荫。','小北门出去就能吃夜宵。',
+      '走进大北门，右手边就是图书馆。','天热，别忘带水。','等行人先走。',
+    ];
     const hour = new Date().getHours();
-    const place =
-      P.x < -460 && P.z < 140
-        ? '去龙祥街整碗牛肉汤？'
-        : P.z > 1000
-          ? '菁园的快递取了吗？'
-          : P.z < 150
-            ? '图书馆还有座吗？'
-            : P.x > 290
-              ? '去工科楼记得看楼号，绕一圈可就要迟到了。'
-              : '你看琴湖边的柳树。';
-    const state = P.ride
-      ? '捎我一段呗，快迟到了！'
-      : hour >= 6 && hour < 9
-        ? '早八还有五分钟，快走！'
-        : '走路去公教正好消食。';
-    const choices = [state, place, ...list].filter((x) => !p.recent?.includes(x));
+    if(!p.guard && a.look?.female) {
+      if(P.ride) list.unshift('捎我一段呗，快迟到了！');
+      if(hour>=6 && hour<9) list.unshift('早八还有五分钟，快走！');
+    }
+    const choices=list.filter(x=>!p.recent?.includes(x));
     const msg =
       choices[
         Math.floor(Math.random() * (Math.random() < 0.58 ? Math.min(2, choices.length) : choices.length))
@@ -115,7 +100,7 @@ export function activity(w, P, models, notify) {
     notify(p.name + '　' + msg.replace('龙祥街', '龙翔街'), p.talk - t);
   }
   function leap() {
-    if (P.ride || P.board || P.air || P.windup > 0) return;
+    if (P.ride || P.board || P.air || P.windup > 0 || nearbyLift(w,P)?.inside(P)) return;
     if (P.swim) {
       let best;
       for (let j = 0; j < 24; j++) {
@@ -141,11 +126,13 @@ export function activity(w, P, models, notify) {
     P.windup = 0.085;
   }
   function allowed(x,z,r,vehicle) {
-    if (!northPassage(w,P,x,z,vehicle)) return false;
+    if (!gatePassage(w,P,x,z,vehicle)) return false;
     if (w.entry(x, z) && P.ride) return false;
     if (w.below(P) && !w.entry(x, z) && !w.arcade(x, z, r)) return false;
     if (w.solid(x, z, r, false, P.y)) return false;
-    if (w.lift.inside(P) && w.lift.target !== w.lift.y && !w.lift.inside({ x, z })) return false;
+    const lift=nearbyLift(w,P);
+    if (lift?.inside(P) && lift.target!==lift.y && !lift.inside({ x,z })) return false;
+    if (P.ride && w.shafts.get(Math.floor(x/16)+256*Math.floor(z/16))?.some(L=>L.inside({x,z}))) return false;
     if (w.ramp(P.x, P.z, P.y) < -3.8 && !w.ramp(x, z, P.y)) return false;
     if (
       w.linkGap(P.x, P.z) &&
@@ -159,13 +146,6 @@ export function activity(w, P, models, notify) {
     if (P.climb) return false;
     if (P.swim && w.lake(x, z) == null && h - P.y > 1.22) return false;
     if (P.y - h > 2 && !P.air && !P.swim && w.lake(x, z) == null) return false;
-    for (let d of w.doors)
-      if (
-        !d.kind && d.open < 0.72 &&
-        Math.abs((x - d.cx) * d.co - (z - d.cz) * d.si) < d.width * 0.5 &&
-        Math.abs((x - d.cx) * d.si + (z - d.cz) * d.co) < r + 0.06
-      )
-        return false;
     return true;
   }
   function integrate(dt, t, fleet) {
@@ -196,7 +176,7 @@ export function activity(w, P, models, notify) {
         cue('step');
       }
     }
-    elevator(w.lift, P, dt);
+    moveLifts(w,P,dt);
     gates(w, P, dt, notify, fleet.active);
     let ground = floor(w, P, P.x, P.z),
       water = w.deck(P.x, P.z) == null ? w.lake(P.x, P.z) : null;

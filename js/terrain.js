@@ -1,4 +1,6 @@
 import { T, clamp, put, surface, box, group, bake } from './kit.js';
+import { forecourt } from './civic.js';
+import { fields } from './athletics.js';
 import { courtPads } from './courts.js';
 // WGS84 registration from OSM way 953701612. 25 scene units, decimetres.
 export function terrain(w, raw) {
@@ -40,18 +42,28 @@ export function terrain(w, raw) {
       apron.b += 3.5;
     }
   }
-  for (const p of courtPads) add(p.x, p.z, p.a + 1, p.b + 1);
+  const hall = w.buildings.find(b => b.name === '会议中心');
+  w.conference = forecourt(hall, w.tilt);
+  add(w.conference.px, w.conference.pz, 23, 23, hall.level);
+  for (const p of [...courtPads,...fields]) add(p.x, p.z, p.a + 2, p.b + 2);
+  const gym=w.buildings.find(b=>b.name==='体育馆');
+  add(gym.c[0],gym.rect[1]-7,31,10,gym.level);
   add(0, 0, 64, 54, 0);
   add(-142, 113, 99, 96, 0);
-  add(w.flag.x, w.flag.z, 50, 50, 0);
-  add(0, w.dingZ, 32, 32, 1);
+  // The library, lift, gateway and bridge are authored at absolute Y=0.
+  // The adjoining conference forecourt may merge into this cluster.
+  pads.at(-1).fixed = true;
+  add(0, w.flag.z, 50, 50, 0);
+  add(0, w.dingZ, 43, 40, 1);
   add(544, 920, 65, 20);
   add(0, 268, 21, 33, 0);
   add(-388, 684, 20, 5, 0);
   add(169, 520, 23, 5, 0);
   add(-171, 721, 141, 90, 1);
   add(452, 788, 45, 13);
-  add(-525, 80, 28, 52, 0);
+  add(-525, 90, 43, 69, 0);
+  // Keep both oblique carriageways of the small gate junction coplanar.
+  add(-513, 89, 104, 56, 0);
   for (let z = 64; z > -320; z -= 32) add(-525 + 0.403 * (z - 64), z, 33, 21, 0);
   w.garages = [
     [-40, 104],
@@ -64,7 +76,7 @@ export function terrain(w, raw) {
     [-984, 935, Math.PI / 2, '西门'],
     [-140, 1500, Math.PI, '南门'],
   ];
-  for (let [x, z] of w.gates.slice(2)) add(x, z, 18, 18);
+  for (let [x, z] of w.gates.slice(2)) add(x, z, 32, 32);
   // Pads with overlapping foundations share one datum, leaving separate hillsides independent.
   const sets = pads.map((p) => [p]);
   for (let i = 0; i < sets.length; i++) {
@@ -79,7 +91,7 @@ export function terrain(w, raw) {
         j = i;
       }
     }
-    const anchor = cluster.find((p) => !p.building) || cluster.find((p) => p.building.name);
+    const anchor = cluster.find(p => p.fixed) || cluster.find((p) => !p.building) || cluster.find((p) => p.building.name);
     const y = anchor?.y ?? cluster.reduce((n, p) => n + p.y, 0) / cluster.length;
     for (const p of cluster) {
       p.y = y;
@@ -107,9 +119,13 @@ export function terrain(w, raw) {
   }
   let pixels = ctx.getImageData(0, 0, 2304, 2100).data;
   const wet = (x, z) => pixels[(Math.floor(x + 1152) + Math.floor(z + 320) * 2304) * 4 + 3] > 127;
-  w.lake = (x, z) => (wet(x, z) ? (z > 900 ? 1.6 : -1.65) : null);
+  // Schematic pockets do not share the southwest canal's elevation.
+  // Keep their waterline below local approach grades, including the south bank.
+  const waterLevel = (x, z) => z > 840 && x < -465 ? 1.6 : -1.65;
+  w.lake = (x, z) => (wet(x, z) ? waterLevel(x, z) : null);
   const smooth = (t) => t * t * (3 - 2 * t);
   w.land = (x, z) => {
+    if (w.conference.cutout(x, z)) return hall.level - 2.5;
     let h = base(x, z),
       blend = 0,
       weight = 0,
@@ -129,8 +145,6 @@ export function terrain(w, raw) {
       }
     }
     if (blend < 1 && weight) h = T.MathUtils.lerp(h, datum / weight, smooth(blend));
-    const radius = Math.hypot(x - w.flag.x, z - w.flag.z);
-    if (radius < 33) return 2.16 * clamp((33 - radius) / 13, 0, 1);
     if (wet(x, z)) {
       let n = 0;
       for (let d of [2, 4, 6]) if (wet(x + d, z) && wet(x - d, z) && wet(x, z + d) && wet(x, z - d)) n++;
@@ -143,7 +157,7 @@ export function terrain(w, raw) {
     if (z > 228 && z < 1050)
       for (let d of [2, 4, 7, 10])
         if (wet(x + d, z) || wet(x - d, z) || wet(x, z + d) || wet(x, z - d)) {
-          let k = z > 900 ? 1.6 : -1.65;
+          let k = waterLevel(x, z);
           return k + 0.12 + ((h - k - 0.12) * (d - 2)) / 9;
         }
     return h;
@@ -174,7 +188,7 @@ export function terrain(w, raw) {
         : Math.abs(z - 520) < 2.5 && x >= 151 && x <= 187
           ? Math.sin(((x - 151) * Math.PI) / 36) * 0.62
           : null;
-  w.bridgeHeight = (x, z, y) => w.deck(x, z) ?? w.land(x, z) + w.ramp(x, z, y);
+  w.bridgeHeight = (x, z, y) => w.deck(x, z) ?? w.conference.floor(x, z) ?? (w.land(x, z) + w.ramp(x, z, y));
   w.drape = (g) => {
     g.traverse((m) => {
       if (!m.isMesh) return;
@@ -200,7 +214,8 @@ export function terrain(w, raw) {
       const garage =
         (Math.abs(x + 64 - 498) < 80 && Math.abs(z + 64 - 925) < 75) ||
         w.garages.some(([u, v]) => Math.abs(x + 64 - u) < 90 && Math.abs(z + 64 - v - 16) < 90);
-      let n = garage ? 128 : fine ? 64 : 32,
+      const plaza = Math.abs(x + 64 - w.conference.px) <= 91 && Math.abs(z + 64 - w.conference.pz) <= 91;
+      let n = garage || plaza ? 128 : fine ? 64 : 32,
         geo = new T.PlaneGeometry(128, 128, n, n);
       geo.rotateX(-Math.PI / 2);
       let a = geo.attributes.position,

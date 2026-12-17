@@ -4,7 +4,7 @@ import { vehicle, seated, animate } from './vehicles.js';
 import { bell, tone, speak } from './sound.js';
 
 const distance = (a, b) => Math.hypot(a.x - b.x, a.z - b.z);
-const names = ['早八生死 90 秒', '开元跑腿外卖之王', '琴湖 & 环岛电驴竞速赛', '开元风云人物'];
+const names = ['早八生死 90 秒', '开元跑腿外卖之王', '琴湖 & 广场竞速赛', '开元风云人物'];
 const prizes = [90, 180, 260, 320];
 const saveKey = 'kaiyuan.missions.v1';
 
@@ -18,20 +18,23 @@ function courses(w) {
     return stop(name, q.x, q.z - q.b - offset);
   };
   const ice = shop(/^菁园12号楼.*蜜雪冰城/), tea = shop(/^美子[の的]茶$/);
-  const main = zone('河南科技大学开元会议中心');
+  const main = zone('会议中心');
   const lift = w.lift;
   const starts = [
     stop(names[0], -8, 396, 2.5),
     stop(names[1], ice.x, ice.z - 7, 2.5),
-    stop(names[2], x, z + 40, 2.5),
-    stop(names[3], main.x + 3.4, main.z - main.b - 7.5, 2.5),
+    stop(names[2], 0, z + 40, 2.5),
+    stop(names[3], ...main.outside(-6.5, 15), 2.5),
   ];
-  starts.forEach((q, i) => { q.index = i + 1; q.yaw = [0, 0, -Math.PI / 2, -Math.PI / 2][i]; });
-  const arc = (n) => stop('穿过环岛光环', x - 40 * Math.sin(n * Math.PI / 8), z + 40 * Math.cos(n * Math.PI / 8));
+  starts.forEach((q, i) => { q.index = i + 1; q.yaw = [0, 0, -Math.PI / 2, main.yaw][i]; });
+  const arc = (n) => {
+    const side = n < 8 ? -1 : 1, i = n < 8 ? n : 16 - n;
+    return stop('穿过广场路标', side * Math.min(40,i*20), z + Math.max(-40,Math.min(40, (4-i)*20)));
+  };
   const routes = [
     [
-      stop('骑车穿过国旗圆环北侧', x, z - 40, 7),
-      stop('沿环岛绕到西侧', x - 40, z, 7),
+      stop('骑车穿过国旗广场北侧', 0, z - 40, 7),
+      stop('沿西侧道路南行', -40, z, 7),
       stop('在公教2号楼门前按 F 下车', -213, 644, 7),
       stop('进门直上楼梯，到二楼平台', -213, 663, 2.2, 5),
       stop('向东走，穿过二楼空中连廊', -156.5, 660, 3, 5),
@@ -49,11 +52,11 @@ function courses(w) {
       ...[1, 2, 3, 4, 5, 6, 7].map(arc),
       stop('沿湖折返', -73, 445), stop('沿湖折返', -88, 369),
       stop('沿湖折返', -52, 369), stop('沿湖折返', -12, 369),
-      stop('折向国旗圆环', 12, 386), stop('折向国旗圆环', 12, 458),
+      stop('折向国旗广场', 12, 386), stop('折向国旗广场', 12, 458),
       ...[10, 11, 12, 13, 14, 15, 16].map(arc),
     ],
     [
-      stop('国旗圆环 · 北侧', x, z - 40, 6),
+      stop('国旗广场 · 北侧', 0, z - 40, 6),
       stop('世纪广场 · 大鼎', 0, w.dingZ - 18, 6),
       stop('图书馆直梯 · 乘至 5 楼，出电梯', lift.x, lift.z - 5, 2.5, (lift.floors - 1) * lift.step),
       stop('穿过小北门，前往龙翔街', -526, 70, 5),
@@ -246,7 +249,7 @@ export function missions(w, P, models, fleet, hud, notify, credit) {
     if (active === 3) bike(3);
     title.hidden = !(completed & 8);
     prize.textContent = '校园币 +' + amount +
-      (active === 3 ? '　解锁限定金翼电驴 · 环岛起点旁' : active === 4 ? '　称号解锁 · 开元风云人物' : '');
+      (active === 3 ? '　解锁限定金翼电驴 · 广场起点旁' : active === 4 ? '　称号解锁 · 开元风云人物' : '');
     success.hidden = false;
     finishAt = t + 4;
     [392, 494, 587, 784, 988, 1175].forEach((f, i) => {

@@ -71,7 +71,27 @@ export function travel(active, ride, distance, speed) {
   }
 }
 
-let serial = 0, manifest, currentVoice, utterance;
+let serial = 0, manifest, currentVoice;
+// Exact fingerprints of the 57 retired offline-synth clips from the old
+// supplementary pack. Match bytes rather than filenames: revised recordings
+// are arriving under the same names, and must start working without a rebuild.
+const retired = new Set([
+  0xbd37938f, 0x273cc651, 0xb291835c, 0xada420e1, 0xe66b1f06, 0x3e071bf1,
+  0x3ae3a730, 0xb6dc0132, 0x62a99945, 0x6d5a9367, 0x3f439495, 0x6bb13356,
+  0x2ce2660b, 0xfbb34381, 0xedde9db7, 0xabd9cca9, 0x11babd42, 0x5d3f23e8,
+  0x8e1a3edd, 0x4e8b9cc9, 0xc6af7e24, 0xca99d6ca, 0x9af6c7c7, 0xe1f354c0,
+  0xd77894b7, 0x4668f33b, 0xc6188026, 0x0269b96f, 0x7a654a79, 0x8e73ae6d,
+  0xf1b89814, 0xad738c87, 0x108e6b74, 0xc6cec936, 0x020c5253, 0x9b34634b,
+  0xd6377dd9, 0x9cf1de11, 0x72730c7a, 0x5aeda7bd, 0x3c03703f, 0x9f966433,
+  0x41e44fc2, 0x86b4227a, 0x227482d6, 0xc3ae45f8, 0xa68d7875, 0xcfae6a6e,
+  0xe2b30c92, 0xefe5a062, 0xb39e7da5, 0xf717cb27, 0xeb9f9a54, 0xbb9effaf,
+  0xafcc325b, 0xd4d77d9b, 0x8720e573,
+]);
+function oldSynthesis(bytes) {
+  let hash=2166136261;
+  for(const byte of new Uint8Array(bytes)) hash=Math.imul(hash^byte,16777619);
+  return retired.has(hash>>>0);
+}
 const audioCache = new Map();
 function loadVoices() {
   return manifest ??= fetch(asset('./assets/audio/npc/voices.json'))
@@ -88,50 +108,45 @@ function recording(url) {
   if (!audioCache.has(url)) {
     audioCache.set(url, fetch(asset(url)).then(async (r) => {
       if (!r.ok) throw Error(url);
-      return ctx.decodeAudioData(await r.arrayBuffer());
+      const bytes=await r.arrayBuffer();
+      if (oldSynthesis(bytes)) return null;
+      return ctx.decodeAudioData(bytes);
     }).catch((err) => { audioCache.delete(url); throw err; }));
   }
   return audioCache.get(url);
 }
 
-export async function speak(text, k = 0) {
-  if (!text) return;
-  const id = ++serial;
-  if (currentVoice) {
-    currentVoice.stop();
-    currentVoice = null;
-  }
-  if (utterance) {
-    window.speechSynthesis.cancel();
-    utterance = null;
-  }
+export async function speak(text) {
+  if (!text || !ctx) return false;
+  const id=++serial;
   try {
-    const url = (await loadVoices())[text];
-    if (id !== serial) return;
-    if (url && ctx) {
-      if (ctx.state === 'suspended') await ctx.resume();
-      const buffer = await recording(url);
-      if (id !== serial) return;
-      const voice = ctx.createBufferSource();
-      voice.buffer = buffer;
-      voice.connect(ctx.destination);
-      voice.onended = () => { if (currentVoice === voice) currentVoice = null; };
-      voice.start();
-      currentVoice = voice;
-      return;
+    const url=(await loadVoices())[text];
+    if(id!==serial) return false;
+    if(currentVoice) {
+      currentVoice.stop();
+      currentVoice=null;
     }
+    if(!url) return false;
+    if(ctx.state==='suspended') await ctx.resume();
+    const buffer=await recording(url);
+    if(!buffer || id!==serial) return false;
+    const voice=ctx.createBufferSource();
+    voice.buffer=buffer;
+    const volume=ctx.createGain();
+    // Preserve delivery and pitch. Only level the loudness of different takes.
+    const samples=buffer.getChannelData(0);
+    let power=0;
+    for(const n of samples)power+=n*n;
+    volume.gain.value=Math.min(1.2,.14/Math.max(.01,Math.sqrt(power/samples.length)));
+    voice.connect(volume).connect(ctx.destination);
+    voice.onended=()=>{if(currentVoice===voice) currentVoice=null;};
+    voice.start();
+    currentVoice=voice;
+    return true;
   } catch (err) {
-    console.warn('NPC 录音不可用，改用中文朗读', err);
+    console.warn('NPC 录音不可用，仅显示原台词',err);
+    return false;
   }
-  // Unrecorded dialogue and unavailable files should still speak, not beep.
-  if (id !== serial || !window.speechSynthesis || !window.SpeechSynthesisUtterance) return;
-  const synth = window.speechSynthesis, line = new SpeechSynthesisUtterance(text);
-  line.lang = 'zh-CN';
-  const local = synth.getVoices().filter(v => v.localService && /^zh[-_]CN/i.test(v.lang));
-  if (local.length) line.voice = local[k % local.length];
-  line.onend = line.onerror = () => { if (utterance === line) utterance = null; };
-  utterance = line;
-  synth.speak(line);
 }
 
 // Short filtered noise transients, mixed through the existing game bus.

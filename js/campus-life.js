@@ -152,7 +152,7 @@ export function campusLife(w, P, models, notify) {
       place('cook', n, x, front + 18.85, y);
       places.push({ name: n + ' · 打饭窗口', x, z: front + 16.2 });
     } else if (n.includes('会议')) {
-      place('president', n, x, front - 7.5);
+      place('president', n, ...q.outside(-3.4, 15), undefined, q.yaw + Math.PI);
     } else if (n === '图书馆') {
       place('president', '图书馆广场', -161, front - 10);
       places.push({ name: '图书馆广场 · 校长合影', x: -161, z: front - 12 });
@@ -222,7 +222,9 @@ export function campusLife(w, P, models, notify) {
   function talk(actor, time) {
     const p = actor.owner;
     if (!p?.role || p.reaction) return;
-    const line = jobs[p.role][2 + p.line % 2];
+    // Prefer the already-replaced professor take first; do not replace
+    // lines with a different sentence just to make a sound.
+    const line = jobs[p.role][2 + (p.line + (p.role==='professor'?1:0)) % 2];
     p.line++;
     p.talkStart = time;
     p.talk = time + 3;

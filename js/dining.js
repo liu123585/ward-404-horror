@@ -1,18 +1,31 @@
-import { T, box, group, bake, sign, put, canvas, cyl } from './kit.js';
+import { T, box, group, bake, sign, put, canvas, cyl, surface } from './kit.js';
+import { cabin } from './lifts.js';
 import { station, stairs } from './venues.js';
 
 // Source keys and the distinction between a sign, a food category and an
 // unknown tenant are documented in 餐厅窗口核实-dot.md. Prices are game values.
 const meal = (title, dishes, price, poi) => ({ title, dishes: dishes.split('/'), price, poi });
 const food = (title, dishes) => ({ ...meal(title, dishes, 8), category: true });
+// 菁园二楼实拍窗口清单.md (2026-12-17). Sequence follows the list, not
+// claimed real stall numbers. Null palette = neutral fascia, explicitly pending.
+const photo = (title, menu, color = null) => ({ ...meal(title, menu, 8), photo: true, color });
+const photoRow = [
+  photo('铁板炒饭', '铁板炒饭', '#d75c08'), photo('一碗好面', '面食', '#1555b1'),
+  photo('特色快餐', '特色快餐', '#167644'), photo('油泼面', '油泼面', '#bd2726'),
+  photo('桂林米粉', '桂林米粉'), photo('麻辣小面', '麻辣小面'),
+  photo('好粥道', '粥', '#238848'), photo('鸭腿饭/广式叉烧饭', '鸭腿饭/广式叉烧饭'),
+  photo('襄阳牛肉粉面', '牛肉粉/牛肉面'), photo('洛大叔爆炒江湖', '小炒'),
+  photo('咪度食堂', '炸鸡/汉堡/水果捞', '#68402d'),
+  photo('营养健康餐', '低脂轻卡'), photo('自选饭/称重自选', '称重自选'),
+  photo('芋圆蜜语水果捞', '芋圆蜜语水果捞'),
+];
 const halls = {
   菁园餐厅: {
     color: 0x477169, background: '#194f4a', accent: 0xd5ab64,
     levels: [
       [meal('肯德基 · 37号', '炸鸡/汉堡', 12, '肯德基'), meal('蓓姐姐麻辣烫', '麻辣烫/素菜麻辣烫', 10),
         food('面食', '大盘鸡拌面/面食'), food('家常快餐', '快餐/粥')],
-      [meal('姚嫂牛肉米线', '牛肉米线/米线', 10), meal('雅香楼大包子', '包子/双份包子', 4),
-        meal('四季轻食', '轻食/轻食套餐', 10), food('广式煲仔饭', '煲仔饭/煲仔饭配饮品')],
+      photoRow,
       [food('特色小炒', '时蔬小炒/小炒套餐')],
     ],
   },
@@ -41,28 +54,42 @@ const cream = 0xfff5d9, steel = 0x64777d, timber = 0xb68456, dark = 0x203639;
 const lamp = new T.MeshBasicMaterial({ color: 0xfff6d4 });
 const glass = new T.MeshLambertMaterial({ color: 0x86b5c4, transparent: true, opacity: 0.32 });
 
-function counter(g, spec, store) {
-  box(g, spec.color, 0, 1.95, 2.25, 7.6, 3.9, 0.2);
-  box(g, cream, 0, 0.5, 0, 7.5, 1, 1.04);
-  box(g, spec.accent, 0, 0.2, -0.53, 7.5, 0.16, 0.07);
-  box(g, steel, 0, 1.02, 0, 7.6, 0.09, 1.12);
-  for (const s of [-1, 1]) {
-    box(g, spec.color, s * 3.71, 1.92, 0.92, 0.17, 3.82, 2.82);
-    box(g, steel, s * 1.92, 1.48, -0.39, 0.035, 0.88, 0.04);
-  }
-  box(g, glass, 0, 1.65, -0.4, 3.84, 0.54, 0.04);
-  box(g, lamp, 0, 1.94, -0.08, 3.9, 0.05, 0.66);
+function counter(g, spec, store, width) {
+  const half = width / 2, accent = store.color || (store.photo ? '#50575d' :
+    store.poi === '肯德基' ? '#9d2824' : spec.background);
   const label = store.unknown ? '模拟简餐 · 档口待核实' : (store.category ? '菜品 / ' : '') + store.title;
-  sign(g, label, 0, 2.95, -0.57, 7.6, 0.96, '#fff9db', store.poi === '肯德基' ? '#9d2824' : spec.background);
-  for (let i = -2; i <= 2; i++) {
-    const x = i * 0.75;
-    box(g, cream, x, 1.12, 0, 0.69, 0.12, 0.64);
-    box(g, [0x99b44d, 0xda653e, 0xffc252, 0x954927, 0xe2ac63][i + 2], x, 1.2, 0, 0.57, 0.08, 0.52);
+  box(g, spec.color, 0, 1.9, 2.48, width, 3.8, 0.16);
+  box(g, cream, 0, 0.5, 0, width, 1, 1.04);
+  box(g, spec.accent, 0, 0.2, -0.53, width, 0.16, 0.055);
+  box(g, steel, 0, 1.02, 0, width, 0.09, 1.12);
+  for (const side of [-1, 1]) {
+    box(g, spec.color, side * (half - 0.05), 1.89, 0.95, 0.1, 3.78, 2.96);
+    box(g, steel, side * (half - 0.17), 1.76, -0.45, 0.04, 1.38, 0.06);
+    const u = side * 0.93;
+    sign(g, side > 0 ? '点餐口' : '取餐口', u, 0.82, -0.54, 1.33, 0.29,
+      '#fff', side > 0 ? '#98402b' : '#175e52');
+    // Facing +Z, player-left is +X. White lane exits to the right.
+    for (const flank of [-1, 1])
+      box(g, side > 0 ? 0xb83631 : 0xfffdf6, u + flank * 0.84, 0.019, -2.5, 0.058, 0.012, 3.8);
+    for (let k = 0; k < 3; k++)
+      box(g, k % 2 ? 0xfffdf6 : 0xb83631, u, 0.019, -1.38 - k * 1.4, 1.66, 0.012, 0.065);
   }
-  box(g, dark, 2.71, 1.29, -0.21, 0.46, 0.45, 0.25);
-  box(g, 0x8be7c6, 2.71, 1.32, -0.35, 0.37, 0.26, 0.04);
-  sign(g, '刷卡', 2.71, 1.33, -0.38, 0.33, 0.17);
-  sign(g, store.dishes.join('  /  '), -2.78, 1.57, -0.26, 1.55, 0.61, '#303a31', '#fff1cc');
+  box(g, glass, 0, 1.95, -0.45, width - 0.34, 0.82, 0.04);
+  box(g, steel, 0, 1.75, -0.46, 0.05, 1.36, 0.05);
+  box(g, lamp, 0, 2.43, -0.33, width - 0.14, 0.05, 0.49);
+  box(g, dark, 0, 2.98, -0.41, width, 1.08, 0.28);
+  sign(g, label, 0, 3.04, -0.56, width - 0.075, 0.91, '#ffffff', accent);
+  box(g, lamp, 0, 2.1, -0.51, width - 0.47, 0.47, 0.09);
+  sign(g, store.dishes.join('   /   '), 0, 2.1, -0.565, width - 0.55, 0.4, '#392f27', '#fff3d5');
+  box(g, 0xb12c28, 0, 0.39, -0.55, 0.52, 0.7, 0.11);
+  sign(g, '灭火器', 0, 0.49, -0.612, 0.45, 0.21, '#fff', '#b12c28');
+  for (let i = -2; i <= 2; i++) {
+    const x = i * 0.5;
+    box(g, cream, x, 1.12, 0.1, 0.47, 0.12, 0.58);
+    box(g, [0x99b44d, 0xda653e, 0xffc252, 0x954927, 0xe2ac63][i + 2], x, 1.2, 0.1, 0.39, 0.08, 0.49);
+  }
+  box(g, dark, 1.55, 1.27, -0.27, 0.35, 0.41, 0.24);
+  sign(g, '刷卡', 1.55, 1.32, -0.4, 0.32, 0.18, '#19281c', '#91e5cd');
 }
 
 function music(w, q, g, level, add, block) {
@@ -151,9 +178,21 @@ function washrooms(g, q, add, block) {
 
 function tables(g, q, i, spec, add, block) {
   const { a, b, n } = q, jing = n === '菁园餐厅', jia = n === '嘉园餐厅';
-  const wide = jia ? 4.4 : 2.7;
+  const gallery = jing && i === 1, long = jia || gallery;
+  const wide = long ? 4.4 : 2.7;
   const lights = lamp.clone();
   lights.userData.on = true;
+  if (gallery) {
+    // Keep columns in the cross aisles, not through chairs or queue lanes.
+    for (const side of [-1, 1]) for (const offset of [27.6, 42, 56.4, 70.8]) {
+      const u = side * 13, v = -b + offset;
+      box(g, 0x9e9e97, u, 1.94, v, 0.72, 3.88, 0.72);
+      box(g, steel, u, 0.18, v, 0.79, 0.36, 0.79);
+      block(u, v, 0.79, 0.79);
+    }
+    for (let j = 0; j < 21; j++)
+      box(g, j % 5 === 0 ? lights : 0x875939, 0, 3.64, b - 0.47 - j * 0.33, a * 2 - 0.42, 0.15, 0.145);
+  }
   if (jing && i === 2) {
     // Contract refers to a southern reception area; partition dimensions are illustrative.
     for (const s of [-1, 1]) {
@@ -188,16 +227,21 @@ function tables(g, q, i, spec, add, block) {
       box(g, steel, u, 0.4, v, 0.46, 0.76, 0.67);
       block(u, v, lounge ? 2.1 : wide, 1.4);
       for (const side of [-1, 1]) {
-        for (const dx of (jia ? [-1.37, 0, 1.37] : [-0.59, 0.59])) {
+        for (const dx of (long ? [-1.37, 0, 1.37] : [-0.59, 0.59])) {
           const p = v + side * 1.33;
-          box(g, spec.color, u + dx, 0.49, p, 0.65, 0.13, 0.59);
+          box(g, gallery ? timber : spec.color, u + dx, 0.49, p, 0.65, 0.13, 0.59);
           box(g, steel, u + dx, 0.24, p, 0.16, 0.48, 0.18);
-          box(g, spec.color, u + dx, 0.82, p + side * 0.28, 0.67, 0.6, 0.09);
+          box(g, gallery ? timber : spec.color, u + dx, 0.82, p + side * 0.28, 0.67, 0.6, 0.09);
         }
         add(u, v + 1.78 * side, '餐桌 · 就座用餐', 'seat', { lights, radius: 2.65 });
       }
       cyl(g, steel, u, 3.59, v, 0.035, 0.82, 5);
-      cyl(g, lights, u, 3.18, v, 0.33, 0.15, 8);
+      if (gallery) {
+        cyl(g, 0x337654, u, 3.26, v, 0.44, 0.26, 10);
+        for (const s of [-1, 1])
+          cyl(g, lights, u + s * 1.5, 3.67, v, 0.97, 0.075, 3).rotation.y = s > 0 ? Math.PI : 0;
+      }
+      cyl(g, lights, u, 3.12, v, 0.33, 0.06, 8);
     }
   }
 }
@@ -220,15 +264,26 @@ function services(w, q, i, g, add, block, match) {
   box(g, steel, -6, 1.09, v - 0.59, 1.9, 0.71, 0.07);
   for (const s of [-1, 1]) box(g, s === 1 ? 0xdb7053 : 0x3d83b5, -6 + s * 0.52, 1.34, v - 0.69, 0.15, 0.18, 0.25);
   if (lift) {
-    const u = -q.a + 13;
-    utility(u, '电梯 · ' + (i + 1) + 'F', 'lift', 3.06, dark).q = q;
-    for (const s of [-1, 1]) box(g, steel, u + s * 0.54, 1.41, v - 0.57, 1.05, 2.82, 0.08);
+    const L=q.lifts[0];
+    add(L.x-q.x,L.z-q.z-L.depth-1.7,'电梯 · '+(i+1)+'F','lift',{ q, radius:1.25 });
   }
   utility(-11, '宣传栏 · 楼层导览', 'directory', 2.45, timber).q = q;
   for (let j = -1; j <= 1; j++) box(g, cream, -11 + j * 0.72, 1.61, v - 0.59, 0.59, 1.08, 0.04);
   box(g, cream, 0, 3.34, -q.b + 4, 4.38, 0.74, 0.74);
   box(g, dark, 0, 3.25, -q.b + 3.61, 3.88, 0.2, 0.07);
   add(0, -q.b + 4, '空调 · 调节风速', 'fan', { speed: 1, radius: 1.35 });
+  if (q.n === '菁园餐厅' && i === 1) {
+    utility(-16, '饮料冰柜', 'retail', 2.2, steel);
+    for (let j = 0; j < 4; j++) {
+      box(g, cream, -16, 0.27 + j * 0.48, v - 0.62, 2.15, 0.05, 0.17);
+      for (let k = -4; k <= 4; k++)
+        cyl(g, k % 2 ? 0xcb3627 : 0x57a792, -16 + k * 0.226, 0.46 + j * 0.48, v - 0.61, 0.085, 0.31, 6);
+    }
+    box(g, glass, -16, 1.1, v - 0.74, 2.24, 2.1, 0.03);
+    utility(-20, '调料台', 'condiment', 0.94, timber);
+    for (let j = -3; j <= 3; j++)
+      cyl(g, j % 2 ? 0xa53629 : cream, -20 + 0.3 * j, 1.06, v, 0.117, 0.25);
+  }
   const jing = q.n === '菁园餐厅';
   if (!i && !lift) {
     const s = utility(-16, jing ? '科苑乐购超市' : '一卡通办理处', jing ? 'retail' : 'card', 1.45, steel);
@@ -248,6 +303,8 @@ export function dining(w, b, entrance) {
   w.routes.push({ name: n, x, z: f - 4 });
   const facade = group(w.scene, x, y, z);
   entrance(w, facade, 0, -h, n);
+  q.tile = new T.MeshPhongMaterial({ map: surface('#eee9e1', 64, 64, 4), shininess: 68, specular: 0x71716a });
+  if (n==='乾园餐厅') cabin(w,q,-a+13,-h+9,[y,y+4,y+8]);
   stairs(w, q, 3, 4, -a + 4, -h + 6, 8);
   w.routes.push({ name: n + ' · 楼梯', x: x - a + 5.35, z: f + 4.4 });
   // High and low bounds avoid invisible upstairs furniture downstairs.
@@ -292,15 +349,22 @@ export function dining(w, b, entrance) {
     const stores = spec.levels[i];
     const banner = n + '  /  ' + (i + 1) + 'F    ← 卫生间  ·  就餐 ↑  ·  楼梯 →';
     sign(g, banner, 0, 3.35, -h + 12.25, 10.4, 0.76, '#fff9db', spec.background);
-    // Different seating, counter frontage, and service islands for each building.
+    sign(g, stores === photoRow ? '按实拍清单还原 · 灰牌配色、顺序与实际位置待核实' :
+      '餐区布局示意 · 档口现况与位置待核实', 0, 2.76, -h + 12.25, 10.4, 0.43, '#ffeecf', '#374247');
+    const width = Math.min(8, (2 * a - 1.2) / stores.length);
+    // One continuous wall run, leaving a cross aisle between queues and seats.
+    const center = !jing && !jia && i === 0 ? -a + stores.length * width / 2 + 1 :
+      jing && i === 0 ? a - stores.length * width / 2 - 1 : 0;
     for (const [j, store] of stores.entries()) {
-      const u = (j - (stores.length - 1) / 2) * (jing ? 10.2 : jia ? 13.8 : 11.7);
-      const v = h - 5.2 - (jia ? Math.abs(u) * 0.17 : jing ? 0 : (j % 2) * 2.3);
-      counter(group(g, u, 0, v), spec, store);
-      block(u, v + 0.83, 7.66, 2.9);
+      const u = center + ((stores.length - 1) / 2 - j) * width;
+      const v = h - 2.76;
+      counter(group(g, u, 0, v), spec, store, width);
+      block(u, v + 0.98, width, 3.14);
       const title = (store.unknown ? '模拟简餐 · 档口待核实' : store.title) + ' · 选餐';
-      const point = add(u, v - 1.92, title, 'food', { store, radius: 3.75 });
-      q.counters.push({ x: x + u - 1.12, y: level, z: z + v + 1.17, point });
+      const point = add(u + 0.93, v - 1.97, title, 'food', { store, radius: 2.3 });
+      const pickup = add(u - 0.93, v - 1.97, store.title + ' · 取餐', 'pickup', { store, radius: 2.3 });
+      point.pickup = pickup;
+      q.counters.push({ x: x + u - 0.47, y: level, z: z + v + 1.17, point });
       if (store.poi) match(store.poi, point);
       if (j === 0) w.routes.push({ name: n + ' ' + (i + 1) + 'F · ' +
         (store.unknown ? '就餐休憩区' : store.title), x: point.x, y: level, z: point.z });

@@ -49,11 +49,8 @@ export function details(w) {
         plants.push([x, 32]);
         rests.push([x, 35, Math.PI]);
       }
-    for (let j = 0; j < 17; j++) {
-      let a = ((j + 0.4) * Math.PI) / 17;
-      if (Math.abs(Math.cos(a)) < 0.15 || Math.sin(a) < 0.19) continue;
-      plants.push([s * 27 * Math.sin(a), w.dingZ + 27 * Math.cos(a), s * a]);
-    }
+    for (const end of [-1,1]) for (const k of [12,18])
+      plants.push([s*k, w.dingZ + 26*end, 0]);
   }
   for (let q of w.stops) {
     let g = group(frame, q.x, 0, q.z);

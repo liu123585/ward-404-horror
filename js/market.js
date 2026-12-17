@@ -171,9 +171,10 @@ function street(w) {
     .filter((p) => p.zone === 'street')
     .map((p) => ({ p, u: (p.x + 525) * c - (p.z - 64) * s, v: (p.x + 525) * s + (p.z - 64) * c }));
   const g = group(w.scene, -525, 0, 64, angle);
-  tile(g, 0xc9b69d, 0, 0.074, -177, 36, 390, 4);
-  tile(g, 0x515965, 0, 0.095, -177, 12, 390, 3);
-  for (let i = 0; i < 54; i++) box(g, cream, 0, 0.106, 5 - i * 7, 0.12, 0.014, 3);
+  // End the street texture under the gate apron instead of above its asphalt.
+  tile(g, 0xc9b69d, 0, 0.034, -181, 36, 382, 4);
+  tile(g, 0x515965, 0, 0.048, -181, 12, 382, 3);
+  for (let i = 1; i < 54; i++) box(g, cream, 0, 0.062, 5 - i * 7, 0.12, 0.012, 3);
   for (let side of [-1, 1]) {
     const row = shops.filter((a) => (a.u < 0 ? -1 : 1) === side);
     // Narrow only the packed stretches, avoiding lateral jumps across the road.
@@ -239,8 +240,7 @@ function street(w) {
   bake(g);
   w.chunks.push([g, -590, -105, 390]);
   const approach = group(w.scene, -525, 0, 95);
-  tile(approach, 0x616575, 0, 0.073, 0, 16, 63);
-  for (let i = -7; i <= 7; i++) box(approach, cream, i, 0.097, -5, 0.5, 0.02, 4);
+  // The continuous plaza apron in district.js owns the surface up to 龙翔街.
   for (let s of [-1, 1]) {
     box(approach, iron, s * 7.35, 2.85, -21, 0.27, 5.7, 0.27);
     for (let j = 0; j < 4; j++) cyl(approach, 0xce4424, s * (6.7 - j * 0.84), 4.63, -21, 0.22, 0.55, 10);
@@ -251,7 +251,7 @@ function street(w) {
   box(approach, iron, -8, 1.5, -12, 0.1, 3, 0.1);
   bake(approach);
   w.chunks.push([approach, -525, 95, 192]);
-  w.roads.push({ w: 12, pts: [[-525, 120], [-525, 64], loc(0, -369)] });
+  w.roads.push({ guideOnly:true, w: 12, pts: [[-525, 120], [-525, 64], loc(0, -369)] });
 }
 function passage(w) {
   const y = w.marketY,

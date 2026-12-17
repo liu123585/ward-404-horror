@@ -10,7 +10,8 @@ import { markets } from './market.js';
 // Lane dimensions are gameplay clearances in the existing opening, not a site survey.
 const laneName = { walk:'步行通道', cycle:'非机动车道', car:'机动车道' };
 const northZ = -3.6;
-function northLanes(w, g, y, side, block) {
+function lanes(w, g, y, side, block, loc, gate) {
+  const [gx,gz,a] = gate, co=Math.cos(a), si=Math.sin(a);
   const silver = 0xacb9c3, blue = 0x195aa2, green = 0x047864;
   // Existing booth footprint: low panels, glazing, window rails and a projecting fascia.
   const u = side * 11.8;
@@ -22,10 +23,14 @@ function northLanes(w, g, y, side, block) {
     box(g, metal, u+sign*.57,1.94,-1.06,.05,1.86,.07);
     box(g, metal, u+sign*1.65,1.94,1,.06,1.86,.07);
   }
-  // Close the gaps from the outer posts to the existing stone piers.
-  for(let i=0;i<17;i++) box(g,silver,side*(10.28+i*.59),.59,northZ,.055,1.13,.07);
-  for(const h of [.16,.91,1.14]) box(g,metal,side*15.12,h,northZ,9.82,.065,.08);
-  block(side*15.12,northZ,9.82,.14);
+  const end = gx===0 ? 20.2 : 14, start = 10.21, mid=(start+end)/2;
+  for(let i=start;i<end;i+=.52) box(g,silver,side*i,.59,northZ,.055,1.13,.07);
+  for(const h of [.16,.91,1.14]) {
+    box(g,metal,side*mid,h,northZ,end-start,.065,.08);
+    box(g,metal,side*end,h,northZ/2,.08,.065,-northZ);
+  }
+  block(side*mid,northZ,end-start,.14);
+  block(side*end,northZ/2,.14,-northZ);
   for (const [offset, width] of [[0,.4],[2.06,.52],[5.23,.54],[10.05,.42]]) {
     if (offset === 0 && side < 0) continue;
     const x = side*offset;
@@ -42,10 +47,11 @@ function northLanes(w, g, y, side, block) {
   }
   for (const [kind,center,width] of [['walk',1,1.6],['cycle',3.64,2.64],['car',7.67,4.34]]) {
     const cx = side*center, car = kind==='car';
-    const arm = group(w.scene,cx,y,northZ), leaves=[];
+    const [X,Z]=loc(cx,northZ);
+    const arm = group(w.scene,X,y,Z,a), leaves=[];
     for(const face of [-1,1]) {
       const label=sign(g,laneName[kind],cx,.074,northZ+face*2.3,width*.95,car ? .73 : .53,
-        'white',car ? blue : green,face>0 ? 0 : Math.PI);
+        'white',car ? '#195aa2' : '#047864',face>0 ? 0 : Math.PI);
       label.rotation.x=face>0 ? -Math.PI/2 : Math.PI/2;
     }
     if(car) {
@@ -64,29 +70,36 @@ function northLanes(w, g, y, side, block) {
         leaves.push(bake(leaf));
       }
     }
-    w.doors.push({cx,cz:northZ,kind,width,arm,leaves,s:side,car,si:0,co:1,open:0});
+    w.doors.push({cx:X,cz:Z,kind,width,arm,leaves,s:side,car,si,co,gate,open:0});
   }
 }
 function requiredLane(p, vehicle) {
   return !p.ride ? 'walk' : vehicle?.narrow ? 'cycle' : 'car';
 }
-// Project the front and sides of the vehicle, not just the player's centre.
-export function northPassage(w,p,x,z,vehicle) {
-  if (Math.abs(x)>20.2 || Math.abs(z-northZ)>4.5) return true;
-  const lane=requiredLane(p,vehicle);
-  const [a,b] = lane==='walk' ? [.3,.3] : lane==='cycle' ? [.39,1.06] :
-    vehicle.kind==='truck' ? [1.15,3.1] : vehicle.kind==='parcel' ? [.68,1.36] : [1,2.35];
-  const s=Math.abs(Math.sin(p.yaw)),c=Math.abs(Math.cos(p.yaw));
-  const breadth = p.ride ? a*c+b*s : a, length=p.ride ? a*s+b*c : b;
-  const depth=Math.abs(z-northZ);
-  if (depth>=length+.16) return true;
-  // A dismount or respawn inside the threshold must be allowed to back out.
-  if (depth>Math.abs(p.z-northZ) && (z-northZ)*(p.z-northZ)>=0) return true;
-  return w.doors.some(d=>d.kind===lane && d.open>.94 &&
-    Math.abs(x-d.cx)+breadth < d.width*.5-.045);
+// Project the footprint in the local frame of the approached gate.
+export function gatePassage(w,p,x,z,vehicle) {
+  for (const gate of w.gates) {
+    const [u,v,angle]=gate;
+    if(Math.abs(x-u)>21 || Math.abs(z-v)>21) continue;
+    const co=Math.cos(angle),si=Math.sin(angle);
+    const dx=(x-u)*co-(z-v)*si, dz=(x-u)*si+(z-v)*co-northZ;
+    if(Math.abs(dx)>(u===0?20.2:14.1) || Math.abs(dz)>4.5) continue;
+    const lane=requiredLane(p,vehicle);
+    const [a,b]=lane==='walk' ? [.3,.3] : lane==='cycle' ? [.39,1.06] :
+      vehicle?.kind==='truck' ? [1.15,3.1] : vehicle?.kind==='parcel' ? [.68,1.36] : [1,2.35];
+    const s=Math.abs(Math.sin(p.yaw-angle)),c=Math.abs(Math.cos(p.yaw-angle));
+    const breadth=p.ride ? a*c+b*s : a, length=p.ride ? a*s+b*c : b;
+    if(Math.abs(dz)>=length+.16) return true;
+    const old=(p.x-u)*si+(p.z-v)*co-northZ;
+    if(Math.abs(dz)>Math.abs(old) && dz*old>=0) return true;
+    return w.doors.some(d=>d.gate===gate && d.kind===lane && d.open>.94 &&
+      Math.abs((x-d.cx)*co-(z-d.cz)*si)+breadth < d.width*.5-.045);
+  }
+  return true;
 }
 function updateLane(d,p,vehicle,dt,notify) {
-  const dx=Math.abs(p.x-d.cx), dz=Math.abs(p.z-d.cz);
+  const dx=Math.abs((p.x-d.cx)*d.co-(p.z-d.cz)*d.si);
+  const dz=Math.abs((p.x-d.cx)*d.si+(p.z-d.cz)*d.co);
   d.arm.visible=dx<155 && dz<155;
   if(!d.arm.visible && d.open===0) return;
   const aligned=dx<d.width*.5, wanted=requiredLane(p,vehicle);
@@ -139,7 +152,8 @@ export function district(w) {
   });
   const lcd = new T.MeshBasicMaterial({ map: monitor });
 
-  for (let [x, z, a, name] of w.gates) {
+  for (const gate of w.gates) {
+    const [x,z,a,name] = gate;
     const y = w.land(x, z),
       g = group(w.scene, x, y, z, a),
       co = Math.cos(a),
@@ -150,7 +164,10 @@ export function district(w) {
     }
     if (x) {
       box(g, 0xbebcba, 0, 4.9, 0, 30, 0.58, 4);
-      sign(g, '河南科技大学 · ' + name, 0, 4.89, -2.04, 12, 0.56, '#ffdf87', '#39484b');
+      for(const face of [-1,1]) {
+        sign(g, '河南科技大学 · ' + name, 0, 4.89, face*2.04, 12, .56, '#ffdf87', '#39484b', face<0?Math.PI:0);
+        box(g,0x806e56,0,5.24,face*1.97,30,.12,.19);
+      }
       for (let s of [-1, 1]) {
         box(g, metal, s * 14, 2.39, 0, 1, 4.8, 3);
         block(s * 14, 0, 1, 3);
@@ -187,46 +204,7 @@ export function district(w) {
         box(g, lcd, u + j * 0.86, 1.43, 0.27, 0.74, 0.45, 0.02);
       }
       sign(g, '来访登记   ·   值班制度', u, 2.42, -0.9, 2.7, 0.45, '#27537a', '#ecf1e5', 0);
-      if (!x && !z) {
-        northLanes(w,g,y,s,block);
-        continue;
-      }
-      for (let [v, width, car] of [
-        [1.2, 1.9, false],
-        [3.55, 1.9, false],
-        [7.85, 4, true],
-      ]) {
-        let start = s * (v - width / 2);
-        box(g, metal, start, 0.56, -3.6, 0.32, 1.1, 1.35);
-        block(start, -3.6, 0.32, 1.35);
-        box(g, car ? orange : 0x50edc4, start, 1.32, -3.9, 0.25, 0.42, 0.11);
-        for (let face of [-1, 1]) {
-          sign(
-            g,
-            car ? '车辆通道' : '刷脸  /  校园卡',
-            s * v,
-            0.073,
-            -3.6 + face * 2.15,
-            width * 0.88,
-            0.53,
-            'white',
-            car ? '#31578a' : '#177b77',
-            face > 0 ? 0 : Math.PI,
-          ).rotation.x = face > 0 ? -Math.PI / 2 : Math.PI / 2;
-          if (!car) {
-            box(g, metal, start, 1.48, -3.6 + face * 0.48, 0.3, 0.5, 0.09);
-            box(g, 0x65ffe4, start, 1.47, -3.6 + face * 0.54, 0.21, 0.24, 0.035);
-            box(g, 0x101724, start, 1.67, -3.6 + face * 0.54, 0.075, 0.075, 0.03);
-          }
-        }
-        let [U, V] = loc(start, -3.6),
-          arm = group(w.scene, U, y + 1, V, a);
-        box(arm, pale, (s * width) / 2, 0, 0, width, 0.12, 0.1);
-        for (let j = 0.25; j < width; j += 0.6) box(arm, 0xcb3e35, s * j, 0, 0, 0.24, 0.13, 0.11);
-        bake(arm);
-        let [cx, cz] = loc(s * v, -3.6);
-        w.doors.push({ cx, cz, s, arm, car, width, si, co, open: 0 });
-      }
+      lanes(w,g,y,s,block,loc,gate);
     }
     bake(g);
     w.chunks.push([g, x, z, 290]);
@@ -329,23 +307,5 @@ export function district(w) {
   w.chunks.push([h, 625, 1080, 510]);
 }
 export function gates(w, p, dt, notify, vehicle) {
-  for (let d of w.doors) {
-    if (d.kind) {
-      updateLane(d,p,vehicle,dt,notify);
-      continue;
-    }
-    let dx = p.x - d.cx,
-      dz = p.z - d.cz,
-      near =
-        (!p.ride || d.car) &&
-        Math.abs(dx * d.co - dz * d.si) < d.width * 0.5 + 0.18 &&
-        Math.abs(dx * d.si + dz * d.co) < (p.ride ? 10 : 3);
-    d.arm.visible = Math.abs(dx) < 150 && Math.abs(dz) < 150;
-    if (near && !d.open) {
-      bell();
-      notify(d.car ? '车辆通道 · 抬杆放行' : '滴 — 验证通过', 1.6);
-    }
-    d.open = Math.min(1, Math.max(0, d.open + dt * (near ? 3 : -1.6)));
-    d.arm.rotation.z = d.s * d.open * 1.56;
-  }
+  for (const d of w.doors) updateLane(d,p,vehicle,dt,notify);
 }
