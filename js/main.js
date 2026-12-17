@@ -328,7 +328,9 @@ function shopDirectory() {
     const caption = document.createElement('small');
     caption.textContent = tag + (s.store?.photo ? ' · 实拍清单' + (s.store.color ? '' : ' / 配色待核实') : s.store?.category ? ' · 游戏菜品区' : '');
     b.append(caption);
-    const target = s.kind === 'flush' ? { x: s.x, z: s.z + 6.7, y: s.y, yaw: Math.PI } : s;
+    const academic=s.kind==='flush'?(world.academicToilets??[]).find(t=>t.site===s.site&&t.floor===s.floor&&Math.abs(t.fx-s.x)<.025&&Math.abs(t.fz-s.z)<.025):null;
+    const target=academic?{x:academic.outX,y:s.y,z:academic.outZ,yaw:academic.yaw}:
+      s.kind==='flush'?{x:s.x,z:s.z+6.7,y:s.y,yaw:Math.PI}:s;
     b.onclick = () => jump(target);
     const terms = [tag, label, s.kind === 'flush' ? '厕所' : '', s.kind === 'drink' ? '饮水机' : '', ...(s.store?.dishes || [])];
     shops.push({ b, match: normalize(terms.join(' ')), title: normalize(label) });
@@ -348,6 +350,7 @@ function shopDirectory() {
     b.textContent=q.n;b.onclick=()=>jump(q);
     shops.push({b,match:normalize(q.n),title:normalize(q.n)});
   }
+  const classIndex=(world.classDestinations??[]).map(s=>({s,key:normalize(s.name+' 教室 课程')}));
   field.oninput = () => {
     const key = normalize(field.value);
     const list = defaults.filter((b) => normalize(b.textContent).includes(key));
@@ -356,6 +359,16 @@ function shopDirectory() {
         .filter((s) => s.match.includes(key))
         .sort((a, b) => Number(b.title.includes(key)) - Number(a.title.includes(key)));
       list.push(...found.map((s) => s.b));
+      if(key.length>=2) {
+        const numbered=classIndex.filter(c=>c.key.includes(key)).slice(0,40);
+        for(const {s} of numbered) {
+          const b=document.createElement('button');
+          b.className='shopResult';
+          b.textContent=s.name+' · 教室门口';
+          b.onclick=()=>jump(s);
+          list.push(b);
+        }
+      }
     }
     places.replaceChildren(...list);
     if (!list.length) places.textContent = '没有找到匹配的地点';
@@ -790,6 +803,10 @@ function move(dt, draw = true) {
     dx = P.speed * Math.sin(P.yaw) * dt;
     dz = P.speed * Math.cos(P.yaw) * dt;
   } else {
+    if(!P.air&&!P.swim&&!P.climb){
+      const clear=world.separateFoot?.(P.x,P.z,P.y,.3,(x,z)=>game.allowed(x,z,.3));
+      if(clear){P.x=clear[0];P.z=clear[1];}
+    }
     // No stamina timer or cap: Shift works for the full duration of a run.
     const heading = orbit?.view ?? view;
     const speed = (P.swim ? (fast ? 3.9 : 2.2) : fast ? 8.6 : 3.3) / Math.max(1, Math.hypot(forward, turn));
@@ -817,6 +834,7 @@ function move(dt, draw = true) {
     if (P.ride) {
       const x = P.x + dx / n, z = P.z + dz / n;
       if (!game.allowed(x, z, r, traffic.active)) {
+        sound.wallBump(P.speed);
         P.speed = 0;
         break;
       }
@@ -837,8 +855,9 @@ function move(dt, draw = true) {
     if (dz && game.allowed(P.x, P.z + dz / n, r)) P.z += dz / n;
   }
   const walked = Math.hypot(P.x - startX, P.z - startZ);
-  if (!P.air && !P.swim) sound.travel(true,P.ride,walked,traffic.active?.kind === 'cycle' ? 0 : P.speed,traffic.active?.kind);
+  if (!P.air && !P.swim) sound.travel(true,P.ride,walked,traffic.active?.kind === 'cycle' ? 0 : P.speed,P.ride?traffic.active?.kind:fast?'run':'walk');
   else if (draw) sound.travel(false, false, 0, 0);
+  if (P.swim && walked>.006) sound.cue('swim',fast ? .49 : .34,fast ? 1.16 : .96,fast ? .33 : .46);
   game.integrate(dt, time, traffic);
   const ground = P.y;
   if (P.ride) {
@@ -1089,6 +1108,7 @@ async function init() {
   if (dem.length !== 93 * 91) throw Error('高程数据不完整');
   await stage(35, '正在生成开元校区地势…');
   world = new Campus(scene, data, locations.pois);
+  world.noteDoor=(x,y,z,opening)=>sound.doorSound(Math.hypot(P.x-x,P.z-z,2*(P.y-y)),opening);
   world.message = notify;
   await world.assemble(data, dem, stage);
   await stage(85, '正在就位多车种车队与 NPC…');

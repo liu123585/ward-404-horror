@@ -476,10 +476,14 @@ export function walkers(w, models, low, vehicles = []) {
         continue;
       }
       a.root.visible = true;
-      a.root.position.set(x, 0.051 + w.bridgeHeight(x, z), z);
+      const ox=a.root.position.x,oz=a.root.position.z;
+      const step=w.walkByTraffic?.(a,p,x,z,w.bridgeHeight(x,z),dt);
+      if(step){x=step.x;z=step.z;}
+      a.root.position.set(x,.051+w.bridgeHeight(x,z),z);
+      const followYaw=step?.moved&&Math.hypot(x-ox,z-oz)>.006?Math.atan2(x-ox,z-oz):null;
       const yaw =
         l && !(p.talk > t)
-          ? Math.atan2(f * p.dx, f * p.dz)
+          ? (followYaw??Math.atan2(f * p.dx, f * p.dz))
           : Math.atan2(player.x - x, player.z - z) + (p.flee > t ? Math.PI : 0);
       a.root.rotation.y +=
         Math.atan2(Math.sin(yaw - a.root.rotation.y), Math.cos(yaw - a.root.rotation.y)) *
@@ -487,11 +491,11 @@ export function walkers(w, models, low, vehicles = []) {
       a.root.rotation.x = 0;
       a.root.rotation.z = 0;
       if ((x - player.x) ** 2 + (z - player.z) ** 2 < 24 ** 2 || !a.last || t - a.last > 0.14) {
-        p.gait = p.flee > t ? 4 : l ? 1.31 : 0;
+        p.gait = p.flee > t ? 4 : l&&(step?.moved??true) ? 1.31 : 0;
         a.pose(
           (t - (p.pause || 0)) * (p.flee > t ? 14 : 5.6) + p.k,
           false,
-          (l > 0 || p.flee > t || p.dodge > t + 1.45) && !(p.down > t || p.talk > t || p.recover > t),
+          ((l > 0 && (step?.moved??true)) || p.flee > t || p.dodge > t + 1.45) && !(p.down > t || p.talk > t || p.recover > t),
           p,
           t,
         );

@@ -191,14 +191,38 @@ export function library(w) {
   bake(g);
 }
 function flagSquare(w) {
-  const { x, z } = w.flag,
-    g = group(w.scene, x, 0, z);
-  // Retain the source flag pin and cloth, on a level pedestrian square.
-  tile(g, paving, -x, 0.066, 0, 66, 66, 5);
-  for (const s of [-1,1]) {
-    tile(g, 0x997f62, -x + s*31, .078, 0, .27, 62);
-    tile(g, 0x997f62, -x, .078, s*31, 62, .27);
+  const { x,z,radius,width,inner,outer,north,south }=w.flagRing;
+  const level=w.land(x,z), g=group(w.scene,x,level,z);
+  g.name='国旗广场 · 圆形环道示意';
+  const annulus=(a,b,color,y,angle=0,length=2*Math.PI)=>{
+    const mesh=put(g,new T.RingGeometry(a,b,Math.max(1,Math.ceil(128*length/(2*Math.PI))),1,angle,length),
+      color,0,y,0);
+    mesh.rotation.x=-Math.PI/2;
+    mesh.castShadow=false;
+    return mesh;
+  };
+  // Four connecting road arms meet a single asphalt surface rather than
+  // protruding strips of sidewalk and planters in the ring.
+  annulus(outer,outer+1.45,paving,.018);
+  annulus(inner,outer,surface('#59636b',0,0,22),.065);
+  const ports=[...north,...south].map(([u,v])=>Math.atan2(z-v,u-x));
+  const close=(a,b,gap)=>Math.abs(Math.atan2(Math.sin(a-b),Math.cos(a-b)))<gap;
+  for(let i=0;i<132;i++){
+    const a=i*2*Math.PI/132, len=2*Math.PI/132+.0003;
+    if(!ports.some(b=>close(a+len/2,b,.205))) annulus(outer-.24,outer-.13,0xf0e8d9,.075,a,len);
+    if(i%4<2&&!ports.some(b=>close(a+len/2,b,.17)))
+      annulus(radius-.066,radius+.066,0xffdb82,.078,a,len);
   }
+  const island=cyl(g,0x9eaa82,0,.035,0,inner-.06,.135,128);
+  island.castShadow=false;
+  annulus(inner-.4,inner-.045,0xe0d7c3,.12);
+  annulus(inner-3.35,inner-.41,paving,.121);
+  const lawn=cyl(g,0x708b4e,0,.075,0,inner-3.36,.09,128);
+  lawn.castShadow=false;
+  cyl(g,0x9b9582,0,.08,0,9.2,.19,96);
+  annulus(7.65,9.15,0xe0d8be,.18);
+  annulus(3.3,7.64,0xccc0a9,.177);
+  sign(g,'国旗广场   ·   环道示意',0,.85,-19,5.8,.62,'#fff5d3','#3c5f57');
   box(g, stone, 0, .18, 0, 4.4, .36, 4.4);
   box(g, 0x9c4434, 0, .49, 0, 3.7, .38, 3.7);
   box(g, 0xb9c6cf, 0, 2, 0, .38, 3, .38);
@@ -236,7 +260,7 @@ function flagSquare(w) {
     geo,
     new T.MeshLambertMaterial({ map: cloth, side: T.DoubleSide }),
     x - 0.13,
-    28.8,
+    level+28.8,
     z,
   );
   flag.rotation.y = Math.PI;

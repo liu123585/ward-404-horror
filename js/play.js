@@ -2,6 +2,7 @@ import { T, box, group, cyl, sign, bake, clamp, put, orb } from './kit.js';
 
 import { tone, speak, cue } from './sound.js';
 import { floor } from './halls.js';
+import { academicBridgeFloor } from './teaching.js';
 import { nearbyLift, moveLifts } from './lifts.js';
 import { gates, gatePassage } from './district.js';
 import { target, react } from './reactions.js';
@@ -161,13 +162,13 @@ export function activity(w, P, models, notify) {
     if (P.ride && w.shafts.get(Math.floor(x/16)+256*Math.floor(z/16))?.some(L=>L.inside({x,z}))) return false;
     if (w.ramp(P.x, P.z, P.y) < -3.8 && !w.ramp(x, z, P.y)) return false;
     if (
-      w.linkGap(P.x, P.z) &&
-      P.y > 3.5 &&
+      academicBridgeFloor(w,P,P.x,P.z) != null &&
       !w.linkGap(x, z) &&
       !w.zones.some((q) => Math.abs(x - q.x) < q.a && Math.abs(z - q.z) < q.b)
     )
       return false;
     let h = floor(w, P, x, z);
+    if(!P.ride&&w.footTraffic?.(x,z,P.swim?P.y:h,r,null,P.x,P.z))return false;
     if (h > P.y + 0.36 && !P.swim && w.lake(P.x, P.z) == null) return false;
     if (P.climb) return false;
     if (P.swim && w.lake(x, z) == null && h - P.y > 1.22) return false;
@@ -212,8 +213,7 @@ export function activity(w, P, models, notify) {
       if (!P.swim) {
         P.splash = t;
         P.splashAt = [P.x, water, P.z];
-        cue('splash');
-        for (let i = 0; i < 13; i++) tone(170 + Math.random() * 420, 64, i * 0.016, 0.17, 0.053);
+        cue('splash',.73,1,.24);
         if (P.ride) {
           P.ride = false;
           P.speed = 0;
@@ -272,7 +272,8 @@ export function activity(w, P, models, notify) {
     });
   }
   function bounce(a,t,sx,sz,speed,crash) {
-    if (!react(w,a,t,sx,sz,speed,crash,notify)) return false;
+    const q=a.root.position,distance=Math.hypot(P.x-q.x,P.z-q.z,3*(P.y-q.y));
+    if (!react(w,a,t,sx,sz,speed,crash,notify,distance)) return false;
     if (!a.star) {
       a.star = sign(a.root, '✦  ✧  ✦', 0, 2, 0, 1.12, .37, '#ffda4d', null, 0);
       a.star.material.side=T.DoubleSide;
@@ -346,8 +347,7 @@ export function activity(w, P, models, notify) {
           flight: true,
         });
         if (v) v.flying = true;
-        cue('impact');
-        tone(164, 52, 0, 0.15, 0.17);
+        cue(kick?'kickHit':'impact',.68,1,.08);
         shake = 0.085;
       }
       if (!b.flight) return;

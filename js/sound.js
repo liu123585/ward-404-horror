@@ -66,6 +66,43 @@ export function tone(f, to, t, d, v) {
   o.start(s);
   o.stop(s + d);
 }
+// A compact, local WebAudio recording generator. Heavy impacts use a rounded
+// low body thud and sheet-metal ringing; a light frame adds plastic chatter.
+const collisionBuffers=new Map();
+function collisionBuffer(light) {
+  if(collisionBuffers.has(light))return collisionBuffers.get(light);
+  const seconds=light ? .42:.35, sampleRate=ctx.sampleRate;
+  const buffer=ctx.createBuffer(1,Math.ceil(seconds*sampleRate),sampleRate);
+  const samples=buffer.getChannelData(0);
+  let seed=light?311323:817972, slow=0,fast=0;
+  for(let i=0;i<samples.length;i++){
+    seed=(Math.imul(seed,1664525)+1013904223)>>>0;
+    const noise=seed/2147483648-1,t=i/sampleRate;
+    slow+=(noise-slow)*.045;fast+=(noise-fast)*.24;
+    const attack=Math.min(1,t/.0018);
+    const body=(Math.sin(2*Math.PI*(85-t*72)*t)*.64+slow*.55)*Math.exp(-t*(light?28:19));
+    const rings=(Math.sin(2*Math.PI*284*t)*.15+Math.sin(2*Math.PI*647*t)*.10+
+      Math.sin(2*Math.PI*(light?1230:966)*t)*.074)*Math.exp(-t*32);
+    const contact=(noise*.49+fast*.35)*Math.exp(-t*93);
+    const scrape=t>.056?(fast-slow*.6)*Math.sin(Math.min(1,(t-.056)*12)*Math.PI/2)*Math.exp(-(t-.056)*12)*(light ? .46:.22):0;
+    const plastic=light&&t>.071?(noise-fast)*.41*Math.exp(-(t-.071)*43):0;
+    samples[i]=Math.max(-.92,Math.min(.92,(body+rings+contact+scrape+plastic)*attack*Math.min(1,(seconds-t)*45)));
+  }
+  collisionBuffers.set(light,buffer);
+  return buffer;
+}
+export function vehicleCrash(level, light, distance) {
+  if(!ctx||ctx.state==='closed'||distance>=58)return;
+  const src=ctx.createBufferSource(),gain=ctx.createGain();
+  const strength=Math.max(.06,Math.min(1,level));
+  src.buffer=collisionBuffer(!!light);
+  src.playbackRate.value=(light?1.055:.92)+strength*.09;
+  gain.gain.value=(.13+strength*.55)*Math.max(0,1-distance/58)**1.6;
+  src.connect(gain).connect(bus);
+  src.onended=()=>{src.disconnect();gain.disconnect();};
+  src.start(ctx.currentTime+.006);
+}
+
 export function bell(raised = true) {
   tone(810, 815, 0, 0.19, 0.14);
   tone(raised ? 1200 : 620, raised ? 1225 : 605, 0.09, 0.24, 0.12);
@@ -86,11 +123,12 @@ export function travel(active, ride, distance, speed, kind) {
   motor.frequency.setTargetAtTime(motorcycle ? 40+Math.abs(speed)*6.8 : kind==='skate'?92+v*95:110+v*235,ctx.currentTime,.11);
   if (!ride && active) {
     stepDistance += distance;
-    if (stepDistance > 0.83) {
-      stepDistance = 0;
-      tone(140, 65, 0, 0.082, 0.068);
+    if (stepDistance >= .87) {
+      stepDistance %= .87;
+      const running=kind==='run';
+      cue('step',running?.53:.38,(running?1.08:.95)+(Math.random()-.5)*.16,.075);
     }
-  }
+  } else stepDistance=0;
 }
 
 let serial = 0, manifest, currentVoice;
@@ -196,37 +234,125 @@ export async function speak(text, options) {
   }
 }
 
-// Short filtered noise transients, mixed through the existing game bus.
-export function cue(kind) {
-  if (!ctx) return;
-  const [hz, end, duration, amp] = {
-    unlatch: [1800, 480, 0.092, 0.33],
-    shut: [680, 80, 0.22, 0.65],
-    step: [740, 130, 0.12, 0.21],
-    splash: [2800, 330, 0.54, 0.57],
-    swing: [880, 160, 0.17, 0.18],
-    impact: [770, 110, 0.145, 0.44],
-  }[kind];
-  const n = Math.ceil(ctx.sampleRate * duration),
-    buffer = ctx.createBuffer(1, n, ctx.sampleRate),
-    data = buffer.getChannelData(0);
-  for (let i = 0; i < n; i++) data[i] = Math.random() * 2 - 1;
-  const src = ctx.createBufferSource(),
-    filter = ctx.createBiquadFilter(),
-    gain = ctx.createGain(),
-    t = ctx.currentTime;
-  src.buffer = buffer;
-  filter.type = 'lowpass';
-  filter.frequency.setValueAtTime(hz, t);
-  filter.frequency.exponentialRampToValueAtTime(end, t + duration);
-  gain.gain.setValueAtTime(0.001, t);
-  gain.gain.linearRampToValueAtTime(amp, t + (kind === 'swing' ? 0.055 : 0.004));
-  gain.gain.exponentialRampToValueAtTime(0.0001, t + duration);
-  src.connect(filter).connect(gain).connect(bus);
-  src.start();
-  if (kind === 'shut') {
-    tone(119, 43, 0, 0.23, 0.29);
-    tone(336, 84, 0.033, 0.084, 0.12);
+// Locally synthesized one-shot effects. Cache the short samples, not the
+// individual sources; every playback gets its own envelope, gain and rate.
+// Each recipe is made from filtered noise and short resonances, not speech.
+const effects = {
+  unlatch: [.31,'doorOpen'], shut: [.29,'doorClose'],
+  step: [.14,'footstep'], splash: [.61,'waterEntry'], swim: [.33,'waterStroke'],
+  swing: [.16,'airSwing'], impact: [.19,'punchHit'], kickHit: [.28,'shoeHit'],
+  personCrash: [.31,'bodyContact'], wallCrash: [.32,'wallContact'],
+  brake: [.49,'braking'], card: [.27,'reader'], gateOpen: [.32,'rollingOpen'],
+  gateClose: [.30,'rollingClose'], liftButton: [.12,'button'],
+  liftStart: [.65,'traction'], liftArrive: [.55,'arrival'],
+  hornCar: [.47,'horn'], hornTruck: [.60,'truckHorn'],
+  hornEv: [.37,'evHorn'], hornBike: [.48,'bikeBell'],
+};
+const effectBuffers = new Map(), lastEffect = new Map();
+const tau = Math.PI * 2;
+function sampleFor(kind) {
+  if (effectBuffers.has(kind)) return effectBuffers.get(kind);
+  const [length, recipe] = effects[kind], rate = ctx.sampleRate;
+  const buffer = ctx.createBuffer(1,Math.ceil(length*rate),rate), data=buffer.getChannelData(0);
+  let seed=252149039+kind.charCodeAt(0)*76813, low=0, high=0;
+  for(let i=0;i<data.length;i++) {
+    const t=i/rate;
+    seed=(Math.imul(seed,1664525)+1013904223)>>>0;
+    const n=seed/2147483648-1;
+    low+=(n-low)*.044; high+=(n-high)*.23;
+    const band=high-low, grit=n-high;
+    const wave=(f,dt=t,b=0)=>Math.sin(tau*(f*dt+b*dt*dt));
+    const body=(f,decay,dt=t,b=0)=>dt<0?0:wave(f,dt,b)*Math.exp(-dt*decay);
+    const burst=(v,decay,dt=t)=>dt<0?0:v*Math.min(1,dt*320)*Math.exp(-dt*decay);
+    const held=(a,b)=>Math.max(0,Math.min(1,(t-a)*90,(b-t)*62));
+    let out=0;
+    switch(recipe){
+      case 'doorOpen':
+        out=burst(.45*grit+.49*high,76)+.23*body(410,46)+burst(.58*band,17,t-.039)
+          +.095*body(312,12,t-.045,155);break;
+      case 'doorClose':
+        out=.55*body(111,23,t,-95)+.21*body(292,35)+burst(.59*high,41)
+          +burst(.61*grit,108,t-.042)+.1*body(624,91,t-.045);break;
+      case 'footstep':
+        out=.42*body(128,34,t,-105)+burst(.78*band+.38*low,32)+burst(.3*grit,58,t-.028);break;
+      case 'waterEntry':
+      case 'waterStroke': {
+        const heavy=recipe==='waterEntry';
+        out=burst(.64*band+.28*grit,heavy?12:18)+burst(.52*low,heavy?9:13,t-.068);
+        for(const [delay,hz] of [[.026,450],[.083,310],[.124,530],[.19,380],[.24,580],[.32,430]]) {
+          if(!heavy&&delay>.16)break;
+          out+=.12*body(hz,32,t-delay,-420)+burst(.27*band,43,t-delay);
+        }
+        break;
+      }
+      case 'airSwing':
+        out=(.79*band+.37*low)*Math.sin(Math.PI*t/length)**2;break;
+      case 'punchHit':
+        out=.59*body(172,31,t,-120)+burst(.81*band+.19*grit,49)+.16*body(248,39);break;
+      case 'shoeHit':
+        out=.70*body(98,20,t,-51)+burst(.57*high,38)+burst(.49*band+.23*grit,25,t-.036);break;
+      case 'bodyContact':
+        out=.64*body(85,21,t,-43)+burst(.52*low+.53*band,26)
+          +burst(.49*band+.17*grit,22,t-.048)+.18*body(157,29,t-.056);break;
+      case 'wallContact':
+        out=.49*body(123,21,t,-78)+.23*body(521,32)+burst(.53*band+.3*grit,33)
+          +burst(.3*high,15,t-.061);break;
+      case 'braking':
+        out=(.6*band+.15*grit+.13*wave(1580,t,-700)+.085*wave(2220,t,-1100))
+          *Math.sin(Math.PI*t/length)**2*(.79+.21*wave(22));break;
+      case 'reader':
+        out=.54*(wave(1280)+.18*wave(2560))*held(.014,.081)
+          +.38*(wave(1730)+.16*wave(3460))*held(.105,.224);break;
+      case 'rollingOpen':
+      case 'rollingClose':
+        out=(.64*band+.19*wave(137))*Math.sin(Math.PI*t/length)**1.7
+          +.33*body(recipe==='rollingOpen'?195:123,35,t-.22)+burst(.52*high,53,t-.215);break;
+      case 'button':
+        out=.5*body(790,54)+burst(.39*grit+.16*band,71);break;
+      case 'traction':
+        out=(.38*wave(83,t,18)+.15*wave(166,t,36)+.14*band)*Math.sin(Math.PI*t/length)**2;break;
+      case 'arrival':
+        out=.46*body(880,10)+.10*body(1760,15)+.34*body(1174,10,t-.105)+.07*body(2348,18,t-.105);break;
+      case 'horn':
+      case 'truckHorn': {
+        const hz=recipe==='truckHorn'?131:256;
+        out=(.4*wave(hz)+.3*wave(hz*1.21)+.13*wave(hz*2)+.076*wave(hz*3)+.063*wave(hz*3.63))*held(0,length-.018);
+        break;
+      }
+      case 'evHorn':
+        out=(.57*wave(925)+.13*wave(1850))*(held(0,.127)+.8*held(.162,.307));break;
+      case 'bikeBell':
+        out=.43*body(1550,11)+.24*body(2488,15)+.15*body(3240,19)
+          +.32*body(1550,10,t-.115)+.19*body(2488,15,t-.115);break;
+    }
+    data[i]=Math.max(-.95,Math.min(.95,out))*Math.min(1,t*360,(length-t)*48);
   }
-  if (kind === 'unlatch') tone(590, 183, 0.018, 0.052, 0.092);
+  effectBuffers.set(kind,buffer);
+  return buffer;
+}
+export function cue(kind, level=1, rate=1, gap=0) {
+  if (ctx?.state!=='running'||!effects[kind]||level<=.012) return;
+  const t=ctx.currentTime;
+  if(gap&&t-(lastEffect.get(kind)??-Infinity)<gap)return;
+  lastEffect.set(kind,t);
+  const src=ctx.createBufferSource(),gain=ctx.createGain();
+  src.buffer=sampleFor(kind);
+  src.playbackRate.value=rate;
+  gain.gain.value=Math.max(0,Math.min(1,level));
+  src.connect(gain).connect(bus);
+  src.onended=()=>{src.disconnect();gain.disconnect();};
+  src.start(t+.004);
+}
+export function doorSound(distance, opening) {
+  cue(opening?'unlatch':'shut',.63*Math.max(0,1-distance/15)**1.3,opening?1.02:.97,.15);
+}
+export function brakeSound(kind, speed) {
+  const narrow=['cycle','ev','moto','skate'].includes(kind);
+  cue('brake',Math.min(.68,(speed-.8)/13)*(narrow?.56:1),narrow?1.19:1,.32);
+}
+export function hornSound(kind) {
+  cue(kind==='cycle'?'hornBike':kind==='ev'||kind==='parcel'?'hornEv':kind==='truck'?'hornTruck':'hornCar',.74);
+}
+export function wallBump(speed) {
+  if(Math.abs(speed)>=1.25) cue('wallCrash',Math.min(.8,Math.abs(speed)/12),.9,.32);
 }

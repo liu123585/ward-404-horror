@@ -1,7 +1,7 @@
 import { parking } from './parking.js';
 import { T, canvas, group, box, sign, cyl, bake, instances, tile } from './kit.js';
 import { station } from './venues.js';
-import { bell } from './sound.js';
+import { cue } from './sound.js';
 const metal = 0x344956,
   pale = 0xe7e4db,
   orange = 0xf8b632,
@@ -132,12 +132,14 @@ function updateLane(d,p,vehicle,dt,notify) {
   if (wrong && !d.warned) notify('请走'+laneName[wanted],1.6);
   d.warned=wrong;
   if (near && !d.open) {
-    bell();
+    cue('card',.59,1,.19);
+    cue('gateOpen',d.car?.71:.46,1,.13);
     notify(d.avatar ? '北门 · 模拟人脸识别通过，步行放行' : laneName[d.kind]+' · 放行',1.2);
   }
   const before=d.open;
   d.open=T.MathUtils.clamp(before+dt*(near?3.6:-1.8),0,1);
   if (d.open===before) return;
+  if(!d.open&&before>0&&dz<16&&dx<7) cue('gateClose',d.car?.60:.36,1,.15);
   if(d.avatar) d.avatar.color.setHex(d.open>.94 ? 0x61ff9b : d.open>0 ? 0xffcd67 : 0x8ddbff);
   const u=d.open*d.open*(3-2*d.open);
   if(d.car) d.leaves[0].rotation.z=d.s*u*1.55;

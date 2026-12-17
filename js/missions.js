@@ -10,7 +10,8 @@ const prizes = [90, 180, 260, 320];
 const saveKey='kaiyuan.missions.v2';
 
 function courses(w,progress) {
-  const { x, z } = w.flag;
+  const {x,z,radius,north}=w.flagRing;
+  const onRing=(side,a)=>[x+side*radius*Math.sin(a),z+radius*Math.cos(a)];
   const zone = (name) => w.zones.find((q) => q.n === name);
   const shop = (pattern) => w.stops.find((s) => pattern.test(s.name));
   const stop = (name, x, z, radius = 4, y = w.bridgeHeight(x, z)) => ({ name, x, z, radius, y });
@@ -21,25 +22,24 @@ function courses(w,progress) {
   const ice = shop(/^菁园12号楼.*蜜雪冰城/), tea = shop(/^美子[の的]茶$/);
   const main = zone('会议中心');
   const lift = w.lift;
+  const platform=zone('公教2号楼').platform2;
+  const earlyClass=zone('公教1号楼').classrooms?.find(r=>r.floor===2&&r.roomU>8);
   const starts = [
     stop(names[0], -8, 396, 2.5),
     stop(names[1], ice.x, ice.z - 7, 2.5),
-    stop(names[2], 0, z + 40, 2.5),
+    stop(names[2], ...onRing(-1,0), 2.5),
     stop(names[3], ...main.outside(-6.5, 15), 2.5),
   ];
   starts.forEach((q, i) => { q.index = i + 1; q.yaw = [0, 0, -Math.PI / 2, main.yaw][i]; });
-  const arc = (n) => {
-    const side = n < 8 ? -1 : 1, i = n < 8 ? n : 16 - n;
-    return stop('穿过广场路标', side * Math.min(40,i*20), z + Math.max(-40,Math.min(40, (4-i)*20)));
-  };
+  const arc=n=>stop('沿旗杆环道绕行',...onRing(n<8?-1:1,(n<8?n:16-n)*Math.PI/8));
   const routes = [
     [
-      stop('骑车穿过国旗广场北侧', 0, z - 40, 7),
-      stop('沿西侧道路南行', -40, z, 7),
+      stop('骑车穿过国旗广场北侧', ...north[0], 7),
+      stop('沿西侧道路南行', ...onRing(-1,Math.PI/2), 7),
       stop('在公教2号楼门前按 F 下车', -213, 644, 7),
-      stop('进门直上楼梯，到二楼平台', -213, 663, 2.2, 5),
+      stop('走步梯到公教2号楼二楼平台', platform?.x??-213, platform?.z??663, 2.2, platform?.y??5),
       stop('向东走，穿过二楼空中连廊', -156.5, 660, 3, 5),
-      stop('绕过楼梯口，进公教1号楼二楼教室', -82, 660, 2.75, 5),
+      stop('走进公教1号楼二楼教室', earlyClass?.spot.x??-82, earlyClass?.spot.z??660, 1.7, earlyClass?.spot.y??5),
     ],
     [
       stop('取饮品 · 菁园12号楼蜜雪冰城', ice.x, ice.z, 3.2),
@@ -57,7 +57,7 @@ function courses(w,progress) {
       ...[10, 11, 12, 13, 14, 15, 16].map(arc),
     ],
     [
-      stop('国旗广场 · 北侧', 0, z - 40, 6),
+      stop('国旗广场 · 北侧', ...north[0], 6),
       stop('世纪广场 · 大鼎', 0, w.dingZ - 18, 6),
       stop('图书馆直梯 · 乘至 5 楼，出电梯', lift.x, lift.z - 5, 2.5, (lift.floors - 1) * lift.step),
       stop('穿过小北门，前往龙翔街', -526, 70, 5),

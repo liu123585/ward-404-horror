@@ -51,7 +51,7 @@ function frontage(w,q,g,roof) {
     box(g,0xa5aaa8,u,y+roof+0.84,z,2.49,0.69,1.46);
     for (const dir of [-1,1]) cyl(g,iron,u+dir*0.6,y+roof+1.22,z,0.46,0.09,8);
   }
-  for(const d of q.entries||[]) threshold(w,d,y,n,g);
+  for(const d of q.entries||[]) if(!d.stair) threshold(w,d,y,n,g);
 }
 
 function roads(w,chunk) {

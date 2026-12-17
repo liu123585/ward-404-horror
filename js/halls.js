@@ -1,4 +1,5 @@
-import { T, box, cyl, group, sign, bake, clamp, canvas, put, tile, surface } from './kit.js';
+import { T, box, cyl, group, sign, bake, clamp, canvas, put, tile, surface, glaze } from './kit.js';
+import { dormProfile, dormWindows, furnishedDorm } from './dormitories.js';
 import { register, slab, upperLevels } from './lifts.js';
 import { librarySpec } from './landmarks.js';
 import { conference } from './civic.js';
@@ -6,26 +7,34 @@ import { frontageWalls } from './portals.js';
 import { dormFront, libraryFeatures, libraryFloors, upperLearning } from './campus-detail.js';
 import { addOffices } from './offices.js';
 import { dining } from './dining.js';
+import { addClassSeat, blockModelProp } from './class-seats.js';
+import { academicWalls, academicToilets, academicBridges, academicBridgeFloor, approachFloor, buildFarm, buildPublic, preparation, publicApproaches, publicAtrium, linkGap } from './teaching.js';
+export { linkGap };
 const stone = 0xe1dbc9,
   iron = 0x35485c,
   wood = 0xbc8651,
-  red = 0x993e34,
-  glass = new T.MeshLambertMaterial({ color: 0x5897bb, transparent: true, opacity: 0.29, depthWrite: false });
-const pane = (g, x, y, z, a, b) => box(g, glass, x, y, z, a, 3.65, b);
+  red = 0x993e34;
+const pane=(g,x,y,z,a,b)=>glaze(g,x,y,z,a,3.65,b,{frame:iron,divisions:Math.max(a,b)/4.45});
 const flooring = surface('#d6d2c6', 128, 128, 12);
 const lamp = new T.MeshBasicMaterial({ color: 0xfff6d8 });
 function furniture(g, type) {
+  const props=g.userData.furnitureBlocks=[];
+  const prop=(x,z,w,d,top,bottom=0)=>props.push([x,z,w,d,top,bottom]);
   function seat(x, z, c = iron) {
+    const back=type==='教室'?.37:.24;
     box(g, c, x, 0.48, z, 0.52, 0.1, 0.55);
-    box(g, c, x, 0.76, z - 0.24, 0.52, 0.6, 0.08);
+    box(g, c, x, 0.76, z - back, 0.52, 0.6, 0.08);
     box(g, iron, x, 0.23, z, 0.11, 0.48, 0.11);
+    if(type!=='寝室') prop(x,z+(.235-back)*.5,.52,.315+back,1.06);
   }
   function table(x, z) {
     box(g, wood, x, 0.78, z, 2.6, 0.09, 0.94);
+    prop(x,z,2.6,.94,.825);
     for (let s of [-1, 1]) box(g, iron, x + s, 0.39, z, 0.1, 0.78, 0.76);
   }
   function shelves(x, z) {
     box(g, wood, x, 1.22, z, 3, 2.44, 0.34);
+    prop(x,z-.104,3,.55,2.44);
     for (let j = 0; j < 5; j++)
       for (let i = 0; i < 17; i++)
         box(
@@ -40,32 +49,6 @@ function furniture(g, type) {
         );
   }
   for (let x of [-5, 0, 5]) if (type !== '报告厅') box(g, lamp, x, 3.53, 0, 3, 0.08, 0.26);
-  if (type === '寝室') {
-    for (let s of [-1, 1])
-      for (let z of [-1.6, 1.6]) {
-        let x = 3 * s;
-        box(g, wood, x, 1.7, z, 1.2, 0.16, 2.3);
-        box(g, 0x78b2bf, x, 1.85, z, 1.18, 0.16, 2.2);
-        for (let a of [-1, 1])
-          for (let b of [-1, 1]) box(g, iron, x + a * 0.57, 1, z + b * 1.09, 0.07, 2, 0.07);
-        box(g, wood, x, 0.76, z, 1, 0.09, 2);
-        box(g, 0xfff2d9, x, 2, z + 0.78, 1.05, 0.15, 0.46);
-        box(g, iron, x - 0.59 * s, 2.19, z - 0.19, 0.05, 0.055, 1.53);
-        for (let k = 0; k < 3; k++) box(g, iron, x - 0.59 * s, 1.96, z - 0.94 + k * 0.75, 0.04, 0.48, 0.04);
-        for (let k = 0; k < 5; k++) box(g, iron, x - 0.61 * s, 0.25 + k * 0.32, z - 0.84, 0.09, 0.045, 0.48);
-        box(g, iron, x, 1.17, z, 0.06, 0.56, 0.78);
-        box(g, 0x5984a2, x - 0.04 * s, 1.17, z, 0.014, 0.47, 0.69);
-        box(g, iron, x - 0.31 * s, 0.83, z, 0.25, 0.034, 0.66);
-        for (let j = 0; j < 4; j++)
-          box(g, [red, stone, iron, 0x3c7c71][j], x, 0.84 + j * 0.056, z - 0.46, 0.36, 0.055, 0.26);
-        seat(x - s, z);
-        cyl(g, iron, x, 1, z + 0.6, 0.03, 0.45);
-        box(g, 0xffffcd, x, 1.22, z + 0.6, 0.44, 0.08, 0.13);
-      }
-    box(g, iron, 0, 2.7, 3.6, 7, 0.04, 0.04);
-    for (let i = -2; i <= 2; i++) box(g, i % 2 ? 0x769bb5 : stone, i, 2.23, 3.6, 0.62, 0.93, 0.04);
-    return;
-  }
   if (type === '报告厅') {
     const screen = canvas(2048, 640, (ctx, W, H) => {
       const grad = ctx.createLinearGradient(0, 0, W, H);
@@ -104,6 +87,7 @@ function furniture(g, type) {
       for (let j = 0; j < 7; j++) box(g, lamp, s * 4.6, 7.74, 7 - j * 3, 8, 0.12, 0.14);
     }
     box(g, wood, 6, 1.22, 8.2, 1.22, 1.2, 0.68);
+    prop(6,8.2,1.22,.68,1.82,.62);
     sign(g, '河南科技大学', 6, 1.46, 7.84, 1.13, 0.28, '#ffe4a1', '#703528');
     box(g, wood, 0, 0.32, 9, 19, 0.65, 3);
     for (let j = 0; j < 9; j++) {
@@ -116,6 +100,7 @@ function furniture(g, type) {
           box(r, 0x9f2430, u, 0.85, -0.32, 0.65, 0.88, 0.16).rotation.x = -0.11;
           box(r, iron, u, 0.24, 0, 0.42, 0.45, 0.18);
           box(r, wood, u + 0.36, 0.68, 0, 0.09, 0.09, 0.62);
+          prop(u+.024,4.95-j*1.4,.764,.70,j*.19+1.30,j*.19);
         }
     }
     return;
@@ -138,12 +123,14 @@ function furniture(g, type) {
     box(g, stone, 0, 0.84, 4.4, 10, 0.08, 0.22);
     sign(g, '河南科技大学   ·   高等数学', 0, 2, 4.43, 4, 1.9, 'white', '#315777');
     box(g, wood, 0, 0.54, 3, 2, 1, 0.8);
+    prop(0,3,2,.8,1.04);
     cyl(g, stone, 5.6, 2.7, 4.4, 0.38, 0.08).rotation.x = 1.57;
     for (let a of [0, 0.9]) box(g, iron, 5.6, 2.76, 4.34, 0.035, 0.38, 0.04).rotation.z = a;
   }
   if (type === '食堂') {
     for (let j = -3; j <= 3; j++) {
       box(g, 0xbac3c2, j * 3, 0.53, 6, 2.98, 1.06, 0.9);
+      prop(j*3,5.8,2.98,1.24,1.13);
       box(g, iron, j * 3, 1.09, 5.8, 2.98, 0.08, 1.23);
       box(g, lamp, j * 3, 2.35, 5.82, 2.65, 0.06, 0.14);
       for (let s of [-1, 1]) box(g, iron, j * 3 + s * 1.46, 1.81, 5.56, 0.05, 1.56, 0.05);
@@ -151,7 +138,7 @@ function furniture(g, type) {
         box(g, 0x798692, j * 3 + k * 0.83, 1.16, 5.79, 0.77, 0.12, 0.58);
         box(g, [0xc5762a, 0x769346, 0xe0ae48][k + 1], j * 3 + k * 0.83, 1.23, 5.79, 0.68, 0.04, 0.5);
       }
-      box(g, glass, j * 3, 2.04, 5.55, 2.86, 0.65, 0.04);
+      glaze(g,j*3,2.04,5.55,2.86,.65,.04,{frame:iron});
       sign(
         g,
         ['牛肉汤', '水席', '米线', '烩面', '小炒', '馄饨', '盖饭'][j + 3],
@@ -165,6 +152,7 @@ function furniture(g, type) {
       );
     }
     box(g, iron, 10, 0.56, -0.43, 2.98, 1.12, 0.98);
+    prop(10,-.43,2.98,.98,1.21);
     for (let j = 0; j < 6; j++) box(g, 0x9cadb4, 9.25, 1.16 + j * 0.047, -0.53, 0.84, 0.045, 0.62);
     sign(g, '餐盘回收处', 10, 1.6, -1, 3, 0.86);
   }
@@ -172,24 +160,30 @@ function furniture(g, type) {
     for (let j = 0; j < 4; j++) {
       let x = i * 3.3,
         z = 1 - j * 1.5;
-      if (type === '食堂' && i === 0) continue;
+      if ((type === '食堂' || type === '教室') && i === 0) continue;
       table(x, z);
       if (type === '食堂' && (i + j) % 3 === 0) {
         box(g, 0x68a19c, x, 0.86, z, 0.77, 0.05, 0.48);
         cyl(g, stone, x, 0.95, z, 0.185, 0.13, 10);
       }
-      seat(x - 0.6, z - 0.54);
-      seat(x + 0.6, z - 0.54);
+      const offset=type==='教室'?.87:.54;
+      seat(x - 0.6, z - offset);
+      seat(x + 0.6, z - offset);
     }
 }
-function detail(w, x, y, z, type, yaw = 0) {
+function detail(w, x, y, z, type, yaw = 0, site = type) {
   w.furniture ??= new Map();
   if (!w.furniture.has(type)) {
     const proto = new T.Group();
     furniture(proto, type);
     w.furniture.set(type, bake(proto));
   }
-  const g = w.furniture.get(type).clone();
+  const model=w.furniture.get(type),g=model.clone();
+  for(const data of model.userData.furnitureBlocks??[]) blockModelProp(w,x,y,z,yaw,...data);
+  if(type==='教室') {
+    const r={x,y,z,yaw,width:17.18,depth:11.8,site,seats:[]};
+    for(const side of [-1,1])for(let row=0;row<4;row++) addClassSeat(w,r,2.7*side,.13-row*1.5,-1.16*side);
+  }
   g.position.set(x, y, z);
   g.rotation.y = yaw;
   w.scene.add(g);
@@ -204,9 +198,9 @@ function entrance(w, g, x, z, n, dorm = false, entry = null) {
   const cx = g.position.x + c * x + s * z, cz = g.position.z - s * x + c * z;
   const doors = group(w.scene, cx - s * 0.18, g.position.y, cz - c * 0.18, yaw);
   doors.scale.x=ratio;
-  const leaves = [-1, 1].map((s) => {
+  const leaves = entry?.open ? [] : [-1, 1].map((s) => {
     const leaf = group(doors, s * 1.43, 0, 0);
-    box(leaf, glass, 0, 1.51, 0, 2.85, 2.98, 0.065);
+    glaze(leaf,0,1.51,0,2.85,2.98,.065,{frame:false});
     for (let edge of [-1, 1]) {
       box(leaf, iron, edge * 1.405, 1.52, 0, 0.047, 3, 0.08);
       box(leaf, iron, 0, 1.52 + edge * 1.45, 0, 2.8, 0.09, 0.08);
@@ -229,10 +223,15 @@ function entrance(w, g, x, z, n, dorm = false, entry = null) {
     }
     const near = (n!=='博园' || w.visitPass) && Math.abs(c * (px - cx) - s * (pz - cz)) < 4.6 &&
       Math.abs(s * (px - cx) + c * (pz - cz)) < 5.4 && Math.abs(w.eye - g.position.y) < 2.5;
+    const before=open;
     open = clamp(open + dt * (near ? 3.6 : -1.65), 0, 1);
+    if(!before&&open>0) w.noteDoor?.(cx,g.position.y,cz,true);
+    if(before>0&&!open) w.noteDoor?.(cx,g.position.y,cz,false);
     const travel = 1.43 + 2.83 * open * open * (3 - 2 * open);
-    leaves[0].position.x = -travel;
-    leaves[1].position.x = travel;
+    if(leaves.length) {
+      leaves[0].position.x = -travel;
+      leaves[1].position.x = travel;
+    }
   });
   const label=entry ? n+' · '+entry.name : n;
   sign(g,label,x,3.27,z-.43,Math.min(9*ratio,label.length*1.04),.84,'#fff5cc','#78392e');
@@ -250,6 +249,7 @@ function entrance(w, g, x, z, n, dorm = false, entry = null) {
       continue;
     }
     box(g, stone, x + s * 5, 1.4, z + 2, 3, 2.8, 0.23);
+    blockModelProp(w,g.position.x,g.position.y,g.position.z,yaw,x+s*5,z+2,3,.23,2.8);
     sign(
       g,
       s === 1 ? '校园公告栏' : n === '会议中心' ? '报告厅 ↑' : dorm ? '宿管值班室' : n.endsWith('餐厅') ? '楼梯 →  /  就餐 ↑' : '楼梯 ↑    电梯 →',
@@ -261,7 +261,7 @@ function entrance(w, g, x, z, n, dorm = false, entry = null) {
     );
     if (dorm && s === -1) {
       box(g, iron, x - 5, 1.52, z + 1.82, 2.76, 1.04, 0.07);
-      box(g, 0x88afbc, x - 5, 1.52, z + 1.76, 2.61, 0.91, 0.08);
+      glaze(g,x-5,1.52,z+1.76,2.61,.91,.08,{frame:false,divisions:2});
       box(g, wood, x - 5, 1, z + 1.48, 3, 0.12, 0.76);
       box(g, iron, x - 5, 1.54, z + 1.7, 0.07, 0.99, 0.04);
       box(g, 0xfff0dd, x - 4.32, 1.09, z + 1.4, 0.48, 0.05, 0.36);
@@ -277,7 +277,7 @@ function entrance(w, g, x, z, n, dorm = false, entry = null) {
 }
 export function buildHall(w, b) {
   if (b.name === '会议中心') return conference(w, b, entrance, detail);
-  if (dining(w, b, entrance)) return;
+  if (dining(w, b, entrance) || buildPublic(w,b,entrance) || buildFarm(w,b,entrance)) return;
   const [l, f, r, d] = b.rect,
     x = (l + r) / 2,
     z = (f + d) / 2,
@@ -292,12 +292,14 @@ export function buildHall(w, b) {
   const q={ x, z, a, b: h, y, n };
   w.zones.push(q);
   q.office=n==='博园'||n==='致远楼';
+  preparation(w,q);
   const block = (u, v, A, B) => w.block(x + u, z + v, A, B);
   const partition = (u, v, A, B) => w.block(x + u, z + v, A, B, y + 3.65);
   tile(g, flooring, 0, 0.023, 0, 2 * a, 2 * h, 4.6);
   box(g, 0xddd8cd, 0, -0.48, 0, a * 2, 0.99, h * 2);
-  if(dorm) dormFront(w,q,g);
+  if(dorm){q.dormStyle=dormProfile(n);dormFront(w,q,g);}
   frontageWalls(w,g,q,entrance,(u,v,A,B)=>pane(g,u,1.96,v,A,B),dorm);
+  if(teach) publicApproaches(w,g,q);
   if(b.layoutPending) sign(g,'楼名据校方 · 单栋位置和门面待核实',0,2.55,-h+1.7,5.9,.38);
   for(let s of [-1,1]) for(let i=-a;i<=a;i+=4) {
     if([...q.entries,...(q.retailDoors||[])].some(d=>!d.side&&(d.dz??-1)===s&&Math.abs(i-d.at)<d.half+.6) ||
@@ -315,12 +317,16 @@ export function buildHall(w, b) {
     }
   }
   const bottom = teach ? 12 : 4;
-  upperLevels(w,b,g,q,teach,dorm||teach ? red : 0xc7bfae);
+  upperLevels(w,b,g,q,teach,q.dormStyle?.skin??(teach?red:0xc7bfae));
   upperLearning(w,q);
+  academicWalls(w,g,q,b);
+  publicAtrium(w,g,q);
+  academicToilets(w,g,q);
   // The guide specifies floor counts, not measured metres. Keep all estimate windows below the roof.
   const rows = b.floors ? b.floors - (teach ? 3 : 1) : Math.max(1, Math.round((b.h - bottom) / 3.6));
   const pitch = (b.h - bottom) / rows;
-  for (let row = 0; row < rows; row++) {
+  if(dorm) dormWindows(g,q,b);
+  for (let row = 0; !dorm&&row < rows; row++) {
     const j = bottom + row * pitch;
     for (let s of [-1, 1]) {
       box(g, stone, 0, j, s * h, 2 * a + 0.6, 0.38, 0.68);
@@ -333,16 +339,7 @@ export function buildHall(w, b) {
   }
   if(q.office) addOffices(w,q,g);
   else if (dorm) {
-    detail(w, x - 11, y, z, '寝室');
-    for (let s of [-1, 1]) {
-      box(g, 0xe4dcc7, -11 + s * 4.45, 2, 0, 0.14, 4, 8.7);
-      block(-11 + s * 4.45, 0, 0.14, 8.7);
-      box(g, 0xe4dcc7, -11 + s * 2.8, 2, -4.34, 3.24, 4, 0.14);
-      block(-11 + s * 2.8, -4.34, 3.24, 0.14);
-    }
-    box(g, glass, -11, 2, 4.32, 8.9, 4, 0.1);
-    block(-11, 4.32, 8.9, 0.1);
-    sign(g, '样板寝室', -11, 3.32, -4.5, 3, 0.63);
+    furnishedDorm(w,q,g);
   } else if (food) {
     for (let i = 0; i < Math.floor((h * 2 - 5) / 17); i++) {
       const row = z - h + 12 + i * 17;
@@ -352,14 +349,14 @@ export function buildHall(w, b) {
   } else if (h >= 7) {
     const u = teach ? (b.classroomOffset ?? 18) : Math.min(a - 10, 13),
       v = teach ? 0 : Math.min(0, 10 - h);
-    detail(w, x + u, y, z + v, '教室');
+    detail(w, x + u, y, z + v, '教室', 0, n);
     for (let s of [-1, 1]) {
       for (let offset of [-1, 1]) {
         const cz = v + offset * 3.66;
         box(g, stone, u + s * 8.65, 1.86, cz, 0.13, 3.72, 4.58);
         partition(u + s * 8.65, cz, 0.13, 4.58);
       }
-      box(g, glass, u, 2, v + s * 5.9, 17.18, 3.95, 0.08);
+      glaze(g,u,2,v+s*5.9,17.18,3.95,.08,{frame:iron,divisions:5});
       partition(u, v + s * 5.9, 17.18, 0.1);
       sign(g, '多媒体教室   101', u + s * 8.74, 2.97, v, 2.66, 0.45, 'white', '#214f69', (s * Math.PI) / 2);
     }
@@ -373,9 +370,7 @@ export function buildHall(w, b) {
           right = 4.65;
         const edge = s < 0 ? left : right;
           slab(g,q,stone,Math.min(s*a,edge),-10,Math.max(s*a,edge),10,level);
-        for (let k = -a + 1.5; k < a; k += 3)
-          if (!w.linkGap(x + k, z + s * 10)) pane(g, k, level + 1.97, s * 10, 2.99, 0.06);
-        if (!w.linkGap(x + s * a, z)) pane(g, s * a, level + 2, 0, 0.08, 20);
+
       }
       box(g, stone, 1.55, level - 0.13, 6, 6.2, 0.26, 8);
       box(g, stone, 1.55, level - 0.13, -8, 6.2, 0.26, 4);
@@ -404,57 +399,47 @@ export function buildHall(w, b) {
         '#155563',
         dir === 1 ? Math.PI : 0,
       );
-      detail(w, x + (b.classroomOffset ?? 18), y + level, z, '教室');
+      detail(w, x + (b.classroomOffset ?? 18), y + level, z, '教室', 0, n);
     }
   }
   bake(g);
   w.chunks.push([g, x, z, 410]);
 }
-const links = [
-  [-170, 660, -143, 660],
-  [-247, 670, -247, 710],
-  [-100, 670, -100, 714],
-  [-224, 730, -224, 783],
-  [-128, 734, -128, 783],
-];
-export function linkGap(x, z) {
-  return links.some(([a, b, c, d]) => x >= a - 3 && x <= c + 3 && z >= b - 3 && z <= d + 3);
-}
 export function vertical(w) {
-  const bridge = group(w.scene);
-  for (let [a, b, c, d] of links) {
-    let len = c - a + d - b,
-      g = group(bridge, (a + c) / 2, 1, (b + d) / 2, c === a ? Math.PI / 2 : 0);
-    for (let y of [4, 8, 12]) {
-      box(g, stone, 0, y - 0.14, 0, len, 0.28, 5.8);
-      if (y < 12)
-        for (let i = -len / 2 + 3; i < len / 2; i += 6) {
-          box(g, lamp, i, y + 3.65, 0, 2.9, 0.07, 0.16);
-          box(g, iron, i, y + 3.57, 0, 0.1, 0.13, 5.6);
-        }
-      if (y < 12)
-        for (let s of [-1, 1]) {
-          box(g, glass, 0, y + 0.62, s * 2.75, len, 1.24, 0.1);
-          box(g, iron, 0, y + 1.28, s * 2.75, len, 0.08, 0.12);
-          for (let i = -len / 2; i < len / 2; i += 3) box(g, iron, i, y + 2, s * 2.75, 0.09, 4, 0.09);
-        }
-    }
-  }
-  bake(bridge);
-  w.chunks.push([bridge, -180, 720, 370]);
+  academicBridges(w);
   const { floors, step } = librarySpec;
   const g = group(w.scene),
     x = -161,
     z = 79;
-  for (let s of [-1, 1]) {
-    pane(g, x + 25.5 * s, 1.98, 53, 45, 0.1);
-    w.block(x + 25.5 * s, 53, 45, 0.18);
+  // Game estimate: retain the north frontage and make the centre opening distinct
+  // from two smaller side entries. Build wall meshes and colliders from the same cuts.
+  const libDoors=[
+    {name:'北侧西门（示意）',at:-18,half:1.74},
+    {name:'正门',at:0,half:4.35},
+    {name:'北侧东门（示意）',at:18,half:1.74},
+  ];
+  let from=-48;
+  const wallTo=(end)=>{
+    const width=end-from;
+    if(width>.01){
+      const u=x+(from+end)/2;
+      pane(g,u,1.98,53,width,.1);
+      w.block(u,53,width,.18,4.1,-.3);
+    }
+  };
+  for(const d of libDoors){
+    wallTo(d.at-d.half);
+    from=d.at+d.half;
+    const u=x+d.at;
+    entrance(w,g,u,53,'开元图书馆',false,{...d,face:'N'});
+    w.block(u,53,2*d.half,.17,4.4,3.22);
+    if(d.at) w.routes.push({x:u,z:49,name:'图书馆 · '+d.name});
   }
+  wallTo(48);
   w.block(-108, 53, 11, 0.18);
   for (let i = 0; i < floors; i++) pane(g, -108, i * step + 2, 53, 11, 0.09);
   w.block(-79, 83, 2, 8);
   w.routes.push({ x, z: 47, name: '图书馆正门' });
-  entrance(w, g, x, 53, '开元图书馆');
   for (let s of [-1, 1]) {
     box(g, iron, x + s * 7, 1.05, 58, 1.6, 2.1, 0.86);
     sign(g, '自助借还', x + s * 7, 1.6, 57.54, 1.42, 0.55);
@@ -570,6 +555,8 @@ export function floor(w, p, x, z) {
   if (parking) return parking.floor;
   const market=w.marketFloor(p,x,z);
   if(market!=null) return market;
+  const stairs=approachFloor(w,p,x,z);
+  if(stairs!=null) return stairs;
   const q = w.zones.find((q) => q.contains ? q.contains(x, z) : Math.abs(x - q.x) < q.a && Math.abs(z - q.z) < q.b);
   const car=q?.lifts?.find(L=>L.inside({x,z}));
   if(car) return car.y;
@@ -586,9 +573,11 @@ export function floor(w, p, x, z) {
       if (Math.abs(u) < 1.55 && h < 6) return q.y + t;
       if (Math.abs(u - 3.1) < 1.55 && h > 2.5) return q.y + 8 - t;
     }
+    if(q.atrium && Math.abs(u-q.atrium.u)<q.atrium.a && Math.abs(v-q.atrium.v)<q.atrium.b) return q.y;
     return q.y + clamp(Math.floor((h + 1.6) / 4), 0, q.levels-1) * 4;
   }
-  if (linkGap(x, z) && p.y > 3.4) return p.y > 7 ? 9 : 5;
+  const deck=academicBridgeFloor(w,p,x,z);
+  if(deck!=null) return deck;
   let h = w.bridgeHeight(x, z, p.y);
   for (let [u, v, a, b, k] of w.steps) if (Math.abs(u - x) < a && Math.abs(v - z) < b) return h + k;
   return h;

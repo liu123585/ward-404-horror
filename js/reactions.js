@@ -38,13 +38,14 @@ export function target(actors, P, t, kick, w) {
   return best;
 }
 
-function canStand(w,p,x,z,fromY) {
+function canStand(w,p,x,z,fromY,fromX=x,fromZ=z) {
   if(w.solid(x,z,.29,false,fromY) || (w.lake(x,z)!=null && w.deck(x,z)==null)) return false;
   if(Math.abs(z+3.6)<.38 && Math.abs(x)<20) return false;
+  if(w.footTraffic?.(x,z,fromY,.29,null,fromX,fromZ))return false;
   return p.role || Math.abs(w.bridgeHeight(x,z)-fromY)<.65;
 }
 
-export function react(w,a,t,sx,sz,speed,crash,notify) {
+export function react(w,a,t,sx,sz,speed,crash,notify,distance=0) {
   const p=a.owner, q=a.root.position, wasDown=p.down>t;
   if(crash && (wasDown || p.recover>t)) return false;
   const role=roleOf(p), group=crash ? startled : lines[role] || lines.passer;
@@ -55,7 +56,7 @@ export function react(w,a,t,sx,sz,speed,crash,notify) {
   let x=q.x, z=q.z;
   for(let i=.11;i<=force;i+=.11) {
     const u=q.x+sx*i,v=q.z+sz*i;
-    if(!canStand(w,p,u,v,normal.y)) break;
+    if(!canStand(w,p,u,v,normal.y,x,z)) break;
     x=u; z=v;
   }
   p.reaction = { home:normal, x,y:normal.y,z, fromX:q.x,fromZ:q.z, age:t,
@@ -68,8 +69,8 @@ export function react(w,a,t,sx,sz,speed,crash,notify) {
   p.reactionLine=(p.reactionLine || 0)+1;
   notify(p.name+'：'+line,1.85);
   speak(line,p.k ?? 0);
-  cue('impact');
-  tone(wasDown ? 132 : 175,52,0,.14,.17);
+  cue(crash?'personCrash':(wasDown||speed>3)?'kickHit':'impact',
+    (crash?.84:.73)*Math.max(0,1-distance/27)**1.55, crash?Math.min(1.1,.89+speed*.014):1,.08);
   return true;
 }
 
@@ -80,7 +81,7 @@ function walk(w,p,r,x,z,pace,dt) {
   for(let left=Math.min(pace*dt,d); left>.0001; left-=.12) {
     const s=Math.min(left,.12)/Math.max(.001,Math.hypot(x-r.x,z-r.z));
     const a=r.x+(x-r.x)*s,b=r.z+(z-r.z)*s;
-    if(!canStand(w,p,a,b,r.y)) break;
+    if(!canStand(w,p,a,b,r.y,r.x,r.z)) break;
     r.x=a; r.z=b; moved=true;
     if (!p.role) r.y=w.bridgeHeight(a,b)+.051;
   }
@@ -141,6 +142,8 @@ export function reactionPose(w,a,P,t,dt) {
   }
   p.gait=moving?3.6:0;
   root.visible=true;
+  const clear=w.separateFoot?.(x,z,r.y,.29,(u,v)=>canStand(w,p,u,v,r.y,x,z));
+  if(clear){x=clear[0];z=clear[1];r.x=x;r.z=z;}
   root.position.set(x,r.y+lift,z);
   root.rotation.set(0,yaw,down ? Math.min(1.43,(p.down-t)*5.5,(t-p.impact)*7) : 0,'YXZ');
   a.pose(t*12,false,moving,p,t);

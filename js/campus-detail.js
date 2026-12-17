@@ -1,4 +1,4 @@
-import { group, box, cyl, sign, bake } from './kit.js';
+import { group, box, cyl, sign, bake, glaze } from './kit.js';
 import { station } from './venues.js';
 
 const cream=0xf2e5ce, iron=0x38545a, warm=0xab8766, lamp=0xffedbb;
@@ -41,7 +41,7 @@ export function dormFront(w,q,g) {
     // Storefront is part of the facade, not a freestanding duplicate kiosk.
     for(const s of [-1,1]){
       box(shop,col,s*1.95,1.8,0,1.82,3.6,.16);
-      box(shop,glass,s*1.93,1.94,-.101,1.38,1.75,.052);
+      glaze(shop,s*1.93,1.94,-.101,1.38,1.75,.052,{frame:iron,bar:.048});
       box(shop,iron,s*2.39,1.65,2.9,.13,3.3,5.8);
       w.block(cx+s*2.39,cz+2.9,.13,5.8,y+3.42,y-.3);
     }
@@ -54,7 +54,7 @@ export function dormFront(w,q,g) {
     box(shop,lamp,0,3.41,2.83,2.55,.08,.28);
     for(const s of [-1,1]) {
       const leaf=group(shop,s*1.075,0,.082,s*.99);
-      box(leaf,glass,-s*.37,1.4,0,.74,2.61,.042);
+      glaze(leaf,-s*.37,1.4,0,.74,2.61,.042,{frame:iron,bar:.035});
       box(leaf,iron,-s*.73,1.41,-.044,.04,2.63,.072);
       box(leaf,0xc6a166,-s*.67,1.17,-.061,.048,.214,.035);
     }

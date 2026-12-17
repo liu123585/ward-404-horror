@@ -85,6 +85,7 @@ const courses={
   工科:[
     ['机械 · 机械设计','一对外啮合齿轮的转向？','相反','相同'],
     ['计算机 · 数据结构','队列遵循什么顺序？','先进先出','后进先出'],
+    ['物联网 · 传感基础','哪种元件可以感知温度？','热敏电阻','发光二极管'],
     ['电气 · 电路基础','电阻的单位？','欧姆','安培'],
     ['土木 · 工程力学','力的国际单位？','牛顿','焦耳'],
     ['材料 · 材料科学','哪种属于金属材料？','铝合金','陶瓷'],
@@ -111,5 +112,12 @@ const courses={
 export function lessons(n) {
   const subject=/^工科|工程试验/.test(n)?'工科':/^文科/.test(n)?'文科':
     /农医|医学院|动科学院/.test(n)?'农医':/^公教/.test(n)?'公教':null;
-  return subject && {subject,list:courses[subject]};
+  if(!subject) return null;
+  const lead = /^工科2|^工科区/.test(n)?'物联网'
+    : /^工科[36]/.test(n)?'计算机' : /^工科|工程试验/.test(n)?'机械'
+    : n==='文科二号楼'?'法学' : n==='文科一号楼'?'外语'
+    : /农、林、动科学院/.test(n)?'农学' : /农医|医学院/.test(n)?'医学'
+    : /^公教[25]/.test(n)?'大学英语' : /^公教[34]/.test(n)?'大学物理':'高等数学';
+  const list=courses[subject].slice().sort((a,b)=>Number(b[0].startsWith(lead))-Number(a[0].startsWith(lead)));
+  return {subject,list};
 }

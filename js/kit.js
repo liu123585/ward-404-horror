@@ -88,6 +88,58 @@ export function put(g, geo, col, x, y, z, w = 1, h = 1, d = 1) {
   return m;
 }
 export const box = (g, c, x, y, z, w, h, d) => put(g, cube, c, x, y, z, w, h, d);
+// One transparent two-sided surface per panel. A shared sky-gradient texture
+// supplies legible low-cost reflection, while the Phong highlight changes with view.
+let sharedGlass;
+function glassMaterial() {
+  if(sharedGlass)return sharedGlass;
+  const map=canvas(192,192,(c,W,H)=>{
+    const g=c.createLinearGradient(0,0,0,H);
+    g.addColorStop(0,'rgba(137,189,218,.5)');
+    g.addColorStop(.38,'rgba(157,207,222,.25)');
+    g.addColorStop(.8,'rgba(108,170,189,.25)');
+    g.addColorStop(1,'rgba(181,210,219,.4)');
+    c.fillStyle=g;c.fillRect(0,0,W,H);
+    const shine=c.createLinearGradient(W*.15,H*.16,W*.84,H*.7);
+    shine.addColorStop(0,'rgba(222,246,250,0)');
+    shine.addColorStop(.41,'rgba(222,246,250,0)');
+    shine.addColorStop(.45,'rgba(222,246,250,.39)');
+    shine.addColorStop(.515,'rgba(222,246,250,.11)');
+    shine.addColorStop(.57,'rgba(222,246,250,0)');
+    shine.addColorStop(.72,'rgba(222,246,250,0)');
+    shine.addColorStop(.745,'rgba(225,250,252,.26)');
+    shine.addColorStop(.775,'rgba(225,250,252,0)');
+    shine.addColorStop(1,'rgba(225,250,252,0)');
+    c.fillStyle=shine;c.fillRect(0,0,W,H);
+    c.fillStyle='#e4faff41';c.fillRect(0,1,W,2);c.fillRect(1,0,2,H);
+  });
+  map.wrapS=map.wrapT=T.ClampToEdgeWrapping;
+  sharedGlass=new T.MeshPhongMaterial({
+    name:'Window glazing · double-sided',map,transparent:true,opacity:.89,side:T.DoubleSide,
+    depthWrite:false,shininess:114,specular:0x779fad,emissive:0x385664,emissiveIntensity:.13,
+  });
+  sharedGlass.forceSinglePass=true;
+  return sharedGlass;
+}
+export function glaze(g,x,y,z,A,H,B,{frame=0x455861,bar=.062,divisions=1}={}) {
+  const side=A<B, width=side?B:A, d=side?A:B;
+  const p=group(g,x,y,z,side?Math.PI/2:0);
+  const count=Math.max(1,Math.min(28,Math.round(divisions)));
+  const span=width/count, rim=frame===false?0:Math.min(bar,span*.16,H*.14);
+  for(let i=0;i<count;i++){
+    const u=(i+.5)*span-width/2;
+    const m=put(p,flat,glassMaterial(),u,0,0,span-rim,H-rim,1);
+    m.castShadow=false;m.receiveShadow=false;
+  }
+  if(rim){
+    const depth=Math.max(.045,Math.min(d,.14));
+    for(const s of [-1,1])box(p,frame,0,s*(H-rim)/2,0,width,rim,depth);
+    for(let j=0;j<=count;j++)box(p,frame,j*span-width/2+(j===0?rim*.5:j===count?-rim*.5:0),
+      0,0,rim,H,depth);
+  }
+  return p;
+}
+
 export const cyl = (g, c, x, y, z, r, h, n = 16) =>
   put(g, n === 16 ? disk : new T.CylinderGeometry(1, 1, 1, n), c, x, y, z, r, h, r);
 export const orb = (g, c, x, y, z, w, h, d) => put(g, ball, c, x, y, z, w, h, d);

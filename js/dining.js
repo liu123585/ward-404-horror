@@ -1,4 +1,4 @@
-import { T, box, group, bake, sign, put, canvas, cyl, surface } from './kit.js';
+import { T, box, group, bake, sign, put, canvas, cyl, surface, glaze } from './kit.js';
 import { frontageWalls, escalator } from './portals.js';
 import { cabin } from './lifts.js';
 import { station, stairs } from './venues.js';
@@ -318,7 +318,7 @@ export function dining(w, b, entrance) {
   if (!spec) return false;
   const [l, f, r, d] = b.rect, a = (r - l) / 2, h = (d - f) / 2;
   const x = l + a, z = f + h, y = b.level;
-  const q = { x, y, z, n, a, b: h, counters: [] };
+  const q = { x, y, z, n, a, b: h, counters: [], publicDoorSizes: true };
   const jing = n === '菁园餐厅', jia = n === '嘉园餐厅';
   b.h = 12;
   w.zones.push(q);
@@ -326,7 +326,7 @@ export function dining(w, b, entrance) {
   frontageWalls(w,facade,q,entrance,(u,v,A,B)=>{
     const side=A===.2;
     box(facade,spec.color,u,.49,v,side?.35:A,1,side?B:.36);
-    box(facade,glass,u,2.23,v,side?.13:A,2.54,side?B:.11);
+    glaze(facade,u,2.23,v,side?.13:A,2.54,side?B:.11,{frame:0x526870,divisions:Math.max(A,B)/4.25});
   });
   q.tile = new T.MeshPhongMaterial({ map: surface('#eee9e1', 64, 64, 4), shininess: 68, specular: 0x71716a });
   const stairU=jia?a-7.2:-a+3.6, stairV=jia?3:-h+6;
@@ -359,9 +359,9 @@ export function dining(w, b, entrance) {
     for (const s of [-1, 1]) {
       if(i) {
         box(facade,spec.color,0,4*i+.49,s*h,a*2,1,.36);
-        box(facade,glass,0,4*i+2.24,s*h,a*2,2.5,.11);
+        glaze(facade,0,4*i+2.24,s*h,a*2,2.5,.11,{frame:0x526870,divisions:2*a/4.25});
         box(facade,spec.color,s*a,4*i+.48,0,.35,1,h*2);
-        box(facade,glass,s*a,4*i+2.23,0,.13,2.54,h*2);
+        glaze(facade,s*a,4*i+2.23,0,.13,2.54,h*2,{frame:0x526870,divisions:2*h/4.25});
         for(let j=-a;j<=a;j+=4.4) box(facade,cream,j,4*i+2,s*h,.35,4,.44);
         for(let j=-h;j<=h;j+=5.3) box(facade,cream,s*a,4*i+2,j,.43,4,.31);
       }

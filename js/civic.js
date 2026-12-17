@@ -1,4 +1,4 @@
-import { T, box, cyl, sign, bake, group, clamp } from './kit.js';
+import { T, box, cyl, sign, bake, group, clamp, glaze } from './kit.js';
 
 // The source is an almost circular ring (B43). Positions use the guide's
 // compass, not unrotated world -Z. Forecourt dimensions are scene estimates.
@@ -89,7 +89,7 @@ export function conference(w, b, entrance, detail) {
   const { x, z, yaw, door, radius, cut, at, outside, local } = site;
   const y = b.level, n = b.name;
   const g = group(w.scene, x, y, z, yaw);
-  const glass = new T.MeshLambertMaterial({ color: 0x568294, transparent: true, opacity: 0.43, depthWrite: false });
+
   const stone = 0xe2d5be, iron = 0x293d4e, brass = 0xbd9053;
   const angle = (Math.PI * 2 - cut * 2) / 36;
   // One chord of the ring is the door. Never leave an old north-facing wall or collider behind it.
@@ -97,7 +97,7 @@ export function conference(w, b, entrance, detail) {
     const a = cut + (i + 0.5) * angle, width = 2 * radius * Math.sin(angle / 2);
     const d = radius * Math.cos(angle / 2), u = d * Math.sin(a), v = -d * Math.cos(a);
     const bay = group(g, u, 0, v, -a);
-    box(bay, glass, 0, 3.95, 0, width, 7.9, 0.16);
+    glaze(bay,0,3.95,0,width,7.9,.16,{frame:0x536273,divisions:width/4});
     box(bay, brass, width / 2, 4, 0, 0.24, 8, 0.48);
     box(bay, iron, 0, 3.8, 0, width, 0.2, 0.24);
     w.oriented(...at(u, v), yaw - a, width + 0.09, 0.32);
@@ -109,17 +109,28 @@ export function conference(w, b, entrance, detail) {
     if (h < b.h) cyl(g, 0x3c5562, 0, h + 1.95, 0, radius + 0.07, 1.6, 72);
   }
   cyl(g, 0x5b6b75, 0, b.h + 0.55, 0, radius * 0.68, 0.76, 48);
-  entrance(w, g, 0, -door, n);
+  const doors=[{at:-5.18,half:1.14,name:'侧门（游戏示意）'},{at:0,half:3.6,name:'主门'},{at:5.18,half:1.14,name:'侧门（游戏示意）'}];
+  let u0=-7;
+  const panelTo=(end)=>{
+    const span=end-u0;
+    if(span<.01)return;
+    const u=(end+u0)*.5;
+    glaze(g,u,4,-door,span,8,.17,{frame:0x536273,divisions:span/4});
+    w.oriented(...at(u,-door),yaw,span,.20);
+  };
+  for(const d of doors){
+    panelTo(d.at-d.half);
+    entrance(w,g,d.at,-door,n,false,d);
+    glaze(g,d.at,5.69,-door,2*d.half,4.62,.17,{frame:0x536273,divisions:2});
+    u0=d.at+d.half;
+  }
+  panelTo(7);
   for (const s of [-1, 1]) {
-    box(g, glass, 5 * s, 4, -door, 4, 8, 0.17);
-    w.oriented(...at(5 * s, -door), yaw, 4, 0.2);
-    w.oriented(...at(5 * s, 2 - door), yaw, 3, 0.23);
     box(g, brass, 6.7 * s, 3.7, -door - 2, 0.43, 7.4, 0.51);
     w.oriented(...outside(6.7 * s, 2), yaw, 0.43, 0.51);
     box(g, brass, 8 * s, 0.042, -20, 0.13, 0.024, 19);
     w.oriented(...at(10.73 * s, -2.8), yaw, 0.26, 24);
   }
-  box(g, glass, 0, 5.55, -door, 6, 4.9, 0.17);
   box(g, iron, 0, 7.36, -door - 1.34, 17, 0.54, 5.6);
   box(g, iron, 0, 8.56, -door - 1, 14, 2.2, 0.35);
   sign(g, '会 议 中 心', 0, 8.56, -door - 1.2, 12, 2.04, '#ffe1a3', '#293d4e');

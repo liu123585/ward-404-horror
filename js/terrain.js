@@ -58,7 +58,7 @@ export function terrain(w, raw) {
   // The library, lift, gateway and bridge are authored at absolute Y=0.
   // The adjoining conference forecourt may merge into this cluster.
   pads.at(-1).fixed = true;
-  add(0, w.flag.z, 50, 50, 0);
+  add(w.flagRing.x,w.flagRing.z,49,49,0);
   add(0, w.dingZ, 43, 40, 1);
   add(544, 920, 65, 20);
   add(-164,970,6,6); // Pavilion: align the post bases with the local ground.

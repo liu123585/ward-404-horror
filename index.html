@@ -10,7 +10,7 @@
     <link rel="manifest" href="manifest.json" />
     <script>
       // Single release ID for the entry point, relative imports, CSS and runtime assets.
-      const release = '20261217-11d';
+      const release = '20261217-12c';
       const page = new URL(location.href);
       const retry = page.searchParams.get('assetRetry');
       const suffix = '?v=' + release + (retry ? '&retry=' + encodeURIComponent(retry) : '');
@@ -20,8 +20,8 @@
       document.head.append(css);
       const imports = {};
       for (const [dir, names] of Object.entries({
-        js: 'main athletics boarding campus-life campus-detail campus-progress civic courts crossings details dial dining district fleet guide halls inspection kit ' +
-            'landmarks landscape lifts market mission-routes missions parking people perimeter play portals offices reactions services sound streets terrain traffic-flow vehicles venues wardrobe world',
+        js: 'main athletics boarding campus-life campus-detail campus-progress civic courts crossings details dial dining district dormitories fleet guide halls inspection kit ' +
+            'landmarks landscape lifts market mission-routes missions parking people perimeter play portals offices reactions school-layout class-seats services sound streets teaching terrain traffic-flow vehicle-shape vehicles venues wardrobe world',
         vendor: 'BufferGeometryUtils GLTFLoader meshopt_decoder.module SkeletonUtils three.module.min',
       })) {
         for (const name of names.split(' ')) {

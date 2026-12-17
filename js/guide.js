@@ -34,8 +34,10 @@ export function guide(w, points) {
       x + Math.cos((i * Math.PI) / 40) * r,
       z + Math.sin((i * Math.PI) / 40) * r,
     ]);
-  for (const [z,a] of [[w.flag.z,33],[w.dingZ,29]])
-    poly([[-a,z-a],[a,z-a],[a,z+a],[-a,z+a]], '#decebc');
+  const flag=w.flagRing;
+  poly(circle(flag.x,flag.z,flag.inner-0.35),'#d5d7ae');
+  const zD=w.dingZ,aD=29;
+  poly([[-aD,zD-aD],[aD,zD-aD],[aD,zD+aD],[-aD,zD+aD]], '#decebc');
   for (const chain of w.perimeter) poly(chain, '#59725a', 2.8);
   for(const path of w.market.paths) {
     poly(path,'#f2e0c9',8);

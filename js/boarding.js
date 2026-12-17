@@ -1,3 +1,4 @@
+import { boardingSpace } from './vehicle-shape.js';
 import { T, clamp } from './kit.js';
 import { cue, bell } from './sound.js';
 const ease = (x) => {
@@ -12,54 +13,81 @@ export function passengerSide(P, v) {
   return !!v.passengerDoor && (P.x - q.x) * Math.cos(yaw) - (P.z - q.z) * Math.sin(yaw) < -0.16;
 }
 export function startBoarding(P, v, exit, w, passenger = exit ? !!P.passenger : passengerSide(P, v)) {
-  const side = passenger ? -1 : 1;
-  const q = v.root.position,
-    yaw = v.root.rotation.y,
-    c = Math.cos(yaw),
-    s = Math.sin(yaw);
-  const truck = v.kind === 'truck',
-    footX = side * (v.open ? 0.61 : truck ? 1.69 : 1.42),
-    footZ = truck ? 1.72 : v.open ? -0.24 : -0.16;
-  const foot = { x: q.x + c * footX + s * footZ, z: q.z + c * footZ - s * footX };
-  foot.y = w.bridgeHeight(foot.x, foot.z, q.y);
-  if (w.solid(foot.x, foot.z, 0.3, false, foot.y) || Math.abs(foot.y - q.y) > 0.62 ||
-      (w.lake(foot.x,foot.z) != null && w.deck(foot.x,foot.z) == null)) return null;
-  const from = { x: P.x, y: P.y, z: P.z, yaw: P.yaw };
-  // Measure the approach in the selected door’s frame.
-  const localX = side * ((from.x - q.x) * c - (from.z - q.z) * s),
-    localZ = (from.x - q.x) * s + (from.z - q.z) * c;
-  const path = [from];
-  if (!exit && localX < (v.open ? -0.18 : 0.9)) {
-    const end = (localZ + (truck ? 1.7 : 0) > 0 ? 1 : -1) * (v.open ? 1.19 : truck ? 3.2 : 2.68);
-    const corner = (u) => ({ x: q.x + u * c + end * s, z: q.z + end * c - u * s, y: foot.y });
-    if (localX < 0 && Math.abs(localZ) < Math.abs(end)) path.push(corner(-footX));
-    path.push(corner(footX));
-  }
-  path.push(foot);
-  let dist = 0;
-  for (let i = 1; i < path.length; i++) {
-    let p = path[i],
-      a = path[i - 1];
-    p.len = Math.hypot(p.x - a.x, p.z - a.z);
-    dist += p.len;
-  }
-
-  return {
-    v,
-    passenger, side, hinge: passenger ? v.passengerDoor : v.door,
-    exit,
-    from,
-    foot,
-    path,
-    dist,
-    yaw,
-    age: 0,
-    approach: exit ? 0 : Math.max(0.11, dist / 5.6),
-    duration: v.open ? (exit ? 0.55 : 0.445) : 0.82,
-    seat: exit ? 1 : 0,
-    walk: 0,
-    door: 0,
+  const q=v.root.position,yaw=v.root.rotation.y,c=Math.cos(yaw),s=Math.sin(yaw);
+  const truck=v.kind==='truck',gap=boardingSpace(v),side=passenger?-1:1;
+  const from={x:P.x,y:P.y,z:P.z,yaw:P.yaw};
+  const convert=(a,b)=>{
+    const x=q.x+c*a+s*b,z=q.z+c*b-s*a;
+    return {x,z,y:w.bridgeHeight(x,z,q.y)};
   };
+  const walkable=(x,z,y,skip)=>{
+    return !w.solid(x,z,.3,false,y)&&
+      (w.lake(x,z)==null||w.deck(x,z,y)!=null)&&
+      !w.footTraffic?.(x,z,y,.3,skip,x,z,false);
+  };
+  const dist=(a,b)=>Math.hypot(a.x-b.x,a.z-b.z);
+  function clear(a,b,skip) {
+    const n=Math.max(1,Math.ceil(dist(a,b)/.12));
+    let py=a.y;
+    for(let j=1;j<=n;j++){
+      const t=j/n,x=mix(a.x,b.x,t),z=mix(a.z,b.z,t),y=w.bridgeHeight(x,z,q.y);
+      if(Math.abs(y-py)>.34||!walkable(x,z,y,skip))return false;
+      py=y;
+    }
+    return true;
+  }
+  function pathTo(goal) {
+    if(clear(from,goal,null)) return [from,goal];
+    // Visibility graph outside the chassis. Corner segments may run alongside
+    // a parked car, but never diagonally through it or through a neighbouring one.
+    const nodes=[from,goal];
+    for(const a of [-1,1])for(const b of [-1,1]) {
+      const p=convert(a*(gap.side+.064),b*(gap.end+.064));
+      if(walkable(p.x,p.z,p.y,null))nodes.push(p);
+    }
+    const cost=nodes.map((_,i)=>i?Infinity:0),used=new Set(),prev=[];
+    for(let step=0;step<nodes.length;step++){
+      let at=-1;
+      for(let i=0;i<nodes.length;i++)if(!used.has(i)&&(at<0||cost[i]<cost[at]))at=i;
+      if(at<0||!Number.isFinite(cost[at]))return;
+      if(at===1){
+        const list=[goal];
+        while(at!==0){at=prev[at];list.unshift(nodes[at]);}
+        return list;
+      }
+      used.add(at);
+      for(let i=1;i<nodes.length;i++){
+        const d=cost[at]+dist(nodes[at],nodes[i]);
+        if(used.has(i)||d>=cost[i]||!clear(nodes[at],nodes[i],null))continue;
+        cost[i]=d;prev[i]=at;
+      }
+    }
+  }
+  let foot,path,finalSide=side,hinge;
+  const footZ=truck?1.72:v.open?-.24:-.16,footX=Math.max(gap.side,truck?1.69:v.open ? .61:1.42);
+  const candidates=[[side*footX,footZ,side]];
+  if(v.open||exit)candidates.push([-side*footX,footZ,-side]);
+  if(v.open)candidates.push([0,gap.end,side],[0,-gap.end,side]);
+  for(const [x,z,direction] of candidates){
+    const p=convert(x,z);
+    if(!walkable(p.x,p.z,p.y,v)||Math.abs(q.y-p.y)>.62)continue;
+    const center={x:q.x,y:q.y-.055,z:q.z};
+    if(!clear(center,p,v))continue;
+    const route=exit?[from,p]:pathTo(p);
+    if(!route)continue;
+    foot=p;path=route;finalSide=direction;
+    hinge=direction<0?v.passengerDoor:v.door;
+    break;
+  }
+  if(!path)return null;
+  let total=0;
+  for(let i=1;i<path.length;i++) {
+    path[i].len=dist(path[i],path[i-1]);
+    total+=path[i].len;
+  }
+  return {v,passenger,side:finalSide,hinge,exit,from,foot,path,dist:total,yaw,age:0,
+    approach:exit?0:Math.max(.11,total/5.6),duration:v.open?(exit ? .55 : .445):.82,
+    seat:exit?1:0,walk:0,door:0};
 }
 export function advanceBoarding(P, b, dt) {
   const { v, foot, from, yaw, exit, approach, duration } = b,
@@ -76,11 +104,11 @@ export function advanceBoarding(P, b, dt) {
   if (b.hinge) {
     const open = ease(phase / 0.29) * (1 - ease((phase - 0.73) / 0.27));
     if (open > 0.04 && !b.opened) {
-      cue('unlatch');
+      cue('unlatch',.68,1.14);
       b.opened = true;
     }
     if (open < 0.035 && b.opened && !b.closed) {
-      cue('shut');
+      cue('shut',.76,.88);
       b.closed = true;
     }
     b.hinge.rotation.y = -b.side * open * 1.16;

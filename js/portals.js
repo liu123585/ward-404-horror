@@ -12,14 +12,28 @@ export function doorPlan(q) {
     return {name,face,at,half,u,v,x,z,dx,dz,yaw,side};
   };
   const north=make('北门','N'), south=make('南门','S'), east=make('东门','E');
+  const short=(name,face,at)=>({...make(name,face,at,1.82),stair:true});
   const plans={
+    公教1号楼:[make('东主门','E',0,4.15),make('北门（最西）','N',-a+5.8,2.17),make('南小门','S',a-7.8,1.75)],
+    公教2号楼:[make('北主门','N',0,4.1),make('南门 · 中路','S',6,3.06),make('东小门','E',-5.8,1.68)],
+    公教3号楼:[make('东主门','E',0,4.15),short('南楼梯门','S',-19),short('北楼梯门','N',-19)],
+    公教4号楼:[make('北主门','N',0,4.05),make('西小门','W',0,1.72),make('东小门','E',0,1.72),make('南小门','S',-a+9,1.7)],
+    公教5号楼:[make('东主门','E',0,4.2),make('北门 · 中路','N',-30,3.06),south,make('西小门','W',0,1.68)],
+    农医教学楼:[make('北主门','N',0,5.25),make('南东门','E',b*.75,2.74),
+      make('中东门','E',0,3.02),make('南西门','W',b*.74,2.72),
+      {...make('东侧中北开放门框','E',-b*.39,2.32),open:true},
+      {...make('西侧中北开放门框','W',-b*.39,2.32),open:true},
+      make('最北东门','E',-b+4.15,2.03)],
     菁园餐厅:[south,east,north], 嘉园餐厅:[east,south],
     乾园餐厅:[make('西北门','N',-a+10),south,north],
-    文科一号楼:[east,make('西门','W')],
-    文科二号楼:[make('南门东','S',a*.49),make('南门西','S',-a*.49),make('北侧小门','N',0,1.65)],
+    文科一号楼:[make('东主门','E',0,4.35),make('西门','W',0,3.15),make('北小门（游戏）','N',-a*.59,1.72)],
+    文科二号楼:[make('南门东','S',a*.49,4.2),make('南门西','S',-a*.49,4.2),make('北侧小门','N',0,1.85),make('西小门（游戏）','W',0,1.65)],
   };
-  q.entries=plans[n]||[make('入口','N')];
-  q.confirmed=!!plans[n];
+  // A supplied layout is rendered as doors in the game, not asserted as a surveyed corridor.
+  const learned=q.academic&&a>=9&&b>=6.5?[make('北主门（游戏）','N',0,4.05),
+    make('东小门（游戏）','E',0,1.68),make('西小门（游戏）','W',0,1.68)]:null;
+  q.entries=plans[n]||learned||[make('入口','N')];
+  q.confirmed=!!(plans[n]||learned);
   return q.entries;
 }
 
@@ -27,6 +41,9 @@ export function doorPlan(q) {
 export function frontageWalls(w,g,q,entrance,material,dorm=false) {
   const {x,y,z,a,b,n}=q;
   const entries=doorPlan(q);
+  if(q.publicDoorSizes) for(const [i,d] of entries.entries()) {
+    d.half=Math.max(d.half,i===0?4.2:3.25);
+  }
   for (const face of ['N','S','E','W']) {
     const side=face==='E'||face==='W', far=face==='S'||face==='E'?1:-1;
     let start=side?-b:-a;
@@ -35,23 +52,25 @@ export function frontageWalls(w,g,q,entrance,material,dorm=false) {
       const m=(end+start)/2, length=end-start;
       const u=side?far*a:m,v=side?m:far*b, width=side?.2:length,depth=side?length:.2;
       material(u,v,width,depth);
-      w.block(x+u,z+v,width,depth);
+      if(q.academic) w.block(x+u,z+v,width,depth,y+3.68);
+      else w.block(x+u,z+v,width,depth);
     };
     for(const d of [...entries,...(q.retailDoors||[])].filter(t=>t.face===face).sort((s,t)=>s.at-t.at)) {
       wall(d.at-d.half);
       start=d.at+d.half;
-      w.block(d.x,d.z,side?.22:2*d.half,side?2*d.half:.22,y+3.48+100,y+3.48);
+      if(!q.academic) w.block(d.x,d.z,side?.22:2*d.half,side?2*d.half:.22,y+3.48+100,y+3.48);
     }
     wall(side?b:a);
   }
   for (const [i,d] of entries.entries()) {
     const {dx,dz,yaw}=d;
     if (q.confirmed) {
-      const frame=group(w.scene,d.x,y,d.z,yaw);
+      const frame=group(w.scene,d.x,y+(d.stair ? .48 : 0),d.z,yaw);
       entrance(w,frame,0,0,n,false,d);
       w.chunks.push([bake(frame),d.x,d.z,125]);
     } else entrance(w,g,0,-b,n,dorm);
-    const pos={x:d.x+dx*3.5,z:d.z+dz*3.5,yaw};
+    const run=d.stair?4.7:3.5;
+    const pos={x:d.x+dx*run,z:d.z+dz*run,yaw};
     if(!i) w.routes.push({...pos,name:n});
     if(q.confirmed) w.routes.push({...pos,name:n+' · '+d.name});
   }

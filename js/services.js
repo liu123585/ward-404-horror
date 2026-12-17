@@ -5,6 +5,7 @@ import { sports } from './courts.js';
 import { libraryFloors } from './campus-detail.js';
 import { lessons } from './offices.js';
 import { floor } from './halls.js';
+import { closestClassSeat } from './class-seats.js';
 
 function campus(w, staff, places) {
   const access = [], directory = new Map();
@@ -57,11 +58,21 @@ function campus(w, staff, places) {
       continue;
     } else if(n==='体育馆') point(n,x,y,front+5,'体育馆 · 热身训练','gym',3.5);
     const syllabus=lessons(n);
-    if (syllabus && b>=7) {
+    if(q.classrooms?.length) {
+      const room=q.classrooms.find(r=>r.floor===1);
+      if(room){
+        directory.set(n,room.spot);
+        places.push({...room.entry,name:n+' · '+syllabus.subject+'模拟课'});
+        for(const lessonName of syllabus.list.map(a=>a[0])) {
+          const match=q.classrooms.find(r=>r.floor===1&&r.subject===lessonName)??room;
+          places.push({...match.entry,name:n+' · '+lessonName+'（模拟）'});
+        }
+      }
+    } else if (syllabus && b>=7) {
       const teaching = n.startsWith('公教');
-      const u = teaching ? w.buildings.find(o => o.name === n)?.classroomOffset ?? 18 : Math.min(a - 10, 13);
-      const v = teaching ? 0 : Math.min(0, 10 - b);
-      for (let i = 0; i < (teaching ? 3 : 1); i++) {
+      const u = q.lessonAt?.u ?? (teaching ? (w.buildings.find(o => o.name === n)?.classroomOffset ?? 18) : Math.min(a - 10, 13));
+      const v = q.lessonAt?.v ?? (teaching ? 0 : Math.min(0, 10 - b));
+      for (const i of q.lessonFloors ?? (teaching?[0,1,2]:[0])) {
         for (let k = -2; k <= 2; k++) {
           for (const dz of [-3, 0, 2.84]) {
             const lesson = point(n, x + u + k * 3.3, y + 4 * i, z + v + dz,
@@ -70,6 +81,7 @@ function campus(w, staff, places) {
             if (!k && dz === 0 && i === 0) {
               directory.set(n,lesson);
               places.push({...lesson,name:n+' · '+syllabus.subject+'模拟课'});
+              for(const lessonName of syllabus.list.map(a=>a[0])) places.push({...lesson,name:n+' · '+lessonName+'（模拟）'});
             }
           }
         }
@@ -166,16 +178,27 @@ export function services(w, P, staff, api) {
     api.face(s.yaw);
     if(s.kind==='monitor') notify('游戏内校园画面 · 三屏总览，按 E 切换镜头');
     else if(s.kind==='grandstand') notify(s.name+' · E / F 起身');
+    else if(s.kind==='classSeat') notify('教室已就座 · E / F 起身');
     else notify(s.share?'同学：这边空着，坐吧！按 E 聊天或用餐':'已就座，按 E 用餐或起身');
   }
   function stand() {
     if(!P.seat) return;
-    Object.assign(P,standing,{seat:null,channel:0});
+    const s=P.seat;
+    if(s.kind==='classSeat') {
+      // Never restore the player in furniture or a door that has closed since
+      // sitting. Use the marked aisle when the original point isn't clear.
+      const base={x:s.x,y:s.y,z:s.z,yaw:s.yaw};
+      const candidates=[base,standing,...[-.30,.30,-.53,.53].map(v=>({...base,z:base.z+v}))];
+      const exit=candidates.find(p=>p&&!w.solid(p.x,p.z,.31,true,p.y));
+      if(!exit) return notify('过道暂时被挡住，请稍后起身');
+      Object.assign(P,exit,{seat:null,channel:0});
+      api.face(exit.yaw);
+    } else Object.assign(P,standing,{seat:null,channel:0});
     standing=null;
   }
   function seatedMenu() {
     const s=P.seat;
-    if(s.kind==='grandstand') return stand();
+    if(s.kind==='grandstand'||s.kind==='classSeat') return stand();
     if(s.kind==='monitor') {
       P.channel=(P.channel+1)%4;
       return notify(['三屏总览','林荫道','图书馆','大鼎广场'][P.channel]);
@@ -253,6 +276,7 @@ export function services(w, P, staff, api) {
         ]);
       case 'iot':
         return menu(s.code+' 室 · 虚拟信号板',[
+          ['体验物联网课（模拟）',()=>use({...s,kind:'class',syllabus:lessons('工科区（楼号待核实）')})],
           [s.hardware.lit?'熄灭游戏指示灯':'点亮游戏指示灯',()=>{
             s.hardware.lit=!s.hardware.lit; bell(); notify(s.hardware.lit?'模拟信号已点亮':'模拟信号已熄灭');
           }],
@@ -294,6 +318,9 @@ export function services(w, P, staff, api) {
         return notify('已取' + serving.name + '，到餐桌按 E 用餐');
       case 'condiment':
         return notify(serving && !serving.empty ? '已添加调料' : '请先取餐');
+      case 'classSeat':
+        if(serving) return notify('请先把餐盘带回餐厅再就座');
+        return sit(s);
       case 'seat':
         if (pending) return notify('请先到「' + pending.pickup.store.title + '」取餐口按 E');
         if (!serving) return menu('就餐区 · 请先去窗口选餐', [
@@ -408,7 +435,7 @@ export function services(w, P, staff, api) {
     }
   }
   function nearby() {
-    if(P.seat) return {name:P.seat.kind==='monitor'?'切换画面 · F 起身':P.seat.kind==='grandstand'?'E / F 起身':'用餐 / 聊天 · F 起身',enter:seatedMenu};
+    if(P.seat) return {name:P.seat.kind==='monitor'?'切换画面 · F 起身':(P.seat.kind==='grandstand'||P.seat.kind==='classSeat')?'E / F 起身':'用餐 / 聊天 · F 起身',enter:seatedMenu};
     if(P.escalator) return null;
     if (P.ride || P.flying || P.swim || P.board) return null;
     const game = sport.nearby();
@@ -419,6 +446,7 @@ export function services(w, P, staff, api) {
       const d = (P.x - s.x) ** 2 + (P.z - s.z) ** 2;
       if (d < distance && d < s.radius ** 2) { best = s; distance = d; }
     }
+    best=closestClassSeat(w,P,distance)??best;
     if (!best) return null;
     return { name: best.name, enter: () => use(best), station: best };
   }

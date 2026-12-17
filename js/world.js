@@ -9,7 +9,7 @@ import { buildHall, vertical, linkGap } from './halls.js';
 import { district } from './district.js';
 import { T, box, cyl, rod, put, tile, sign, group, bake, canvas, mat, surface, rnd, clamp } from './kit.js';
 import { details } from './details.js';
-import { roads } from './landscape.js';
+import { roads, prepareRoadClearance } from './landscape.js';
 import { gateway, library, plaza, arch } from './landmarks.js';
 
 // Source file lacks CRS/scale metadata. Fit to the two carriageways at road 342.
@@ -120,17 +120,30 @@ export class Campus {
     this.tea = pois.find((p) => p.zone === 'tea');
     this.dingZ = 740;
     this.roads = d.roads.map((r) => ({ ...r, w: r.w * scale, pts: r.pts.map(project) }));
-    // Keep source indices stable for the bridge and verge tables. Replace the
-    // former roundabout and the two roads under the bronze ding before indexing.
-    for (const id of [274,275,277,278,279,299,300,375]) this.roads[id].pts = [];
-    this.roads[76].pts.at(-1)[1] = this.roads[77].pts[0][1] = 428;
-    for (const side of [-1,1]) {
-      const road = this.roads[side < 0 ? 374 : 52];
-      road.pts = [[13*side,428],[40*side,465],[40*side,626],[36*side,666]];
-      this.roads[side < 0 ? 57 : 58].pts = [[36*side,666],[36*side,776]];
-    }
-    this.roads[68].pts.at(-1)[0] = -40;
-    this.roads[276].pts[0][0] = 40;
+    // Preserve the source flag pin. The task specifies an island, but this
+    // radius and the approach geometry are a game layout, not a survey.
+    const {x:fx,z:fz}=this.flag, radius=37, width=10.4;
+    const mouth=(u,side)=>[fx+u,fz+side*Math.sqrt(radius*radius-u*u)];
+    const north=[mouth(-7.85,-1),mouth(7.85,-1)];
+    const south=[mouth(-12,1),mouth(12,1)];
+    const loop=Array.from({length:129},(_,i)=>{
+      const a=i*Math.PI/64;
+      return [fx+radius*Math.sin(a),fz+radius*Math.cos(a)];
+    });
+    this.flagRing={x:fx,z:fz,radius,width,inner:radius-width/2,outer:radius+width/2,north,south,loop};
+    this.roads.push({w:width,pts:loop,flagLoop:true});
+    // Retain source indices and the separate, straight Ding Square roads.
+    for (const id of [274,275,277,278,279,299,300,375]) this.roads[id].pts=[];
+    this.roads[76].pts.at(-1)[1]=428;
+    this.roads[77].pts[0][1]=428;
+    this.roads[76].pts.push([fx-6.8,448],north[0]);
+    this.roads[77].pts.unshift(north[1],[fx+12.5,449]);
+    this.roads[374].pts=[south[0],[-35,547],[-40,556],[-40,626],[-36,666]];
+    this.roads[52].pts=[south[1],[24,554],[40,569],[40,626],[36,666]];
+    for(const side of [-1,1])
+      this.roads[side<0 ? 57 : 58].pts=[[36*side,666],[36*side,776]];
+    this.roads[68].pts[this.roads[68].pts.length-1]=[-39.4,554.8];
+    this.roads[276].pts[0][0]=40;
     this.roads[301].pts.shift();
     this.roads[339].pts.push([-40,625]);
     this.roads[303].pts.unshift([40,622]);
@@ -222,6 +235,7 @@ export class Campus {
     district(this);
     perimeter(this);
     vertical(this);
+    prepareRoadClearance(this);
     await stage(72, '正在铺设道路与林荫绿带…');
     streets(this);
     wayfinding(this);
@@ -247,6 +261,7 @@ export class Campus {
     this.blocks.push([...bounds(pts), pts, null, null, {x,z,c,s,a:width/2,b:depth/2}]);
   }
   onRoad(x, z, r = 0) {
+    if(this.roadClearanceAt?.(x,z))return false;
     return this.segments.some(
       ([a, b, c, d, w]) =>
         x > Math.min(a, c) - w - r &&
@@ -262,20 +277,7 @@ export class Campus {
     if(this.boyuan && !this.visitPass && Math.abs(x-this.boyuan.x)<3.2+r &&
         Math.abs(z-this.boyuan.z+this.boyuan.b)<.27+r) return true;
     if (shaftBlocked(this,x,z,r,y)) return true;
-    if (y > 3.4 && linkGap(x, z)) return false;
-    if (
-      y > 3.4 &&
-      y < 12 &&
-      this.zones.some(
-        (q) =>
-          q.n.startsWith('公教') &&
-          Math.abs(x - q.x) < 3.2 &&
-          Math.abs(z - q.z + 2) < 4 &&
-          Math.abs(x - q.x - 1.55) < 0.1 + r &&
-          y > q.y + 3.7,
-      )
-    )
-      return true;
+    if (this.classDoorBlocked?.(x,z,y,r)) return true;
     if (this.below?.({ x, z, y })) return this.marketBlocked(x,z,r);
 
     if (x < -1030 || x > 900 || z < -303 || z > 1680) return true;
@@ -351,11 +353,11 @@ export class Campus {
     // haust_verification.json: match the campus guide by skywalk topology, not array order.
     // Footprints are estimates. NW/NE pair, west/east wings, then the long south range.
     const sites = [
-      [-213, 660, '公教2号楼', 5], // NW, linked to 1 and 4
-      [-100, 660, '公教1号楼', 5], // NE, linked to 2 and 3
-      [-261, 720, '公教4号楼', 4, 43, -18], // west of courtyard
-      [-90, 724, '公教3号楼', 4], // east of courtyard
-      [-177, 793, '公教5号楼', 5, 53], // south, linked to both wings
+      [-213, 660, '公教2号楼', 6], // NW, linked to 1 and 4
+      [-100, 660, '公教1号楼', 6], // NE, linked to 2 and 3
+      [-261, 720, '公教4号楼', 5, 43, -18], // west of courtyard
+      [-90, 724, '公教3号楼', 5], // east of courtyard
+      [-177, 793, '公教5号楼', 6, 53], // south, linked to both wings
       [452, 788, '工科区（楼号待核实）'], // south of 6; the guide places 2 to its east
     ];
     sites.forEach(([x, z, name, floors, a = 43, classroomOffset = 18]) => {

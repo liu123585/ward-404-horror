@@ -1,5 +1,5 @@
 import { group, box, sign, bake, clamp } from './kit.js';
-import { bell } from './sound.js';
+import { cue } from './sound.js';
 
 // One rule for the library, dining hall and normal halls. Absolute elevations
 // let a low dormitory keep its 4 m lobby without raising its measured roof.
@@ -18,6 +18,7 @@ export function register(w,q,cab,x,z,a,depth,levels) {
     request(i) {
       if(L.target!==L.y || !Number.isFinite(levels[i])) return;
       L.target=levels[i];
+      cue('liftButton',.47,1,.14);
       if(L.y!==L.target || L.open<1) w.running.add(L);
     },
   };
@@ -57,20 +58,25 @@ export function shaftBlocked(w,x,z,r,y) {
 export function moveLifts(w,p,dt) {
   for (const L of w.running) {
     const passenger=L.inside(p) && Math.abs(p.y-L.y)<.47;
+    const audible=passenger || (Math.abs(p.y-L.y)<2.3 && Math.hypot(L.x-p.x,L.z-p.z)<7);
     if(L.y!==L.target) {
       if(passenger && p.z<L.z-L.depth+.56) p.z=Math.min(L.z-L.depth+.56,p.z+dt*2);
+      const was=L.open;
       L.open=Math.max(0,L.open-dt*1.8);
+      if(audible&&was===1&&L.open<1) cue('gateClose',.37,.85,.13);
       if(!L.open) {
+        if(audible&&!L.speed) cue('liftStart',.56,1,.23);
         const delta=L.target-L.y;
         L.speed=Math.min(3.1,Math.sqrt(8*Math.abs(delta)),L.speed+4*dt);
         L.y+=clamp(delta,-dt*L.speed,dt*L.speed);
         if(Math.abs(L.target-L.y)<.001) {
           L.y=L.target;
           L.speed=0;
-          if(Math.hypot(L.x-p.x,L.z-p.z)<10) bell();
+          if(passenger || (Math.abs(p.y-L.y)<2.3 && Math.hypot(L.x-p.x,L.z-p.z)<7)) cue('liftArrive',.61,1,.23);
         }
       }
     } else {
+      if(audible&&!L.open) cue('gateOpen',.38,.91,.14);
       L.open=Math.min(1,L.open+dt*1.9);
       if(L.open===1) w.running.delete(L);
     }
@@ -155,9 +161,9 @@ export function upperLevels(w,b,g,q,teach,skin) {
   const step=(b.h-4)/(count-1);
   const levels=Array.from({length:count},(_,i)=>i ? y+4+step*(i-1) : y);
   q.levels=count; q.step=step;
-  const k=teach ? (b.classroomOffset<0?1:-1) : 1;
-  const primary=cabin(w,q,k*(a-3.1),h-2.25,levels);
-  if(!teach) cabin(w,q,-(a-3.1),h-2.25,levels);
+  const k=teach ? (/^公教[13]/.test(q.n)?1:-1) : 1;
+  const primary=cabin(w,q,q.singleLift?.u??k*(a-3.1),q.singleLift?.v??h-2.25,levels);
+  if(!teach&&!q.singleLift) cabin(w,q,-(a-3.1),h-2.25,levels);
   q.heightAt=p=>{const i=primary.index(p.y);return i===0?4:step;};
   if(!teach) q.floorAt=p=>levels[primary.index(p.y)];
   w.routes.push({name:q.n+' · 电梯',x:primary.x,y,z:primary.z-3.3});
@@ -165,12 +171,14 @@ export function upperLevels(w,b,g,q,teach,skin) {
     const floor=levels[i]-y;
     slab(g,q,pale,-a,-h,a,h,floor);
     for(const s of [-1,1]) {
-      box(g,skin,s*a,floor+step/2,0,.19,step,2*h);
-      box(g,skin,0,floor+step/2,s*h,2*a,step,.15);
+      if(!q.academic) {
+        box(g,skin,s*a,floor+step/2,0,.19,step,2*h);
+        if(!q.dormStyle)box(g,skin,0,floor+step/2,s*h,2*a,step,.15);
+      }
       box(g,0xf8efcb,s*(a-3.1),floor+step-.34,h-6,2.6,.08,.29);
     }
     box(g,0x997951,0,floor+.016,0,2*a-.3,.02,.16);
     sign(g,(i+1)+' F   /   '+q.n,0,floor+1.64,-h+.16,Math.min(a,8),.83,'#ffe5ad','#344955',0);
   }
-  w.block(x,z-h,6,.23,y+b.h,y+3.5);
+  if(!q.academic) w.block(x,z-h,6,.23,y+b.h,y+3.5);
 }

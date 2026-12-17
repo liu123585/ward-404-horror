@@ -3,8 +3,9 @@ import { T, clamp, box, sign, group, bake } from './kit.js';
 import { vehicle, animate, seated, specs } from './vehicles.js';
 import { person } from './people.js';
 import { reactionPose } from './reactions.js';
-import { tone, speak, bell, nearEngine } from './sound.js';
+import { tone, speak, bell, nearEngine, vehicleCrash, brakeSound, hornSound } from './sound.js';
 import { laneLoop, followLimit } from './traffic-flow.js';
+import { findFootCar, separateFoot, carBlockedByFoot, steerPedestrian, rolledBody } from './vehicle-shape.js';
 import { gauge } from './dial.js';
 // Some cached or game-supplied vehicle records predate the steering/energy fields.
 function driveDefaults(v) {
@@ -49,6 +50,9 @@ export function fleet(w, P, models, notify) {
     actors = [], lastContact, lastTick = 0,
     lastHorn = -2;
   const dry = (x, z) => !w.solid(x, z, 0.38) && (w.lake(x, z) == null || w.deck(x, z) != null);
+  w.footTraffic=(...args)=>findFootCar(list,...args);
+  w.separateFoot=(...args)=>separateFoot(list,...args);
+  w.walkByTraffic=(...args)=>steerPedestrian(w,list,...args);
   // EV sheds have one pair of sockets per two metres. Only local player actions
   // can disconnect one; an unplugged bystander's scooter stays unplugged.
   const occupied = new Map();
@@ -312,6 +316,7 @@ export function fleet(w, P, models, notify) {
     }
     const v = current || nearest();
     if (!v) return false;
+    if(v.tip){notify('等车辆停稳，再按 F 扶正');return false;}
     if (!current && (v.kind === 'ev' || v.kind==='moto')) {
       if (v.traffic) {
         notify('车上还有骑手，不能直接上车');
@@ -324,9 +329,12 @@ export function fleet(w, P, models, notify) {
     }
     driveDefaults(v);
     if (current) sync(0, true); // Commit the final braking substep before the driver turns to leave.
+    const oldRoll=v.root.rotation.z,wasFallen=v.fallen;
+    if(wasFallen){v.root.rotation.z=0;v.fallen=false;}
     const b = startBoarding(P, v, !!current, w);
     if (!b) {
-      notify('车门旁没有站立空间');
+      if(wasFallen){v.fallen=true;v.root.rotation.z=oldRoll;}
+      notify(v.open?'旁边空间不足，请绕到车头或车尾':'车门旁没有站立空间，请换一侧');
       return false;
     }
     if (current) park(v); // F can brake and start exiting in the very same substep.
@@ -339,10 +347,11 @@ export function fleet(w, P, models, notify) {
       b.takeover = true;
       v.owner.root.visible = true;
     }
-    if (v.fallen) {
-      v.root.rotation.z = 0;
-      v.root.position.y = w.bridgeHeight(v.root.position.x, v.root.position.z, v.root.position.y) + 0.055;
-      v.fallen = false;
+    if(wasFallen) {
+      if(v.recoverTip&&v.owner)v.owner.root.visible=false;
+      v.recoverTip=null;
+      rightVehicle(v);
+      v.root.position.y=w.bridgeHeight(v.root.position.x,v.root.position.z,v.root.position.y)+.055;
     }
     return true;
   }
@@ -374,29 +383,196 @@ export function fleet(w, P, models, notify) {
       P.board = null;
     }
   }
-  function separation(v, x, z, y, yaw, skip, fromX, fromZ, fromYaw) {
+  function separation(v, x, z, y, yaw, skip, fromX, fromZ, fromYaw, explicitRoll) {
     const c=Math.cos(yaw),s=Math.sin(yaw),shape=hulls[v.kind]||hulls.cycle;
+    const body = explicitRoll!=null || v.tip || v.fallen ? rolledBody(v,explicitRoll) : null;
+    const active=body?[Math.max(.18,body.width),shape[1]]:shape;
+    const shift=body?.shift||0;
     for (const other of list) {
       if(other===v || other===skip || other.flying) continue;
       const q=other.root.position, dy=Math.abs(q.y-y);
       if(dy>(other.kind==='truck'||v.kind==='truck'?1.75:1.3) || Math.abs(q.x-x)>6.5 || Math.abs(q.z-z)>6.5) continue;
       const angle=other.root.rotation.y, k=Math.cos(angle), t=Math.sin(angle), target=hulls[other.kind]||hulls.cycle;
-      const gap=clearance(x,z,c,s,shape,q,k,t,target);
+      const down=other.tip||other.fallen?rolledBody(other):null;
+      const collider=down?[down.width,target[1]]:target;
+      const center=down?{x:q.x+k*down.shift,z:q.z-t*down.shift}:q;
+      const gap=clearance(x+c*shift,z-s*shift,c,s,active,center,k,t,collider);
       if(gap>=.025) continue;
       // Old overlapping spawn slots or a game reset can be driven apart, never deeper.
-      if(fromYaw!=null && gap>clearance(fromX,fromZ,Math.cos(fromYaw),Math.sin(fromYaw),shape,q,k,t,target)+.0001) continue;
+      if(fromYaw!=null){
+        const cc=Math.cos(fromYaw),ss=Math.sin(fromYaw);
+        if(gap>clearance(fromX+cc*shift,fromZ-ss*shift,cc,ss,active,center,k,t,collider)+.0001) continue;
+      }
       return other;
     }
   }
+  const tippingKinds=new Set(['cycle','ev','moto','skate']);
+  const impacts=Array.from({length:4},()=>null);
+  function trafficFooting(v,roll,dir) {
+    const q=v.root.position,yaw=v.root.rotation.y,c=Math.cos(yaw),s=Math.sin(yaw);
+    const {width,shift}=rolledBody(v,roll),depth=hulls[v.kind][1];
+    const y=w.bridgeHeight(q.x,q.z,q.y);
+    const layer=w.parkingAt?.(q.x,q.z,q.y);
+    const inside=(x,z,r=.29)=>{
+      const level=w.bridgeHeight(x,z,q.y);
+      return Math.abs(level-y)<.27&&layer===w.parkingAt?.(x,z,level)&&
+        !w.solid(x,z,r,false,level)&&(w.lake(x,z)==null||w.deck(x,z,level)!=null);
+    };
+    for(const u of [shift-width,shift,shift+width])for(const b of [0,-depth*.81,depth*.81]){
+      const x=q.x+u*c+b*s,z=q.z-u*s+b*c;
+      if(!inside(x,z,.065))return;
+    }
+    if(separation(v,q.x,q.z,q.y,yaw,null,null,null,null,roll))return;
+    if(v!==current&&!v.traffic)return {x:q.x,y,z:q.z};
+    for(const [u,b] of [[dir*(width+Math.abs(shift)+.56),0],[dir*(width+Math.abs(shift)+.62),-.9],
+      [0,-(depth+.8)],[0,depth+.8],[-dir*(width+Math.abs(shift)+.62),0]]){
+      const a=q.x+u*c+b*s,z=q.z-u*s+b*c;
+      if(!inside(a,z)||findFootCar(list,a,z,y,.31,v,a,z,false))continue;
+      return {x:a,z,y:w.bridgeHeight(a,z,q.y),yaw};
+    }
+  }
+  function rightVehicle(v) {
+    v.tip=null;
+    v.fallen=false;
+    v.root.rotation.x=0;
+    v.root.rotation.z=0;
+    v.lean=0;v.steer=0;
+  }
+  function beginTip(v,side) {
+    if(!tippingKinds.has(v.kind)||v.tip||v.fallen||v===P.board?.v)return false;
+    const roll=side*(v.kind==='skate'?1.2:1.40);
+    const safe=trafficFooting(v,roll,side);
+    if(!safe)return false;
+    if(v===current){
+      if(P.passenger||P.board)return false;
+      leave();
+      Object.assign(P,{x:safe.x,z:safe.z,y:safe.y,vy:0,vx:0,vz:0,air:false});
+    }
+    if(v.traffic) {
+      const route=v.traffic;
+      v.traffic=null;
+      v.recoverTip={route,wait:13};
+      const rider=v.owner;
+      if(rider){
+        rider.riding=null;
+        rider.root.position.set(safe.x,safe.y+.055,safe.z);
+        rider.root.rotation.set(0,safe.yaw,0);
+        rider.pose(0,false,false,{},lastTick);
+      }
+    }
+    disconnect(v);
+    resetTrick(v);
+    v.tip={age:0,roll,at:v.root.rotation.z,seconds:.42};
+    return true;
+  }
+  function animateCrash(v,dt) {
+    if(v.tip) {
+      const p=v.tip,u=Math.min(1,(p.age+=dt)/p.seconds);
+      v.root.rotation.z=T.MathUtils.lerp(p.at,p.roll,T.MathUtils.smoothstep(u,0,1));
+      if(u===1){v.fallen=true;v.tip=null;}
+    }
+    if(v.bodyBounce){
+      v.bodyBounce*=Math.exp(-dt*11);
+      if(Math.abs(v.bodyBounce)<.001) v.bodyBounce=0;
+      if(!v.tip&&!v.fallen&&v!==current)v.root.rotation.z=v.bodyBounce;
+    }
+    const pending=v.recoverTip;
+    if(!pending)return;
+    pending.wait-=dt;
+    if(v.owner){const a=v.owner.root;
+      a.visible=!v.traffic&&Math.hypot(P.x-a.position.x,P.z-a.position.z)<48;
+    }
+    if(!v.fallen||v===current||P.board?.v===v||pending.wait>0)return;
+    const p=pending.route.route.sample(pending.route.s),y=w.bridgeHeight(p.x,p.z)+.055;
+    if(Math.hypot(p.x-P.x,p.z-P.z)<4.2||w.solid(p.x,p.z,.52,false,y)||
+       separation(v,p.x,p.z,y,p.yaw,null,null,null,null,0)){
+      pending.wait=1;return;
+    }
+    rightVehicle(v);
+    v.root.position.set(p.x,y,p.z);
+    v.root.rotation.y=p.yaw;
+    v.traffic=pending.route;
+    v.traffic.now=0;
+    v.recoverTip=null;
+    if(v.owner)v.owner.riding=v;
+  }
+  function spark(x,y,z,nx,nz,force,light) {
+    if(Math.hypot(x-P.x,z-P.z)>48)return;
+    const i=impacts.findIndex(p=>!p||!p.group.visible), idx=i<0?0:i;
+    let e=impacts[idx];
+    if(!e){
+      const g=group(scene);
+      const items=Array.from({length:8},(_,j)=>{
+        const m=box(g,j<4?0xffca66:0x988d7a,0,0,0,.055,.042,.16);
+        m.castShadow=false;return m;
+      });
+      e=impacts[idx]={group:g,items,speeds:new Float32Array(24)};
+    }
+    Object.assign(e,{age:0,life:light ? .36:.27});
+    e.group.visible=true;
+    e.group.position.set(x,y,z);
+    for(let j=0;j<e.items.length;j++){
+      const m=e.items[j],spread=j*.78+force*1.3,acc=(1.1+force*3.1)*(j<4?1:.52);
+      m.position.set(0,0,0);
+      e.speeds[j*3]=acc*(Math.sin(spread)*.48+nx*.25);
+      e.speeds[j*3+1]=.85+force*1.85+(j%4)*.23;
+      e.speeds[j*3+2]=acc*(Math.cos(spread)*.48+nz*.25);
+      m.rotation.y=spread;
+      m.scale.set(.038,.037,j<4 ? .155:.11);
+    }
+  }
+  function stepImpacts(dt) {
+    for(const e of impacts)if(e?.group.visible){
+      e.age+=dt;
+      if(e.age>=e.life){e.group.visible=false;continue;}
+      const k=e.age,q=1-k/e.life;
+      e.items.forEach((m,j)=>{
+        const i=j*3;
+        m.position.set(k*e.speeds[i],k*e.speeds[i+1]-k*k*4.8,k*e.speeds[i+2]);
+        m.scale.set(.045*q,.035*q+.004,(j<4 ? .153:.105)*q);
+      });
+    }
+  }
+  function hitVehicles(v,b,px,pz,speed,yaw) {
+    const p=b.root.position, len=Math.max(.001,Math.hypot(p.x-px,p.z-pz));
+    const dx=(p.x-px)/len,dz=(p.z-pz)/len;
+    const bv=b===current&&!P.passenger?P.speed:b.traffic?.now||0,ay=b.root.rotation.y;
+    const closing=(speed*Math.sin(yaw)-bv*Math.sin(ay))*dx+(speed*Math.cos(yaw)-bv*Math.cos(ay))*dz;
+    if(closing<.88||!Number.isFinite(closing))return;
+    const last=v.lastCrash, other=b.lastCrash;
+    if((last?.vehicle===b&&lastTick-last.t<.38)||(other?.vehicle===v&&lastTick-other.t<.38))return;
+    v.lastCrash={vehicle:b,t:lastTick};b.lastCrash={vehicle:v,t:lastTick};
+    const force=clamp((closing-.85)/11,.05,1);
+    const distance=Math.hypot(P.x-(p.x+px)/2,P.z-(p.z+pz)/2)+Math.abs(P.y-p.y)*4;
+    const light=tippingKinds.has(v.kind)||tippingKinds.has(b.kind);
+    vehicleCrash(force,light,distance);
+    const reach=(vehicle,a)=>{
+      const [half,front]=hulls[vehicle.kind]||hulls.cycle, c=Math.cos(a),s=Math.sin(a);
+      return half*Math.abs(dx*c-dz*s)+front*Math.abs(dx*s+dz*c);
+    };
+    const edge=(reach(v,yaw)-reach(b,ay))*.5;
+    spark((p.x+px)*.5+edge*dx,Math.min(p.y,v.root.position.y)+.41,(p.z+pz)*.5+edge*dz,dx,dz,force,light);
+    const direction=Math.sign(-dx*Math.cos(ay)+dz*Math.sin(ay))||1;
+    const attacker=(hulls[v.kind]||hulls.cycle)[2], defender=(hulls[b.kind]||hulls.cycle)[2];
+    const side=Math.sign(dx*Math.cos(yaw)-dz*Math.sin(yaw))||-direction;
+    if(!b.fallen&&!b.tip)b.bodyBounce=-direction*force*.042;
+    if(!v.fallen&&!v.tip)v.bodyBounce=side*force*.035;
+    const tipOther=closing>=4.15&&closing*Math.sqrt(attacker/defender)>=7.8&&beginTip(b,direction);
+    const tipSelf=!tipOther&&closing>=6.3&&closing*Math.sqrt(defender/attacker)>=9&&beginTip(v,side);
+    if(tipOther&&v===current)notify(b.name+'侧倒了 · 停稳后下车，靠近按 F 扶正',1.8);
+    if(tipSelf&&!v.traffic&&distance<3.5)notify(v.name+'已侧倒 · 靠近按 F 扶正',1.8);
+  }
+
   function blockVehicleMove(v,x,z,yaw,speed,previousYaw=v?.root.rotation.y) {
     if(!v) return false;
     const q=v.root.position, ours=v===current && !P.passenger, px=ours?P.x:q.x, pz=ours?P.z:q.z;
     const y=w.bridgeHeight(x,z,q.y)+.055;
     const hit=separation(v,x,z,y,yaw,null,px,pz,previousYaw);
     if(!hit) return false;
+    if(Math.abs(speed)>.8)hitVehicles(v,hit,px,pz,speed,yaw);
     // A firm bump stops the mover; parked props may give a little if the
     // next position has room. Moving NPCs are never forced off their routes.
-    if(!hit.traffic && hit!==current && hit!==P.board?.v && Math.abs(speed)>.9) {
+    if(!v.tip&&!hit.tip&&!hit.fallen&&!hit.traffic && hit!==current && hit!==P.board?.v && Math.abs(speed)>.9) {
       const p=hit.root.position, a=hit.root.rotation.y, shape=hulls[hit.kind]||hulls.cycle;
       const dx=p.x-px,dz=p.z-pz,len=Math.max(.01,Math.hypot(dx,dz));
       const weight=Math.min(1.35,(hulls[v.kind]||hulls.cycle)[2]/shape[2]);
@@ -477,6 +653,11 @@ export function fleet(w, P, models, notify) {
       bike = v.kind === 'cycle',
       ev = v.kind === 'ev', skate = v.kind==='skate', twoWheels = bike || ev || v.kind==='moto' || skate;
     animateTrick(v,dt);
+    const brakingNow=stop||forward*P.speed<-.8;
+    if(brakingNow&&!v.brakeCue&&Math.abs(P.speed)>1.5) {
+      brakeSound(v.kind,Math.abs(P.speed));
+      v.brakeCue=true;
+    } else if(!brakingNow) v.brakeCue=false;
     if (v.charging && (Math.abs(P.speed) > .05 || (forward && !stop))) disconnect(v);
     let speed = fast || bike || skate ? v.max : v.normal;
     if ((ev || v.electricCar) && v.energy <= 0) speed = 1.35;
@@ -530,21 +711,13 @@ export function fleet(w, P, models, notify) {
         v.bank.copy(v.root.position);
         v.bankYaw = P.yaw;
       }
-      v.root.rotation.set(pitch, P.yaw, v.lean, 'YXZ');
+      v.root.rotation.set(pitch, P.yaw, v.lean+(v.bodyBounce||0), 'YXZ');
     }
   }
   function horn(t) {
     if (!current || current.kind==='skate' || P.passenger || t - lastHorn < 0.48) return;
     lastHorn = t;
-    let k = current.kind;
-    if (k === 'cycle') {
-      for (let n of [0, 0.145]) for (let f of [1570, 2490, 3240]) tone(f, f * 0.995, n, 0.39, 0.094);
-    } else if (k === 'ev' || k === 'parcel') for (let n of [0, 0.17]) tone(920, 915, n, 0.137, 0.18);
-    else {
-      let f = k === 'truck' ? 115 : 202;
-      for (let ratio of [1, 1.25, 2, 2.5, 3])
-        tone(f * ratio, f * ratio * 0.984, 0, k === 'truck' ? 0.72 : 0.48, 0.16);
-    }
+    hornSound(current.kind);
     let count = 0;
     for (let a of actors) {
       if (!a.root.visible || !a.owner || a.owner.role || a.owner.reaction || a.owner.down > t) continue;
@@ -604,11 +777,16 @@ export function fleet(w, P, models, notify) {
     if(contact&&v.root.visible&&d>0&&contact(v,q.x,q.z,v.root.rotation.y,state.now,t)) d*=.94;
     const steps=Math.max(1,Math.ceil(d/.155));
     let traveled=0;
+    const onFoot=v!==current&&!P.ride&&!P.flying&&!P.board&&!P.swim;
+    const pedestrians=actors.filter(p=>p.owner&&p.root.visible&&!p.riding&&
+      Math.abs(p.root.position.x-q.x)<6.8&&Math.abs(p.root.position.z-q.z)<6.8);
     for(let i=0;i<steps&&d>0;i++){
       const segment=d/steps,a=route.sample(state.s+traveled+segment,point);
       const y=w.bridgeHeight(a.x,a.z);
       if((w.lake(a.x,a.z)!=null&&w.deck(a.x,a.z)==null)||
           w.solid(a.x,a.z,shape[0],false,y)||
+          (onFoot&&carBlockedByFoot(v,a.x,a.z,y+.055,a.yaw,P))||
+          pedestrians.some(p=>carBlockedByFoot(v,a.x,a.z,y+.055,a.yaw,p.root.position))||
           blockVehicleMove(v,a.x,a.z,a.yaw,state.now)){
         state.now=0;break;
       }
@@ -629,9 +807,11 @@ export function fleet(w, P, models, notify) {
     actors = cast;
     lastContact = contact;
     lastTick = t;
+    stepImpacts(dt);
     let motorDistance=48,motorSpeed=0;
     for (let v of list) {
-      let q = v.root.position;
+      const q = v.root.position;
+      animateCrash(v,dt);
       if (v.traffic && v !== current && P.board?.v !== v) advanceTraffic(v, dt, t, contact);
       const dist = Math.hypot(P.x - q.x, P.z - q.z);
       v.root.visible = v === current || dist < 145;
@@ -663,6 +843,8 @@ export function fleet(w, P, models, notify) {
           T.MathUtils.lerp(v.ownerStart.y, w.bridgeHeight(p.x, p.z) + 0.055, back) +
           0.09 * Math.abs(Math.sin(u * Math.PI * 2));
         a.root.rotation.set(0, turn - u * 1.2, Math.sin(u * Math.PI) * 0.36, 'YXZ');
+        const escape=w.separateFoot(p.x,p.z,p.y-.055,.3,(x,z)=>!w.solid(x,z,.3,false,p.y));
+        if(escape){p.x=escape[0];p.z=escape[1];}
         a.pose(u * Math.PI * 4, false, u < 1, { talk: t + v.stumble, line: 2 }, t);
         v.stumble -= dt;
         a.root.visible = v.stumble > 0;
@@ -673,7 +855,9 @@ export function fleet(w, P, models, notify) {
       el = document.getElementById('board');
     let msg = '';
     if (n) {
-      if (n.traffic && (n.kind==='ev'||n.kind==='moto')) msg = '骑手在车上 · 请选停放车辆';
+      if(n.tip)msg='车辆停止侧倒后可扶正';
+      else if(n.fallen)msg='按 F 扶正并骑行 · '+n.name;
+      else if (n.traffic && (n.kind==='ev'||n.kind==='moto')) msg = '骑手在车上 · 请选停放车辆';
       else if (n.kind === 'ev' && !n.personal && n.charging) msg = '靠近并按 E 拔下充电器';
       else msg = '按 F ' + (n.passengerDoor ? passengerSide(P,n) ? '坐副驾驶' : '坐主驾驶' : '骑行') + ' · ' + n.name;
     }

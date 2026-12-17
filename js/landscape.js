@@ -150,7 +150,139 @@ export function foliage(w, treeSites, lightSites) {
     });
   }
 }
+
+const roadGap=.24;
+const area=(p)=>p.reduce((n,v,i)=>n+v[0]*p[(i+1)%p.length][1]-v[1]*p[(i+1)%p.length][0],0);
+const boxPts=(l,f,r,d)=>[[l,f],[r,f],[r,d],[l,d]];
+const bounds2=p => p.reduce(([l,f,r,d],[x,z])=>[Math.min(l,x),Math.min(f,z),Math.max(r,x),Math.max(d,z)],
+  [Infinity,Infinity,-Infinity,-Infinity]);
+const overlaps=(a,b)=>a[0]<b[2]+1e-5&&a[2]>b[0]-1e-5&&a[1]<b[3]+1e-5&&a[3]>b[1]-1e-5;
+const isIn=(x,z,p)=>p.every(([a,b],i)=>{
+  const [c,d]=p[(i+1)%p.length];
+  return (c-a)*(z-b)-(d-b)*(x-a)>=-1e-7;
+});
+
+// Register only ground-level building volumes. Elevated links are not lots;
+// the roadway below an open connection is deliberately untouched.
+export function prepareRoadClearance(w) {
+  const cells=new Map(), solids=w.roadLots=[], cell=48, key=(a,b)=>a+':'+b;
+  const add=(pts,name)=>{
+    const clean=pts.filter(([x,z],i)=>i===0 || Math.hypot(x-pts[i-1][0],z-pts[i-1][1])>1e-4);
+    if(clean.length>2&&Math.hypot(clean[0][0]-clean.at(-1)[0],clean[0][1]-clean.at(-1)[1])<1e-4)clean.pop();
+    const signed=area(clean);
+    if(clean.length<3||Math.abs(signed)<1e-6)return;
+    const p=signed>0?clean:[...clean].reverse(),rect=bounds2(p);
+    const lot={p,rect,name};solids.push(lot);
+    for(let i=Math.floor(rect[0]/cell);i<=Math.floor(rect[2]/cell);i++)for(let j=Math.floor(rect[1]/cell);j<=Math.floor(rect[3]/cell);j++){
+      const k=key(i,j); if(!cells.has(k))cells.set(k,[]); cells.get(k).push(lot);
+    }
+  };
+  function footprint(points,name) {
+    // The original shells may be concave. Split them into convex triangles
+    // and add a slim apron at their exterior edges, not the whole AABB.
+    const p=points.filter(([x,z],i)=>i===0||Math.hypot(x-points[i-1][0],z-points[i-1][1])>1e-4);
+    if(p.length>2&&Math.hypot(p[0][0]-p.at(-1)[0],p[0][1]-p.at(-1)[1])<1e-4)p.pop();
+    if(p.length<3)return;
+    for(const t of T.ShapeUtils.triangulateShape(p.map(([x,z])=>new T.Vector2(x,z)),[]))add(t.map(i=>p[i]),name);
+    for(let i=0;i<p.length;i++){
+      const [x,z]=p[i],[a,b]=p[(i+1)%p.length],d=Math.hypot(a-x,b-z)||1;
+      const u=roadGap*(b-z)/d,v=roadGap*(x-a)/d;
+      add([[x+u,z+v],[a+u,b+v],[a-u,b-v],[x-u,z-v]],name);
+      add(boxPts(x-roadGap,z-roadGap,x+roadGap,z+roadGap),name);
+    }
+  }
+  const names=new Set();
+  for(const q of w.zones){
+    if(q===w.courts?.court)continue; // uncovered outdoor courts are not buildings
+    names.add(q.n);
+    if(q.n==='会议中心') {
+      const r=q.a+roadGap;
+      add(Array.from({length:54},(_,i)=>{
+        const angle=i*2*Math.PI/54;
+        return [q.x+r*Math.cos(angle),q.z+r*Math.sin(angle)];
+      }),q.n);
+    } else add(boxPts(q.x-q.a-roadGap,q.z-q.b-roadGap,q.x+q.a+roadGap,q.z+q.b+roadGap),q.n);
+  }
+  for(const b of w.buildings){
+    if(names.has(b.name))continue;
+    if(b.name.includes('第一附属医院')) add(boxPts(554-roadGap,1063-roadGap,696+roadGap,1097+roadGap),b.name);
+    else footprint(b.pts,b.name||'未命名建筑');
+  }
+  w.roadClearanceAt=(x,z)=>(cells.get(key(Math.floor(x/cell),Math.floor(z/cell)))??[])
+    .some(({rect,p})=>x>=rect[0]&&x<=rect[2]&&z>=rect[1]&&z<=rect[3]&&isIn(x,z,p));
+  w.roadCandidates=rect=>{
+    const hits=new Set();
+    for(let i=Math.floor(rect[0]/cell);i<=Math.floor(rect[2]/cell);i++)for(let j=Math.floor(rect[1]/cell);j<=Math.floor(rect[3]/cell);j++)
+      for(const lot of cells.get(key(i,j))??[])if(overlaps(rect,lot.rect))hits.add(lot);
+    return [...hits];
+  };
+}
+function trimPlane(w,g,col,x,y,z,width,depth,repeat,angle=0) {
+  const c=Math.cos(angle),s=Math.sin(angle),a=width/2,b=depth/2;
+  const quad=boxPts(-a,-b,a,b).map(([u,v])=>[x+c*u+s*v,z-s*u+c*v]);
+  const lots=w.roadCandidates(bounds2(quad));
+  if(!lots.length) return tile(g,col,x,y,z,width,depth,repeat,angle);
+  let pieces=[quad],wasCut=false;
+  for(const {p,rect} of lots){
+    const next=[];
+    for(const piece of pieces){
+      if(!overlaps(bounds2(piece),rect)){next.push(piece);continue;}
+      let inside=piece;const outside=[];
+      for(let i=0;i<p.length&&inside.length>=3;i++){
+        const [a,b]=p[i],[c,d]=p[(i+1)%p.length];
+        // Vertices are stored as float32; reserve a sub-millimetre buffer so
+        // a long oblique edge cannot round back into its building apron.
+        const buffer=.00025*Math.hypot(c-a,d-b);
+        const evaluate=([x,z])=>(c-a)*(z-b)-(d-b)*(x-a)+buffer;
+        const positive=[],negative=[];
+        for(let j=0;j<inside.length;j++){
+          const v=inside[j],u=inside[(j+1)%inside.length],q=evaluate(v),r=evaluate(u);
+          (q>=0?positive:negative).push(v);
+          if((q>=0)!=(r>=0)){
+            const t=q/(q-r),at=[v[0]+t*(u[0]-v[0]),v[1]+t*(u[1]-v[1])];
+            positive.push(at);negative.push(at);
+          }
+        }
+        if(negative.length>=3&&Math.abs(area(negative))>1e-7)outside.push(negative);
+        inside=positive;
+      }
+      if(inside.length>=3&&Math.abs(area(inside))>1e-6){next.push(...outside);wasCut=true;}
+      else next.push(piece);
+    }
+    pieces=next;
+    if(!pieces.length)break;
+  }
+  if(!wasCut) return tile(g,col,x,y,z,width,depth,repeat,angle);
+  w.croppedRoadSurfaces++;
+  if(!pieces.length)return;
+  const pos=[],uv=[],normals=[];
+  const sq=(a,b)=>(a[0]-b[0])**2+(a[1]-b[1])**2;
+  function vert([a,b]){
+    pos.push(a,y,b);normals.push(0,1,0);
+    const u=(a-x)*c-(b-z)*s,v=(a-x)*s+(b-z)*c;
+    uv.push((u+width/2)/repeat,(depth/2-v)/repeat);
+  }
+  function tri(a,b,c){
+    const p=sq(a,b),q=sq(b,c),r=sq(c,a);
+    if(Math.max(p,q,r)>22.5){
+      if(q>p&&q>=r)return tri(b,c,a);
+      if(r>p&&r>=q)return tri(c,a,b);
+      const m=[(a[0]+b[0])/2,(a[1]+b[1])/2];
+      tri(a,m,c);tri(m,b,c);return;
+    }
+    if(area([a,b,c])>0){vert(a);vert(c);vert(b);}else{vert(a);vert(b);vert(c);}
+  }
+  for(const piece of pieces)for(let j=1;j<piece.length-1;j++)tri(piece[0],piece[j],piece[j+1]);
+  const m=new T.BufferGeometry();
+  for(const [k,v,n] of [['position',pos,3],['normal',normals,3],['uv',uv,2]])
+    m.setAttribute(k,new T.Float32BufferAttribute(v,n));
+  const out=put(g,m,col,0,0,0);
+  out.castShadow=false;
+  return out;
+}
+
 export function roads(w) {
+  w.croppedRoadSurfaces=0;
   // Keep coincident junctions in the same depth order from a high FLY view.
   const asphalt = new T.MeshLambertMaterial({map:surface('#626873',0,0,34),
       polygonOffset:true,polygonOffsetUnits:-1,polygonOffsetFactor:-.2}),
@@ -202,7 +334,12 @@ export function roads(w) {
   // other deliberate scene plants; remove the random meadow/bank rows.
   const treesNear = new Map(), gap = 10.5;
   function streetTree(x,z) {
-    if (!w.onRoad(x,z,4.5) || w.buildings.some(({rect}) => rect &&
+    const ring=w.flagRing;
+    // Test against every roadway, not just the segment that proposed the
+    // tree. At crossings a verge of one road can lie in the other lane.
+    if (!w.onRoad(x,z,4.5) || w.onRoad(x,z,2.83) ||
+      Math.hypot(x-ring.x,z-ring.z)<ring.outer+12 ||
+      w.buildings.some(({rect}) => rect &&
       x>rect[0]-6 && x<rect[2]+6 && z>rect[1]-6 && z<rect[3]+6)) return;
     const i=Math.floor(x/gap),j=Math.floor(z/gap),key=(a,b)=>a+':'+b;
     for(let u=i-1;u<=i+1;u++)for(let v=j-1;v<=j+1;v++)
@@ -215,11 +352,11 @@ export function roads(w) {
     w.block(x,z,.46,.46,y+8,y-.25);
   }
   for(const s of [-1,1])for(let z=39;z<230;z+=23){
-    const x=s*19.25;
+    const x=s*20.38;
     if(canPlant(x,z,true)) streetTree(x,z);
   }
   for (const r of w.roads) {
-    if (r.guideOnly) continue;
+    if (r.guideOnly || r.flagLoop) continue;
     let next = 3,
       dist = 0;
     for (let j = 1; j < r.pts.length; j++) {
@@ -243,16 +380,19 @@ export function roads(w) {
         width = r.w,
         main = width >= 7,
         g = chunk(x, z);
-      tile(g, walk, x, 0.012, z, width + (main ? 5.1 : 0.92), L + width * 0.78, 3, angle);
+      trimPlane(w,g,walk,x,.012,z,width+(main?5.1:.92),L+width*.78,3,angle);
       if (!main) continue;
-      tile(g, asphalt, x, 0.026, z, width, L + width * 0.67, 4, angle);
+      trimPlane(w,g,asphalt,x,.026,z,width,L+width*.67,4,angle);
       for (let s of [-1, 1]) {
         const offset = s * (width / 2 - 0.21);
-        tile(g, 0xf4eee0, x + offset * nx, 0.047, z + offset * nz, 0.105, L, 1, angle);
+        trimPlane(w,g,0xf4eee0,x+offset*nx,.047,z+offset*nz,.105,L,1,angle);
       }
       for (let k = 3; k < L - 2; k += 7) {
         const px = ax + (k * dx) / L, pz = az + (k * dz) / L;
-        if (!w.inApproach(px,pz)) marks.push([px,pz,angle]);
+        const hx=1.55*Math.abs(dx/L)+.072*Math.abs(nx);
+        const hz=1.55*Math.abs(dz/L)+.072*Math.abs(nz);
+        if(!w.inApproach(px,pz)&&!w.roadCandidates([px-hx,pz-hz,px+hx,pz+hz]).length)
+          marks.push([px,pz,angle]);
       }
       // Wider gaps on paths, with original boulevards keeping an avenue of trees.
       const spacing=width>=11?17.2:21.5;
@@ -268,9 +408,11 @@ export function roads(w) {
             (Math.abs(tx) < 22 && tz < 45)
           )
             continue;
-          if (canPlant(tx, tz)) {
-            if (dist % 4 === 0) lights.push([tx, tz, angle + (s > 0 ? Math.PI : 0)]);
-            else if (dist % 2 === 1) streetTree(tx,tz);
+          if(dist%4===0) {
+            if(canPlant(tx,tz)) lights.push([tx,tz,angle+(s>0?Math.PI:0)]);
+          } else if(dist%2===1) {
+            const vx=tx+1.08*s*nx, vz=tz+1.08*s*nz;
+            if(canPlant(vx,vz)) streetTree(vx,vz);
           }
         }
       }
@@ -319,6 +461,7 @@ export function roads(w) {
     const [x, z] = key.split(':').map(Number);
     bake(g);
     w.drape(g);
+    for(const m of g.children)if(m.material===asphalt||m.material===walk)m.userData.groundRoad=true;
     w.chunks.push([g, x * 165, z * 165, 435]);
   }
   const proto = new T.Group();

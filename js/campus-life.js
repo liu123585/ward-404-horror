@@ -225,9 +225,12 @@ export function campusLife(w, P, models, notify) {
     }
     for (const a of live) {
       if (reactionPose(w,a,P,time,dt)) continue;
-      const p = a.owner, angle = (p.talk > time ? Math.atan2(P.x - p.x, P.z - p.z) : p.yaw) - a.root.rotation.y;
+      const p=a.owner;
+      const pos=w.walkByTraffic?.(a,p,p.x,p.z,p.y,dt,{anchor:true});
+      if(pos)a.root.position.set(pos.x,p.y+.055,pos.z);
+      const angle=(p.talk>time?Math.atan2(P.x-a.root.position.x,P.z-a.root.position.z):p.yaw)-a.root.rotation.y;
       a.root.rotation.y += Math.atan2(Math.sin(angle), Math.cos(angle)) * (1 - Math.exp(-dt * 7));
-      a.pose(0, false, false, p, time);
+      a.pose(time*5.2,false,!!pos?.moved,p,time);
     }
     return live;
   }
