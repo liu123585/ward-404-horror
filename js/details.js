@@ -82,21 +82,22 @@ export function details(w) {
     sign(frame, text, x, 2.47, z - 0.08, 3.82, 0.73, '#fff', '#105956');
     sign(frame, '河南科技大学', x, 1.82, z - 0.08, 3.06, 0.48, '#fff', '#105956');
   }
-  for (let [x, z, a = 0, k = 1] of plants)
-    w.steps.push([
-      x,
-      z,
-      k * (0.9 + 2.4 * Math.abs(Math.cos(a))),
-      k * (0.9 + 2.4 * Math.abs(Math.sin(a))),
-      0.95 * k,
-    ]);
   for (let pt of [...plants, ...rests]) pt[4] = w.land(pt[0], pt[1]);
   const proto = planter();
   for (let j = -1; j < 7; j++) {
-    let g = group(w.scene);
-    let points = plants.filter((p) => Math.floor(p[1] / 100) === j);
-    if (points.length) instances(g, proto, points);
-    w.chunks.push([g, 0, 50 + 100 * j, 195]);
+    const points = plants.filter((p) => Math.floor(p[1] / 100) === j);
+    if (!points.length) continue;
+    const g = group(w.scene);
+    instances(g, proto, points);
+    // Collide only with instantiated planters. Keep the entire row visible
+    // when approaching either end, including rows west of the central road.
+    const xs = points.map(([x]) => x), left = Math.min(...xs), right = Math.max(...xs);
+    w.chunks.push([g, (left + right) / 2, 50 + 100 * j, 195 + (right - left) / 2]);
+    for (const [x, z, a = 0, k = 1] of points)
+      w.steps.push([
+        x, z, k * (0.9 + 2.4 * Math.abs(Math.cos(a))),
+        k * (0.9 + 2.4 * Math.abs(Math.sin(a))), 0.95 * k,
+      ]);
   }
   instances(w.scene, bench(), rests);
   bake(frame);

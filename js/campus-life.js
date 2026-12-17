@@ -6,11 +6,13 @@ import { speak } from './sound.js';
 
 // Keep the gameplay transform (including the current vehicle) when changing a rig.
 export function dressingRoom(scene, models, renderer) {
-  const key = 'kaiyuan.look.v1', cache = new Map();
+  const key = 'kaiyuan.look.v2', cache = new Map();
   let current;
   let chosen = 0;
   try {
-    const n = Number(localStorage.getItem(key));
+    // v1 stored four outfits per character. Never turn an old female save into a male one.
+    const old = Number(localStorage.getItem('kaiyuan.look.v1'));
+    const n = Number(localStorage.getItem(key) ?? (old >= 4 ? 2 + old % 2 : old % 2));
     if (Number.isInteger(n) && n >= 0 && n < outfits.length * 2) chosen = n;
   } catch {}
   function select(n) {
@@ -36,13 +38,21 @@ export function dressingRoom(scene, models, renderer) {
   studio.add(keyLight, new T.HemisphereLight(0xffffff, 0xe4edff, 1.96));
   lens.position.set(0, 1.13, 3.58);
   lens.lookAt(0, 0.91, 0);
+  // Draw the thumbnails off-screen. Resizing the game canvas would erase its paused frame.
+  let target;
+  const portraits = new Map();
   function preview(canvas) {
+    if (portraits.has(chosen)) {
+      canvas.getContext('2d').putImageData(portraits.get(chosen), 0, 0);
+      return;
+    }
+    const width = canvas.width / 2, height = canvas.height, stride = width * 4;
+    target ??= new T.WebGLRenderTarget(width, height, { colorSpace: T.SRGBColorSpace });
+    const previous = renderer.getRenderTarget(), pixels = new Uint8Array(stride * height);
+    const image = new ImageData(canvas.width, height);
     const a = current.root, pos = a.position.clone(), rot = a.quaternion.clone(), visible = a.visible;
-    const oldSize = renderer.getSize(new T.Vector2()), ratio = renderer.getPixelRatio();
-    const ctx = canvas.getContext('2d');
     try {
-      renderer.setPixelRatio(1);
-      renderer.setSize(222, 300, false);
+      renderer.setRenderTarget(target);
       studio.add(a);
       a.visible = true;
       a.position.set(0, 0, 0);
@@ -51,15 +61,20 @@ export function dressingRoom(scene, models, renderer) {
       for (let i = 0; i < 2; i++) {
         a.rotation.y = i ? Math.PI - 0.46 : 0.23;
         renderer.render(studio, lens);
-        ctx.drawImage(renderer.domElement, i * 222, 0);
+        renderer.readRenderTargetPixels(target, 0, 0, width, height, pixels);
+        for (let y = 0; y < height; y++) {
+          const from = (height - 1 - y) * stride;
+          image.data.set(pixels.subarray(from, from + stride), (2 * y + i) * stride);
+        }
       }
+      portraits.set(chosen, image);
+      canvas.getContext('2d').putImageData(image, 0, 0);
     } finally {
+      renderer.setRenderTarget(previous);
       scene.add(a);
       a.visible = visible;
       a.position.copy(pos);
       a.quaternion.copy(rot);
-      renderer.setPixelRatio(ratio);
-      renderer.setSize(oldSize.x, oldSize.y, false);
     }
   }
   function menu(parent, onChange) {
@@ -68,7 +83,9 @@ export function dressingRoom(scene, models, renderer) {
     photo.height = 300;
     photo.style.cssText = 'height:min(22vh,165px);border-radius:16px;max-width:90%;';
     const row = document.createElement('div');
-    row.style.cssText = 'display:grid;grid-template-columns:1fr 1fr;gap:6px;flex-basis:100%;';
+    row.className = 'wardrobe';
+    row.setAttribute('role', 'group');
+    row.setAttribute('aria-label', '人物与套装');
     parent.append(photo, row);
     const buttons = ['帅气男主', '靓丽女主', ...outfits].map((name, i) => {
       const b = document.createElement('button');
@@ -76,7 +93,7 @@ export function dressingRoom(scene, models, renderer) {
       b.onclick = () => {
         const index = i < 2 ? i * outfits.length + current.look.outfit :
           i - 2 + Number(current.look.female) * outfits.length;
-        onChange(select(index));
+        select(index);
         try { localStorage.setItem(key, String(index)); } catch {}
         update();
       };
@@ -87,10 +104,9 @@ export function dressingRoom(scene, models, renderer) {
       buttons.forEach((b, i) => {
         const pressed = i < 2 ? +current.look.female === i : i - 2 === current.look.outfit;
         b.setAttribute('aria-pressed', String(pressed));
-        b.style.background = pressed ? '#1d5fa7' : '';
-        b.style.color = pressed ? '#fff' : '';
       });
       preview(photo);
+      onChange(current);
     }
     update();
   }

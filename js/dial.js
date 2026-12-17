@@ -26,21 +26,20 @@ export function gauge(v, speed, t) {
   const km = Math.abs(speed) * 3.6,
     bike = v.kind === 'cycle',
     ev = v.kind === 'ev',
-    energy = bike || ev,
     low = ev && v.energy < 20,
-    boost = v.boost || v.charging;
+    charging = ev && v.charging;
   const key = [
     v.name,
     km.toFixed(1),
     Math.floor(v.energy),
-    boost,
-    boost ? Math.floor(t * 45) : 0,
+    charging,
+    charging ? Math.floor(t * 45) : 0,
     speed < 0,
   ].join();
   if (key === last) return;
   last = key;
   const accent = '#71e4ff',
-    power = low ? '#ff5e55' : ev ? '#5ff5a4' : '#ffdd62',
+    power = low ? '#ff5e55' : '#5ff5a4',
     n = Math.min(1, km / 80);
   c.save();
   c.clearRect(0, 0, 512, 512);
@@ -86,20 +85,20 @@ export function gauge(v, speed, t) {
   text(speed < -0.05 ? 'R  倒车' : v.name, -66, 23, '#d5eef1');
   text(Math.round(km), 28, 102, 'white');
   text('km/h', 64, 25, accent);
-  if (energy) {
+  if (ev) {
     arc(126, 1, 8, '#40505b');
     if (v.energy > 0) {
       c.shadowBlur = 13;
       c.shadowColor = power;
       arc(126, v.energy / 100, 8, power);
-      if (boost) {
+      if (charging) {
         let a = ((t % 1) * v.energy) / 100;
         arc(126, Math.min(a + 0.09, v.energy / 100), 8, 'white', a);
       }
       c.shadowBlur = 0;
     }
     text(
-      (bike ? (v.boost ? '猛蹬' : '体力') : v.charging ? '充电中' : '电量') +
+      (charging ? '充电中' : '电量') +
         ' ' +
         Math.floor(v.energy) +
         '%',

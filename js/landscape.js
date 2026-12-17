@@ -1,11 +1,11 @@
-import { T, TAU, box, cyl, rod, tile, put, group, bake, canvas, surface, instances, rnd } from './kit.js';
+import { T, TAU, box, cyl, rod, tile, put, group, bake, canvas, surface, instances, rnd, asset } from './kit.js';
 const loader = new T.TextureLoader(),
   pending = [];
 function tex(name) {
   let texture;
   pending.push(
     new Promise((resolve, reject) => {
-      texture = loader.load('./assets/textures/' + name + '.jpg', resolve, undefined, reject);
+      texture = loader.load(asset('./assets/textures/' + name + '.jpg'), resolve, undefined, reject);
     }),
   );
   return texture;

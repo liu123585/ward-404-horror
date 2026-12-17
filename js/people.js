@@ -1,6 +1,6 @@
 import { reactionPose } from './reactions.js';
 import { fitLook } from './wardrobe.js';
-import { T, TAU, cyl, rod, orb, group, put, tile, shadow, bake, clamp } from './kit.js';
+import { T, group, tile, shadow, clamp, asset } from './kit.js';
 import { GLTFLoader } from '../vendor/GLTFLoader.js';
 import { MeshoptDecoder } from '../vendor/meshopt_decoder.module.js';
 import { clone } from '../vendor/SkeletonUtils.js';
@@ -8,7 +8,7 @@ const loader = new GLTFLoader().setMeshoptDecoder(MeshoptDecoder);
 export async function cast(onLoad = () => {}) {
   return Promise.all(
     ['li', 'zhang', 'zhao', 'chen'].map(async (key, index) => {
-      const model = (await loader.loadAsync('./assets/models/npc/npc_' + key + '.glb')).scene;
+      const model = (await loader.loadAsync(asset('./assets/models/npc/npc_' + key + '.glb'))).scene;
       // Fleet riders also get campus dress, without changing the boarding or vehicle code.
       model.userData.student = { female: index % 2 === 1, outfit: index };
       model.traverse((o) => {
@@ -87,26 +87,6 @@ export function person(parent, model, height = 1.76, look = model.userData.stude
     ankle: joint(s, 'Foot', 'ToeBase'),
   }));
   const carry = look && fitLook(body, height, look);
-  const helmet = group(root, 0, 1.538, 0.047);
-  put(
-    helmet,
-    new T.SphereGeometry(1, 32, 16, 0, TAU, 0, Math.PI * 0.61),
-    0xffda49,
-    0,
-    0,
-    0,
-    0.129,
-    0.155,
-    0.164,
-  );
-  cyl(helmet, 0x232f33, 0, -0.052, 0, 0.121, 0.022, 32).scale.z = 0.155;
-  orb(helmet, 0x253644, 0, 0.001, 0.134, 0.125, 0.014, 0.078);
-  for (let f of [-1, 1]) {
-    rod(helmet, 0x21343a, [f * 0.104, -0.044, 0.014], [f * 0.07, -0.134, 0.042], 0.01);
-    orb(helmet, 0x233043, f * 0.04, 0.101, -0.101, 0.012, 0.011, 0.039);
-  }
-  bake(helmet);
-  if (look) helmet.scale.setScalar(1.12 * height / 1.76);
   const shade = tile(root, shadow, 0, 0.025, 0, 1.06, 0.78, 1);
   shade.geometry.attributes.uv.copy(new T.PlaneGeometry().attributes.uv);
   const head = body.getObjectByName('Head'),
@@ -137,7 +117,6 @@ export function person(parent, model, height = 1.76, look = model.userData.stude
       0.108 * swim;
     if (vehicle) {
       body.position.y += (vehicle.kind === 'cycle' ? -0.047 : -0.128) * (b?.seat ?? 1);
-      helmet.position.y = (look ? height * .95 : 1.651) + body.position.y - bindY;
     }
     if (head) {
       head.quaternion.copy(neck);
@@ -293,7 +272,6 @@ export function person(parent, model, height = 1.76, look = model.userData.stude
       l.ankle(0, -0.43, 1);
     }
     carry?.(root);
-    helmet.visible = ride && !!vehicle?.open;
     shade.visible = !ride && !act.swim && !act.air;
   }
   pose();

@@ -1,3 +1,4 @@
+import { asset } from './kit.js';
 // All cues are generated on-device after a user gesture.
 let ctx,
   bus,
@@ -13,6 +14,7 @@ export function enable() {
     return;
   }
   ctx = new AudioContext();
+  if (ctx.state === 'suspended') ctx.resume().catch(() => {});
   bus = ctx.createGain();
   bus.gain.value = 0.44;
   bus.connect(ctx.destination);
@@ -69,63 +71,67 @@ export function travel(active, ride, distance, speed) {
   }
 }
 
-let serial = 0;
-let voiceMap = null;
-let voicePromise = null;
-let currentVoice = null;
+let serial = 0, manifest, currentVoice, utterance;
 const audioCache = new Map();
-
 function loadVoices() {
-  if (voiceMap) return Promise.resolve(voiceMap);
-  if (!voicePromise) {
-    voicePromise = fetch('./assets/audio/npc/voices.json')
-      .then((r) => (r.ok ? r.json() : {}))
-      .then((m) => (voiceMap = m || {}))
-      .catch(() => (voiceMap = {}));
-  }
-  return voicePromise;
+  return manifest ??= fetch(asset('./assets/audio/npc/voices.json'))
+    .then((r) => {
+      if (!r.ok) throw Error('NPC voices ' + r.status);
+      return r.json();
+    })
+    .catch(() => { manifest = null; return {}; });
 }
 loadVoices();
 
-export function speak(text, k = 0) {
+// Decode into the same gesture-unlocked audio context as the other game sounds.
+function recording(url) {
+  if (!audioCache.has(url)) {
+    audioCache.set(url, fetch(asset(url)).then(async (r) => {
+      if (!r.ok) throw Error(url);
+      return ctx.decodeAudioData(await r.arrayBuffer());
+    }).catch((err) => { audioCache.delete(url); throw err; }));
+  }
+  return audioCache.get(url);
+}
+
+export async function speak(text, k = 0) {
+  if (!text) return;
   const id = ++serial;
   if (currentVoice) {
-    try {
-      currentVoice.pause();
-      currentVoice.currentTime = 0;
-    } catch {}
+    currentVoice.stop();
     currentVoice = null;
   }
-  function backup() {
-    if (serial !== id) return;
-    for (let i = 0; i < 6; i++) {
-      let f = 220 + (k % 4) * 42 + [0, 50, 82, 30, 0][i % 5];
-      tone(f, f * 0.92, i * 0.085, 0.095, 0.075);
-    }
+  if (utterance) {
+    window.speechSynthesis.cancel();
+    utterance = null;
   }
-  loadVoices().then((map) => {
-    if (serial !== id) return;
-    const url = map && map[text];
-    if (!url) {
-      backup();
+  try {
+    const url = (await loadVoices())[text];
+    if (id !== serial) return;
+    if (url && ctx) {
+      if (ctx.state === 'suspended') await ctx.resume();
+      const buffer = await recording(url);
+      if (id !== serial) return;
+      const voice = ctx.createBufferSource();
+      voice.buffer = buffer;
+      voice.connect(ctx.destination);
+      voice.onended = () => { if (currentVoice === voice) currentVoice = null; };
+      voice.start();
+      currentVoice = voice;
       return;
     }
-    try {
-      let a = audioCache.get(url);
-      if (!a) {
-        a = new Audio(url);
-        a.preload = 'auto';
-        audioCache.set(url, a);
-      }
-      a.currentTime = 0;
-      a.volume = 0.92;
-      currentVoice = a;
-      const p = a.play();
-      if (p && p.catch) p.catch(() => backup());
-    } catch {
-      backup();
-    }
-  });
+  } catch (err) {
+    console.warn('NPC 录音不可用，改用中文朗读', err);
+  }
+  // Unrecorded dialogue and unavailable files should still speak, not beep.
+  if (id !== serial || !window.speechSynthesis || !window.SpeechSynthesisUtterance) return;
+  const synth = window.speechSynthesis, line = new SpeechSynthesisUtterance(text);
+  line.lang = 'zh-CN';
+  const local = synth.getVoices().filter(v => v.localService && /^zh[-_]CN/i.test(v.lang));
+  if (local.length) line.voice = local[k % local.length];
+  line.onend = line.onerror = () => { if (utterance === line) utterance = null; };
+  utterance = line;
+  synth.speak(line);
 }
 
 // Short filtered noise transients, mixed through the existing game bus.

@@ -962,6 +962,41 @@ article h2 {
   border-color: var(--ui-sky);
   color: var(--ui-primary);
 }
+#panel[data-kind="pause"] {
+  background: rgba(9, 17, 24, .22);
+  backdrop-filter: blur(1px);
+  -webkit-backdrop-filter: blur(1px);
+}
+#options .wardrobe {
+  flex-basis: 100%;
+  display: grid;
+  grid-template-columns: repeat(2, 1fr);
+  gap: 8px;
+}
+#options .wardrobe button[aria-pressed="true"] {
+  background: #1d5fa7;
+  color: white;
+}
+#options nav {
+  flex-basis: 100%;
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  border-top: 1px solid var(--ui-border);
+  margin-top: 6px;
+  padding-top: 6px;
+}
+#options nav button {
+  border: none;
+  background: transparent;
+  padding: 8px;
+  color: var(--ui-muted);
+  font-size: 12px;
+}
+#options nav button:hover, #options nav button:focus-visible {
+  color: var(--ui-primary);
+  text-decoration: underline;
+}
 #places .shopResult {
   background: #f8fafc;
   color: var(--ui-ink);

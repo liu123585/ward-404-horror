@@ -146,7 +146,7 @@ export function activity(w, P, models, notify) {
     if (w.below(P) && !w.entry(x, z) && !w.arcade(x, z, r)) return false;
     if (w.solid(x, z, r, false, P.y)) return false;
     if (w.lift.inside(P) && w.lift.target !== w.lift.y && !w.lift.inside({ x, z })) return false;
-    if (w.ramp(P.x, P.z) < -3.8 && !w.ramp(x, z)) return false;
+    if (w.ramp(P.x, P.z, P.y) < -3.8 && !w.ramp(x, z, P.y)) return false;
     if (
       w.linkGap(P.x, P.z) &&
       P.y > 3.5 &&
@@ -270,16 +270,18 @@ export function activity(w, P, models, notify) {
     });
   }
   function bounce(a,t,sx,sz,speed,crash) {
-    if (!react(w,a,t,sx,sz,speed,crash,notify)) return;
+    if (!react(w,a,t,sx,sz,speed,crash,notify)) return false;
     if (!a.star) {
       a.star = sign(a.root, '✦  ✧  ✦', 0, 2, 0, 1.12, .37, '#ffda4d', null, 0);
       a.star.material.side=T.DoubleSide;
     }
     shake=.055+Math.min(.1,speed*.01);
     if (!crash) P.hitStop=.046;
+    return true;
   }
   function contact(v, x, z, yaw, speed, t) {
-    if (!speed) return false;
+    if (Math.abs(speed) <= .22) return false;
+    let struck = false;
     const s = Math.sin(yaw),
       c = Math.cos(yaw),
       side = v.narrow ? 0.58 : v.kind === 'parcel' ? 0.93 : v.kind === 'truck' ? 1.37 : 1.19,
@@ -298,14 +300,11 @@ export function activity(w, P, models, notify) {
         h * speed < 0
       )
         continue;
-      if (Math.abs(speed) > 0.22 && !(a.owner.down > t)) {
-        const dir = Math.sign(speed),
-          l = u < 0 ? -0.64 : 0.64;
-        bounce(a, t, 0.77 * s * dir + c * l, 0.77 * c * dir - s * l, Math.abs(speed), true);
-      }
-      return true;
+      const dir = Math.sign(speed), l = u < 0 ? -.8 : .8;
+      // Only a new impact costs speed. Prone pedestrians never block the next motion step.
+      if (bounce(a, t, .6 * s * dir + c * l, .6 * c * dir - s * l, Math.abs(speed), true)) struck = true;
     }
-    return false;
+    return struck;
   }
   function tick(list, dt, t, fleet) {
     actors = list;

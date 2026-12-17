@@ -1,6 +1,7 @@
 import { clamp } from './kit.js';
 import { cue, tone, speak } from './sound.js';
 
+const startled = ['哎哟！看着点儿！', '小心！慢一点！', '啊！差点撞飞我了！'];
 const lines = {
   guard: ['住手！先往后退！', '别再动手了，听见没有？', '请同事过来一趟！'],
   teacher: ['同学，有话好好说！', '你先冷静一下！', '旁边的同学，帮忙叫一下保卫处！'],
@@ -46,11 +47,11 @@ function canStand(w,p,x,z,fromY) {
 export function react(w,a,t,sx,sz,speed,crash,notify) {
   const p=a.owner, q=a.root.position, wasDown=p.down>t;
   if(crash && (wasDown || p.recover>t)) return false;
-  const role=roleOf(p), group=lines[role] || lines.passer;
+  const role=roleOf(p), group=crash ? startled : lines[role] || lines.passer;
   const counter=!crash && (role==='guard' || (role==='passer' && !a.look?.female && p.k%3!==0));
   const run=!counter && !p.role && !p.guard;
   const normal=p.reaction?.home || {x:q.x,y:q.y,z:q.z};
-  const force=wasDown ? .24 : crash ? clamp(.8+speed*.3,.8,4) : speed>3 ? 1.14 : .66;
+  const force=wasDown ? .24 : crash ? clamp(1.9+speed*.21,1.9,4) : speed>3 ? 1.14 : .66;
   let x=q.x, z=q.z;
   for(let i=.11;i<=force;i+=.11) {
     const u=q.x+sx*i,v=q.z+sz*i;

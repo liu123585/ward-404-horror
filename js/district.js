@@ -275,7 +275,9 @@ export function district(w) {
   w.sheds = sites;
   instances(w.scene, shed, sites);
   for (let [x, z] of w.garages) {
-    let g = group(w.scene, x, w.land(x, z), z);
+    const grade = w.land(x, z), g = group(w.scene, x, grade, z);
+    const basementWall = (u, v, width, depth) =>
+      w.block(x + u, z + v, width, depth, grade - 0.25, grade - w.garageDepth - 0.4);
     box(g, 0x606973, 0, -2.21, 14, 8, 0.21, 28.35).rotation.x = 0.149;
     for (let s of [-1, 1]) {
       for (let j = 1; j < 28; j += 2)
@@ -287,13 +289,18 @@ export function district(w) {
     for (let s of [-1, 1]) {
       box(g, metal, s * 4, -1.7, 14, 0.24, 5.8, 28);
       w.block(x + s * 4, z + 14, 0.24, 28);
-      w.block(x + s * 20, z + 46, 0.22, 36);
+      basementWall(s * 20, 46, 0.25, 36);
+      basementWall(s * 12, 28, 16, 0.2);
       box(g, pale, s * 20, -2.25, 46, 0.25, 4, 36);
       box(g, pale, s * 12, -2.25, 28, 16, 4, 0.2);
     }
-    w.block(x, z + 64, 40, 0.22);
+    basementWall(0, 64, 40, 0.21);
     box(g, pale, 0, -2.25, 64, 40, 4, 0.21);
-    box(g, pale, 0, -0.43, 48, 40, 0.22, 32);
+    box(g, pale, 0, -0.43, 46, 40, 0.22, 36);
+    // Mark the back lip of the opening, without obstructing the ramp below.
+    for (const s of [-1, 1]) box(g, metal, s * 3.9, 0.5, 28, 0.18, 1, 0.2);
+    box(g, orange, 0, 0.92, 28, 8, 0.16, 0.2);
+    w.block(x, z + 28, 8, 0.2, grade + 1, grade - 0.25);
     for (let s of [-1, 1]) box(g, metal, 3.92 * s, 1.5, 0, 0.21, 3, 0.22);
     box(g, metal, 0, 3, 2, 9, 0.23, 6);
     sign(g, 'P    地下停车场     ↓    限高 2.2 m', 0, 3, -1.2, 8, 0.81, 'white', '#175d9a');

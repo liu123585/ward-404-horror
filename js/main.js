@@ -2,7 +2,7 @@ import { boardingPose } from './boarding.js';
 import { treesReady } from './landscape.js';
 import { fleet } from './fleet.js';
 import { seated } from './vehicles.js';
-import { T, group, sky, clamp, orb, sign, box, bake, isIOS } from './kit.js';
+import { T, group, sky, clamp, orb, sign, box, bake, isIOS, asset } from './kit.js';
 import { Campus } from './world.js';
 import { cast, walkers } from './people.js';
 import { campusLife, dressingRoom } from './campus-life.js';
@@ -101,6 +101,7 @@ function resize() {
   renderer.setSize(w, h, false);
   camera.aspect = w / h;
   camera.updateProjectionMatrix();
+  if (mode === 'pause') renderer.render(scene, camera);
 }
 window.addEventListener('resize', resize);
 window.addEventListener('orientationchange', () => setTimeout(resize, 200));
@@ -150,6 +151,7 @@ function play() {
 function openPanel(kind, title) {
   if (mode === 'home' || mode === 'play') panelFrom = mode;
   mode = kind;
+  panel.dataset.kind = kind;
   sound.travel(false, false, 0, 0);
   resetInputs();
   document.activeElement?.blur();
@@ -168,22 +170,32 @@ function closePanel() {
     home.hidden = false;
   } else play();
 }
-function option(s, fn) {
+function option(s, fn, parent = $('options')) {
   let b = document.createElement('button');
   b.textContent = s;
   b.onclick = fn;
-  $('options').append(b);
+  parent.append(b);
 }
 function pause() {
   if (mode !== 'play') return;
   openPanel('pause', '开元风云 · 体力 ' + Math.round(P.stamina) + '%');
-  wardrobe.menu($('options'), (actor) => { self = actor; });
-  if (tasks.active) option('退出当前任务', () => { tasks.cancel(); play(); });
-  option('继续漫游', play);
-  option('校园地图', showMap);
-  option('回到北门', () => jump(spots[0]));
-  if (mobile) option('一键横屏', landscape);
-  option('回到首页', () => {
+  wardrobe.menu($('options'), (actor) => {
+    self = actor;
+    if (P.board) boardingPose(self, P, P.board, time);
+    else if (P.ride) seated(self, traffic.active, time);
+    else self.pose(step, false, P.gait > .01, P, time);
+    renderer.render(scene, camera);
+  });
+  const links = document.createElement('nav');
+  links.setAttribute('aria-label', '游戏功能');
+  $('options').append(links);
+  const link = (label, fn) => option(label, fn, links);
+  if (tasks.active) link('退出当前任务', () => { tasks.cancel(); play(); });
+  link('继续漫游', play);
+  link('校园地图', showMap);
+  link('回到北门', () => jump(spots[0]));
+  if (mobile) link('一键横屏', landscape);
+  link('回到首页', () => {
     flight.stop();
     pitch = clamp(pitch, -.91, .57);
     tasks.cancel();
@@ -634,6 +646,7 @@ function move(dt, draw = true) {
     dz = 0;
   if (P.ride) {
     const angle = traffic.drive(dt, forward, turn, fast, keys.has('Space'));
+    if (P.board) return; // Braking may have started the exit animation in drive().
     const a = Number.isFinite(angle) ? angle : 0;
     P.yaw += a;
     view += a;
@@ -665,13 +678,14 @@ function move(dt, draw = true) {
     startZ = P.z;
   for (let i = 0; i < n; i++) {
     if (P.ride) {
-      if (
-        game.allowed(P.x + dx / n, P.z + dz / n, r, traffic.active) &&
-        !game.contact(traffic.active, P.x + dx / n, P.z + dz / n, P.yaw, P.speed, time)
-      ) {
-        P.x += dx / n;
-        P.z += dz / n;
-      } else P.speed = 0;
+      const x = P.x + dx / n, z = P.z + dz / n;
+      if (!game.allowed(x, z, r, traffic.active)) {
+        P.speed = 0;
+        break;
+      }
+      if (game.contact(traffic.active, x, z, P.yaw, P.speed, time)) P.speed *= .76;
+      P.x = x;
+      P.z = z;
       continue;
     }
     if (dx && game.allowed(P.x + dx / n, P.z, r)) P.x += dx / n;
@@ -709,12 +723,12 @@ function follow(ground, blend, v) {
   const lenCam = world.lift.inside(P)
     ? 1.7
     : T.MathUtils.lerp(3.92, v?.narrow ? 5.05 : v?.kind === 'truck' ? 9 : 7.4, blend);
-  const inGarage = world.ramp(P.x, P.z) < -3.7;
+  const inGarage = world.ramp(P.x, P.z, P.y) < -3.7;
   let back = 0.42;
   while (
     back < lenCam &&
     // Garage entrances are open only along the ramp. Stop before the solid wall behind parked cars.
-    (!inGarage || world.ramp(P.x - Math.sin(view) * (back + 0.4), P.z - Math.cos(view) * (back + 0.4)) < -3.4) &&
+    (!inGarage || world.ramp(P.x - Math.sin(view) * (back + 0.4), P.z - Math.cos(view) * (back + 0.4), P.y) < -3.4) &&
     (!world.below(P) ||
       world.entry(P.x - Math.sin(view) * back, P.z - Math.cos(view) * back) ||
       world.arcade(P.x - Math.sin(view) * back, P.z - Math.cos(view) * back, 0.12)) &&
@@ -806,7 +820,8 @@ function ui(castNow) {
   }
   $('toast').hidden = time >= until;
   $('tips').textContent = P.ride
-    ? 'WASD　驾驶　　Shift　加速　　空格　刹车　　F　下车　 H 鸣笛　　V　拍照　　M　地图'
+    ? (traffic.active?.kind === 'cycle' ? 'WASD　骑行　　最高 35 km/h' : 'WASD　驾驶　　Shift　加速') +
+      '　　空格　刹车　　F　下车　 H 鸣笛　　V　拍照　　M　地图'
     : 'WASD 移动　Shift 加速　空格 跳跃　左键 连招　K / 右键 踢　E 互动　V 拍照　M 地图';
   if (!P.ride && !mobile) $('tips').textContent += '　Esc 换装 / 暂停';
   if (P.flying) {
@@ -886,7 +901,7 @@ async function init() {
   let done = 0;
   const loaded = () => progress(++done * 5, '正在读取地形与人物资源…');
   const resource = async (file, format) => {
-    let r = await fetch('./assets/data/' + file);
+    let r = await fetch(asset('./assets/data/' + file));
     if (!r.ok) throw Error(file);
     let result = await r[format]();
     loaded();
@@ -988,10 +1003,4 @@ async function init() {
   $('start').disabled = false;
   $('start').textContent = '进入校园　→';
 }
-init().catch((err) => {
-  console.error(err);
-  home.classList.remove('loading');
-  $('start').textContent = '加载失败 · 重新加载';
-  $('start').disabled = false;
-  $('start').onclick = () => location.reload();
-});
+await init();

@@ -15,8 +15,8 @@ export function startBoarding(P, v, exit, w) {
     footX = v.open ? 0.61 : truck ? 1.69 : 1.42,
     footZ = truck ? 1.72 : v.open ? -0.24 : -0.16;
   const foot = { x: q.x + c * footX + s * footZ, z: q.z + c * footZ - s * footX };
-  foot.y = w.bridgeHeight(foot.x, foot.z);
-  if (w.solid(foot.x, foot.z, 0.23) || Math.abs(foot.y - q.y) > 0.62) return null;
+  foot.y = w.bridgeHeight(foot.x, foot.z, q.y);
+  if (w.solid(foot.x, foot.z, 0.3, false, foot.y) || Math.abs(foot.y - q.y) > 0.62) return null;
   const from = { x: P.x, y: P.y, z: P.z, yaw: P.yaw };
   // When approaching from the passenger side, walk around the nearest bumper.
   const localX = (from.x - q.x) * c - (from.z - q.z) * s,

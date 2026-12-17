@@ -616,7 +616,7 @@ export function floor(w, p, x, z) {
     return q.y + clamp(Math.floor((h + 1.6) / 4), 0, 2) * 4;
   }
   if (linkGap(x, z) && p.y > 3.4) return p.y > 7 ? 9 : 5;
-  let h = w.bridgeHeight(x, z);
+  let h = w.bridgeHeight(x, z, p.y);
   for (let [u, v, a, b, k] of w.steps) if (Math.abs(u - x) < a && Math.abs(v - z) < b) return h + k;
   return h;
 }

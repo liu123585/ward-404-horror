@@ -8,37 +8,31 @@
     <meta name="apple-mobile-web-app-title" content="开元风云" />
     <link rel="icon" href="assets/haust_crest.png" />
     <link rel="manifest" href="manifest.json" />
-    <link rel="stylesheet" href="style.css?v=20261217-06" />
-    <!-- Version the entire game module graph, not just main.js: relative imports drop query strings. -->
-    <script type="importmap">
-      {"imports": {
-        "./js/venues.js": "./js/venues.js?v=20261217-07",
-        "./js/dining.js": "./js/dining.js?v=20261217-07",
-        "./js/courts.js": "./js/courts.js?v=20261217-07",
-        "./js/services.js": "./js/services.js?v=20261217-07",
-        "./js/reactions.js": "./js/reactions.js?v=20261217-06",
-        "./js/boarding.js": "./js/boarding.js?v=20261217-06",
-        "./js/landscape.js": "./js/landscape.js?v=20261217-06",
-        "./js/fleet.js": "./js/fleet.js?v=20261217-06",
-        "./js/vehicles.js": "./js/vehicles.js?v=20261217-06",
-        "./js/kit.js": "./js/kit.js?v=20261217-06",
-        "./js/world.js": "./js/world.js?v=20261217-07",
-        "./js/people.js": "./js/people.js?v=20261217-07",
-        "./js/campus-life.js": "./js/campus-life.js?v=20261217-07",
-        "./js/missions.js": "./js/missions.js?v=20261217-06",
-        "./js/sound.js": "./js/sound.js?v=20261217-06",
-        "./js/play.js": "./js/play.js?v=20261217-06",
-        "./js/guide.js": "./js/guide.js?v=20261217-07",
-        "./js/dial.js": "./js/dial.js?v=20261217-06",
-        "./js/terrain.js": "./js/terrain.js?v=20261217-07",
-        "./js/halls.js": "./js/halls.js?v=20261217-07",
-        "./js/district.js": "./js/district.js?v=20261217-06",
-        "./js/details.js": "./js/details.js?v=20261217-06",
-        "./js/landmarks.js": "./js/landmarks.js?v=20261217-06",
-        "./js/wardrobe.js": "./js/wardrobe.js?v=20261217-06",
-        "./js/market.js": "./js/market.js?v=20261217-06",
-        "./js/inspection.js": "./js/inspection.js?v=20261217-06"
-      }}
+    <script>
+      // Single release ID for the entry point, relative imports, CSS and runtime assets.
+      const release = '20261217-07s5b';
+      const page = new URL(location.href);
+      const retry = page.searchParams.get('assetRetry');
+      const suffix = '?v=' + release + (retry ? '&retry=' + encodeURIComponent(retry) : '');
+      const css = document.createElement('link');
+      css.rel = 'stylesheet';
+      css.href = './style.css' + suffix;
+      document.head.append(css);
+      const imports = {};
+      for (const [dir, names] of Object.entries({
+        js: 'main boarding campus-life courts details dial dining district fleet guide halls inspection kit ' +
+            'landmarks landscape market missions people play reactions services sound terrain vehicles venues wardrobe world',
+        vendor: 'BufferGeometryUtils GLTFLoader meshopt_decoder.module SkeletonUtils three.module.min',
+      })) {
+        for (const name of names.split(' ')) {
+          const file = './' + dir + '/' + name + '.js';
+          imports[file] = file + suffix;
+        }
+      }
+      const map = document.createElement('script');
+      map.type = 'importmap';
+      map.textContent = JSON.stringify({ imports });
+      document.head.append(map);
     </script>
     <title>河南科技大学 GTA · 开元风云</title>
   </head>
@@ -108,6 +102,29 @@
         </article>
       </section>
     </main>
-    <script type="module" src="js/main.js?v=20261217-07"></script>
+    <script type="module">
+      function reloadAssets() {
+        page.searchParams.set('assetRetry', Date.now());
+        location.replace(page);
+      }
+      try {
+        await import('./js/main.js');
+        if (retry) {
+          page.searchParams.delete('assetRetry');
+          history.replaceState(history.state, '', page);
+        }
+      } catch (error) {
+        // One cache-bypassing retry, including module failures before main.js can start.
+        if (!retry) reloadAssets();
+        else {
+          console.error(error);
+          document.getElementById('home').classList.remove('loading');
+          const start = document.getElementById('start');
+          start.textContent = '加载失败 · 重新加载';
+          start.disabled = false;
+          start.onclick = reloadAssets;
+        }
+      }
+    </script>
   </body>
 </html>

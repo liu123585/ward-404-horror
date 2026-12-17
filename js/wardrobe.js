@@ -2,7 +2,7 @@
 // All geometry is authored in metres at 1.76 m; shared outfits reuse the same batches.
 import { T, TAU, box, orb, cyl, rod, put, group, bake } from './kit.js';
 
-export const outfits = ['云白连帽衫', '枫红棒球服', '水洗牛仔', '薄荷运动装'];
+export const outfits = ['一套衣服', '另一套衣服'];
 const cream = 0xfff8e8, ink = 0x243049, brass = 0xfbb64c, mint = 0x48cbb0;
 const styles = [
   [0xf7f4e9, 0xf7f4e9, 0x41577b, 0x406693, 0x36507a],

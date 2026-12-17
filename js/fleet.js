@@ -31,7 +31,7 @@ export function fleet(w, P, models, notify) {
   const dry = (x, z) => !w.solid(x, z, 0.38) && (w.lake(x, z) == null || w.deck(x, z) != null);
   const nearShed = (x, z) => w.sheds.some(([a, b]) => Math.abs(x - a) < 6.45 && Math.abs(z - b) < 2.55);
   let serial = 0;
-  function add(kind, x, z, yaw = 0, color = colors[list.length % 4]) {
+  function add(kind, x, z, yaw = 0, color = colors[list.length % 4], levelOffset = 0) {
     const id = kind === 'ev' ? serial++ : 0;
     if (kind === 'ev')
       color = new T.Color()
@@ -44,7 +44,7 @@ export function fleet(w, P, models, notify) {
         .getHex();
     const v = vehicle(scene, kind, color, id);
     driveDefaults(v);
-    v.root.position.set(x, w.bridgeHeight(x, z) + 0.055, z);
+    v.root.position.set(x, w.bridgeHeight(x, z) + levelOffset + 0.055, z);
     v.root.rotation.order = 'YXZ';
     v.root.rotation.y = yaw;
     v.spawn = v.root.position.clone();
@@ -81,6 +81,7 @@ export function fleet(w, P, models, notify) {
           z + 46 + s * 12,
           s < 0 ? 0 : Math.PI,
           colors[(i + 4) % 4],
+          -w.garageDepth,
         );
       }
   for (let [x, z] of [
@@ -121,6 +122,7 @@ export function fleet(w, P, models, notify) {
       kind === 'cycle' ? cycleColors[i % 3] : colors[i % 4],
     );
     v.traffic = {
+      pace: 1,
       dir,
       lane: Math.abs(v.root.position.x),
       speed: kind === 'truck' ? 3.1 : kind === 'cycle' ? 4.6 : 6.3,
@@ -164,10 +166,9 @@ export function fleet(w, P, models, notify) {
     if (water) {
       v.root.position.copy(v.bank || v.spawn);
       v.root.rotation.set(0, v.bankYaw ?? v.homeYaw, 0, 'YXZ');
-    } else v.root.rotation.set(0, P.yaw, 0, 'YXZ');
+    } else if (v.narrow) v.root.rotation.z = 0; // Only right the bike; P.yaw is now the pedestrian heading.
     v.lean = v.steer = 0;
     animate(v, 0);
-    v.boost = false;
     current = null;
     P.ride = false;
     P.speed = 0;
@@ -182,6 +183,7 @@ export function fleet(w, P, models, notify) {
     const v = current || nearest();
     if (!v) return false;
     driveDefaults(v);
+    if (current) sync(0, true); // Commit the final braking substep before the driver turns to leave.
     const b = startBoarding(P, v, !!current, w);
     if (!b) {
       notify('驾驶位旁没有站立空间');
@@ -211,7 +213,9 @@ export function fleet(w, P, models, notify) {
       b.released = true;
       v.stumble = 2.6;
       v.ownerStart = v.owner.root.position.clone();
-      notify(pick(['同学，那是我的车！', '我刚停好，你就开走啦？', '哎，给我留个座儿！']), 2.6);
+      const line = pick(['同学，那是我的车！', '我刚停好，你就开走啦？', '哎，给我留个座儿！']);
+      notify(line, 2.6);
+      speak(line);
     }
     if (!done) return;
     if (b.exit) {
@@ -239,11 +243,7 @@ export function fleet(w, P, models, notify) {
       ev = v.kind === 'ev';
     v.charging = ev && nearShed(P.x, P.z);
     if (v.charging) v.energy = Math.min(100, v.energy + dt * 24);
-    if (v.energy < 0.01) v.tired = true;
-    if (v.energy >= 18) v.tired = false;
-    v.boost = bike && fast && forward > 0 && !stop && !v.tired;
-    if (bike) v.energy = clamp(v.energy + dt * (v.boost ? -13 : 7), 0, 100);
-    let speed = fast && (!bike || v.boost) ? v.max : v.normal;
+    let speed = fast || bike ? v.max : v.normal;
     if (ev && v.energy <= 0) speed = 1.35;
     let target = stop ? 0 : forward * (forward < 0 ? Math.min(3, speed) : speed);
     const rate = P.braking
@@ -289,10 +289,10 @@ export function fleet(w, P, models, notify) {
     if (draw) {
       const sx = Math.sin(P.yaw) * v.base * 0.5,
         sz = Math.cos(P.yaw) * v.base * 0.5;
-      const h = (x, z) => w.bridgeHeight(x, z);
+      const h = (x, z) => w.bridgeHeight(x, z, P.y);
       const pitch = clamp(Math.atan2(h(P.x - sx, P.z - sz) - h(P.x + sx, P.z + sz), v.base), -0.26, 0.26);
       v.root.position.set(P.x, P.y + 0.055, P.z);
-      if (w.lake(P.x, P.z) == null && !w.ramp(P.x, P.z)) {
+      if (w.lake(P.x, P.z) == null && !w.ramp(P.x, P.z, P.y)) {
         v.bank ??= new T.Vector3();
         v.bank.copy(v.root.position);
         v.bankYaw = P.yaw;
@@ -348,8 +348,9 @@ export function fleet(w, P, models, notify) {
     for (let v of list) {
       let q = v.root.position;
       if (v.traffic) {
-        let { dir, speed } = v.traffic,
-          d = speed * dt;
+        v.traffic.pace = Math.min(1, v.traffic.pace + dt * .55);
+        const { dir } = v.traffic, speed = v.traffic.speed * v.traffic.pace;
+        let d = speed * dt;
         const lane = v.traffic.lane;
         if (contact && v.root.visible)
           for (let n = 0; n <= d; n += 0.16) {
@@ -363,7 +364,8 @@ export function fleet(w, P, models, notify) {
                 t,
               )
             ) {
-              d = 0;
+              v.traffic.pace = Math.max(.55, v.traffic.pace * .76);
+              d *= .76;
               break;
             }
           }

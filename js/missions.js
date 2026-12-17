@@ -1,7 +1,7 @@
 import { T, group, box, sign } from './kit.js';
 import { person } from './people.js';
 import { vehicle, seated, animate } from './vehicles.js';
-import { bell, tone } from './sound.js';
+import { bell, tone, speak } from './sound.js';
 
 const distance = (a, b) => Math.hypot(a.x - b.x, a.z - b.z);
 const names = ['早八生死 90 秒', '开元跑腿外卖之王', '琴湖 & 环岛电驴竞速赛', '开元风云人物'];
@@ -221,7 +221,11 @@ export function missions(w, P, models, fleet, hud, notify, credit) {
     if (active === 3) team ??= raceTeam(w, models, starts[2], routes[2]);
     aim();
     bell();
-    notify(active === 4 ? '校长：有四个地方，看看你能不能找齐！' : '已接取 · ' + q.name + '　Esc 可退出', 2);
+    if (active === 4) {
+      const line = '有四个地方，看看你能不能找齐！';
+      notify('校长：' + line, 2);
+      speak(line);
+    } else notify('已接取 · ' + q.name + '　Esc 可退出', 2);
     return true;
   }
   function end(message) {

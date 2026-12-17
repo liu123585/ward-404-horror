@@ -154,11 +154,15 @@ export function terrain(w, raw) {
     (x >= 506 && x < 601 - r && z > 918 + r && z < 932 - r) ||
     (x > 514 + r && x < 522 - r && z > 899 + r && z <= 919);
   w.below = (p) => (w.entry(p.x, p.z) || w.arcade(p.x, p.z)) && p.y < w.marketY - 2;
-  w.ramp = (x, z) => {
-    for (let [a, b] of w.garages) {
-      let u = Math.abs(x - a),
-        v = z - b;
-      if (v >= 0 && v <= 64 && u <= (v < 28 ? 4 : 20)) return -4.2 * Math.min(1, v / 28);
+  // Only the exposed ramp cuts the ground. The garage behind it has two
+  // traversable floors; the incoming feet/wheel height selects the lower one.
+  w.garageDepth = 4.2;
+  w.ramp = (x, z, y = Infinity) => {
+    for (const [a, b] of w.garages) {
+      const u = Math.abs(x - a), v = z - b;
+      if (v < 0 || v > 64 || u > 20) continue;
+      if (v < 28) return u < 4 ? -w.garageDepth * v / 28 : 0;
+      return y < w.land(x, z) - 2 ? -w.garageDepth : 0;
     }
     return 0;
   };
@@ -170,7 +174,7 @@ export function terrain(w, raw) {
         : Math.abs(z - 520) < 2.5 && x >= 151 && x <= 187
           ? Math.sin(((x - 151) * Math.PI) / 36) * 0.62
           : null;
-  w.bridgeHeight = (x, z) => w.deck(x, z) ?? w.land(x, z) + w.ramp(x, z);
+  w.bridgeHeight = (x, z, y) => w.deck(x, z) ?? w.land(x, z) + w.ramp(x, z, y);
   w.drape = (g) => {
     g.traverse((m) => {
       if (!m.isMesh) return;
@@ -180,15 +184,14 @@ export function terrain(w, raw) {
           z = a.getZ(i);
         a.setY(
           i,
-          a.getY(i) +
-            w.land(x, z) +
-            (w.garages.some(([cx, cz]) => Math.abs(x - cx) < 4.1 && z < cz + 32) ? w.ramp(x, z) : 0),
+          a.getY(i) + w.land(x, z) + w.ramp(x, z),
         );
       }
       m.geometry.computeVertexNormals();
     });
   };
   const grass = surface('#89ad55', 0, 0, 47);
+  const tiles = new Map(), tileKey = (i, j) => i + 32 * j;
   for (let x = -1152; x < 1152; x += 128)
     for (let z = -384; z < 1792; z += 128) {
       let fine = w.waters.some((b) =>
@@ -214,16 +217,49 @@ export function terrain(w, raw) {
         for (let j = 0; j < src.length; j += 3) {
           const u = x + 64 + (a.getX(src[j]) + a.getX(src[j + 1]) + a.getX(src[j + 2])) / 3;
           const v = z + 64 + (a.getZ(src[j]) + a.getZ(src[j + 1]) + a.getZ(src[j + 2])) / 3;
-          if (!w.entry(u, v) && !w.garages.some(([cx, cz]) => Math.abs(u - cx) < 4 && v > cz && v < cz + 32))
+          if (!w.entry(u, v) && !w.ramp(u, v))
             indices.push(src[j], src[j + 1], src[j + 2]);
         }
         geo.setIndex(indices);
       }
-      geo.computeVertexNormals();
+      tiles.set(tileKey(x / 128, z / 128), { n, a, geo });
       let m = put(w.scene, geo, grass, x + 64, 0, z + 64);
       m.castShadow = false;
       w.chunks.push([m, x + 64, z + 64, 530]);
     }
+  // Match fine border vertices to the visible coarse edge at each LOD change.
+  for (const [id, { n, a, geo }] of tiles) {
+    for (const [side, start, stride] of [
+      [-1, 0, n + 1], [1, n, n + 1], [-32, 0, 1], [32, n * (n + 1), 1],
+    ]) {
+      const other = tiles.get(id + side);
+      if (!other || other.n >= n) continue;
+      const step = n / other.n;
+      for (let i = 1; i < n; i++) {
+        const t = i % step;
+        if (!t) continue;
+        const j = start + (i - t) * stride;
+        a.setY(j + t * stride, T.MathUtils.lerp(a.getY(j), a.getY(j + step * stride), t / step));
+      }
+    }
+    geo.computeVertexNormals();
+  }
+  // The lake mask and shore bands are discrete. Query the same two triangles
+  // drawn by PlaneGeometry, not the raw mask at each physics substep.
+  const rawLand = w.land;
+  w.land = (x, z) => {
+    const i = Math.floor(x / 128), j = Math.floor(z / 128);
+    const tile = tiles.get(tileKey(i, j));
+    if (!tile) return rawLand(x, z);
+    const { n, a } = tile;
+    const u = (x / 128 - i) * n, v = (z / 128 - j) * n;
+    const col = Math.min(n - 1, Math.floor(u)), row = Math.min(n - 1, Math.floor(v));
+    const s = u - col, t = v - row, k = row * (n + 1) + col;
+    const right = a.getY(k + 1), down = a.getY(k + n + 1);
+    return 0.09 + (s + t <= 1
+      ? a.getY(k) * (1 - s - t) + right * s + down * t
+      : a.getY(k + n + 2) * (s + t - 1) + right * (1 - t) + down * (1 - s));
+  };
   const g = group(w.scene);
   for (let i = 0; i < 90; i++) {
     let x = 151 + i * 0.4,

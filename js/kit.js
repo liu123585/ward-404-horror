@@ -1,6 +1,8 @@
 import * as T from '../vendor/three.module.min.js';
 import { mergeGeometries } from '../vendor/BufferGeometryUtils.js';
 export { T };
+const release = new URL(import.meta.url).search;
+export const asset = (path) => path + release;
 export const TAU = Math.PI * 2,
   clamp = T.MathUtils.clamp;
 export const isIOS =
