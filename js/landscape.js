@@ -48,7 +48,7 @@ export function canopy() {
 }
 function tree() {
   const g = new T.Group();
-  cyl(g, white, 0, 0.69, 0, 0.266, 1.38, 8);
+  cyl(g, white, 0, 0.56, 0, 0.266, 1.64, 8);
   cyl(g, bark, 0, 2.45, 0, 0.24, 2.2, 8);
   for (let k = 0; k < 6; k++) {
     const a = k * 2.4,
@@ -73,7 +73,7 @@ function tree() {
 function lamp() {
   const g = new T.Group(),
     c = 0xd3d7ce;
-  cyl(g, 0x40515b, 0, 0.36, 0, 0.18, 0.72);
+  cyl(g, 0x40515b, 0, 0.25, 0, 0.18, 0.94);
   for (let f of [-1, 1]) {
     let last = [f * 0.09, 0, 0];
     for (let i = 0; i < 8; i++) {
@@ -96,12 +96,18 @@ export function foliage(w, treeSites, lightSites) {
   for (let j = 0; j < 3; j++) put(b, geo, leaves, 0, 0.52, 0, 2.7, 1.45).rotation.y = j * 1.05;
   bake(b);
   const willow = new T.Group();
-  cyl(willow, bark, 0, 2, 0, 0.28, 4, 8);
+  cyl(willow, bark, 0, 1.85, 0, 0.28, 4.3, 8);
   for (let i = 0; i < 12; i++) {
     let a = i * 2.4,
       x = 3 * Math.sin(a),
       z = 3 * Math.cos(a);
-    rod(willow, bark, [0, 2.6, 0], [x, 6, z], 0.102);
+    rod(willow, bark, [0, 2.6, 0], [x * 0.56, 5.32, z * 0.56], 0.128);
+    for (let s of [-1, 1]) {
+      const u = x + s * 0.23 * z,
+        v = z - s * 0.23 * x;
+      rod(willow, bark, [x * 0.56, 5.32, z * 0.56], [u, 5.9, v], 0.071);
+      rod(willow, bark, [u, 5.9, v], [u * 1.08, 4.35, v * 1.08], 0.029);
+    }
     put(willow, geo, leaves, x * 0.65, 6, z * 0.65, 4, 3).rotation.y = a;
     for (let j = 0; j < 3; j++) put(willow, geo, leaves, x + j * 0.4, 4, z, 1.35, 5.6).rotation.y = a + j;
   }
@@ -116,12 +122,17 @@ export function foliage(w, treeSites, lightSites) {
     chunks.get(k)[id].push(site);
   };
   for (const [x, z] of treeSites) {
-    add(w.waters.some((r) => r.pts.some(([u, v]) => Math.abs(u - x) + Math.abs(v - z) < 18)) ? 3 : 0, [
-      x,
-      z,
-      rnd() * TAU,
-      (Math.abs(x) < 23 && z > 32 ? 1.16 : 0.82) + rnd() * 0.39,
-    ]);
+    add(
+      [
+        [12, 0],
+        [-12, 0],
+        [0, 12],
+        [0, -12],
+      ].some(([u, v]) => w.lake(x + u, z + v) != null)
+        ? 3
+        : 0,
+      [x, z, rnd() * TAU, (Math.abs(x) < 23 && z > 32 ? 1.16 : 0.82) + rnd() * 0.39],
+    );
     if (rnd() < 0.6) add(2, [x, z, rnd() * TAU, 0.7 + rnd() * 0.5]);
   }
   for (const p of lightSites) add(1, p);
@@ -162,6 +173,7 @@ export function roads(w) {
       (Math.abs(x) < 21 && z < 310) ||
       (z < 17 && Math.abs(x) < 68) ||
       (z < 209 && z > 10 && x > -224 && x < -47) ||
+      w.linkGap(x, z) ||
       w.lake(x, z) != null ||
       w.zones.some((q) => Math.abs(x - q.x) < q.a + 3 && Math.abs(z - q.z) < q.b + 6) ||
       w.garages.some(([u, v]) => Math.abs(x - u) < 23 && Math.abs(z - v - 30) < 39) ||

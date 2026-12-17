@@ -24,7 +24,7 @@ export function gauge(v, speed, t) {
     return;
   }
   const km = Math.abs(speed) * 3.6,
-    over = km > 20,
+    over = false,
     bike = v.kind === 'cycle',
     ev = v.kind === 'ev',
     energy = bike || ev,
@@ -109,8 +109,8 @@ export function gauge(v, speed, t) {
       power,
     );
   }
-  text(over ? '超速' : '限速 20', 181, 22, accent);
-  limit.textContent = over ? '校内限速 20km/h！' : low ? '低电量 · 请回宿舍充电棚' : '';
-  limit.style.opacity = over ? 0.82 + 0.18 * Math.sin(t * 6) : 1;
+  text(bike ? '自由骑行' : ev ? '校园电驴' : '自由驾驶', 181, 22, accent);
+  limit.textContent = low ? '低电量 · 请回宿舍充电棚' : '';
+  limit.style.opacity = 1;
   c.restore();
 }

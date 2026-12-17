@@ -162,6 +162,11 @@ export class Campus {
     });
   }
   async assemble(d, dem, stage) {
+    // The retail frontage replaces the generic blocks that spanned the entire street.
+    this.buildings = this.buildings.filter((b) => {
+      const [l, f, r, d] = bounds(b.pts);
+      return b.name || !(l < -518 && r > -532 && f < 0 && d > -145);
+    });
     terrain(this, dem);
     this.water();
     await stage(55, '正在构建校园建筑与连廊…');
@@ -186,8 +191,8 @@ export class Campus {
           this.cells.get(k).push(b);
         }
   }
-  block(x, z, w, d) {
-    this.blocks.push([x - w / 2, z - d / 2, x + w / 2, z + d / 2]);
+  block(x, z, w, d, top) {
+    this.blocks.push([x - w / 2, z - d / 2, x + w / 2, z + d / 2, null, top]);
   }
   onRoad(x, z, r = 0) {
     return this.segments.some(
@@ -200,14 +205,20 @@ export class Campus {
     );
   }
   solid(x, z, r = 0.38, ignoreWater = false, y = -100) {
+    if (y > 3.4 && linkGap(x, z)) return false;
     if (
       y > 3.4 &&
-      linkGap(x, z) &&
+      y < 12 &&
       this.zones.some(
-        (q) => q.n.startsWith('公教') && Math.abs(x - q.x) < q.a + 1 && Math.abs(z - q.z) < q.b + 1,
+        (q) =>
+          q.n.startsWith('公教') &&
+          Math.abs(x - q.x) < 3.2 &&
+          Math.abs(z - q.z + 2) < 4 &&
+          Math.abs(x - q.x - 1.55) < 0.1 + r &&
+          y > q.y + 3.7,
       )
     )
-      return false;
+      return true;
     const L = this.lift;
     if (L && Math.abs(x - L.x) < 2.65 + r && Math.abs(z - L.z) < 2.67 + r) {
       if (
@@ -219,10 +230,11 @@ export class Campus {
     }
 
     if (x < -1030 || x > 900 || z < -303 || z > 1680) return true;
-    for (const [a, b, c, d, p] of this.cells && r <= 1
+    for (const [a, b, c, d, p, top] of this.cells && r <= 1
       ? this.cells.get(Math.floor(x / 24) + 128 * Math.floor(z / 24)) || []
       : this.blocks)
       if (
+        (top == null || y < top) &&
         x + r > a &&
         x - r < c &&
         z + r > b &&
@@ -285,6 +297,10 @@ export class Campus {
         key = ix + ':' + iz;
       if (!groups.has(key)) groups.set(key, group(this.scene));
       const g = group(groups.get(key), 0, b.level, 0);
+      if (b.name.includes('医院')) {
+        this.block(625, 1080, 142, 34);
+        continue;
+      }
       if (b.name && !/医院|茶水|浴池/.test(b.name)) buildHall(this, b);
       else {
         shell(g, b);
@@ -292,7 +308,7 @@ export class Campus {
       }
       if (b.name) {
         const match = b.name.match(/工科(\d)/);
-        const [a, f, c] = bounds(b.pts);
+        const [a, f, c] = b.rect;
         let pos = (a + c) / 2;
         sign(
           g,
@@ -329,21 +345,21 @@ export class Campus {
     ];
     sites.forEach(([x, z], i) => {
       const name = i === 5 ? '工科2号楼' : '公教' + (i + 1) + '号楼';
+      const a = i === 4 ? 53 : 43;
       const pts = [
-        [-43, -10],
-        [43, -10],
-        [43, 10],
-        [-43, 10],
+        [-a, -10],
+        [a, -10],
+        [a, 10],
+        [-a, 10],
       ].map(([a, b]) => [x + a, z + b]);
       const b = { pts, name, c: [x, z], h: 21, style: 'brick', estimated: true };
       this.buildings.push(b);
-      b.rect = [x - 43, z - 10, x + 43, z + 10];
+      b.rect = [x - a, z - 10, x + a, z + 10];
       b.level = this.land(x, z);
       buildHall(this, b);
     });
   }
   shops(pois) {
-    const g = group(this.scene);
     const places = [
       ['嘉园餐厅', -668, 464],
       ['菁园12号楼', -349, 1286],
@@ -352,13 +368,28 @@ export class Campus {
       ['第二学生食堂', -670, 736],
       ['嘉园12号楼', -535, 539],
       ['菁园11号楼', -432, 1425],
+      ['菁园12号楼', -338, 1286],
     ];
     places.forEach(([zone, x, z], i) => {
       const name = i < 5 ? pois[i + 3].name : i === 5 ? '快递中心' : '菜鸟驿站',
-        color = i === 6 ? '#126fbd' : i === 5 ? '#007267' : '#c12326';
+        color = i >= 6 ? '#126fbd' : i === 5 ? '#007267' : '#c12326';
       // OSM POIs often lie inside the restaurant. Place the till on the reachable side.
-      while (this.solid(x, z, 5, true) && z > 400) z -= 2;
-      if (i === 1 || i === 6) {
+      const g = group(this.scene);
+      if (i === 1 || i === 7) {
+        const hall = this.zones.find((q) => q.n === zone);
+        z = hall.z - hall.b - 2.56;
+        x = hall.x - (i === 1 ? 20 : 9.5);
+      } else while (this.solid(x, z, 5, true) && z > 400) z -= 2;
+      const open = i === 1 || i >= 6;
+      if (open) {
+        this.routes.push({ name: zone + ' · ' + name, x, z: z - 8 });
+        box(g, 0xe4dcd0, x, -0.12, z, 9, 0.35, 5.8);
+        for (let s of [-1, 1]) {
+          box(g, 0x243643, x + s * 4.17, 1.6, z - 2.44, 0.12, 3.2, 0.13);
+          box(g, 0xfffada, x + s * 2.35, 3.58, z, 2.5, 0.07, 0.17);
+        }
+      }
+      if (open) {
         box(g, 0xf9eddb, x, 1.9, z + 2.48, 9, 3.8, 0.12);
         box(g, 0xfff7e7, x, 3.73, z, 9, 0.14, 5);
         for (let s of [-1, 1]) {
@@ -366,7 +397,11 @@ export class Campus {
           this.block(x + s * 4.45, z, 0.16, 5);
         }
         this.block(x, z + 2.48, 9, 0.14);
-        if (i === 6) {
+        if (i >= 6) {
+          box(g, 0x1564b4, x - 1, 1.14, z - 2.96, 5.8, 0.12, 0.84);
+          box(g, 0xd9ab6b, x - 2.45, 1.42, z - 2.96, 0.82, 0.42, 0.55);
+          box(g, 0xfffaf1, x - 2.45, 1.42, z - 3.25, 0.3, 0.16, 0.035);
+          sign(g, '取件台   /   自助扫码', x - 1, 0.71, z - 3.38, 3.3, 0.54, 'white', '#1564b4');
           for (let k = 0; k < 4; k++) {
             box(g, 0x2d4858, x, 0.48 + k * 0.61, z + 1.45, 8, 0.09, 1.2);
             for (let j = -5; j <= 5; j++) {
@@ -376,10 +411,32 @@ export class Campus {
           }
           sign(g, '出示取件码', x, 3, z + 1, 3, 0.48);
         } else {
+          box(g, 0xd62933, x - 1, 1.14, z - 2.96, 5.8, 0.12, 0.84);
+          for (let j = -3; j <= 0; j++) {
+            cyl(g, 0xfffaf1, x + j * 0.54, 1.37, z - 2.97, 0.145, 0.31);
+            cyl(g, 0xd82528, x + j * 0.54, 1.37, z - 2.97, 0.15, 0.092);
+            cyl(g, 0xe34535, x + j * 0.54, 1.65, z - 2.97, 0.018, 0.27);
+          }
+          for (let j = 0; j < 3; j++) {
+            for (let s of [-1, 1])
+              box(g, 0x344956, x - 2.75 + j * 2.72 + s, 3.17, z - 0.55, 0.03, 1.01, 0.03);
+            box(g, 0xb21825, x - 2.75 + j * 2.72, 2.33, z - 0.55, 2.7, 0.67, 0.09);
+            sign(
+              g,
+              ['冰鲜柠檬水  ¥4', '珍珠奶茶  ¥7', '鲜冰淇淋  ¥2'][j],
+              x - 2.75 + j * 2.72,
+              2.33,
+              z - 0.62,
+              2.6,
+              0.59,
+              '#bc1220',
+              '#fff7db',
+            );
+          }
+          sign(g, '蜜雪冰城    ·    取餐口', x - 1, 0.7, z - 3.38, 4.4, 0.57, 'white', '#d62933');
           box(g, 0xaab6bd, x + 2, 1, z + 1.68, 1.55, 2, 1.22);
           sign(g, '制冰机', x + 2, 1.71, z + 1, 1.28, 0.39);
           box(g, 0x303f4a, x + 1, 0.99, z - 2.32, 0.75, 0.57, 0.18);
-          sign(g, '冰鲜柠檬水    4元', x - 2, 2.5, z + 1.38, 3.7, 0.88, '#ba3138', '#fff6dc');
           cyl(g, 0xf8d53d, x - 4.8, 1, z - 3, 0.69, 0.14).rotation.x = Math.PI / 2;
           sign(g, '柠檬同学', x - 4.8, 0.44, z - 3.1, 1.5, 0.46, 'white', '#d12b33');
           for (let s of [-1, 1])
@@ -395,8 +452,8 @@ export class Campus {
       for (let k = 0; k < 18; k++)
         box(g, k % 2 ? 0xfff4df : color, x - 4.25 + k * 0.5, 2.74, z - 3.34, 0.5, 0.08, 1.68).rotation.x =
           -0.22;
-      box(g, paleColor, x, 0.57, z - 2.96, 6.8, 1.14, 0.78);
-      if (i === 1 || i === 6) this.block(x, z - 2.96, 6.8, 0.78);
+      box(g, paleColor, x - (open ? 1 : 0), 0.57, z - 2.96, open ? 5.8 : 6.8, 1.14, 0.78);
+      if (open) this.block(x - 1, z - 2.96, 5.8, 0.78);
       else this.block(x, z, 9, 6.3);
       this.stops.push({
         x,
@@ -406,9 +463,10 @@ export class Campus {
         price: i < 3 ? 4 : i === 3 ? 12 : i === 4 ? 18 : 0,
         poi: i < 5 ? project([pois[i + 3].x, pois[i + 3].z]) : null,
       });
+      bake(g);
+      g.position.y = this.land(x, z);
+      this.chunks.push([g, x, z, 102]);
     });
-    bake(g);
-    this.drape(g);
   }
   update(x, z, t) {
     for (let fn of this.anim) fn(x, z, t);
@@ -416,7 +474,7 @@ export class Campus {
     this.ripple.offset.x = t * 0.015;
     for (let [g, a, b, r] of this.chunks)
       g.visible =
-        (g.userData.floor == null || Math.abs(g.userData.floor - this.eye) < 4.6) &&
+        (g.userData.floor == null || Math.abs(g.userData.floor - this.eye) < (g.userData.range ?? 4.6)) &&
         Math.abs(a - x) < r &&
         Math.abs(b - z) < r;
   }

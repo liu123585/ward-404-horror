@@ -81,12 +81,7 @@ export function gateway(w) {
       for (let y of [1.1, 2.2, 3.3]) box(b, metal, 0, y, -0.49, 0.5, 0.52, 0.06);
       w.block(x, z, 2.55, 1.3);
     }
-    for (let j = 0; j < 10; j++) {
-      let x = s * (0.55 + j * 0.58);
-      box(g, trim, x, 0.53, 0.45, 0.1, 1.06, 0.1);
-      for (let a of [-1, 1]) box(g, 0xc6cacf, x, 0.55, 0.45, 0.07, 1.25, 0.07).rotation.z = a * 0.5;
-    }
-    w.block(0, 0.45, 11.8, 0.2);
+    // Retractable lanes are managed by district.js.
   }
   granite(g, 0, 18.2, 0, 68, 6.2, 6);
   box(g, trim, 0, 21.36, 0, 68.3, 0.14, 6.24);

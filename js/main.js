@@ -81,7 +81,7 @@ const marks = [
   ['龙门石窟', -6, -20],
   ['洛阳牡丹', -59, 31],
   ['隋唐应天门', -9, 259],
-  ['洛阳牛肉汤', -345, 1280],
+  ['洛阳牛肉汤', -359, 1281],
 ].map(([name, x, z]) => ({ name, x, z, mark: true }));
 const distance = (a, b = P) => Math.hypot(a.x - b.x, a.z - b.z);
 function resize() {
@@ -224,6 +224,7 @@ function mount() {
 function interact() {
   if (P.board || P.braking) return;
   const L = world.lift;
+  if (L.inside(P) && (L.open <= 0.8 || L.target !== L.y)) return;
   if (L.inside(P) && L.open > 0.8) {
     openPanel('lift', '图书馆 · 选择楼层');
     for (let i = 0; i < 5; i++)
@@ -234,7 +235,7 @@ function interact() {
     return;
   }
   if (Math.abs(P.x - L.x) < 4 && Math.abs(P.z - L.z + 3) < 2) {
-    L.target = Math.round(P.y / 5) * 5;
+    L.target = T.MathUtils.clamp(Math.round(P.y / 5), 0, 4) * 5;
     notify('已呼叫电梯');
     return;
   }
@@ -513,6 +514,13 @@ function follow(ground, blend, v) {
     ) + ground,
     P.z - Math.cos(view) * back,
   );
+  // Avoid looking through the next slab when aiming down in tight interiors.
+  const room = world.zones.find((q) => Math.abs(P.x - q.x) < q.a && Math.abs(P.z - q.z) < q.b);
+  if (room) {
+    const height = room.n.includes('会议') ? 8 : room.n === '图书馆' ? 5 : 4;
+    const base = room.n.startsWith('公教') || room.n === '图书馆' ? ground : room.y;
+    camera.position.y = Math.min(camera.position.y, base + height - 0.45);
+  } else if (world.ramp(P.x, P.z) < -3.7) camera.position.y = Math.min(camera.position.y, ground + 3.23);
   camera.rotation.set(pitch, Math.PI + view, 0, 'YXZ');
 }
 function ui(castNow) {
@@ -559,10 +567,10 @@ function ui(castNow) {
   }
   $('location').textContent = [...spots].sort((a, b) => distance(a) - distance(b))[0].name;
   let L = world.lift;
-  if (Math.abs(P.x - L.x) < 4 && Math.abs(P.z - L.z) < 5)
+  if (L.inside(P) || (Math.abs(P.x - L.x) < 4 && Math.abs(P.z - L.z + 3) < 2))
     $('prompt').textContent =
       (mobile ? '互动' : '[E]') +
-      (L.inside(P) ? ' 选择楼层' : ' 呼叫电梯') +
+      (L.inside(P) ? (L.open > 0.8 ? ' 选择楼层' : ' 电梯运行中') : ' 呼叫电梯') +
       ' · ' +
       (1 + Math.round(L.y / 5)) +
       ' F';
@@ -656,7 +664,7 @@ async function init() {
   game = activity(world, P, models, notify);
   spots.push(
     { name: '小北门', x: -526, z: 132, yaw: Math.PI },
-    { name: '龙祥街 · 龙翔商业街', x: -525, z: 23, yaw: Math.PI },
+    { name: '龙翔街 · 龙翔商业街', x: -525, z: 23, yaw: Math.PI },
     { name: '西门', x: -1001, z: 935, yaw: 1.57 },
     { name: '南门', x: -140, z: 1516, yaw: Math.PI },
     { name: '亲水木桥', x: 148, z: 520, yaw: 1.57 },

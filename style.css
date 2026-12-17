@@ -73,11 +73,18 @@ button:disabled {
   font-weight: bold;
 }
 .brand {
-  top: 6%;
+  top: 5.5%;
   display: flex;
   gap: 14px;
   align-items: center;
   letter-spacing: 2px;
+  z-index: 4;
+}
+.brand .crest {
+  width: 58px;
+  height: 58px;
+  flex: none;
+  filter: drop-shadow(0 4px 12px rgba(42, 16, 68, 0.42));
 }
 .brand b {
   padding: 4px 9px;

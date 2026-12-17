@@ -104,7 +104,7 @@ export function activity(w, P, models, notify) {
     p.line = ((p.line ?? Math.floor(Math.random() * 4)) + 1) % 4;
     p.talk = t + clamp(0.55 + msg.length * 0.17, 2, 5);
     speak(msg, p.k);
-    notify(p.name + '　' + msg, p.talk - t);
+    notify(p.name + '　' + msg.replace('龙祥街', '龙翔街'), p.talk - t);
   }
   function leap() {
     if (P.ride || P.board || P.air || P.windup > 0) return;

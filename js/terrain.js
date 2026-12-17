@@ -6,7 +6,10 @@ export function terrain(w, raw) {
     let sum = 0;
     for (let x = -2; x <= 2; x++)
       for (let z = -2; z <= 2; z++)
-        sum += (raw[i + x + 93 * z] ?? raw[i]) * (3 - Math.abs(x)) * (3 - Math.abs(z));
+        sum +=
+          raw[clamp((i % 93) + x, 0, 92) + 93 * clamp(Math.floor(i / 93) + z, 0, 90)] *
+          (3 - Math.abs(x)) *
+          (3 - Math.abs(z));
     grid[i] = sum / 810 - 150;
   }
   const base = (x, z) => {
@@ -24,15 +27,21 @@ export function terrain(w, raw) {
       zs = b.pts.map((p) => p[1]),
       a = Math.min(...xs),
       c = Math.max(...xs),
-      f = Math.min(...zs),
-      d = Math.max(...zs);
+      f = b.name === '工科6号楼' ? 710 : b.name === '医学院' ? 1044 : Math.min(...zs),
+      d = b.name === '工科1号楼' ? 689 : Math.max(...zs);
     b.rect = [a, f, c, d];
-    b.level = base(...b.c);
+    b.level = base((a + c) / 2, (f + d) / 2);
     add((a + c) / 2, (f + d) / 2, (c - a) / 2 + 2, (d - f) / 2 + 2, b.level);
+    pads.at(-1).building = b;
+    if (/园\d/.test(b.name)) {
+      const apron = pads.at(-1);
+      apron.z -= 3.5;
+      apron.b += 3.5;
+    }
   }
   add(0, 0, 64, 54, 0);
   add(-142, 113, 99, 96, 0);
-  add(0, 595, 70, 70, 0);
+  add(0, 595, 70, 35, 0);
   add(0, 268, 21, 33, 0);
   add(-388, 684, 20, 5, 0);
   add(169, 520, 23, 5, 0);
@@ -51,6 +60,27 @@ export function terrain(w, raw) {
     [-140, 1500, Math.PI, '南门'],
   ];
   for (let [x, z] of w.gates.slice(2)) add(x, z, 18, 18);
+  // Pads with overlapping foundations share one datum, leaving separate hillsides independent.
+  const sets = pads.map((p) => [p]);
+  for (let i = 0; i < sets.length; i++) {
+    const cluster = sets[i];
+    for (let j = i + 1; j < sets.length; j++) {
+      if (
+        cluster.some((p) =>
+          sets[j].some((q) => Math.abs(p.x - q.x) < p.a + q.a && Math.abs(p.z - q.z) < p.b + q.b),
+        )
+      ) {
+        cluster.push(...sets.splice(j, 1)[0]);
+        j = i;
+      }
+    }
+    const anchor = cluster.find((p) => !p.building) || cluster.find((p) => p.building.name);
+    const y = anchor?.y ?? cluster.reduce((n, p) => n + p.y, 0) / cluster.length;
+    for (const p of cluster) {
+      p.y = y;
+      if (p.building) p.building.level = y;
+    }
+  }
   const buckets = new Map(),
     key = (x, z) => Math.floor(x / 64) + Math.floor(z / 64) * 100;
   for (let p of pads)
@@ -76,14 +106,24 @@ export function terrain(w, raw) {
   const smooth = (t) => t * t * (3 - 2 * t);
   w.land = (x, z) => {
     let h = base(x, z),
-      blend = 0;
+      blend = 0,
+      weight = 0,
+      datum = 0;
     for (let p of buckets.get(key(x, z)) || []) {
       const v = 1 - Math.max(0, Math.abs(x - p.x) - p.a, Math.abs(z - p.z) - p.b) / 18;
-      if (v > blend) {
-        blend = v;
-        h = T.MathUtils.lerp(base(x, z), p.y, smooth(v));
+      if (v >= 1) {
+        h = p.y;
+        blend = 1;
+        break;
+      }
+      if (v > 0) {
+        const k = (v * v) / (1 - v);
+        weight += k;
+        datum += p.y * k;
+        blend = Math.max(blend, v);
       }
     }
+    if (blend < 1 && weight) h = T.MathUtils.lerp(h, datum / weight, smooth(blend));
     if (wet(x, z)) {
       let n = 0;
       for (let d of [2, 4, 6]) if (wet(x + d, z) && wet(x - d, z) && wet(x, z + d) && wet(x, z - d)) n++;
@@ -92,6 +132,7 @@ export function terrain(w, raw) {
     if (Math.abs(z - 684.52) < 3 && Math.abs(x + 387.46) < 20) return 0;
     if (Math.abs(z - 520) < 3 && x >= 147 && x <= 191) return 0;
     if (Math.abs(x) < 20 && z >= 232 && z <= 305) return 0;
+    if (blend === 1) return h;
     if (z > 228 && z < 1050)
       for (let d of [2, 4, 7, 10])
         if (wet(x + d, z) || wet(x - d, z) || wet(x, z + d) || wet(x, z - d)) {
@@ -124,7 +165,12 @@ export function terrain(w, raw) {
       for (let i = 0; i < a.count; i++) {
         let x = a.getX(i),
           z = a.getZ(i);
-        a.setY(i, a.getY(i) + w.land(x, z) + w.ramp(x, z));
+        a.setY(
+          i,
+          a.getY(i) +
+            w.land(x, z) +
+            (w.garages.some(([cx, cz]) => Math.abs(x - cx) < 4.1 && z < cz + 32) ? w.ramp(x, z) : 0),
+        );
       }
       m.geometry.computeVertexNormals();
     });
@@ -135,7 +181,8 @@ export function terrain(w, raw) {
       let fine = w.waters.some((b) =>
         b.pts.some(([u, v]) => Math.abs(x + 64 - u) < 150 && Math.abs(z + 64 - v) < 150),
       );
-      let n = fine ? 64 : 32,
+      const garage = w.garages.some(([u, v]) => Math.abs(x + 64 - u) < 90 && Math.abs(z + 64 - v - 16) < 90);
+      let n = garage ? 128 : fine ? 64 : 32,
         geo = new T.PlaneGeometry(128, 128, n, n);
       geo.rotateX(-Math.PI / 2);
       let a = geo.attributes.position,
@@ -143,9 +190,19 @@ export function terrain(w, raw) {
       for (let i = 0; i < a.count; i++) {
         let u = x + 64 + a.getX(i),
           v = z + 64 + a.getZ(i);
-        let hole = w.garages.some(([cx, cz]) => Math.abs(u - cx) <= 4 && v >= cz && v <= cz + 32);
-        a.setY(i, w.land(u, v) - 0.09 + (hole ? -Math.min(4.3, Math.max(0, -w.ramp(u, v))) : 0));
+        a.setY(i, w.land(u, v) - 0.09);
         uv.setXY(i, u / 6, v / 6);
+      }
+      if (garage) {
+        const indices = [],
+          src = geo.index.array;
+        for (let j = 0; j < src.length; j += 3) {
+          const u = x + 64 + (a.getX(src[j]) + a.getX(src[j + 1]) + a.getX(src[j + 2])) / 3;
+          const v = z + 64 + (a.getZ(src[j]) + a.getZ(src[j + 1]) + a.getZ(src[j + 2])) / 3;
+          if (!w.garages.some(([cx, cz]) => Math.abs(u - cx) < 4 && v > cz && v < cz + 32))
+            indices.push(src[j], src[j + 1], src[j + 2]);
+        }
+        geo.setIndex(indices);
       }
       geo.computeVertexNormals();
       let m = put(w.scene, geo, grass, x + 64, 0, z + 64);

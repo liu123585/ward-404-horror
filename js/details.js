@@ -45,7 +45,7 @@ export function details(w) {
       rests.push([s * 21.5, z + 5, (s * Math.PI) / 2]);
     }
     if (s === 1)
-      for (let x of [-196, -179, -162, -111, -94, -77]) {
+      for (let x of [-196, -179, -150, -111, -94, -77]) {
         plants.push([x, 32]);
         rests.push([x, 35, Math.PI]);
       }
@@ -58,7 +58,7 @@ export function details(w) {
   for (let q of w.stops) {
     let g = group(frame, q.x, 0, q.z);
     tile(g, walk, 0, 0.063, 3, 14, 10, 2.6);
-    if (q.price) {
+    if (q.price && !q.name.startsWith('菁园12号楼')) {
       for (let i = 0; i < 3; i++) {
         let x = (i - 1) * 1.6;
         box(g, iron, x, 2.08, 1.88, 1.54, 0.82, 0.18);
