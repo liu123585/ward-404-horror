@@ -108,7 +108,7 @@ export function advanceBoarding(P, b, dt) {
 export function boardingPose(actor, P, b, t) {
   const { v, seat, swing } = b;
   const x = v.open ? 0 : b.side * 0.385,
-    z = v.open ? (v.kind === 'parcel' ? 0.01 : -0.215) : v.kind === 'truck' ? 1.96 : 0.04;
+    z = v.open ? (v.kind==='skate'?0:v.kind === 'parcel' ? 0.01 : -0.215) : v.kind === 'truck' ? 1.96 : 0.04;
   const y = v.open ? 0 : v.kind === 'truck' ? 0.48 : v.kind === 'suv' ? -0.025 : -0.205;
   const s = Math.sin(b.yaw),
     c = Math.cos(b.yaw);

@@ -107,7 +107,9 @@ export function person(parent, model, height = 1.76, look = model.userData.stude
       lean = b
         ? b.bend * (b.v.open ? 0.25 : 0.47)
         : swim * 1.1 + run * 0.18 + dip * 0.18 + (act.climb?.age ? 0.48 : 0);
+    const skater=vehicle?.kind==='skate';
     body.rotation.x = lean;
+    body.rotation.y = skater ? .92*(b?.seat??1) : 0;
     body.position.z = -0.88 * Math.sin(lean);
     body.position.y =
       bindY +
@@ -116,7 +118,8 @@ export function person(parent, model, height = 1.76, look = model.userData.stude
       0.16 * dip -
       0.108 * swim;
     if (vehicle) {
-      body.position.y += (vehicle.kind === 'cycle' ? -0.047 : -0.128) * (b?.seat ?? 1);
+      if(skater) body.position.y-= (.067+(vehicle.trick?.age>0 ? .09 : 0))*(b?.seat??1);
+      else body.position.y += (vehicle.kind === 'cycle' ? -0.047 : -0.128) * (b?.seat ?? 1);
     }
     if (head) {
       head.quaternion.copy(neck);
@@ -129,6 +132,10 @@ export function person(parent, model, height = 1.76, look = model.userData.stude
         body.position.y=bindY-.36;
         l.pedal(l.thigh,l.knee,s*.13,.087,.44,-.36);
         l.reach(l.arm,l.elbow,s*.2,act.seat.kind==='monitor'?.96:.85,.44,-.36);
+      } else if(skater) {
+        const tuck=vehicle.trick?.age>0 ? .16 : 0;
+        l.pedal(l.thigh,l.knee,s*.192,.16+tuck,-s*.142,body.position.y-bindY);
+        l.reach(l.arm,l.elbow,s*.47,1.17+tuck,.13+s*.08,body.position.y-bindY);
       } else if (vehicle && !vehicle.open) {
         if(act.passenger||b?.passenger) l.reach(l.arm,l.elbow,s*.16,.78,.35,body.position.y-bindY);
         else l.reach(l.arm, l.elbow, s * 0.21, 1.18 + s * vehicle.steer * 0.19, 0.46, body.position.y - bindY);
@@ -173,7 +180,7 @@ export function person(parent, model, height = 1.76, look = model.userData.stude
         );
       }
       if (b) {
-        if (b.v.open) {
+        if (b.v.open && b.v.kind!=='skate') {
           const lift = b.swing;
           if (s < 0 && lift > 0.01) {
             l.thigh(-1.6 * lift, -1 + 1.35 * lift, -0.6 * lift);
@@ -291,7 +298,7 @@ export function person(parent, model, height = 1.76, look = model.userData.stude
   pose();
   return { root, pose, body, look };
 }
-export function walkers(w, models, low) {
+export function walkers(w, models, low, vehicles = []) {
   const people = [],
     pool = [],
     names = [
@@ -321,7 +328,7 @@ export function walkers(w, models, low) {
   add(-6, -14, 9, 0, 0);
   add(26, -8, 9, 0, 1);
   for (let s of [-1, 1]) for (let i = 0; i < 17; i++) add(s * 17.75, 30 + i * 32, 0, 9);
-  for (let i = 0; i < 8; i++) add(-57 - i * 12, 32, 6, 0);
+  for (let i = 0; i < 8; i++) add(-57 - i * 12, 32, 5.4, 0);
   for (let [x, z] of w.gates) {
     if (x === 0 && z === 0) continue; // North booth has a dedicated uniformed guard.
     add(x + 5, z + 5, 0, 0);
@@ -345,7 +352,83 @@ export function walkers(w, models, low) {
     [348, 755],
   ])
     for (let i = 0; i < 8; i++) add(x - 35 + i * 10, z - 28, 4, 0);
-  for (let i = 0; i < (low ? 5 : 10); i++) {
+  // Reserve the whole walking path at load time, not the walker's current phase.
+  // This keeps both directions apart even when an NPC pauses to talk.
+  const parked = vehicles.filter(v => !v.traffic);
+  const lanes = [...new Set(vehicles.filter(v => v.traffic?.route).map(v => v.traffic.route))];
+  // Build a small, temporary index for sidewalk checks; do not scan all campus
+  // segments for every half-metre sample. Discard it once the routes are ready.
+  const roadsAt = new Map();
+  for (const [x, z, u, v, r] of w.segments) {
+    const pad = r + .56, dx = u - x, dz = v - z;
+    const edge = { x, z, dx, dz, len2: dx * dx + dz * dz || 1, pad2: pad * pad };
+    for (let i = Math.floor((Math.min(x, u) - pad) / 32); i <= (Math.max(x, u) + pad) / 32; i++)
+      for (let j = Math.floor((Math.min(z, v) - pad) / 32); j <= (Math.max(z, v) + pad) / 32; j++) {
+        const key = i + j * 1024;
+        if (!roadsAt.has(key)) roadsAt.set(key, []);
+        roadsAt.get(key).push(edge);
+      }
+  }
+  const onLane = (x, z) => roadsAt.get(Math.floor(x / 32) + Math.floor(z / 32) * 1024)?.some(e => {
+    const u = x - e.x, v = z - e.z;
+    const t = clamp((u * e.dx + v * e.dz) / e.len2, 0, 1);
+    return (u - e.dx * t) ** 2 + (v - e.dz * t) ** 2 < e.pad2;
+  });
+  const seeds = people.splice(0);
+  let nextKey = seeds.length;
+  function path(x, z, dx, dz, seed) {
+    const a = Math.abs(dx), b = Math.abs(dz);
+    if (people.some(p => Math.abs(x - p.x) < a + Math.abs(p.dx) + 1.1 &&
+                         Math.abs(z - p.z) < b + Math.abs(p.dz) + 1.1)) return;
+    if (parked.some(v => {
+      const q = v.root.position, pad = v.base + .9;
+      return Math.abs(q.x - x) < a + pad && Math.abs(q.z - z) < b + pad;
+    })) return;
+    // Reject junctions and turns. The NPC traffic loops turn inside the plaza,
+    // so their actual arcs matter in addition to the mapped road edges.
+    const count = Math.max(1, Math.ceil(Math.hypot(dx, dz) * 4));
+    let prev;
+    for (let j = 0; j <= count; j++) {
+      const k = 2 * j / count - 1, u = x + dx * k, v = z + dz * k;
+      if ((!seed && onLane(u, v)) || lanes.some(lane =>
+        Math.abs(Math.hypot(u, v - clamp(v, lane.north, lane.south)) - lane.radius) < 1.28)) return;
+      const y = w.bridgeHeight(u, v);
+      if ((prev !== undefined && Math.abs(y - prev) > .32) || w.solid(u, v, .59, false, y) ||
+          (w.lake(u, v) != null && w.deck(u, v) == null)) return;
+      prev = y;
+    }
+    if (seed) people.push(seed);
+    else add(x, z, dx, dz, nextKey++);
+  }
+  // Several map entries point at the same door. Keep their destination in the
+  // map, but only render walkers whose entire path fits without overlapping.
+  for (const p of seeds) path(p.x, p.z, p.dx, p.dz, p);
+  for (const s of [-1, 1]) {
+    path(s * 24, -15, s * 5, 0);
+    path(s * 42, -17, 0, s * 3.5);
+    path(s * 24, 12, 0, -s * 6);
+    path(s * 32, 8, s * 5, 0);
+  }
+  // Follow the same sidewalk edges as landscape.js, inside the tree row.
+  for (const [id, road] of w.roads.entries()) {
+    if (road.guideOnly || road.w < 7 || [78, 79, 81].includes(id)) continue;
+    for (let i = 1; i < road.pts.length; i++) {
+      const [x, z] = road.pts[i - 1], [u, v] = road.pts[i];
+      const length = Math.hypot(u - x, v - z);
+      if (length < 20) continue;
+      const ax = (u - x) / length, az = (v - z) / length;
+      const n = Math.floor(length / 20);
+      for (let j = 0; j < n; j++) for (const s of [-1, 1]) {
+        const along = (j + .5) * length / n + s * 1.4;
+        const offset = s * (road.w / 2 + 1.06);
+        const cx = x + ax * along + az * offset, cz = z + az * along - ax * offset;
+        if (cz < -35 || cz > 1640 || Math.abs(cx) > 1000 || (Math.abs(cx) < 8 && cz < 245)) continue;
+        path(cx, cz, s * ax * 5.5, s * az * 5.5);
+      }
+    }
+  }
+  roadsAt.clear();
+  for (let i = 0; i < (low ? 8 : 16); i++) {
     const female = i % 2 === 0;
     const outfit = (Math.floor(i / 2) + (female ? 1 : 0)) % 4;
     const prop = ['book','pack','cup','pack',null][i % 5];
@@ -357,11 +440,10 @@ export function walkers(w, models, low) {
   return (player, t, dt) => {
     if (t >= next) {
       next = t + 0.28;
+      const distance2 = p => (p.x - player.x) ** 2 + (p.z - player.z) ** 2;
       nearby = people
-        .filter((p) => Math.hypot(p.x - player.x, p.z - player.z) < 56)
-        .sort(
-          (a, b) => Math.hypot(a.x - player.x, a.z - player.z) - Math.hypot(b.x - player.x, b.z - player.z),
-        )
+        .filter(p => distance2(p) < 56 ** 2)
+        .sort((a, b) => distance2(a) - distance2(b))
         .slice(0, pool.length);
       for (let a of pool)
         if (!nearby.includes(a.owner)) {
@@ -404,7 +486,7 @@ export function walkers(w, models, low) {
         (1 - Math.exp(-dt * 10));
       a.root.rotation.x = 0;
       a.root.rotation.z = 0;
-      if (Math.hypot(x - player.x, z - player.z) < 30 || !a.last || t - a.last > 0.11) {
+      if ((x - player.x) ** 2 + (z - player.z) ** 2 < 24 ** 2 || !a.last || t - a.last > 0.14) {
         p.gait = p.flee > t ? 4 : l ? 1.31 : 0;
         a.pose(
           (t - (p.pause || 0)) * (p.flee > t ? 14 : 5.6) + p.k,

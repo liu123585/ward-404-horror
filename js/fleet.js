@@ -3,7 +3,8 @@ import { T, clamp, box, sign, group, bake } from './kit.js';
 import { vehicle, animate, seated, specs } from './vehicles.js';
 import { person } from './people.js';
 import { reactionPose } from './reactions.js';
-import { tone, speak, bell } from './sound.js';
+import { tone, speak, bell, nearEngine } from './sound.js';
+import { laneLoop, followLimit } from './traffic-flow.js';
 import { gauge } from './dial.js';
 // Some cached or game-supplied vehicle records predate the steering/energy fields.
 function driveDefaults(v) {
@@ -20,10 +21,10 @@ function driveDefaults(v) {
   if (!Number.isFinite(v.steer)) v.steer = 0;
   if (!Number.isFinite(v.lean)) v.lean = 0;
 }
-const acceleration = { cycle:3.6, sedan:6.8, suv:6.55, truck:4.65, parcel:5 };
-const reverseLimit = { cycle:3.3, ev:5, sedan:8, suv:8, truck:7, parcel:6 };
+const acceleration = { cycle:3.6, moto:5.75, skate:3.7, sedan:6.8, suv:6.55, truck:4.65, parcel:5 };
+const reverseLimit = { cycle:3.3, moto:2.2, skate:2.2, ev:5, sedan:8, suv:8, truck:7, parcel:6 };
 const hulls = {
-  cycle:[.35,1.11,1], ev:[.41,1.16,1.2], parcel:[.65,1.42,3],
+  cycle:[.35,1.11,1], ev:[.41,1.16,1.2], moto:[.49,1.21,2.3], skate:[.29,.48,.32], parcel:[.65,1.42,3],
   sedan:[1.065,2.32,12], suv:[1.065,2.39,14], truck:[1.19,2.92,22],
 };
 // Signed clearance between oriented game footprints, positive when separated.
@@ -42,7 +43,7 @@ const colors = [0xf4f4f0, 0x232f40, 0xbac5cb, 0x2862a2],
   cycleColors = [0x128aff, 0xffc119, 0x18cfb3];
 const pick = (items) => items[Math.floor(Math.random() * items.length)];
 export function fleet(w, P, models, notify) {
-  const list = [], riders = [],
+  const list = [], riders = [], trafficLanes = [],
     scene = w.scene;
   let current = null,
     actors = [], lastContact, lastTick = 0,
@@ -212,26 +213,48 @@ export function fleet(w, P, models, notify) {
     add('parcel', x, z, 0, 0x2375ae);
   add('truck', 18, -35, 0, 0xf1f1e5);
   for (let i = 0; i < 6; i++) add('ev', 485 + i * 1.38, 943, Math.PI);
-  for (let [i, kind] of ['cycle', 'sedan', 'truck', 'suv', 'parcel', 'cycle', 'sedan', 'ev'].entries()) {
-    const dir = i % 2 ? 1 : -1;
-    let v = add(
-      kind,
-      -dir * (kind === 'cycle' ? 15.8 : 12.3),
-      40 + i * 52,
-      dir > 0 ? 0 : Math.PI,
-      kind === 'cycle' ? cycleColors[i % 3] : colors[i % 4],
-    );
-    v.traffic = {
-      pace: 1,
-      dir,
-      lane: Math.abs(v.root.position.x),
-      speed: kind === 'truck' ? 3.1 : kind === 'cycle' ? 4.6 : 6.3,
-    };
-    v.owner = person(scene, models[i % 4]);
-    if (kind === 'ev') {
-      v.owner.riding = v;
-      v.owner.owner = { name:'骑车同学', k:i };
-      riders.push(v.owner);
+  const rideSpots = [
+    [-17,-54], [-76,22], [-117,604], [-657,713], [350,613], [492,935], [-330,1268],
+  ];
+  for (const [j,[x,z]] of rideSpots.entries()) {
+    for(const kind of ['moto','skate']) {
+      // Park off the moving lanes and leave the mount side and pedestrian path open.
+      let ready=false;
+      for(let r=0;r<=10&&!ready;r+=2) for(let k=0;k<(r?12:1)&&!ready;k++){
+        const a=k*Math.PI/6, u=x+r*Math.sin(a)+(kind==='skate'?2.7:0), v=z+r*Math.cos(a);
+        const y=w.bridgeHeight(u,v), shape=hulls[kind];
+        if(!dry(u,v)||!dry(u+.72,v-.24)||!dry(u,v-1.15)||!dry(u,v+1.15)||
+          w.onRoad(u,v,.3)||w.ramp(u,v)||w.zones.some(q=>Math.abs(u-q.x)<q.a+.7&&Math.abs(v-q.z)<q.b+.7)||
+          w.solid(u,v,shape[0]+.1,false,y)||
+          list.some(b=>Math.abs(b.root.position.y-y)<1.3&&Math.hypot(b.root.position.x-u,b.root.position.z-v)<2.3)) continue;
+        const style = kind==='moto' ? [0x254e86,0xd94635,0x151e24,0x237e67] : [0xace200,0xb347d3,0x1e96cd,0xf68227];
+        add(kind,u,v,0,style[j%style.length]);ready=true;
+        if(!w.routes.some(r=>r.name.startsWith(kind==='moto'?'摩托车 ·':'滑板 ·')))
+          w.routes.push({name:kind==='moto'?'摩托车 · 停放点':'滑板 · 练习点',x:u+.86,y,z:v-1.15,yaw:-.55});
+      }
+    }
+  }
+  // The two loops share intersections visually but never merge lanes. Stable
+  // order and separate envelopes keep opposing and faster vehicles from locking.
+  const streams=[
+    [11.1,['sedan','truck','suv','parcel','sedan','truck','sedan','suv','sedan']],
+    [16.4,['moto','ev','cycle','moto','ev','moto','cycle','ev','moto']],
+  ];
+  for(const [i,[radius,kinds]] of streams.entries()){
+    const route=laneLoop(radius);
+    trafficLanes.push(route);
+    for(const [j,kind] of kinds.entries()){
+      const s=route.length*(j+.19+i*.27)/kinds.length, point=route.sample(s);
+      const colorset=kind==='moto'?[0xde4038,0x246f88,0xffb630]:kind==='cycle'?cycleColors:colors;
+      const v=add(kind,point.x,point.z,point.yaw,colorset[j%colorset.length]);
+      const limit={truck:5.7,parcel:6.2,cycle:4.9,ev:6.1,moto:7.6};
+      v.traffic={route,s,speed:limit[kind]??6.7,now:0,distance:0,turns:0,turning:point.turning};
+      v.owner=person(scene,models[(i*3+j)%4]);
+      if(kind==='ev'||kind==='moto'){
+        v.owner.riding=v;
+        v.owner.owner={name:kind==='moto'?'摩托车骑手':'骑车同学',k:i*10+j};
+        riders.push(v.owner);
+      }
     }
   }
   const notice = group(scene, -13.8, 0, -39);
@@ -274,6 +297,7 @@ export function fleet(w, P, models, notify) {
       v.root.rotation.set(0, v.bankYaw ?? v.homeYaw, 0, 'YXZ');
     } else if (v.narrow) v.root.rotation.z = 0; // Only right the bike; P.yaw is now the pedestrian heading.
     v.lean = v.steer = 0;
+    resetTrick(v);
     animate(v, 0);
     current = null;
     P.ride = false;
@@ -288,7 +312,7 @@ export function fleet(w, P, models, notify) {
     }
     const v = current || nearest();
     if (!v) return false;
-    if (!current && v.kind === 'ev') {
+    if (!current && (v.kind === 'ev' || v.kind==='moto')) {
       if (v.traffic) {
         notify('车上还有骑手，不能直接上车');
         return false;
@@ -309,7 +333,7 @@ export function fleet(w, P, models, notify) {
     P.board = b;
     P.vx = P.vz = P.speed = 0;
     P.punch = 0;
-    if (v.traffic && b.passenger) v.traffic.pace = 0;
+    if (v.traffic && b.passenger) v.traffic.now = 0;
     if (v.traffic && !b.passenger) {
       v.traffic = null;
       b.takeover = true;
@@ -345,6 +369,7 @@ export function fleet(w, P, models, notify) {
       if (v.kind === 'ev') v.personal = true;
       P.passenger = v.passenger = b.passenger;
       if (b.passenger) notify('副驾驶 · 环顾车内，按 F 下车');
+      if(v.kind==='skate') notify('滑板 · T 小跳，Shift + T 翻板');
       P.yaw = b.yaw;
       P.board = null;
     }
@@ -354,7 +379,7 @@ export function fleet(w, P, models, notify) {
     for (const other of list) {
       if(other===v || other===skip || other.flying) continue;
       const q=other.root.position, dy=Math.abs(q.y-y);
-      if(dy>(other.kind==='truck'||v.kind==='truck'?1.75:1.3) || Math.abs(q.x-x)>6.3 || Math.abs(q.z-z)>6.3) continue;
+      if(dy>(other.kind==='truck'||v.kind==='truck'?1.75:1.3) || Math.abs(q.x-x)>6.5 || Math.abs(q.z-z)>6.5) continue;
       const angle=other.root.rotation.y, k=Math.cos(angle), t=Math.sin(angle), target=hulls[other.kind]||hulls.cycle;
       const gap=clearance(x,z,c,s,shape,q,k,t,target);
       if(gap>=.025) continue;
@@ -397,6 +422,33 @@ export function fleet(w, P, models, notify) {
     camera.rotation.set(pitch - q.rotation.x, Math.PI + view, 0, 'YXZ');
     return true;
   }
+  function resetTrick(v) {
+    if(!v.rig) return;
+    v.trick=null;
+    v.rig.position.y=0;
+    v.rig.rotation.set(0,0,0);
+  }
+  function trick(flip=false) {
+    const v=current;
+    if(v?.kind!=='skate'||P.board||P.braking||P.air||P.swim||P.flying||
+        v.trick||Math.abs(P.speed)<1.2) return false;
+    if(w.ramp(P.x,P.z,P.y)||w.below?.(P)) return false;
+    v.trick={age:0,duration:flip ? .54 : .41,flip};
+    tone(325,126,0,.055,.105);
+    return true;
+  }
+  function animateTrick(v,dt) {
+    if(!v.trick) return;
+    const q=v.trick,t=Math.min(1,(q.age+=dt)/q.duration);
+    v.rig.position.y=(q.flip ? .46 : .36)*Math.sin(Math.PI*t);
+    v.rig.rotation.x=-.26*Math.sin(t*Math.PI*2);
+    v.rig.rotation.z=q.flip?Math.PI*2*T.MathUtils.smoothstep(t,.13,.87):0;
+    if(t<1) return;
+    v.trickCount=(v.trickCount||0)+1;
+    notify(q.flip?'翻板 · 安全落地':'小跳 · 安全落地',.95);
+    tone(185,73,0,.083,.072);
+    resetTrick(v);
+  }
   function drive(dt, forward = 0, turn = 0, fast = false, stop = false) {
     if (!current || !Number.isFinite(dt) || dt <= 0) return 0;
     driveDefaults(current);
@@ -423,9 +475,10 @@ export function fleet(w, P, models, notify) {
     }
     const v = current,
       bike = v.kind === 'cycle',
-      ev = v.kind === 'ev', twoWheels = bike || ev;
+      ev = v.kind === 'ev', skate = v.kind==='skate', twoWheels = bike || ev || v.kind==='moto' || skate;
+    animateTrick(v,dt);
     if (v.charging && (Math.abs(P.speed) > .05 || (forward && !stop))) disconnect(v);
-    let speed = fast || bike ? v.max : v.normal;
+    let speed = fast || bike || skate ? v.max : v.normal;
     if ((ev || v.electricCar) && v.energy <= 0) speed = 1.35;
     const reverse = reverseLimit[v.kind] || 3;
     const target = stop ? 0 : forward * (forward < 0 ? Math.min(reverse, speed) : speed);
@@ -481,7 +534,7 @@ export function fleet(w, P, models, notify) {
     }
   }
   function horn(t) {
-    if (!current || P.passenger || t - lastHorn < 0.48) return;
+    if (!current || current.kind==='skate' || P.passenger || t - lastHorn < 0.48) return;
     lastHorn = t;
     let k = current.kind;
     if (k === 'cycle') {
@@ -523,78 +576,66 @@ export function fleet(w, P, models, notify) {
       speak(msg);
     }
   }
+  const point={};
   function advanceTraffic(v, dt, t, contact) {
-    const q = v.root.position;
-    v.traffic.pace = Math.min(1, v.traffic.pace + dt * .55);
-    const { dir } = v.traffic, speed = v.traffic.speed * v.traffic.pace;
-    let d = speed * dt;
-    const lane = v.traffic.lane;
-    if (contact && v.root.visible)
-      for (let n = 0; n <= d; n += 0.16) {
-        if (
-          contact(
-            v,
-            q.x + Math.sin(v.root.rotation.y) * n,
-            q.z + Math.cos(v.root.rotation.y) * n,
-            v.root.rotation.y,
-            speed,
-            t,
-          )
-        ) {
-          v.traffic.pace *= .94;
-          d *= .94;
-          break;
-        }
-      }
-    const dx = P.x - q.x,
-      dz = P.z - q.z;
-    if (
-      v !== current && Math.hypot(dx, dz) < 3.4 &&
-      dx * Math.sin(v.root.rotation.y) + dz * Math.cos(v.root.rotation.y) > 0
-    )
-      d = 0;
-    // Sweep the ambient path in the same short steps as the player. Sample
-    // the actual U-turn and heading as well as straight segments.
-    const origin=v.traffic.curve, steps=Math.max(1,Math.ceil(d/.16));
-    let traveled=0;
-    for (let i=0;i<steps;i++) {
-      const segment=d/steps;
-      if(segment<=0) break;
-      const a=origin==null ? null : Math.min(Math.PI,origin+(traveled+segment)/lane);
-      const x=a==null ? q.x : -dir*lane*Math.cos(a);
-      const z=a==null ? q.z+dir*segment : (dir>0?425:18)+dir*lane*Math.sin(a);
-      const yaw=a==null?v.root.rotation.y:(dir>0?0:Math.PI)+a;
-      if(blockVehicleMove(v,x,z,yaw,speed)) {
-        v.traffic.pace=Math.max(.16,v.traffic.pace*.42);
-        break;
-      }
-      q.x=x;q.z=z;v.root.rotation.y=yaw;traveled+=segment;
-      if(a!=null) {
-        v.steer=Math.atan(v.base/lane);
-        if(a>=Math.PI) {
-          v.traffic.dir=-dir;v.traffic.curve=null;v.steer=0;
-          break;
-        }
-        v.traffic.curve=a;
-      } else if(q.z>425 || q.z<18) {
-        v.traffic.curve=0;
-        break;
-      }
+    const q=v.root.position, state=v.traffic, {route}=state, shape=hulls[v.kind];
+    const turn=route.sample(state.s,point).turning;
+    let cap=Infinity, desired=state.speed*(turn ? .70 : 1);
+    for(const other of list){
+      if(other===v||other.traffic?.route!==route) continue;
+      const delta=route.wrap(other.traffic.s-state.s);
+      if(delta>45) continue;
+      const limit=followLimit(delta-shape[1]-hulls[other.kind][1],other.traffic.now,desired);
+      cap=Math.min(cap,limit.step);
+      desired=limit.speed;
     }
-    d=traveled;
-    q.y = w.bridgeHeight(q.x, q.z) + 0.055;
-    animate(v, d);
-    return d;
+    // Separate the player from the autonomous lane even when the player is on foot.
+    const co=Math.cos(v.root.rotation.y),si=Math.sin(v.root.rotation.y);
+    const dx=P.x-q.x,dz=P.z-q.z, ahead=dx*si+dz*co, side=Math.abs(dx*co-dz*si);
+    if(v!==current && !P.ride && !P.flying && Math.abs(P.y-q.y)<1.45&&ahead>0&&side<shape[0]+.42){
+      const limit=followLimit(ahead-shape[1]-1,0,desired);
+      cap=Math.min(cap,limit.step);
+      desired=limit.speed;
+    }
+    // Controlled braking gives the traffic a readable gap; swept OBB checks also
+    // cover a manually parked car, a cross-lane player, lag, and the U-turn arc.
+    state.now+=clamp(desired-state.now,-5.5*dt,2.25*dt);
+    let d=Math.min(cap,state.now*dt);
+    if(contact&&v.root.visible&&d>0&&contact(v,q.x,q.z,v.root.rotation.y,state.now,t)) d*=.94;
+    const steps=Math.max(1,Math.ceil(d/.155));
+    let traveled=0;
+    for(let i=0;i<steps&&d>0;i++){
+      const segment=d/steps,a=route.sample(state.s+traveled+segment,point);
+      const y=w.bridgeHeight(a.x,a.z);
+      if((w.lake(a.x,a.z)!=null&&w.deck(a.x,a.z)==null)||
+          w.solid(a.x,a.z,shape[0],false,y)||
+          blockVehicleMove(v,a.x,a.z,a.yaw,state.now)){
+        state.now=0;break;
+      }
+      if(!state.turning&&a.turning) state.turns++;
+      state.turning=a.turning;
+      v.steer=a.turning?Math.atan(v.base/route.radius):0;
+      q.set(a.x,y+.055,a.z);
+      v.root.rotation.y=a.yaw;
+      traveled+=segment;
+    }
+    state.s=route.wrap(state.s+traveled);
+    state.distance+=traveled;
+    state.now=traveled>0?traveled/dt:0;
+    animate(v,traveled);
+    return traveled;
   }
   function update(dt, t, cast, contact) {
     actors = cast;
     lastContact = contact;
     lastTick = t;
+    let motorDistance=48,motorSpeed=0;
     for (let v of list) {
       let q = v.root.position;
       if (v.traffic && v !== current && P.board?.v !== v) advanceTraffic(v, dt, t, contact);
       const dist = Math.hypot(P.x - q.x, P.z - q.z);
       v.root.visible = v === current || dist < 145;
+      if(v.kind==='moto'&&v.traffic&&Math.abs(P.y-q.y)<3&&dist<motorDistance){motorDistance=dist;motorSpeed=v.traffic.now;}
       if (v.charging) {
         // A mission may reset its electric scooter to a starting point.
         if (q.distanceToSquared(v.socket.parkedAt) > .04) disconnect(v);
@@ -627,11 +668,12 @@ export function fleet(w, P, models, notify) {
         a.root.visible = v.stumble > 0;
       }
     }
+    nearEngine(motorDistance,motorSpeed);
     const n = nearest(),
       el = document.getElementById('board');
     let msg = '';
     if (n) {
-      if (n.kind === 'ev' && n.traffic) msg = '骑手在车上 · 左键 / K 互动';
+      if (n.traffic && (n.kind==='ev'||n.kind==='moto')) msg = '骑手在车上 · 请选停放车辆';
       else if (n.kind === 'ev' && !n.personal && n.charging) msg = '靠近并按 E 拔下充电器';
       else msg = '按 F ' + (n.passengerDoor ? passengerSide(P,n) ? '坐副驾驶' : '坐主驾驶' : '骑行') + ' · ' + n.name;
     }
@@ -639,7 +681,7 @@ export function fleet(w, P, models, notify) {
     gauge(current, P.passenger && current?.traffic && !P.board ? current.cruise || 0 : P.speed, t);
   }
   return {
-    list, riders, extra, passengerView, blockVehicleMove,
+    list, riders, trafficLanes, extra, passengerView, blockVehicleMove, trick,
     nearest,
     toggle,
     transition,

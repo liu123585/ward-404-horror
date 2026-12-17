@@ -617,6 +617,9 @@ function action(k) {
   if ((k === 'AltLeft' || k === 'AltRight') && !P.board && !flight.landing)
     orbit ??= { view, pitch };
   if (P.flying && !['KeyM','KeyV','Punch'].includes(k)) return;
+  if(P.ride&&traffic.active?.kind==='skate'&&(k==='KeyT'||(mobile&&k==='KeyE'))){
+    traffic.trick(keys.has('ShiftLeft')||keys.has('ShiftRight'));return;
+  }
   if (k === 'KeyK') game.punch(time, true);
   if (k === 'Space') game.leap();
   if (k === 'Punch') game.punch(time);
@@ -834,7 +837,7 @@ function move(dt, draw = true) {
     if (dz && game.allowed(P.x, P.z + dz / n, r)) P.z += dz / n;
   }
   const walked = Math.hypot(P.x - startX, P.z - startZ);
-  if (!P.air && !P.swim) sound.travel(true, P.ride, walked, traffic.active?.kind === 'cycle' ? 0 : P.speed);
+  if (!P.air && !P.swim) sound.travel(true,P.ride,walked,traffic.active?.kind === 'cycle' ? 0 : P.speed,traffic.active?.kind);
   else if (draw) sound.travel(false, false, 0, 0);
   game.integrate(dt, time, traffic);
   const ground = P.y;
@@ -977,6 +980,8 @@ function ui(castNow) {
     ? (traffic.active?.kind==='cycle'?'WASD　骑行　　最高 '+Math.round((traffic.active.max||42/3.6)*3.6)+' km/h':'WASD　驾驶　　Shift　加速') +
       '　　空格　刹车　　F　下车　 H 鸣笛　　V　拍照　　M　地图'
     : 'WASD 移动　Shift 长跑　空格 跳跃　左键 连招　K / 右键 踢　Alt 环视　E 互动　V 拍照　M 地图　J 打卡册　N 昼夜';
+  if(P.ride&&traffic.active?.kind==='skate') $('tips').textContent=mobile?'摇杆 滑行　互动 小跳　空格 刹车　F 下板':'WASD 滑行　T 小跳　Shift + T 翻板　空格 刹车　F 下板　V 拍照';
+  if(P.ride&&traffic.active?.kind==='moto') $('tips').textContent='WASD 骑摩托　Shift 加速　空格 刹车　F 下车　H 鸣笛';
   if (!P.ride && !mobile) $('tips').textContent += '　Esc 换装 / 暂停';
   if(P.passenger) $('tips').textContent='副驾驶　鼠标环顾　F 下车';
   if(P.seat) $('tips').textContent=P.seat.kind==='monitor'?'游戏内画面　E 切换镜头　F 起身':
@@ -1140,7 +1145,7 @@ async function init() {
   self.root.position.set(P.x, 0.06, P.z);
   self.pose();
 
-  crowd = walkers(world, models, mobile);
+  crowd = walkers(world, models, mobile, traffic.list);
   for (const m of marks) {
     m.model = group(scene, m.x, 1.36 + world.bridgeHeight(m.x, m.z), m.z);
     orb(m.model, 0xffbd37, 0, 0, 0, 0.32, 0.32, 0.08);

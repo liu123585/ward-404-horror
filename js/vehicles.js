@@ -3,9 +3,11 @@ const steel = 0xa6b4b8,
   dark = 0x1b2731,
   rubber = 0x171d23,
   lamp = 0xfff5c5,
-  red = 0xef392f;
+  red = 0xef392f, metalEngine = 0x364352;
 export const specs = {
   cycle: ['共享单车', 0.342, 1.14, 42 / 3.6, 42 / 3.6],
+  moto: ['摩托车', .337, 1.51, 53 / 3.6, 85 / 3.6],
+  skate: ['滑板', .054, .532, 28 / 3.6, 28 / 3.6],
   ev: ['个人电动车', 0.276, 1.22, 9.2, 13.8],
   sedan: ['轿车', 0.326, 2.63, 82 / 3.6, 115 / 3.6],
   suv: ['SUV', 0.37, 2.74, 82 / 3.6, 115 / 3.6],
@@ -145,25 +147,28 @@ const woodBasket = 0x8e5e32,
   creamTrim = 0xffebbf;
 function build(kind, col, style) {
   const root = new T.Group(),
-    body = group(root),
+    rig = kind==='skate' ? group(root) : root,
+    body = group(rig),
     [, r, standardBase] = specs[kind],
     base = kind === 'ev' ? scooters[style][3] : standardBase,
     cycle = kind === 'cycle',
     ev = kind === 'ev',
     parcel = kind === 'parcel',
-    narrow = cycle || ev,
+    moto = kind==='moto', skate = kind==='skate',
+    narrow = cycle || ev || moto || skate,
     truck = kind === 'truck',
     suv = kind === 'suv';
-  const a = truck ? 1.08 : parcel ? 0.58 : 0.91;
+  if(skate) rig.name='skateRig';
+  const a = skate ? .196 : truck ? 1.08 : parcel ? .58 : .91;
   for (let end of [-1, 1])
-    for (let side of narrow || (parcel && end === 1) ? [0] : [-1, 1]) {
-      let pivot = group(root, side * (a - 0.062), r, (end * base) / 2);
-      pivot.name = end === 1 ? 'turn' : 'rear';
+    for (let side of narrow && !skate || (parcel && end === 1) ? [0] : [-1, 1]) {
+      let pivot = group(rig, side * (a - .062), r, (end * base) / 2);
+      pivot.name = end === 1 && !skate ? 'turn' : 'rear';
       let wheel = group(pivot);
       wheel.name = 'wheel';
-      const width = cycle ? 0.029 : ev || parcel ? 0.073 : 0.117;
+      const width = skate ? .022 : moto ? .087 : cycle ? .029 : ev || parcel ? .073 : .117;
       put(wheel, new T.TorusGeometry(r - width, width, 7, 28), rubber, 0, 0, 0).rotation.y = 1.5708;
-      if (!cycle) cyl(wheel, steel, 0, 0, 0, r - width * 1.4, width * 1.76, 24).rotation.z = 1.5708;
+      if (!cycle) cyl(wheel, skate ? 0xffead6 : steel, 0, 0, 0, r - width * 1.4, width * 1.76, 24).rotation.z = 1.5708;
       for (let i = 0; i < (cycle ? 12 : 5); i++) {
         let s = (i * Math.PI) / (cycle ? 12 : 5);
         box(
@@ -177,10 +182,45 @@ function build(kind, col, style) {
           r * (cycle ? 1.84 : 1.15),
         ).rotation.x = s;
       }
-      cyl(wheel, dark, 0, 0, 0, 0.049, width * 2 + 0.04, 10).rotation.z = 1.5708;
+      cyl(wheel, dark, 0, 0, 0, skate ? .019 : .049, width * 2 + (skate ? .008 : .04), 10).rotation.z = Math.PI/2;
       bake(wheel);
     }
-  if (narrow || parcel) {
+  if(skate) {
+    for(let j=-6;j<=6;j++){
+      const z=j*.065, u=Math.abs(j)/6, pitch=Math.sign(j)*Math.max(0,u-.56)*-.75;
+      for(const [dy,c,h] of [[0,col,.022],[.014,0x202529,.008]])
+        box(body,c,0,.118+dy+Math.max(0,u-.58)*.084,z,.224-.034*u*u,h,.071).rotation.x=pitch;
+    }
+    for(const z of [-.266,.266]) {
+      rod(body,steel,[-.14,.06,z],[.14,.06,z],.012);
+      box(body,0x6b7981,0,.083,z,.085,.054,.047);
+    }
+    for(let j=-2;j<=2;j+=2) box(body,0xf0eacf,0,.135,j*.051,.192,.006,.014).rotation.y=.4;
+    bake(body);
+    tile(root,shadow,0,.006,0,.84,1.45);
+    return root;
+  }
+  if(moto) {
+    const front=group(root,0,0,base/2);
+    front.name='turn';
+    for(const side of [-1,1]) {
+      rod(front,steel,[side*.10,r,0],[side*.14,.93,-.25],.034);
+      rod(front,dark,[side*.145,.98,-.23],[side*.34,1.11,-.335],.032);
+      rod(body,dark,[side*.18,.34,-.74],[side*.22,.58,-.19],.042);
+      rod(body,steel,[side*.25,.38,-.98],[side*.23,.30,-.27],.075);
+      box(body,metalEngine,side*.175,.336,.045,.135,.30,.41);
+      box(body,0xc1ced3,.20*side,.36,-.15,.13,.04,.10);
+    }
+    cyl(front,lamp,0,.929,-.03,.127,.11,24).rotation.x=Math.PI/2;
+    box(front,col,0,1.063,-.13,.29,.137,.13);
+    orb(front,col,0,.66,-.04,.129,.042,.28);
+    orb(body,col,0,.749,.22,.257,.205,.41);
+    orb(body,dark,0,.712,-.40,.207,.105,.43);
+    box(body,col,0,.633,-.54,.361,.139,.445);
+    box(body,red,0,.642,-.783,.265,.058,.055);
+    box(body,metalEngine,0,.469,-.873,.126,.078,.075);
+    bake(front);
+  } else if (narrow || parcel) {
     let front = group(root, 0, 0, base / 2);
     front.name = 'turn';
     for (let s of [-1, 1]) {
@@ -358,8 +398,9 @@ export function vehicle(scene, kind, col, serial = 0) {
     door: root.getObjectByName('door'),
     passengerDoor: root.getObjectByName('passengerDoor'),
     crank: root.getObjectByName('crank'),
-    narrow: ['cycle', 'ev'].includes(kind),
-    open: ['cycle', 'ev', 'parcel'].includes(kind),
+    rig: root.getObjectByName('skateRig'),
+    narrow: ['cycle', 'ev', 'moto', 'skate'].includes(kind),
+    open: ['cycle', 'ev', 'parcel', 'moto', 'skate'].includes(kind),
     electricCar: kind === 'sedan' || kind === 'suv',
     energy: kind === 'ev' ? 73 : kind === 'sedan' || kind === 'suv' ? 78 : 100,
     angle: 0,
@@ -379,8 +420,8 @@ export function seated(a, v, t) {
   let q = v.root,
     local = new T.Vector3(
       !v.open ? (passenger ? -0.385 : 0.385) : 0,
-      !v.open ? (v.kind === 'truck' ? 0.48 : v.kind === 'suv' ? -0.025 : -0.205) : 0,
-      !v.open ? (v.kind === 'truck' ? 1.96 : 0.04) : v.kind === 'parcel' ? 0.01 : -0.215,
+      !v.open ? (v.kind === 'truck' ? 0.48 : v.kind === 'suv' ? -0.025 : -0.205) : v.rig?.position.y || 0,
+      !v.open ? (v.kind === 'truck' ? 1.96 : 0.04) : v.kind === 'skate' ? 0 : v.kind === 'parcel' ? 0.01 : -0.215,
     );
   a.root.position.copy(local.applyQuaternion(q.quaternion).add(q.position));
   a.root.quaternion.copy(q.quaternion);

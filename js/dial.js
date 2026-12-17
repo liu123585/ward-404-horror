@@ -29,7 +29,7 @@ export function gauge(v, speed, t) {
     battery = ev || v.electricCar,
     low = battery && v.energy < 20,
     charging = battery && v.charging,
-    ticks = Math.max(v.electricCar ? 50 : 40, 10 * Math.ceil((v.max || 0) * 3.6 / 20));
+    ticks = Math.max(v.electricCar ? 50 : v.kind==='skate' ? 20 : 40, 10 * Math.ceil((v.max || 0) * 3.6 / 20));
   const key = [
     v.name, v.passenger,
     km.toFixed(1),
@@ -109,7 +109,7 @@ export function gauge(v, speed, t) {
       power,
     );
   }
-  text(v.passenger ? '副驾驶' : bike ? '自由骑行' : ev ? '校园电驴' : '自由驾驶', 181, 22, accent);
+  text(v.passenger ? '副驾驶' : bike ? '自由骑行' : ev ? '校园电驴' : v.kind==='moto' ? '摩托骑行' : v.kind==='skate' ? '平衡滑行' : '自由驾驶', 181, 22, accent);
   limit.textContent = low && !charging
     ? (ev ? '低电量 · 请回宿舍充电棚' : '低电量 · 请到致远楼或地下车库充电')
     : '';

@@ -6,6 +6,9 @@ let ctx,
   windGain,
   motor,
   motorGain,
+  motorFilter,
+  passing,
+  passingGain,
   stepDistance = 0;
 export function enable() {
   if (!window.AudioContext) return;
@@ -35,8 +38,19 @@ export function enable() {
   motor.type = 'sine';
   motorGain = ctx.createGain();
   motorGain.gain.value = 0;
-  motor.connect(motorGain).connect(bus);
+  motorFilter=ctx.createBiquadFilter();
+  motorFilter.type='lowpass';
+  motor.connect(motorFilter).connect(motorGain).connect(bus);
   motor.start();
+  passing=ctx.createOscillator();
+  passing.type='sawtooth';
+  const muffler=ctx.createBiquadFilter();
+  muffler.type='lowpass';
+  muffler.frequency.value=270;
+  passingGain=ctx.createGain();
+  passingGain.gain.value=0;
+  passing.connect(muffler).connect(passingGain).connect(bus);
+  passing.start();
 }
 export function tone(f, to, t, d, v) {
   if (!ctx) return;
@@ -56,12 +70,20 @@ export function bell(raised = true) {
   tone(810, 815, 0, 0.19, 0.14);
   tone(raised ? 1200 : 620, raised ? 1225 : 605, 0.09, 0.24, 0.12);
 }
-export function travel(active, ride, distance, speed) {
+export function nearEngine(distance,speed) {
+  if(!ctx) return;
+  const falloff=Math.max(0,1-distance/48)**2;
+  passingGain.gain.setTargetAtTime(falloff*(.017+.023*Math.min(1,speed/7)),ctx.currentTime,.22);
+  passing.frequency.setTargetAtTime(40+Math.max(0,speed)*6.7,ctx.currentTime,.16);
+}
+export function travel(active, ride, distance, speed, kind) {
   if (!ctx) return;
-  const v = active && ride ? Math.min(1, Math.abs(speed) / 15) : 0;
-  windGain.gain.setTargetAtTime(v * 0.14, ctx.currentTime, 0.16);
-  motorGain.gain.setTargetAtTime(v * 0.042, ctx.currentTime, 0.14);
-  motor.frequency.setTargetAtTime(110 + v * 235, ctx.currentTime, 0.1);
+  const v = active && ride ? Math.min(1, Math.abs(speed) / 15) : 0, motorcycle=kind==='moto'&&active&&ride;
+  if(motor.type!==(motorcycle?'sawtooth':'sine')) motor.type=motorcycle?'sawtooth':'sine';
+  windGain.gain.setTargetAtTime(v * .14, ctx.currentTime, .16);
+  motorFilter.frequency.setTargetAtTime(motorcycle ? 180+v*500 : 1700,ctx.currentTime,.15);
+  motorGain.gain.setTargetAtTime(motorcycle ? .042+v*.075 : kind==='skate'?v*.012:v*.042,ctx.currentTime,.14);
+  motor.frequency.setTargetAtTime(motorcycle ? 40+Math.abs(speed)*6.8 : kind==='skate'?92+v*95:110+v*235,ctx.currentTime,.11);
   if (!ride && active) {
     stepDistance += distance;
     if (stepDistance > 0.83) {

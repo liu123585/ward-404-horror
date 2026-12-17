@@ -286,8 +286,8 @@ export function activity(w, P, models, notify) {
     let struck = false;
     const s = Math.sin(yaw),
       c = Math.cos(yaw),
-      side = v.narrow ? 0.58 : v.kind === 'parcel' ? 0.93 : v.kind === 'truck' ? 1.37 : 1.19,
-      len = v.narrow ? 1.22 : v.kind === 'parcel' ? 1.62 : v.kind === 'truck' ? 3.12 : 2.57;
+      side = v.kind==='skate' ? .36 : v.narrow ? .58 : v.kind === 'parcel' ? .93 : v.kind === 'truck' ? 1.37 : 1.19,
+      len = v.kind==='skate' ? .57 : v.kind==='moto' ? 1.28 : v.narrow ? 1.22 : v.kind === 'parcel' ? 1.62 : v.kind === 'truck' ? 3.12 : 2.57;
     for (let a of actors) {
       if (!a.owner || !a.root.visible) continue;
       let q = a.root.position,
@@ -324,10 +324,11 @@ export function activity(w, P, models, notify) {
         P.aimUntil=t+.14;
       }
       if (bounce(victim,t,Math.sin(P.yaw),Math.cos(P.yaw),kick ? 5 : 2,false) && victim.riding) {
+        const name=victim.riding.name;
         victim.riding.traffic = null;
         victim.riding.steer = 0;
         victim.riding = null;
-        notify('骑手已跌落 · 靠近电动车按 F 骑行', 2.1);
+        notify('骑手已离车 · 靠近'+name+'按 F 骑行', 2.1);
       }
       hit=true;
     }

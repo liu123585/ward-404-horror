@@ -98,7 +98,7 @@ function lanes(w, g, y, side, block, loc, gate) {
   }
 }
 function requiredLane(p, vehicle) {
-  return !p.ride ? 'walk' : vehicle?.narrow ? 'cycle' : 'car';
+  return !p.ride ? 'walk' : vehicle?.narrow && vehicle.kind!=='moto' ? 'cycle' : 'car';
 }
 // Project the footprint in the local frame of the approached gate.
 export function gatePassage(w,p,x,z,vehicle) {
@@ -109,8 +109,8 @@ export function gatePassage(w,p,x,z,vehicle) {
     const dx=(x-u)*co-(z-v)*si, dz=(x-u)*si+(z-v)*co-northZ;
     if(Math.abs(dx)>(u===0?20.2:14.1) || Math.abs(dz)>4.5) continue;
     const lane=requiredLane(p,vehicle);
-    const [a,b]=lane==='walk' ? [.3,.3] : lane==='cycle' ? [.39,1.06] :
-      vehicle?.kind==='truck' ? [1.15,3.1] : vehicle?.kind==='parcel' ? [.68,1.36] : [1,2.35];
+    const [a,b]=lane==='walk' ? [.3,.3] : vehicle?.kind==='skate' ? [.3,.55] : lane==='cycle' ? [.39,1.06] :
+      vehicle?.kind==='moto' ? [.5,1.23] : vehicle?.kind==='truck' ? [1.15,3.1] : vehicle?.kind==='parcel' ? [.68,1.36] : [1,2.35];
     const s=Math.abs(Math.sin(p.yaw-angle)),c=Math.abs(Math.cos(p.yaw-angle));
     const breadth=p.ride ? a*c+b*s : a, length=p.ride ? a*s+b*c : b;
     if(Math.abs(dz)>=length+.16) return true;
