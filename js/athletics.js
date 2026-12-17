@@ -1,12 +1,14 @@
 import { T, box, cyl, sign, put, orb, group, bake, canvas, tile } from './kit.js';
 import { bell, tone } from './sound.js';
+import { station } from './venues.js';
 
 // Road 328 surrounds the large rectangular field north of 体育馆. The
 // individual pitches, stands and orientation within the sports area are estimates.
 export const fields = [
   { x:-903,z:476,a:55,b:96,n:'田径场',kind:'track' },
-  { x:-944,z:620,a:10,b:18,n:'网球场',kind:'tennis' },
-  { x:-913,z:620,a:9,b:15,n:'排球场',kind:'volley' },
+  // Adjacent clear pads leave the south end of the main track for the 35 courts.
+  { x:-791,z:556,a:10,b:18,n:'网球场',kind:'tennis' },
+  { x:-767,z:556,a:9,b:15,n:'排球场',kind:'volley' },
 ];
 const iron=0x344958, cream=0xf7f1dd, blue=0x246994;
 const radius=36.5, half=(400-2*Math.PI*(radius+.3))/4;
@@ -77,14 +79,32 @@ function stadium(w,q,g) {
     for(const t of [-1,1]) w.block(q.x+t*3.66,q.z+s*52,.12,2);
     w.block(q.x,q.z+s*53,7.32,.10);
     for(const end of [-1,1]) {
-      const stand=group(g,0,0,end*22);
+      // The university confirms the stands (cwyzcglb.haust.edu.cn/info/1461/40761.htm).
+      // Seating blocks, aisle positions and colours are an in-game layout only.
+      const stand=group(g,0,0,end*22), center=q.z+end*22;
+      const label='主体育场 · '+(s<0?'西':'东')+'看台 '+(end<0?'A':'B')+' 区';
+      const yaw=-s*Math.PI/2;
+      w.routes.push({name:label+'（示意）',x:q.x+47.48*s,z:center,yaw:-yaw});
+      sign(stand,label,46.99*s,6.25,0,12,.82,'#fff','#174969',yaw);
+      sign(stand,'中间上台阶 · 靠座位按 E 观赛',53.92*s,2.18,0,7,.58,'#fff','#175855',yaw);
+      for (const t of [-1,1]) {
+        // Keep the three-metre central staircase and both end aisles clear.
+        w.block(q.x+51*s,center+8*t,5.68,12.84);
+      }
       for(let row=0;row<6;row++) {
         const x=s*(48.5+row),y=(row+1)*.22;
         box(stand,0xb1aca1,x,y/2,0,1.01,y,31);
-        w.steps.push([q.x+x,q.z+end*22,.501,15.5,y]);
+        w.steps.push([q.x+x,center,.501,15.5,y]);
+        box(stand,0xf9cd58,x-s*.438,y+.008,0,.095,.016,3.03);
+        for (const t of [-1,1]) {
+          station(w,q.x+x,q.y+y,center+t*1.06,label+' · 第'+(row+1)+'排坐下观赛','grandstand',
+            {site:label,radius:.83,chairX:q.x+x,chairZ:center+t*2,yaw});
+        }
         for(let k=-14;k<=14;k++) if(Math.abs(k)>1) {
-          box(stand,row%2?blue:0x4795b7,x,y+.18,k,.61,.26,.84);
-          box(stand,blue,x+s*.29,y+.44,k,.09,.56,.84);
+          const color=(row===3 || Math.abs(k)===8) ? cream : row%2?blue:0x4795b7;
+          box(stand,iron,x,y+.17,k,.23,.34,.4);
+          box(stand,color,x,y+.4,k,.61,.16,.84);
+          box(stand,color,x+s*.29,y+.64,k,.09,.56,.84);
         }
       }
       box(stand,iron,54*s,1.36,0,.11,2.78,31);
@@ -104,7 +124,7 @@ function stadium(w,q,g) {
       w.block(q.x+x,q.z+z,.27,.27);
     }
   }
-  sign(g,'田径场   /   8 道   ·   足球点球练习',0,2.4,-93,18,1.5);
+  sign(g,'主体育场   /   田径场 8 道   ·   足球点球练习',0,2.4,-93,18,1.5);
   for(const s of [-1,1])box(g,iron,s*8,1.15,-93,.12,2.3,.12);
   w.routes.push({name:'田径场 · 跑道起点',x:q.x+37.1,z:q.z,yaw:Math.PI},
     {name:'足球场 · 点球',x:q.x,z:q.z-40,yaw:Math.PI});

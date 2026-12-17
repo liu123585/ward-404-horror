@@ -1,0 +1,243 @@
+import { group, box, cyl, sign, bake } from './kit.js';
+import { station } from './venues.js';
+
+const cream=0xf2e5ce, iron=0x38545a, warm=0xab8766, lamp=0xffedbb;
+const glass=0x9ebec5;
+
+// Address-to-building matches from the project's 高德 POI snapshot. The
+// 18号业态 is listed in the tender, not proof that a named store has opened.
+const tenants={
+  嘉园2号楼:['河南科技大学开元校区嘉园快递站','型格·男士沙龙','嘉悦超市'],
+  嘉园4号楼:['中国联通(河科大营业厅)'],
+  嘉园12号楼:['菜鸟驿站(河科大嘉园十二号楼)'],
+  嘉园18号楼:['便利超市'],
+  菁园9号楼:['金剪造型'],
+  菁园11号楼:['菜鸟驿站(关林路店)','金大吉'],
+  菁园12号楼:['蜜雪冰城(科大菁园店)'],
+  菁园13号楼:['科大菁园超市'],
+};
+function retailType(name) {
+  return /快递|驿站/.test(name)?'parcel':/超市/.test(name)?'market':/造型|沙龙/.test(name)?'hair':
+    /蜜雪/.test(name)?'tea':/联通/.test(name)?'phone':'retail';
+}
+
+export function dormFront(w,q,g) {
+  if(!/^(?:嘉园(?:[1-9]|1[012789])|菁园(?:[1-9]|1[0-4])|乾园(?:[1-9]|10))号楼$/.test(q.n)) return;
+  const {x,y,z,a,b,n}=q, front=-b;
+  q.retailDoors=[];
+  const list=tenants[n]||[];
+  const entries=(w.dormRetail??=[]);
+  for(const [i,key] of list.entries()){
+    const poi=w.pois.find(p=>p.name.startsWith(key)&&['jia','jing','qian'].includes(p.zone));
+    if(!poi&&!(n==='嘉园18号楼'&&key==='便利超市')) continue;
+    const u=[16,-18.7,23][i];
+    if(Math.abs(u)+2.55>a) continue;
+    const label=poi?.name||'便利超市 · 店名待核实';
+    const half=1.07, cx=x+u, cz=z+front;
+    q.retailDoors.push({face:'N',at:u,half,x:cx,z:cz});
+    const shop=group(g,u,0,front);
+    const type=retailType(key);
+    const col={parcel:0x286e9a,market:0x476655,hair:0x655174,tea:0xb73c38,phone:0x9f5134,retail:0x71634b}[type];
+    // Storefront is part of the facade, not a freestanding duplicate kiosk.
+    for(const s of [-1,1]){
+      box(shop,col,s*1.95,1.8,0,1.82,3.6,.16);
+      box(shop,glass,s*1.93,1.94,-.101,1.38,1.75,.052);
+      box(shop,iron,s*2.39,1.65,2.9,.13,3.3,5.8);
+      w.block(cx+s*2.39,cz+2.9,.13,5.8,y+3.42,y-.3);
+    }
+    box(shop,iron,0,1.65,5.8,4.8,3.3,.15);
+    w.block(cx,cz+5.8,4.8,.15,y+3.42,y-.3);
+    box(shop,cream,0,.019,2.91,4.7,.05,5.8);
+    box(shop,col,0,3.12,-.26,5.14,.74,.24);
+    sign(shop,label.split('(')[0],0,3.13,-.403,5.05,.68,'#fff4d5','#40575a');
+    sign(shop,poi?'名称据项目地图 · 门面示意':'招标规划业态 · 现况待核实',0,2.52,-.21,4.85,.32,'#ffedb5','#32494a');
+    box(shop,lamp,0,3.41,2.83,2.55,.08,.28);
+    for(const s of [-1,1]) {
+      const leaf=group(shop,s*1.075,0,.082,s*.99);
+      box(leaf,glass,-s*.37,1.4,0,.74,2.61,.042);
+      box(leaf,iron,-s*.73,1.41,-.044,.04,2.63,.072);
+      box(leaf,0xc6a166,-s*.67,1.17,-.061,.048,.214,.035);
+    }
+    box(shop,warm,0,.56,4.17,3.51,1.12,.8);
+    box(shop,cream,0,1.14,4.17,3.6,.1,.89);
+    w.block(cx,cz+4.17,3.6,.92,y+1.38,y-.3);
+    const rows={parcel:5,market:7,hair:3,tea:4,phone:5,retail:5}[type];
+    for(let j=0;j<rows;j++){
+      const x=(j-(rows-1)/2)*(.45+(rows<5?.16:0));
+      if(type==='tea') cyl(shop,j%2?cream:col,x,1.34,4.12,.11,.3,8);
+      else box(shop,[0xc39962,0x537a79,0xb8c5a8,0xb6554c][j%4],x,1.32,4.23,.27,.28,.24);
+    }
+    if(type==='hair') box(shop,glass,0,2.27,5.689,2.8,1.05,.06);
+    if(type==='parcel') for(let i=0;i<4;i++){
+      box(shop,cream,i*.84-1.26,1.53,5.61,.66,.42,.18);
+      box(shop,iron,i*.84-1.26,1.52,5.5,.12,.022,.03);
+    }
+    const service=station(w,cx,y,cz+2.72,label+' · '+(type==='parcel'?'取件':'服务台'),
+      'dormshop',{site:n,label,type,radius:1.4});
+    if(poi) {
+      poi.front=true;
+      // Keep the original delivery mission pickup on the sidewalk, not
+      // inside the shop where it would force a vehicle through a narrow door.
+      w.stops.push({x:cx,y,z:type==='tea'?cz-3.15:cz+2.72,yaw:0,name:n+' · '+label,poi,service});
+    }
+    entries.push({q,label,poi,service,door:{x:cx,z:cz,yaw:0}});
+    w.routes.push({name:n+' · '+label,x:cx,y,z:cz-2.12,yaw:0});
+  }
+  const note=list.length?'店名据地址；门面与营业待核':'暂无可核实商户';
+  sign(g,'底商导览 · '+note,5.25,2.43,front+1.85,3.1,.55);
+  station(w,x+5.2,y,z+front+3.64,n+' · 底商导览','dormguide',
+    {site:n,entries:entries.filter(a=>a.q===q),radius:1.5});
+}
+
+export const libraryFloors=[
+  {label:'基藏书库／特藏',sections:['基藏书库','特藏文献']},
+  {label:'办证借还／工医农／现刊',sections:['工学医农','现刊','办证·检索·打印／自助还书']},
+  {label:'社科／新书／语言理学',sections:['社会科学','新书','语言文字／理学／工具书']},
+  {label:'样本／外文／过刊',sections:['样本与外文','过刊']},
+  {label:'电子阅览／自修／教研',sections:['电子阅览','自修','教学研究']},
+];
+export function libraryFeatures(w,lift) {
+  for(const [i,o] of libraryFloors.entries()){
+    const y=lift.levels[i],g=group(w.scene,-161,y,74);
+    sign(g,(i+1)+'F '+o.label,6.2,2.61,-.85,7.2,.72,'#fff2ce','#19515c');
+    sign(g,'楼层功能据校图书馆 / 空间示意',6.2,2.04,-.85,7.2,.32,'#e9f1dc','#264d55');
+    const screen=i===1||i===4;
+    const names=o.sections;
+    for(const [j,name] of names.entries()){
+      const x=[12.4,-9.3,14.1][j],z=[15,20,25][j];
+      box(g,warm,x,.52,z,3.25,1.04,.94);
+      box(g,cream,x,1.08,z,3.4,.12,1.05);
+      if(screen){
+        for(const a of [-1,1]) {
+          box(g,iron,x+a*.8,1.44,z,.94,.56,.14);
+          box(g,glass,x+a*.8,1.44,z-.078,.81,.43,.06);
+        }
+      }else for(let k=0;k<6;k++) box(g,[0x778c69,0x77545f,0xbaa070][k%3],x+k*.38-.96,1.25,z,.26,.27,.18);
+      sign(g,name,x,2.23,z-.54,4.5,.55,'#fff5cd','#205361');
+      w.block(g.position.x+x,g.position.z+z,3.42,1.06,y+1.81,y-.3);
+      const p=station(w,g.position.x+x,y,g.position.z+z-1.39,name+' · 服务台','libraryservice',
+        {site:'图书馆',floor:i+1,label:name,radius:1.35});
+      if(j===0) w.routes.push({name:'图书馆 '+(i+1)+'F · '+o.label,...{x:p.x,y,z:p.z,yaw:0}});
+    }
+    const board=station(w,-154,y,71.35,(i+1)+'F · 楼层导览','libraryguide',
+      {site:'图书馆',floor:i+1,radius:1.58});
+    g.userData.floor=board.y;g.userData.range=3.9;
+    w.chunks.push([bake(g),-161,91,103]);
+  }
+}
+
+export function upperLearning(w,q) {
+  const lab=q.n==='工科区（楼号待核实）', court=q.n==='文科二号楼';
+  if(!lab&&!court) return;
+  const y=q.lifts[0].levels[lab?5:2];
+  if(!Number.isFinite(y)) return;
+  const g=group(w.scene,q.x,y,q.z);
+  const signLabel=(u,v,label)=>sign(g,label,u,2.55,v,8.85,.65,'#fff1d6','#28545a');
+  const wall=(u,v,a,d)=>{
+    box(g,cream,u,1.62,v,a,3.24,d);
+    w.block(q.x+u,q.z+v,a,d,y+3.45,y-.35);
+  };
+  const point=(u,v,label,kind,data={})=>station(w,q.x+u,y,q.z+v,label,kind,
+    {site:q.n,radius:1.62,...data});
+  if(lab) {
+    for(const [i,code] of ['604','623'].entries()){
+      const u=i*20-10, v=0, label=code+' · 物联网／移动互联网实验室';
+      for(const side of [-1,1]){
+        wall(u+side*7,v+.3,.18,11.4);
+        wall(u+side*4.33,v-5.4,5.42,.17);
+      }
+      wall(u,v+6,14,.18);
+      signLabel(u,v-5.52,label);
+      sign(g,'工科2实验室 · 该游戏入口布局待核实',u,1.83,v-5.53,8.85,.35);
+      for(const side of [-1,1]){
+        box(g,iron,u+side*3.3,1.3,v+2.65,3.2,2.6,.62);
+        for(let row=0;row<3;row++) for(let j=0;j<5;j++)
+          box(g,j%2?lamp:glass,u+side*3.3+(j-2)*.39,.65+row*.63,v+2.3,.29,.24,.1);
+        w.block(q.x+u+side*3.3,q.z+v+2.65,3.2,.68,y+2.65,y-.3);
+      }
+      box(g,warm,u,.55,v+3.7,2.51,1.1,1);
+      box(g,glass,u,1.34,v+3.61,1.78,.4,.11);
+      w.block(q.x+u,q.z+v+3.7,2.57,1.06,y+1.68,y-.3);
+      const light=box(g,0x9d6535,u,1.67,v+3.56,.15,.14,.08),
+        hardware={lit:false},
+        p=point(u,v+1.67,label+' · 仿真演示','iot',{code,hardware});
+      // Keep this one indicator mesh animated after baking the rest.
+      g.remove(light);
+      const green=box(w.scene,0x58e493,q.x+u,y+1.67,q.z+v+3.56,.15,.14,.08);
+      w.anim.push(()=>green.visible=hardware.lit && Math.abs(w.eye-y)<3.15);
+      w.routes.push({name:'工科2实验室示意 · '+code,x:p.x,y,z:q.z-6.65,yaw:0});
+    }
+  } else {
+    const width=28, mid=0;
+    for(const side of [-1,1]) {
+      wall(mid+side*14,0,.18,17.6);
+      wall(mid+side*7.95,-8.8,12.1,.18);
+      for(let j=0;j<3;j++){
+        const z=-3.6+j*1.85;
+        box(g,warm,mid+side*7,.49,z,7.82,.16,.69);
+        for(const s of [-1,1]) box(g,iron,mid+7*side+s*2.7,.22,z,.12,.43,.59);
+        w.block(q.x+mid+side*7,q.z+z,7.82,.69,y+.88,y-.3);
+      }
+    }
+    wall(mid,8.8,width,.18);
+    box(g,0x845538,mid,.43,5.6,10,.86,1.55);
+    box(g,warm,mid,.88,5.6,10.1,.12,1.62);
+    w.block(q.x+mid,q.z+5.6,10,1.62,y+1.08,y-.3);
+    signLabel(mid,-8.92,'S-301 模拟法庭');
+    sign(g,'教学场景 · 楼内位置待核实',mid,1.91,-8.94,8.8,.39);
+    sign(g,'教学模拟法庭',mid,2.21,8.67,5,.74);
+    const p=point(mid,3.43,'S-301 模拟法庭 · 参加模拟庭审','mockcourt',{label:'教学模拟'});
+    w.routes.push({name:'文科 · S-301 模拟法庭（布局示意）',x:p.x,y,z:q.z-9.97,yaw:0});
+  }
+  g.userData.floor=y;g.userData.range=3.35;
+  w.chunks.push([bake(g),q.x,q.z,122]);
+}
+
+export const clinicDepartments=['内科','外科','妇科','眼科','中医理疗','全科'];
+export function clinicWing(w) {
+  const gym=w.zones.find(q=>q.n==='体育馆');
+  const x=gym.x,z=gym.z+gym.b+36,y=w.land(x,z),n='校医院 · 开元门诊';
+  const g=group(w.scene,x,y,z),color=0x3b7072,a=14.8,b=10;
+  const block=(u,v,A,B)=>w.block(x+u,z+v,A,B,y+4.36,y-.42);
+  const wall=(u,v,A,B)=>{
+    box(g,cream,u,1.815,v,A,3.63,B);
+    block(u,v,A,B);
+  };
+  const p=(u,v,label,kind,data={})=>station(w,x+u,y,z+v,label,kind,
+    {site:n,radius:1.57,...data});
+  for(const s of [-1,1]){
+    wall(s*a,0,.21,b*2);
+    wall(s*(a+1.43)/2,-b,a-1.43,.21);
+    for(let j=-7;j<=7;j++) if(s>0||Math.abs(j)>1) box(g,glass,j*1.66,2.18,s*b,.94,1.0,.09);
+  }
+  wall(0,b,a*2,.21);
+  box(g,0xdad9cd,0,-.14,0,a*2,.32,b*2);
+  box(g,cream,0,3.78,0,a*2+.46,.33,b*2+.46);
+  box(g,color,0,3.32,-b-.3,10.2,.62,.38);
+  sign(g,'校医院 · 开元门诊',0,3.32,-b-.51,9.9,.58,'#fff7d5','#235d5e');
+  sign(g,'24 小时值班  /  楼内布局示意',0,2.62,-b-.13,7.6,.56,'#fdedb9','#36565a');
+  sign(g,'值班 ≠ 每个专科 24 小时',0,2.02,-3.3,5.6,.39,'#ffedba','#39595a');
+  box(g,color,0,.59,6.5,6.4,1.18,1.1);
+  box(g,lamp,0,1.2,6.5,6.5,.1,1.24);
+  block(0,6.5,6.5,1.22);
+  sign(g,'分诊登记（模拟）',0,2.44,6.15,4.5,.71);
+  const check=p(0,4.81,'分诊登记 · 24 小时值班','clinic',
+    {departments:clinicDepartments,wing:true});
+  for(const [i,label] of clinicDepartments.entries()){
+    const s=i%2===0?-1:1, v=-7.11+5.2*Math.floor(i/2),u=10.12*s;
+    wall(u,v-2.55,9.1,.16);wall(u,v+2.55,9.1,.16);
+    wall(5.62*s,v-1.81,.16,1.43);wall(5.62*s,v+1.81,.16,1.43);
+    sign(g,label,5.53*s,2.65,v,2.76,.53,'#f2efd0','#245b61',s*Math.PI/2);
+    box(g,warm,12.45*s,.61,v,2.03,1.22,2.5);
+    block(12.45*s,v,2.04,2.51);
+    box(g,cream,12.45*s,1.24,v,2.11,.09,2.57);
+    box(g,glass,13*s,1.71,v,.10,.69,1.05);
+    box(g,color,8.67*s,.22,v,.79,.44,.71);
+    p(9.03*s,v,label+' · 候诊','clinicroom',{department:label,check});
+    box(g,lamp,8.6*s,3.35,v,3.54,.065,.17);
+  }
+  w.clinic={x,z,y,n,check};
+  w.zones.push({x,z,y,a,b,n,clinic:true});
+  w.routes.push({name:'校医院 · 开元门诊（布局示意）',x,y,z:z-b-3,yaw:0});
+  w.chunks.push([bake(g),x,z,172]);
+}

@@ -217,7 +217,16 @@ export function person(parent, model, height = 1.76, look = model.userData.stude
       } else if (act.air) {
         l.thigh(0.12 * s, -0.83, 0.64 + s * 0.35);
         l.knee(0, -1, -0.7);
-        l.arm(s, -0.2, 0.15);
+        if (act.punch && act.combo !== 2) {
+          const reach = act.punch;
+          if (s === (act.combo === 0 ? 1 : -1)) {
+            l.arm(s*(1-.84*reach), -.2+.27*reach, .15+.9*reach);
+            l.elbow(-s*.15, -.32+.47*reach, 1);
+          } else {
+            l.arm(s*(1-.55*reach), -.2-.6*reach, .15+.45*reach);
+            l.elbow(-s*.22, -.32+1.20*reach, .72);
+          }
+        } else l.arm(s, -0.2, 0.15);
       } else if (act.punch) {
         let j = act.punch;
         if (act.combo === 2 && s > 0) {

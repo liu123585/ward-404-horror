@@ -207,15 +207,10 @@ export function roads(w) {
     let next = 3,
       dist = 0;
     for (let j = 1; j < r.pts.length; j++) {
-      if (r === w.roads[81]) continue;
+      if ([w.roads[78],w.roads[79],w.roads[81]].includes(r)) continue;
       let [ax, az] = r.pts[j - 1],
         [bx, bz] = r.pts[j];
-      // End the road meshes at the stairwell retaining walls, including their end caps.
-      if (r === w.roads[220] && Math.abs(ax - 499) < 2) {
-        if (az < 922 && bz > 922) bz = 915;
-        else if (az < 928 && bz > 928) az = 935;
-      }
-      if (r === w.roads[221] && ax < 490 && bx > 490 && Math.abs(bz - 925) < 2) bx = 484;
+
       const dx = bx - ax,
         dz = bz - az,
         L = Math.hypot(dx, dz),
@@ -243,7 +238,8 @@ export function roads(w) {
         const px = ax + (k * dx) / L, pz = az + (k * dz) / L;
         if (!w.inApproach(px,pz)) marks.push([px,pz,angle]);
       }
-      const spacing=13.5;
+      // Wider gaps on paths, with original boulevards keeping an avenue of trees.
+      const spacing=width>=11?17.2:21.5;
       for (let k = next; k < L; k += spacing) {
         dist++;
         for (let s of [-1, 1]) {
@@ -318,7 +314,7 @@ export function roads(w) {
     }
   }
   w.streetTrees=trees.length;
-  for (let i = 0; i < 345; i++) {
+  for (let i = 0; i < 160; i++) {
     const x = rnd() * 1580 - 790,
       z = rnd() * 1410 + 58;
     if (
@@ -331,7 +327,7 @@ export function roads(w) {
     if (canPlant(x, z)) trees.push([x, z]);
   }
   for (let water of w.waters)
-    for (let [x, z] of water.pts.filter((_,i)=>i%3===0)) {
+    for (let [x, z] of water.pts.filter((_,i)=>i%4===0)) {
       let a = x + rnd() * 13 - 6,
         b = z + rnd() * 13 - 6;
       if (!w.onRoad(a, b, 2) && canPlant(a, b)) trees.push([a, b]);

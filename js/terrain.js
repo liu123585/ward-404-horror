@@ -1,8 +1,12 @@
+import { parkingLevels } from './parking.js';
 import { T, clamp, put, surface, box, group, bake } from './kit.js';
 import { forecourt } from './civic.js';
 import { fields } from './athletics.js';
 import { courtPads } from './courts.js';
 // WGS84 registration from OSM way 953701612. 25 scene units, decimetres.
+import { marketLayout } from './market.js';
+import { taixue } from './crossings.js';
+
 export function terrain(w, raw) {
   const grid = new Float32Array(raw.length);
   for (let i = 0; i < grid.length; i++) {
@@ -48,6 +52,7 @@ export function terrain(w, raw) {
   for (const p of [...courtPads,...fields]) add(p.x, p.z, p.a + 2, p.b + 2);
   const gym=w.buildings.find(b=>b.name==='体育馆');
   add(gym.c[0],gym.rect[1]-7,31,10,gym.level);
+  add((gym.rect[0]+gym.rect[2])/2,gym.rect[3]+36,17,13);
   add(0, 0, 64, 54, 0);
   add(-142, 113, 99, 96, 0);
   // The library, lift, gateway and bridge are authored at absolute Y=0.
@@ -166,33 +171,15 @@ export function terrain(w, raw) {
         }
     return h;
   };
-  w.marketY = w.land(518, 925);
-  w.entry = (x, z) => x >= 490 && x < 506 && z >= 922 && z <= 928;
-  w.arcade = (x, z, r = 0) =>
-    (x >= 506 && x < 601 - r && z > 918 + r && z < 932 - r) ||
-    (x > 514 + r && x < 522 - r && z > 899 + r && z <= 919);
-  w.below = (p) => (w.entry(p.x, p.z) || w.arcade(p.x, p.z)) && p.y < w.marketY - 2;
-  // Only the exposed ramp cuts the ground. The garage behind it has two
-  // traversable floors; the incoming feet/wheel height selects the lower one.
-  w.garageDepth = 4.2;
-  w.ramp = (x, z, y = Infinity) => {
-    for (const [a, b] of w.garages) {
-      const u = Math.abs(x - a), v = z - b;
-      if (v < 0 || v > 64 || u > 20) continue;
-      if (v < 28) return u < 4 ? -w.garageDepth * v / 28 : 0;
-      return y < w.land(x, z) - 2 ? -w.garageDepth : 0;
-    }
-    return 0;
-  };
+  marketLayout(w);
+  parkingLevels(w);
   w.deck = (x, z) =>
-    Math.abs(x) < 19.1 && z >= 236 && z <= 300
-      ? 0
-      : Math.abs(z - 684.52) < 2.47 && Math.abs(x + 387.46) < 14.36
+    taixue.deck(x,z) ?? (Math.abs(z - 684.52) < 2.47 && Math.abs(x + 387.46) < 14.36
         ? 2.75 * (1 - ((x + 387.46) / 14.36) ** 2)
         : Math.abs(z - 520) < 2.5 && x >= 151 && x <= 187
           ? Math.sin(((x - 151) * Math.PI) / 36) * 0.62
-          : null;
-  w.bridgeHeight = (x, z, y) => w.deck(x, z) ?? w.conference.floor(x, z) ?? (w.land(x, z) + w.ramp(x, z, y));
+          : null);
+  w.bridgeHeight = (x, z, y) => w.parkingAt(x,z,y)?.floor ?? w.deck(x, z) ?? w.conference.floor(x, z) ?? (w.land(x, z) + w.ramp(x, z, y));
   w.drape = (g) => {
     g.traverse((m) => {
       if (!m.isMesh) return;
@@ -216,9 +203,10 @@ export function terrain(w, raw) {
         b.pts.some(([u, v]) => Math.abs(x + 64 - u) < 150 && Math.abs(z + 64 - v) < 150),
       );
       const garage =
-        (Math.abs(x + 64 - 498) < 80 && Math.abs(z + 64 - 925) < 75) ||
+        w.market.flights.some(({rect:[l,f,r,d]})=>x<r&&x+128>l&&z<d&&z+128>f) ||
         w.garages.some(([u, v]) => Math.abs(x + 64 - u) < 90 && Math.abs(z + 64 - v - 16) < 90);
-      const plaza = Math.abs(x + 64 - w.conference.px) <= 91 && Math.abs(z + 64 - w.conference.pz) <= 91;
+      const plaza = Math.abs(x + 64 - w.conference.px) <= 91 && Math.abs(z + 64 - w.conference.pz) <= 91
+      || taixue.area(x+64,z+64,65);
       let n = garage || plaza ? 128 : fine ? 64 : 32,
         geo = new T.PlaneGeometry(128, 128, n, n);
       geo.rotateX(-Math.PI / 2);

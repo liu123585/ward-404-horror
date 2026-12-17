@@ -2,6 +2,7 @@ import { group, box, cyl, orb } from './kit.js';
 import { bell, tone } from './sound.js';
 import { station } from './venues.js';
 import { sports } from './courts.js';
+import { libraryFloors } from './campus-detail.js';
 import { lessons } from './offices.js';
 import { floor } from './halls.js';
 
@@ -15,24 +16,25 @@ function campus(w, staff, places) {
   }
   for (const q of w.zones) {
     const { n, x, y, z, a, b } = q;
+    if(q.clinic) {directory.set(n,w.clinic.check); continue;}
     if (q.counters) { directory.set(n, q.counters[0].point); continue; }
     if (q === w.courts.hall || q === w.courts.court) continue;
     if (n === '图书馆') {
       for (const u of [-168, -154]) {
-        point(n, u, 0, 56.8, '自助借还 · 选书', 'book');
-        point(n, u, 0, 63.3, '读者服务 · 借阅咨询', 'book');
+        point(n,u,0,56.8,'读者大厅 · 查楼层','libraryguide');
+        point(n,u,0,63.3,'读者大厅 · 借阅咨询','libraryguide');
       }
       for (let i = 0; i < w.lift.floors; i++) {
         const Y = i * w.lift.step;
         for (const u of [-185, -134]) for (const v of [69, 95, 118]) {
           for (let k = -2; k <= 2; k++) {
-            point(n, u + 3.25 * k, Y, v + 2.99, '书架 · 选书借阅', 'book', 1.96);
+            if(i<4) point(n,u+3.25*k,Y,v+2.99,libraryFloors[i].sections[0]+' · 选书','book',1.96).collection=i;
             for (const dz of [0, -3])
               point(n, u + 3.25 * k, Y, v + dz, '阅览桌 · 自习', 'study', 2.26);
           }
         }
       }
-      places.push({ name: '图书馆 · 自助借还', x: -168, z: 56.8 },
+      places.push({name:'图书馆 · 楼层导览',x:-168,z:56.8},
         { name: '图书馆 · 自习', x: -185, z: 69 });
       continue;
     }
@@ -92,7 +94,7 @@ function campus(w, staff, places) {
       }
     }
   };
-  for (const s of staff.stations) if (s.role === 'doctor') {
+  for (const s of staff.stations) if (s.role==='doctor' && s.site!==w.clinic.n) {
     const name = s.site.includes('校医院') ? '校医院' : s.site;
     point(name, s.x + 1.6, s.y, s.z - 2.2, name + ' · 挂号', 'clinic', 2.05);
   }
@@ -113,6 +115,28 @@ function campus(w, staff, places) {
     }
     access.push({ n, point: s, exterior: !b.name || b.exteriorOnly || /茶水|浴池|医院/.test(n) });
   }
+  const parcelNames=[
+    ['嘉园快递站',/^河南科技大学开元校区嘉园快递站$/],
+    ['嘉园十二号楼菜鸟',/^菜鸟驿站\(河科大嘉园十二号楼\)$/],
+    ['菁园十一号楼菜鸟',/^菜鸟驿站\(关林路店\)$/],
+    ['菁园快递站',/^菁园快递站$/],
+    ['乾园地下商业街菜鸟',/^菜鸟驿站\(开元校区河南科技大学店\)$/],
+  ];
+  w.parcelPoints=[];
+  for(const [name,pattern] of parcelNames){
+    const s=w.stops.find(o=>o.poi&&pattern.test(o.poi.name));
+    if(!s) continue;
+    s.service??=point(s.name,s.x,s.y??w.bridgeHeight(s.x,s.z),s.z,name+' · 模拟取件','parcelpoint',1.63);
+    w.parcelPoints.push(s.service);
+    places.push({name:name+' · 快递（现况待核）',x:s.x,y:s.y,z:s.z,yaw:s.yaw||0});
+  }
+  const bath=w.zones.find(q=>q.n==='嘉园6号楼');
+  const bathGuide=station(w,bath.x+9.1,bath.y,bath.z-bath.b+4.1,
+    '嘉园浴池 · 服务导览（实际入口待核）','bath',{site:'嘉园',radius:1.48});
+  const jing=w.zones.find(q=>q.n==='菁园12号楼');
+  const dormBath=station(w,jing.x+9.1,jing.y,jing.z-jing.b+4.1,
+    '菁园宿舍淋浴 · 内部设施示意','bath',{site:'菁园12号楼',radius:1.48});
+  places.push({...bathGuide},{...dormBath});
   for (const s of w.stops) {
     if (s.service || s.directory || !/超市|便利店|零食|水果|乐购/.test(s.name)) continue;
     s.service = point(s.name, s.x, s.y ?? w.bridgeHeight(s.x, s.z), s.z, s.name + ' · 购物', 'retail', 3.4);
@@ -133,7 +157,7 @@ export function services(w, P, staff, api) {
   orb(dish, 0xffbb55, 0, 0.13, 0, 0.128, 0.058, 0.12);
   tray.visible = false;
   let pending = null, serving = null, borrowed = null, studied = 0, registration = 0, clinic = null;
-  const completed = new Set();
+  const completed = new Set(), parcels=new Set();
   let standing=null;
   function sit(s) {
     if(P.ride||P.flying||P.air||P.board||P.seat) return;
@@ -141,6 +165,7 @@ export function services(w, P, staff, api) {
     Object.assign(P,{seat:s,channel:0,x:s.chairX,z:s.chairZ,y:s.y,yaw:s.yaw,vx:0,vz:0,gait:0,vy:0,windup:0});
     api.face(s.yaw);
     if(s.kind==='monitor') notify('游戏内校园画面 · 三屏总览，按 E 切换镜头');
+    else if(s.kind==='grandstand') notify(s.name+' · E / F 起身');
     else notify(s.share?'同学：这边空着，坐吧！按 E 聊天或用餐':'已就座，按 E 用餐或起身');
   }
   function stand() {
@@ -150,6 +175,7 @@ export function services(w, P, staff, api) {
   }
   function seatedMenu() {
     const s=P.seat;
+    if(s.kind==='grandstand') return stand();
     if(s.kind==='monitor') {
       P.channel=(P.channel+1)%4;
       return notify(['三屏总览','林荫道','图书馆','大鼎广场'][P.channel]);
@@ -197,11 +223,63 @@ export function services(w, P, staff, api) {
   }
   function use(s) {
     switch (s.kind) {
+      case 'grandstand':
       case 'monitor': return sit(s);
-      case 'visitor': return menu('保安：你好，请先登记来访事由。',[
-        ['办事登记（游戏内）',()=>{ w.visitPass=true; bell(); notify('保安：登记好了，请进。'); }],
-        ['咨询办公区域',()=>notify('保安：登记后请到大厅接待台咨询。')],
+      case 'parcelpoint':
+        if(parcels.has(s.id??s)) return notify('这份游戏快递已经取过啦');
+        return menu('模拟快递 · 不使用真实取件码', [['领取虚拟包裹',()=>{
+          parcels.add(s.id??s); bell(); notify('虚拟包裹已取件');
+        }]]);
+      case 'dormguide':
+        return menu(s.site+' · 底商核实与导览', s.entries.length?s.entries.map(o=>[o.label,()=>jump(o.service)]):[
+          ['暂无可核实商户',()=>notify('门面、品牌与营业现况待核；此处没有假商户。')],
+        ]);
+      case 'dormshop':
+        if(s.type==='parcel') return use({...s,kind:'parcelpoint',id:s});
+        if(s.type==='phone') return menu(s.label,[['游戏咨询',()=>notify('店名来自地图，未连接运营商服务')]]);
+        if(s.type==='hair') return menu(s.label,[['查询模拟发型',()=>notify('清爽短发 · 游戏样式，未预约')]]);
+        return menu(s.label+' · 游戏价格',[[s.type==='tea'?'柠檬水　¥4':'简餐样品　¥6',()=>{
+          if(pay(s.type==='tea'?4:6)) {bell(); notify('店内选购完成');}
+        }],['查看店铺标注',()=>notify('店名、地址据资料，货架与门面按游戏示意')]]);
+      case 'libraryguide': return menu('图书馆 · 楼层功能',libraryFloors.map((o,i)=>[
+        (i+1)+'F '+o.label,()=>notify('请走到直梯，进入轿厢后选 '+(i+1)+'F'),
+      ]));
+      case 'libraryservice':
+        return menu(s.floor+'F '+s.label,[
+          ['查看本层馆藏和服务',()=>notify(libraryFloors[s.floor-1].sections.join(' / '),4.5)],
+          ...(s.floor===2?[['自助还书（模拟）',()=>{if(borrowed){borrowed=null;bell();notify('已还书');}else notify('没有待归还的书');}]]:[]),
+          ...(s.floor===5?[['电子目录／自修（离线演示）',study]]:[]),
+        ]);
+      case 'iot':
+        return menu(s.code+' 室 · 虚拟信号板',[
+          [s.hardware.lit?'熄灭游戏指示灯':'点亮游戏指示灯',()=>{
+            s.hardware.lit=!s.hardware.lit; bell(); notify(s.hardware.lit?'模拟信号已点亮':'模拟信号已熄灭');
+          }],
+        ]);
+      case 'mockcourt':
+        return menu('S-301 · 教学模拟庭审',[['旁听教学庭审',()=>notify('法庭纪律：按序发言，保持安静。')],['查看教学席位',()=>notify('审判席／当事人席／旁听区（游戏示意）')]]);
+      case 'optics': return menu('淘宝眼镜城 · 游戏试镜／店位待核实',
+        s.lookNames.map(name=>[name,()=>{ P.framesPreference=name; bell(); notify('模拟试戴 '+name+' · 无验光数据'); }]));
+      case 'teashop': return menu('美子的茶 · 乾园地面店（游戏价格）',[
+        ['奶茶　¥6',()=>{if(pay(6)){bell();notify('美子的茶 · 已出杯');}}],
+        ['清茶　¥5',()=>{if(pay(5)){bell();notify('美子的茶 · 已出杯');}}],
       ]);
+      case 'streetretail': return menu(s.label+' · 游戏价格',[[s.what+'样品　¥6',()=>{
+        if(pay(6)) {bell(); notify('已购买'+s.what+'样品');}
+      }],['查看店铺来源',()=>notify('店名来自项目地图；陈列、营业和具体门面以实地为准')]]);
+      case 'visitor': {
+        if (w.visitPass) return notify(w.boyuan.registered ? '保安：本次来访已登记，请进。' : '保安：已收到游戏任务邀请，请进。');
+        const register = reason => {
+          w.boyuan.registered = w.visitPass = true;
+          bell();
+          notify('保安：'+reason+'已登记，请进。离开后需重新登记。');
+        };
+        return menu('博园 · 请登记来访事由（游戏内）',[
+          ['办事登记',()=>register('办事')],
+          ['会议来访',()=>register('会议来访')],
+          ['暂不登记',()=>notify('保安：请登记后再进入。')],
+        ]);
+      }
       case 'reception': return menu(s.site+' · 办事导览（游戏示意）',
         s.q.rooms.map(room=>[room.label,()=>jump(room)]));
       case 'office': return notify(s.label+' · '+(s.label==='会议室'?'已参加模拟会议':'已完成来访'));
@@ -281,7 +359,13 @@ export function services(w, P, staff, api) {
           }]));
       case 'book':
         if (borrowed) return menu('已借《' + borrowed + '》', [['归还', () => { borrowed = null; notify('还书成功'); }]]);
-        return menu('自助借阅 · 选择图书', ['高等数学', '大学英语', '中国文学史'].map(name =>
+        const shelves=[
+          ['洛阳地方文献','馆藏入门'],
+          ['高等数学','农业概论','基础医学'],
+          ['大学英语','中国文学史','社会学导论'],
+          ['科技英语','馆藏期刊索引'],
+        ];
+        return menu('自助借阅 · 选择图书', (shelves[s.collection]??['高等数学','大学英语','中国文学史']).map(name =>
           [name, () => { borrowed = name; bell(); notify('已借《' + name + '》，去阅览桌自习可加双倍进度'); }]));
       case 'study': return study();
       case 'class': {
@@ -299,13 +383,22 @@ export function services(w, P, staff, api) {
       case 'dorm': return menu(s.site + ' · 返寝', [['上床睡觉', rest], ['书桌自习', study]]);
       case 'laundry': return notify('衣服已收好');
       case 'bath': return notify('洗浴结束');
+      case 'clinicroom':
+        if(clinic?.site!==s.site||clinic.department!==s.department) return notify('请先到门诊大厅选择 '+s.department+' 的模拟挂号');
+        return menu(s.department+' · 模拟候诊 #'+clinic.number,[
+          ['完成游戏就诊',()=>{clinic=null;bell();notify('模拟就诊结束，未记录个人信息');}],
+        ]);
       case 'clinic':
         if (clinic?.site === s.site) return menu('模拟挂号单 #' + clinic.number, [
           ['完成就诊', () => { clinic = null; notify('就诊完成'); }],
           ['取消挂号', () => { clinic = null; notify('已取消挂号'); }],
         ]);
-        return menu(s.site + ' · 模拟挂号', ['普通门诊', '运动康复'].map(dept =>
-          [dept, () => { clinic = { site: s.site, number: ++registration }; notify(dept + ' #' + registration + ' · 按 E 完成就诊'); }]));
+        return menu(s.wing?'开元门诊 · 24 小时值班／非专科营业表':s.site+' · 模拟挂号',
+          (s.departments??['普通门诊','运动康复']).map(dept=>[dept,()=>{
+            clinic={site:s.site,department:dept,number:++registration};
+            notify(dept+' #'+registration+(s.wing?' · 请去对应科室候诊':' · 按 E 完成就诊'));
+          }]));
+
       case 'gym': return notify('完成热身训练');
       case 'lecture': studied += 2; return notify('已听完讲座 · 学习进度 ' + studied);
       case 'checkin':
@@ -314,7 +407,7 @@ export function services(w, P, staff, api) {
     }
   }
   function nearby() {
-    if(P.seat) return {name:P.seat.kind==='monitor'?'切换画面 · F 起身':'用餐 / 聊天 · F 起身',enter:seatedMenu};
+    if(P.seat) return {name:P.seat.kind==='monitor'?'切换画面 · F 起身':P.seat.kind==='grandstand'?'E / F 起身':'用餐 / 聊天 · F 起身',enter:seatedMenu};
     if(P.escalator) return null;
     if (P.ride || P.flying || P.swim || P.board) return null;
     const game = sport.nearby();
@@ -331,7 +424,15 @@ export function services(w, P, staff, api) {
   function tick(dt, time) {
     sport.tick(dt, time);
     const b=w.boyuan;
-    if(!w.visitPass&&!P.flying&&Math.abs(P.x-b.x)<b.a&&Math.abs(P.z-b.z)<b.b&&P.y<b.y+14) {
+    // A fictional visitor pass applies to one visit only; no personal data is recorded.
+    const inside = Math.abs(P.x-b.x)<b.a && Math.abs(P.z-b.z)<b.b && P.y<b.y+14;
+    const distanceToGuard = Math.hypot(P.x-b.gate.x,P.z-b.gate.z);
+    if (b.registered && !P.flying && inside) b.entered = true;
+    if (b.registered && !inside && (distanceToGuard>14 || (b.entered && P.z<b.z-b.b-1.6)))
+      b.registered=b.entered=false;
+    w.visitPass=!!b.registered || !!api.visitInvite?.();
+    b.gate.name = w.visitPass ? (b.registered ? '保安 · 本次来访已登记' : '保安 · 游戏任务放行') : '保安 · 访客登记';
+    if(!w.visitPass&&!P.flying&&inside) {
       // The map, lift shortcuts and flight landing must not bypass registration.
       api.jump(b.gate);
       notify('保安：请在门口按 E 登记后再进入。');

@@ -75,11 +75,21 @@ function counter(g, spec, store, width) {
     for (let k = 0; k < 3; k++)
       box(g, k % 2 ? 0xfffdf6 : 0xb83631, u, 0.019, -1.38 - k * 1.4, 1.66, 0.012, 0.065);
   }
-  box(g, glass, 0, 1.95, -0.45, width - 0.34, 0.82, 0.04);
+  // Each stall is a recessed unit with a glazed service frontage and a
+  // covered display. Keep the two customer lanes on the open aisle.
+  box(g,cream,0,3.57,1.04,width,.18,3.04);
+  for(const side of [-1,1]){
+    box(g,spec.color,side*(half-.085),1.75,-.54,.14,3.56,.33);
+    box(g,glass,side*(half-.72),1.79,-.55,1.13,1.23,.048);
+  }
+  box(g,glass,0,1.95,-.45,width-.34,.82,.04);
   box(g, steel, 0, 1.75, -0.46, 0.05, 1.36, 0.05);
   box(g, lamp, 0, 2.43, -0.33, width - 0.14, 0.05, 0.49);
   box(g, dark, 0, 2.98, -0.41, width, 1.08, 0.28);
-  sign(g, label, 0, 3.04, -0.56, width - 0.075, 0.91, '#ffffff', accent);
+  sign(g,label,0,3.04,-.56,width-.075,.91,'#fff',accent);
+  const source=store.photo?'实拍清单 · 门面位置待核':store.unknown?'店名待核实':store.category?'菜品类别 · 非店名':
+    store.poi?'地图地址 / 菜单为模拟':'资料所载 · 实际营业待核实';
+  sign(g,source,0,2.48,-.602,width-.11,.23,'#f7edcc','#3a5154');
   box(g, lamp, 0, 2.1, -0.51, width - 0.47, 0.47, 0.09);
   sign(g, store.dishes.join('   /   '), 0, 2.1, -0.565, width - 0.55, 0.4, '#392f27', '#fff3d5');
   box(g, 0xb12c28, 0, 0.39, -0.55, 0.52, 0.7, 0.11);

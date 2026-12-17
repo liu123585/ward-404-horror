@@ -1,3 +1,4 @@
+import { clinicWing } from './campus-detail.js';
 import { streets, exterior, wayfinding } from './streets.js';
 import { crossings, waterEdges } from './crossings.js';
 import { perimeter } from './perimeter.js';
@@ -158,6 +159,7 @@ export class Campus {
       // Normalize existing source numbers only (B104/105/125/189/190). Never infer a college from a number.
       name: (b.name === '肿瘤大楼' ? '河南科技大学第一附属医院（开元院区）' : b.name)
         .replace(/^河南科技大学开元会议中心$/, '会议中心')
+        .replace(/^浴池$/, '乾园浴池')
         .replace(/^工科(\d)$/, '工科$1号楼')
         .replace(/^([菁乾]园\d+)$/, '$1号楼'),
       c: project([b.cx, b.cz]),
@@ -188,6 +190,13 @@ export class Campus {
       ],
       estimatedDorm: true,
     });
+    // Procurement locates the group southeast of the sports grounds, not the
+    // precise openings or footprints shown in this mock-up.
+    for(const [j,z] of [709,731,753].entries()) {
+      const x=-846,name='嘉园'+(17+j)+'号楼';
+      this.buildings.push({name,c:[x,z],h:22,floors:6,estimatedDorm:true,layoutPending:true,
+        heightStatus:'estimate',pts:[[x-26,z-6],[x+26,z-6],[x+26,z+6],[x-26,z+6]]});
+    }
   }
   async assemble(d, dem, stage) {
     // The retail frontage replaces the generic blocks that spanned the entire street.
@@ -206,9 +215,9 @@ export class Campus {
     library(this);
     plaza(this);
     arch(this);
-    this.bridge();
     courts(this);
     this.shops();
+    clinicWing(this);
     details(this);
     district(this);
     perimeter(this);
@@ -248,6 +257,8 @@ export class Campus {
     );
   }
   solid(x, z, r = 0.38, ignoreWater = false, y = -100) {
+    const parking = this.parkingAt?.(x,z,y);
+    if (parking) return this.parkingBlocked(parking,x,z,r);
     if(this.boyuan && !this.visitPass && Math.abs(x-this.boyuan.x)<3.2+r &&
         Math.abs(z-this.boyuan.z+this.boyuan.b)<.27+r) return true;
     if (shaftBlocked(this,x,z,r,y)) return true;
@@ -265,7 +276,7 @@ export class Campus {
       )
     )
       return true;
-    if (this.below?.({ x, z, y }) && x >= 506) return false;
+    if (this.below?.({ x, z, y })) return this.marketBlocked(x,z,r);
 
     if (x < -1030 || x > 900 || z < -303 || z > 1680) return true;
     for (const [a, b, c, d, p, top, bottom, oriented] of this.cells && r <= 1
@@ -308,30 +319,6 @@ export class Campus {
       let lake = put(this.scene, geom, w.schematic ? estimate : map, 0, !w.schematic && w.pts[0][1] > 840 ? 1.6 : -1.65, 0);
       lake.castShadow = false;
     }
-  }
-  bridge() {
-    const g = group(this.scene);
-    box(g, 0x888a88, 0, -0.22, 268, 38.2, 0.48, 64);
-    for (const z of [247, 263, 279, 295]) for (const x of [-16, -5, 5, 16])
-      box(g,0x8e8984,x,-2.33,z,1.5,4.1,2.2);
-    tile(g, 0xb9ad98, 0, 0.05, 268, 12, 64);
-    for (let s of [-1, 1]) {
-      for (let i = 0; i < 9; i++) tile(g, 0xffdd85, s * 12.3, 0.066, 240 + i * 7, 0.14, 3.35);
-      tile(g, 0xb9ad98, s * 12.3, 0.056, 268, 13.5, 64);
-      tile(g, surface('#626873', 0, 0, 30), s * 12.3, 0.061, 268, 9, 64);
-      for (let i = 0; i < 23; i++) {
-        const z = 237 + i * 2.8;
-        box(g, 0xe3dace, 19 * s, 0.72, z, 0.35, 1.44, 0.35);
-        box(g, 0xf5e9d6, 19 * s, 1.43, z, 0.44, 0.13, 0.44);
-        if (i < 22) {
-          box(g, 0xd3c5b7, 19 * s, 0.46, z + 1.4, 0.22, 0.76, 2.7);
-          box(g, 0xe3dace, 19 * s, 1.16, z + 1.4, 0.25, 0.22, 2.8);
-        }
-      }
-      sign(g, '太学桥', 18.84 * s, 0.48, 269, 2.4, 0.69, '#ffc555', '#958474', (-s * Math.PI) / 2);
-      this.block(19 * s, 268, 0.35, 64);
-    }
-    bake(g);
   }
   build() {
     const groups = new Map();
@@ -395,7 +382,7 @@ export class Campus {
     const [mx, mz] = project([osm.x, osm.z]);
     this.pois.push({ name: osm.name, x: mx, z: mz, zone: 'jia', type: '05', source: 'OSM' });
     for (const p of this.pois.filter(
-      (p) => p.zone === 'jing' && /蜜雪冰城\(科大菁园店|菜鸟驿站|菁园快递站/.test(p.name),
+      (p) => !p.front && p.zone==='jing' && /^(蜜雪冰城\(科大菁园店|菜鸟驿站)/.test(p.name),
     )) {
       const parcel = !p.name.startsWith('蜜雪');
       const zone = p.name.includes('菜鸟') ? '菁园11号楼' : '菁园12号楼';

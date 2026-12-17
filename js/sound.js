@@ -116,32 +116,57 @@ function recording(url) {
   return audioCache.get(url);
 }
 
-export async function speak(text) {
+// Genuine pauses from the project's original Gemini takes. These optional
+// greetings have their own caption; they never masquerade as a full dub.
+// [source cue, first second, end second, exact words heard]
+const greetings={
+  soft:['同学，进门慢点。',.12,.90,'同学，'],
+  low:['同学，一起拍张照？记得把学校也拍进去。',0,.63,'同学，'],
+  gate:['同学，步行走窄闸，骑车走旁边的宽闸。',0,.61,'同学，'],
+  desk:['后排那位，别低头了，点到你啦！',0,.84,'后排那位，'],
+  water:['天热，别忘带水。',.96,2.24,'别忘带水。'],
+  usual:['菁园十二号楼下，老规矩，冰鲜柠檬水。',1.93,2.91,'老规矩，'],
+  line:['等行人先走。',0,1.45,'等行人先走。'],
+  delivery:['菁园的快递取了吗？',0,2.2,'菁园的快递取了吗？'],
+  card:['校园卡收好啦。',0,1.76,'校园卡收好啦。'],
+  dining:['我这杯柠檬水才四块！',0,2.17,'我这杯柠檬水才四块！'],
+  picnic:['下次一起去看牡丹吧。',0,1.73,'下次一起去看牡丹吧。'],
+};
+export async function speak(text, options) {
   if (!text || !ctx) return false;
   const id=++serial;
+  if(currentVoice){ currentVoice.stop(); currentVoice=null; }
   try {
-    const url=(await loadVoices())[text];
+    if(ctx.state==='suspended' || ctx.state==='interrupted') await ctx.resume();
+    const files=await loadVoices();
+    let buffer=files[text] ? await recording(files[text]) : null;
     if(id!==serial) return false;
-    if(currentVoice) {
-      currentVoice.stop();
-      currentVoice=null;
+    let begin=0,finish=buffer?.duration,caption;
+    if(!buffer) {
+      const intro=greetings[options?.greeting];
+      if(!intro || !files[intro[0]]) return false;
+      buffer=await recording(files[intro[0]]);
+      if(!buffer || id!==serial) return false;
+      begin=intro[1];finish=Math.min(buffer.duration,intro[2]);caption=intro[3];
     }
-    if(!url) return false;
-    if(ctx.state==='suspended') await ctx.resume();
-    const buffer=await recording(url);
-    if(!buffer || id!==serial) return false;
-    const voice=ctx.createBufferSource();
+    const voice=ctx.createBufferSource(),gain=ctx.createGain();
     voice.buffer=buffer;
-    const volume=ctx.createGain();
-    // Preserve delivery and pitch. Only level the loudness of different takes.
-    const samples=buffer.getChannelData(0);
-    let power=0;
-    for(const n of samples)power+=n*n;
-    volume.gain.value=Math.min(1.2,.14/Math.max(.01,Math.sqrt(power/samples.length)));
-    voice.connect(volume).connect(ctx.destination);
-    voice.onended=()=>{if(currentVoice===voice) currentVoice=null;};
-    voice.start();
+    const samples=buffer.getChannelData(0).subarray(Math.floor(begin*buffer.sampleRate),Math.ceil(finish*buffer.sampleRate));
+    let power=0,peak=0;
+    for(const v of samples){power+=v*v;peak=Math.max(peak,Math.abs(v));}
+    if(!peak || finish<=begin) return false;
+    const amplitude=Math.min(2.2,.93/peak,.14/Math.max(.01,Math.sqrt(power/samples.length)));
+    const start=ctx.currentTime, length=finish-begin;
+    // Two very short fades prevent clicks at the edges of a natural breath.
+    gain.gain.setValueAtTime(0,start);
+    gain.gain.linearRampToValueAtTime(amplitude,start+.006);
+    gain.gain.setValueAtTime(amplitude,start+length-.015);
+    gain.gain.linearRampToValueAtTime(0,start+length);
+    voice.connect(gain).connect(ctx.destination);
+    voice.onended=()=>{ voice.disconnect(); gain.disconnect(); if(currentVoice===voice)currentVoice=null; };
+    voice.start(start,begin,length);
     currentVoice=voice;
+    if(caption) options.onGreeting?.(caption);
     return true;
   } catch (err) {
     console.warn('NPC 录音不可用，仅显示原台词',err);

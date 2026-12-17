@@ -1,4 +1,72 @@
-import { group, bake, box, sign, clamp } from './kit.js';
+import { T, group, bake, box, sign, clamp, put, canvas } from './kit.js';
+
+// Taixue's game geometry, not survey dimensions. Separate decks and one shared
+// longitudinal profile; no slab or walkable collider across the central water.
+const start=236, end=300, center=12.3, width=13.6, inside=center-width/2;
+const rise=2.25, base=.045;
+const crown=z=>base+rise*Math.sin(Math.PI*clamp((z-start)/(end-start),0,1))**2;
+const dz=1;
+function height(z) {
+  const k=Math.floor(z/dz)*dz;
+  return T.MathUtils.lerp(crown(k),crown(k+dz),(z-k)/dz);
+}
+export const taixue={
+  start,end,center,width,inside,
+  height,
+  deck(x,z) {return z>=start && z<=end && Math.abs(Math.abs(x)-center)<=width/2+1e-5 ? height(z) : null;},
+  area(x,z,pad=0) {return z>=start-pad && z<=end+pad && Math.abs(x)<=center+width/2+pad;}
+};
+function taixueGeometry(w) {
+  const g=group(w.scene);
+  g.name='太学桥 · 独立东西双幅';
+  // Lane markings, asphalt and paving are one surface, not stacked planes.
+  const marking=canvas(424,1536,(ctx,W,H)=>{
+    ctx.scale(W/width,H/(end-start));
+    const fill=(color,u,v,a,b)=>{ctx.fillStyle=color;ctx.fillRect(u,v,a,b);};
+    fill('#c2b8a5',0,0,width,end-start);
+    fill('#58636a',1.52,0,width-3.04,end-start);
+    for(const u of [1.68,width-1.79]) fill('#f4eddf',u,0,.11,end-start);
+    for(let v=2;v<end-start-4;v+=7) fill('#ffde86',width/2-.07,v,.14,3.4);
+    for(let v=1;v<end-start;v+=2) {
+      fill('#a49c8e',0,v,1.51,.028);
+      fill('#a49c8e',width-1.51,v,1.51,.028);
+    }
+  });
+  for (const s of [-1,1]) {
+    const x=s*center, lane=group(g,x,0,0);
+    lane.name=s<0?'太学桥 · 西幅':'太学桥 · 东幅';
+    const top=new T.PlaneGeometry(width,end-start,1,(end-start)/dz);
+    top.rotateX(-Math.PI/2); top.translate(0,0,(start+end)/2);
+    const verts=top.attributes.position;
+    for(let i=0;i<verts.count;i++) verts.setY(i,height(verts.getZ(i)));
+    top.computeVertexNormals();
+    put(lane,top,marking,0,0,0);
+    for(let z=start;z<end;z+=dz){
+      const h=height(z), next=height(z+dz), slope=Math.atan2(h-next,dz);
+      const mid=(h+next)/2, len=Math.hypot(next-h,dz);
+      // The supporting shell stays entirely within this lane.
+      box(lane,0x938e82,0,mid-.33,z+dz/2,width-.024,.57,len+.015).rotation.x=slope;
+      box(lane,0xddcfba,-s*(width/2-.08),mid+.068,z+dz/2,.145,.14,len+.013).rotation.x=slope;
+      const rail=s*(width/2-.16);
+      for(const a of [.41,1.1])
+        box(lane,0xd1c8bb,rail,mid+a,z+dz/2,.18,.14,len+.015).rotation.x=slope;
+    }
+    const rail=s*(width/2-.16);
+    for(let z=start;z<=end;z+=2.67){
+      const h=height(z);
+      box(lane,0xe4dacb,rail,h+.65,z,.28,1.30,.31);
+      box(lane,0xeee4d5,rail,h+1.28,z,.36,.12,.36);
+    }
+    for(const z of [248,262,278,292])for(const u of [-3.65,3.65]){
+      const ground=w.land(x+u,z)-.32, top=height(z)-.49;
+      if(top>ground) box(lane,0x8c857b,u,(top+ground)/2,z,1.22,top-ground,1.8);
+    }
+    sign(lane,'太学桥',rail-s*.13,height(268)+.73,268,3.15,.59,'#fff0c6','#867460',-s*Math.PI/2);
+    w.block(x+rail,(start+end)/2,.31,end-start);
+    bake(lane);
+  }
+  w.chunks.push([g,0,(start+end)/2,520]);
+}
 
 // Road indexes are zero-based in haust_real_map.json. A road/water
 // intersection is evidence for a crossing, not a survey of the bridge or name.
@@ -25,6 +93,19 @@ export function waterEdges(w) {
   // W3 is an open centreline inside W4. Closing its endpoints with a 400m
   // diagonal falsely flooded a road and the medical campus in the old mesh.
   w.waters = w.waters.filter(({pts}) => Math.hypot(pts[0][0]-pts.at(-1)[0], pts[0][1]-pts.at(-1)[1]) < 0.1);
+  // The source shoreline cuts through the reported centre opening at z 284.2.
+  // Bow that game's bank gently into the report's visible-water range; no other lake is edited.
+  for (const water of w.waters) {
+    const pts=water.pts;
+    for(let i=1;i<pts.length;i++){
+      const [x,z]=pts[i-1], [u,v]=pts[i];
+      if(x*u>=0 || Math.min(Math.abs(x),Math.abs(u))<21 || z<278 || v<278 || z>285 || v>285) continue;
+      const range=[-22,-15,-7,0,7,15,22];
+      if(x>u) range.reverse();
+      pts.splice(i,0,...range.map(a=>[a,z+(v-z)*(a-x)/(u-x)+9.4*(1-(a/22)**2)**2]));
+      break;
+    }
+  }
   const inlet = (pts) => w.waters.push({ pts, schematic: true });
   inlet([[-463.55,927.39],[-421,923],[-398,932],[-424,944],[-463.55,938.93]]);
   inlet([[-249,902],[-227,898],[-198,899],[-181,895],[-138,899],[-105,898],
@@ -117,9 +198,11 @@ function span(w, [road, a, b, width, style, schematic], id) {
 
 export function crossings(w) {
   const old = w.deck;
+  taixueGeometry(w);
   const built = links.map((link,i) => span(w,link,i+4));
   w.bridges = [
-    {a:[0,236],b:[0,300],width:38,road:78},
+    {a:[-center,start],b:[-center,end],width,road:79,
+      carriageways:[-center,center].map(x=>({a:[x,start],b:[x,end],width}))},
     {a:[-401.82,684.52],b:[-373.1,684.52],width:4.9,road:81},
     {a:[151,520],b:[187,520],width:5,road:null},
     ...built,
@@ -130,16 +213,16 @@ export function crossings(w) {
     for (const b of built) if (b.within(x,z)) return b.profile(b.coords(x,z)[1]);
     return null;
   };
-  w.bridgeClearance = (x,z) => built.some(b=>b.within(x,z,2.8)) || old(x,z) != null;
+  w.bridgeClearance = (x,z) => taixue.area(x,z,2.8) || built.some(b=>b.within(x,z,2.8)) || old(x,z) != null;
   // Names confirmed separately from their placement. No assumed name on a
   // specific bridge. This register is intentionally not a navigation pin.
   const g = group(w.scene, -21.5,w.land(-21.5,228),228);
   for (const s of [-1,1]) box(g,0x364b51,s*1.48,1.29,0,0.09,2.58,0.1);
-  box(g,0x354e4e,0,1.85,0,4.5,1.82,0.18);
-  for (const [i,title] of ['开元桥梁导览  /  太学桥 ↑','琴湖桥 · 致远楼东南，桥位待核实','金水桥 · 桥位待核实','示意桥与浅色水面非实测'].entries())
+  box(g,0x354e4e,0,1.65,0,4.5,2.23,0.18);
+  for (const [i,title] of ['开元桥梁导览  /  太学桥 ↑','琴湖桥 · 致远楼东南，桥位待核实','金水桥 · 桥位待核实','明湖桥 · 实址及编号待核实','示意桥与浅色水面非实测'].entries())
     sign(g,title,0,2.48-i*0.41,-0.1,4.42,0.36,i ? '#fff7d7':'#f7cf72','#354e4e');
   bake(g);
   w.block(-21.5,228,4.5,0.18);
   w.chunks.push([g,-21.5,228,155]);
-  w.routes.push({name:'桥名导览 · 琴湖桥、金水桥位置待核实',x:-21.5,z:224});
+  w.routes.push({name:'桥名导览 · 琴湖桥、金水桥、明湖桥待核实',x:-21.5,z:224});
 }

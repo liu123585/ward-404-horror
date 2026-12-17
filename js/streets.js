@@ -153,7 +153,7 @@ function peonies(w) {
     for(const s of [-1,1]) sign(g,title,X,y+1.46,Z+s*.084,width,.74,'#fff1c4','#325445',s>0?0:Math.PI);
     w.block(X,Z,.13,.13);
   }
-  marker(x+4,z-45,'牡丹园 · 知行路  /  园路示意',6.3);
+  marker(x+4,z-45,'牡丹园 · 知行路 · 17,912 m² / 布局示意',8.0);
   for(const [i,name] of names.entries()) marker(x+(i%2?5:-5),z+(i<2?-18:18),name+' · 示意品种');
   for(let k=-25;k<=25;k++) {
     const v=z+2*k;
@@ -213,6 +213,7 @@ export function streets(w) {
 // point outward, and the plan view is a fifth upward-facing sign.
 export function wayfinding(w) {
   const bins=new Map();
+  w.facadeLabels=[];
   function board(name,x,z,y,a,b,yaw=0) {
     const cx=Math.round(x/170)*170, cz=Math.round(z/170)*170;
     const key=cx+':'+cz;
@@ -221,20 +222,24 @@ export function wayfinding(w) {
     const pending=name.includes('待核实'), dorm=/园.*\d/.test(name);
     const bg=pending?'#475561':dorm?'#7d3228':'#153e53';
     const ink=pending?'#f5f1df':'#ffefbb';
-    const aim=pending?2.1:4;
-    const width=Math.min(Math.max(13,name.length*aim),a*1.94);
-    const depth=Math.min(Math.max(13,name.length*aim),b*1.94);
-    const height=Math.min(5.4,Math.max(2.1,width*1.2/name.length));
+    const aim=pending?2.25:5.05;
+    const width=Math.min(Math.max(15,name.length*aim),a*1.97);
+    const depth=Math.min(Math.max(15,name.length*aim),b*1.97);
+    const height=Math.min(7,Math.max(2.42,width*1.5/name.length));
+    const ref={name,x,z,y,a,b,yaw,faces:[]};
+    w.facadeLabels.push(ref);
     const face=(rot,r,span)=>{
       const frame=group(g,Math.sin(rot)*r,0,Math.cos(rot)*r,rot);
-      const high=Math.min(height,Math.max(1.7,span*1.4/name.length));
+      const high=Math.min(height,Math.max(2,span*1.53/name.length));
+      ref.faces.push({rot,r,span,height:high});
       box(frame,iron,0,high/2-.12,-.13,span+.14,high+.44,.31);
       for (const s of [-1,1]) box(frame,gold,0,high/2+s*(high/2+.038),.03,span+.18,.079,.037);
       sign(frame,name,0,high/2,.05,span,high,ink,bg,0);
     };
     face(0,b,width);face(Math.PI,b,width);
     face(Math.PI/2,a,depth);face(-Math.PI/2,a,depth);
-    const topW=Math.min(width*1.36,a*1.8), topH=Math.min(1.32*topW/name.length,b*1.52);
+    const topW=Math.min(width*1.45,a*1.87),topH=Math.min(1.63*topW/name.length,b*1.62);
+    ref.roof={width:topW,height:topH};
     box(g,iron,0,.09,0,topW+.22,.28,topH+.22);
     const roof=sign(g,name,0,.257,0,topW,topH,ink,bg,0);
     roof.rotation.x=-Math.PI/2;

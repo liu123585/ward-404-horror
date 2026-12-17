@@ -24,10 +24,10 @@ export function guide(w, points) {
     }
   }
   for (let a of w.waters) poly(a.pts, a.schematic ? '#8fbfd0' : '#569ec1');
-  for (let a of w.roads) poly(a.pts, '#fffef2', 1.65 * a.w);
-  for (const span of w.bridges) {
-    poly([span.a,span.b], span.schematic ? '#536f78' : '#806c55', span.width * 1.5 + 2);
-    poly([span.a,span.b], span.schematic ? '#e0e7dd' : '#f2dcac', span.width * 1.5);
+  for (const [i,a] of w.roads.entries()) if(i!==78&&i!==79) poly(a.pts, '#fffef2', 1.65 * a.w);
+  for (const crossing of w.bridges) for(const span of crossing.carriageways ?? [crossing]) {
+    poly([span.a,span.b], crossing.schematic ? '#536f78' : '#806c55', span.width * 1.5 + 2);
+    poly([span.a,span.b], crossing.schematic ? '#e0e7dd' : '#f2dcac', span.width * 1.5);
   }
   const circle = (x, z, r) =>
     Array.from({ length: 81 }, (_, i) => [
@@ -37,14 +37,13 @@ export function guide(w, points) {
   for (const [z,a] of [[w.flag.z,33],[w.dingZ,29]])
     poly([[-a,z-a],[a,z-a],[a,z+a],[-a,z+a]], '#decebc');
   for (const chain of w.perimeter) poly(chain, '#59725a', 2.8);
-  poly(
-    [
-      [490, 925],
-      [601, 925],
-    ],
-    '#926243',
-    7,
-  );
+  for(const path of w.market.paths) {
+    poly(path,'#f2e0c9',8);
+    g.setLineDash([5,3]);
+    poly(path,'#926243',4);
+    g.setLineDash([]);
+  }
+  for(const {mouth:[x,z]} of w.market.flights) poly(circle(x,z,3.4),'#784b37');
   for (let a of w.buildings) poly(a.pts, '#b69079');
   for (const q of w.fields) {
     const {x,z,a,b}=q;

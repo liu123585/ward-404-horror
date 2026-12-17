@@ -3,6 +3,7 @@ import { register, slab, upperLevels } from './lifts.js';
 import { librarySpec } from './landmarks.js';
 import { conference } from './civic.js';
 import { frontageWalls } from './portals.js';
+import { dormFront, libraryFeatures, libraryFloors, upperLearning } from './campus-detail.js';
 import { addOffices } from './offices.js';
 import { dining } from './dining.js';
 const stone = 0xe1dbc9,
@@ -295,9 +296,11 @@ export function buildHall(w, b) {
   const partition = (u, v, A, B) => w.block(x + u, z + v, A, B, y + 3.65);
   tile(g, flooring, 0, 0.023, 0, 2 * a, 2 * h, 4.6);
   box(g, 0xddd8cd, 0, -0.48, 0, a * 2, 0.99, h * 2);
+  if(dorm) dormFront(w,q,g);
   frontageWalls(w,g,q,entrance,(u,v,A,B)=>pane(g,u,1.96,v,A,B),dorm);
+  if(b.layoutPending) sign(g,'楼名据校方 · 单栋位置和门面待核实',0,2.55,-h+1.7,5.9,.38);
   for(let s of [-1,1]) for(let i=-a;i<=a;i+=4) {
-    if(q.entries.some(d=>!d.side&&d.dz===s&&Math.abs(i-d.at)<d.half+.6) ||
+    if([...q.entries,...(q.retailDoors||[])].some(d=>!d.side&&(d.dz??-1)===s&&Math.abs(i-d.at)<d.half+.6) ||
        (teach && w.linkGap(x+i,z+s*h))) continue;
     box(g,stone,i,b.h/2,h*s,.42,b.h,.59);
   }
@@ -313,6 +316,7 @@ export function buildHall(w, b) {
   }
   const bottom = teach ? 12 : 4;
   upperLevels(w,b,g,q,teach,dorm||teach ? red : 0xc7bfae);
+  upperLearning(w,q);
   // The guide specifies floor counts, not measured metres. Keep all estimate windows below the roof.
   const rows = b.floors ? b.floors - (teach ? 3 : 1) : Math.max(1, Math.round((b.h - bottom) / 3.6));
   const pitch = (b.h - bottom) / rows;
@@ -483,7 +487,7 @@ export function vertical(w) {
     for (let i = 0; i < floors; i++)
       sign(
         lobby,
-        i + 1 + 'F  ' + ['读者大厅', '自习区', '中文书库', '外文书库', '阅览区'][i],
+        i + 1 + 'F  ' + libraryFloors[i].label,
         s * 4.65,
         0.59 + i * 0.425,
         5.46,
@@ -550,6 +554,7 @@ export function vertical(w) {
   const q={ x:-142,z:113,a:65,b:60,n:'图书馆',y:0 };
   w.zones.push(q);
   const lift=w.lift=register(w,q,cab,x,z,2.5,2.5,Array.from({length:floors},(_,i)=>i*step));
+  libraryFeatures(w,lift);
   w.block(x,53,6,.19,24,3.6);
   w.anim.push((px, pz) => {
     const near = Math.abs(w.eye - lift.y) < 8;
@@ -561,8 +566,10 @@ export function vertical(w) {
   });
 }
 export function floor(w, p, x, z) {
-  if (w.entry(x, z)) return w.marketY - 0.18 * Math.min(24, Math.floor((x - 490) * 2) + 1);
-  if (w.below(p) && w.arcade(x, z)) return w.marketY - 4.32;
+  const parking = w.parkingAt?.(x,z,p.y);
+  if (parking) return parking.floor;
+  const market=w.marketFloor(p,x,z);
+  if(market!=null) return market;
   const q = w.zones.find((q) => q.contains ? q.contains(x, z) : Math.abs(x - q.x) < q.a && Math.abs(z - q.z) < q.b);
   const car=q?.lifts?.find(L=>L.inside({x,z}));
   if(car) return car.y;

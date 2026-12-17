@@ -111,7 +111,7 @@ export function gauge(v, speed, t) {
   }
   text(v.passenger ? '副驾驶' : bike ? '自由骑行' : ev ? '校园电驴' : '自由驾驶', 181, 22, accent);
   limit.textContent = low && !charging
-    ? (ev ? '低电量 · 请回宿舍充电棚' : '低电量 · 请到致远楼充电')
+    ? (ev ? '低电量 · 请回宿舍充电棚' : '低电量 · 请到致远楼或地下车库充电')
     : '';
   limit.style.opacity = 1;
   c.restore();

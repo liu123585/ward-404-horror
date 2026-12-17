@@ -174,16 +174,15 @@ export function campusLife(w, P, models, notify) {
       place('professor', n, x + Math.min(q.a - 10, 13), z + Math.min(0, 10 - b) + 3.85, y);
     }
   }
-  // 校医院官网只给出“体育馆南侧”，服务点不代表实测楼址，也不增建建筑。
-  const gym = w.zones.find((q) => q.n === '体育馆');
-  const hospitals = [
-    ['校医院 · 体育馆南侧服务点（位置待核实）', gym.x, gym.z + gym.b + 12],
-    ['河南科技大学第一附属医院（开元院区）', 625, 1059],
+  const c=w.clinic;
+  const hospitals=[
+    [c.n,c.x,c.z+5.26,c.y],
+    ['河南科技大学第一附属医院（开元院区）',625,1059,undefined],
   ];
-  for (const [site, x, z] of hospitals) {
-    place('doctor', site, x - 1.6, z);
-    place('nurse', site, x + 1.6, z);
-    places.push({ name: site + ' · 医护', x, z: z - 2.4 });
+  for (const [site,x,z,y] of hospitals) {
+    place('doctor',site,x-1.6,z,y);
+    place('nurse',site,x+1.6,z,y);
+    if(site!==c.n) places.push({name:site+' · 医护',x,z:z-2.4});
   }
   for (const s of w.stops) {
     if (s.service || s.directory) continue;
@@ -232,17 +231,27 @@ export function campusLife(w, P, models, notify) {
     }
     return live;
   }
+  // The scene's original words stay visible. A partial recording is explicitly
+  // identified as a greeting, with the unrecorded answer kept as subtitles.
+  const opening={
+    secretary:['soft','card'], leader:['low','low'], diner:['dining','picnic'],
+    guard:['gate','line'], teacher:['desk','desk'], professor:['low','low'],
+    president:['low','low'], cook:['soft','soft'], doctor:['water','low'],
+    nurse:['soft','water'], warden:['card','soft'], tea:['usual','soft'], owner:['low','low'],
+  };
   function talk(actor, time) {
     const p = actor.owner;
     if (!p?.role || p.reaction) return;
-    // Prefer the already-replaced professor take first; do not replace
-    // lines with a different sentence just to make a sound.
-    const line = jobs[p.role][2 + (p.line + (p.role==='professor'?1:0)) % 2];
-    p.line++;
-    p.talkStart = time;
-    p.talk = time + 3;
-    notify(p.name+'：'+line,4);
-    speak(line, p.line);
+    const i=(p.line++ + (p.role==='professor'?1:0))%2, line=jobs[p.role][2+i];
+    p.talkStart=time;
+    p.talk=time+Math.min(5,Math.max(2.3,line.length*.19+.4));
+    const caption=p.name+'：'+line;
+    notify(caption,4.5);
+    const greeting=p.role==='warden' && i===1 && p.site.includes('菁园')?'delivery':opening[p.role]?.[i];
+    speak(line,{greeting,onGreeting(words){
+      if(p.talkStart!==time || p.reaction || document.getElementById('toast')?.textContent!==caption) return;
+      notify(p.name+'：'+words.replace(/，$/,'')+'　· 字幕：'+line,4.5);
+    }});
   }
   return { places, stations, update, talk };
 }

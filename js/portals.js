@@ -37,7 +37,7 @@ export function frontageWalls(w,g,q,entrance,material,dorm=false) {
       material(u,v,width,depth);
       w.block(x+u,z+v,width,depth);
     };
-    for (const d of entries.filter(t=>t.face===face).sort((s,t)=>s.at-t.at)) {
+    for(const d of [...entries,...(q.retailDoors||[])].filter(t=>t.face===face).sort((s,t)=>s.at-t.at)) {
       wall(d.at-d.half);
       start=d.at+d.half;
       w.block(d.x,d.z,side?.22:2*d.half,side?2*d.half:.22,y+3.48+100,y+3.48);

@@ -1,4 +1,4 @@
-import { T, box, cyl, rod, sign, put, orb, group, bake, canvas } from './kit.js';
+import { T, box, cyl, rod, sign, put, orb, group, bake, canvas, instances } from './kit.js';
 import { athletics, fieldGames } from './athletics.js';
 import { stairs } from './venues.js';
 import { bell, tone } from './sound.js';
@@ -8,6 +8,7 @@ import { bell, tone } from './sound.js';
 export const courtPads = [
   { x: -761, z: 713, a: 10, b: 16.5, n: '菁园附近篮球场' },
   { x: -737, z: 713, a: 10.5, b: 15, n: '风雨球场' },
+  { x: -904, z: 639, a: 79.5, b: 53.9, n: '嘉园二区篮球场' },
 ];
 const white = 0xfaf9e9, iron = 0x344957, green = 0x205561;
 const lamp = new T.MeshBasicMaterial({ color: 0xfff7ce });
@@ -15,11 +16,11 @@ const rimZ = 12.425, three = 6.75, upper = 4.6;
 const frame = (g, x, y, z, r, col, tube) =>
   put(g, new T.TorusGeometry(r, tube, 6, 32), col, x, y, z);
 
-function paint(g, y, basket) {
+function paint(g, y, basket, margin = 0.6) {
   const a = basket ? 7.5 : 3.05, b = basket ? 14 : 6.7;
   const map = canvas(640, 1152, (c, W, H) => {
-    c.scale(W / (2 * a + 1.2), H / (2 * b + 1.2));
-    c.translate(a + 0.6, b + 0.6);
+    c.scale(W / (2 * (a + margin)), H / (2 * (b + margin)));
+    c.translate(a + margin, b + margin);
     c.fillStyle = basket ? '#367677' : '#257967';
     c.fillRect(-a - 1, -b - 1, a * 2 + 2, b * 2 + 2);
     c.strokeStyle = '#fff8df'; c.lineWidth = basket ? 0.087 : 0.053;
@@ -45,22 +46,14 @@ function paint(g, y, basket) {
       }
     }
   });
-  const mesh = put(g, new T.PlaneGeometry(2 * a + 1.2, 2 * b + 1.2),
+  const mesh = put(g, new T.PlaneGeometry(2 * (a + margin), 2 * (b + margin)),
     new T.MeshBasicMaterial({ map }), 0, y + 0.043, 0);
   mesh.rotation.x = -Math.PI / 2;
 }
 
-export function courts(w) {
-  const [court, hall] = courtPads.map(p => ({ ...p, y: w.land(p.x, p.z) }));
-  w.courts = { court, hall };
-  athletics(w);
-  w.zones.push(court, hall);
-  const g = group(w.scene, court.x, court.y, court.z);
-  box(g, 0xa45e44, 0, -0.16, 0, 19.9, 0.36, 33);
-  paint(g, 0, true);
+function basketPair(g) {
   for (const s of [-1, 1]) {
     box(g, green, 0, 1.77, 14.94 * s, 0.36, 3.54, 0.4);
-    w.block(court.x, court.z + s * 14.94, 0.4, 0.4);
     box(g, iron, 0, 3.42, 13.95 * s, 0.24, 0.18, 2);
     box(g, white, 0, 3.46, 12.95 * s, 1.82, 1.05, 0.07);
     box(g, green, 0, 3.47, 12.89 * s, 0.66, 0.49, 0.06);
@@ -72,6 +65,75 @@ export function courts(w) {
       rod(g, white, [0.22 * Math.cos(a), 3.04, rimZ * s + 0.22 * Math.sin(a)],
         [0.136 * Math.cos(a + 0.59), 2.67, rimZ * s + 0.136 * Math.sin(a + 0.59)], 0.01);
     }
+  }
+}
+
+// School numbering: ty.haust.edu.cn/info/1216/5609.htm, section II.2.
+// 35 courts confirmed by cwyzcglb.haust.edu.cn/info/1441/32871.htm.
+// In-game pad and orientation are schematic; preserve the track and gym forecourt.
+function jiayuan(w, pad) {
+  const {x,y,z,a,b,n}=pad, g=group(w.scene,x,y,z);
+  g.name=n+' · 布局示意';
+  const template=new T.Group();
+  paint(template,0,true,.12);
+  basketPair(template);
+  bake(template);
+  const numbers=canvas(640,896,(ctx,W,H)=>{
+    ctx.fillStyle='#ffefb6'; ctx.textAlign='center'; ctx.textBaseline='middle';
+    ctx.font='bold '+Math.floor(H/7*.74)+'px sans-serif';
+    for(let j=0;j<35;j++) ctx.fillText(String(j+1),(j%5+.5)*W/5,(Math.floor(j/5)+.52)*H/7);
+  });
+  const ink=new T.MeshBasicMaterial({map:numbers,transparent:true,alphaTest:.22,depthWrite:false});
+  const labels=group(g), sites=[];
+  const list=w.jiaCourts=[];
+  box(labels,0xb15c42,0,-.14,0,a*2,.32,b*2);
+  for(let row=0;row<7;row++) for(let col=0;col<5;col++) {
+    const u=(col-2)*2*a/5, v=(row-3)*2*b/7, number=5*row+(row%2 ? col+1 : 5-col);
+    const q={x:x+u,y,z:z+v,a:15.48,b:7.58,n:'嘉园篮球场 · 二区 '+number+' 号场（示意）',number,yaw:Math.PI/2};
+    list[number-1]=w.courts['jia'+number]=q;
+    sites.push([u,v,q.yaw]);
+    for(const s of [-1,1]) w.block(q.x+14.94*s,q.z,.4,.4);
+    const patch=new T.PlaneGeometry(2.65,2.65), uv=patch.attributes.uv;
+    for(let i=0;i<uv.count;i++) uv.setXY(i,((number-1)%5+uv.getX(i))/5,
+      (6-row+uv.getY(i))/7);
+    const decal=put(labels,patch,ink,u,.06,v);
+    decal.rotation.x=-Math.PI/2;
+    decal.castShadow=false;
+    if([1,18,35].includes(number)) w.routes.push({...q,name:q.n});
+  }
+  for(const s of [-1,1]) {
+    const postX=s*(a+1);
+    for(const t of [-1,1]) {
+      const postZ=t*37;
+      cyl(labels,iron,postX,5.55,postZ,.13,11.1);
+      box(labels,lamp,postX-.62*s,11,postZ,1.42,.25,2.75);
+      w.block(x+postX,z+postZ,.26,.26);
+    }
+    sign(labels,'嘉园二区篮球场   /   01–35   ·   场地布局示意',postX,2.75,0,11.5,1.1,
+      '#fff6d7','#174968',s*Math.PI/2);
+    for(const t of [-1,1]){
+      box(labels,iron,postX,1.37,5.49*t,.1,2.74,.1);
+      w.block(x+postX,z+5.49*t,.1,.1);
+    }
+  }
+  bake(labels);
+  // Batch identical courts into one set of shared meshes instead of 35 models.
+  instances(g,template,sites);
+  w.chunks.push([g,x,z,465]);
+}
+
+export function courts(w) {
+  const [court, hall, jia] = courtPads.map(p => ({ ...p, y: w.land(p.x, p.z) }));
+  w.courts = { court, hall };
+  athletics(w);
+  jiayuan(w,jia);
+  w.zones.push(court, hall);
+  const g = group(w.scene, court.x, court.y, court.z);
+  box(g, 0xa45e44, 0, -0.16, 0, 19.9, 0.36, 33);
+  paint(g, 0, true);
+  basketPair(g);
+  for (const s of [-1, 1]) {
+    w.block(court.x, court.z + s * 14.94, 0.4, 0.4);
     for (const side of [-1, 1]) {
       cyl(g, iron, 9 * s, 3.4, side * 10, 0.095, 6.8);
       box(g, lamp, 9 * s, 6.76, side * 10, 1.36, 0.18, 0.82);
@@ -113,7 +175,8 @@ export function courts(w) {
 }
 
 export function sports(w, P, view, notify) {
-  const { court, hall } = w.courts;
+  const {court:jing, hall}=w.courts;
+  let court=jing;
   const outdoor = fieldGames(w,P,view,notify);
   const ball = group(w.scene), bird = group(w.scene), bat = group(w.scene);
   orb(ball, 0xe56626, 0, 0, 0, 0.124, 0.124, 0.124);
@@ -128,6 +191,14 @@ export function sports(w, P, view, notify) {
   let dribble = false, shot = null, rally = null, score = 0, passes = 0;
   const inside = (q, top = 0) => !P.ride && !P.flying && !P.swim && Math.abs(P.y - q.y - top) < 1.45 &&
     Math.abs(P.x - q.x) < q.a && Math.abs(P.z - q.z) < q.b;
+  function selectCourt() {
+    const next = w.jiaCourts.find(q => Math.abs(P.x-q.x)<q.a && Math.abs(P.z-q.z)<q.b) || jing;
+    if (court!==next) {
+      court=next;
+      dribble=false;
+      shot=null;
+    }
+  }
   const heading = () => ({ dx: Math.sin(view()), dz: Math.cos(view()) });
   function shoot() {
     if (!dribble) {
@@ -137,11 +208,12 @@ export function sports(w, P, view, notify) {
     }
     if (shot) return;
     const { dx, dz } = heading();
-    const z = court.z + (dz >= 0 ? rimZ : -rimZ);
-    const d = Math.hypot(court.x - P.x, z - P.z);
-    const aligned = (court.x - P.x) * dx + (z - P.z) * dz > d * Math.cos(0.072);
-    shot = { t: 0, x: P.x, z: P.z, tx: aligned ? court.x : P.x + d * dx,
-      tz: aligned ? z : P.z + d * dz, rim: z, distance: d };
+    const across=!!court.number;
+    const end=(across ? dx:dz)>=0 ? rimZ : -rimZ;
+    const rx=court.x+(across?end:0), rz=court.z+(across?0:end);
+    const d=Math.hypot(rx-P.x,rz-P.z);
+    const aligned=(rx-P.x)*dx+(rz-P.z)*dz>d*Math.cos(.072);
+    shot={t:0,x:P.x,z:P.z,tx:aligned?rx:P.x+d*dx,tz:aligned?rz:P.z+d*dz,rx,rz,distance:d};
     tone(225, 90, 0, 0.18, 0.11);
   }
   function swing() {
@@ -151,10 +223,11 @@ export function sports(w, P, view, notify) {
     tone(320, 1240, 0, 0.1, 0.085);
   }
   function nearby() {
+    selectCourt();
     if (inside(court)) {
       if (dribble) return { name: (shot ? '投篮中' : '对准篮筐投篮') + ' · ' + score + ' 分', enter: shoot };
       if (Math.hypot(P.x - court.x, P.z - court.z) <= 2.8)
-        return { name: '拿篮球 · ' + score + ' 分', enter: shoot };
+        return { name: (court.number ? court.number+' 号场 · ' : '')+'拿篮球 · ' + score + ' 分', enter: shoot };
     }
     if (inside(hall, upper) && Math.abs(P.x - hall.x) < 3.8 && Math.abs(P.z - hall.z) < 7.3)
       return { name: '羽毛球 · 挥拍过网 ' + passes + ' 次', enter: swing };
@@ -162,6 +235,7 @@ export function sports(w, P, view, notify) {
   }
   function tick(dt, time) {
     outdoor.tick(dt);
+    selectCourt();
     if (!inside(court)) { dribble = false; shot = null; }
     ball.visible = Math.hypot(P.x - court.x, P.z - court.z) < 62;
     if (shot) {
@@ -171,7 +245,7 @@ export function sports(w, P, view, notify) {
       ball.position.set(s.x + (s.tx - s.x) * t, court.y + 1.68 + 1.37 * t + 7 * t * (1 - t), s.z + (s.tz - s.z) * t);
       if (previous < 1 && t >= 1) {
         // Evaluate the descending crossing, not whichever render frame came closest.
-        const hit = s.distance > 0.4 && Math.hypot(s.tx - court.x, s.tz - s.rim) <= 0.23 - 0.124;
+        const hit = s.distance > 0.4 && Math.hypot(s.tx - s.rx, s.tz - s.rz) <= 0.23 - 0.124;
         const points = hit ? (s.distance >= three ? 3 : 2) : 0;
         score += points;
         notify((hit ? '进球！+' + points : '未进，再试一次') + ' · 累计 ' + score + ' 分');

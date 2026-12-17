@@ -1,4 +1,5 @@
 import { takeEscalator } from './portals.js';
+import { libraryFloors } from './campus-detail.js';
 import { watchCampus } from './district.js';
 import { nearbyLift } from './lifts.js';
 import { boardingPose } from './boarding.js';
@@ -127,7 +128,17 @@ function notify(msg, duration = 3) {
   $('toast').hidden = false;
   until = time + duration;
 }
+// Hold Alt to orbit. Steering and movement must continue in the original reference frame.
+let orbit = null;
+function endOrbit() {
+  if (!orbit) return;
+  view = orbit.view;
+  pitch = orbit.pitch;
+  orbit = null;
+  lastView = time;
+}
 function resetInputs() {
+  endOrbit();
   keys.clear();
   joyX = joyY = 0;
   $('stick').firstElementChild.style.transform = 'none';
@@ -268,8 +279,10 @@ function shopDirectory() {
       b.className = 'shopResult';
       b.textContent = p.name;
       const caption = document.createElement('small');
-      caption.textContent =
-        (stop.directory ? '位置待核实 · 前往导览栏' : zone) + ' · ' + (p.source === 'OSM' ? '原地图点位' : p.hours || '高德未提供营业时间');
+      caption.textContent=stop.service?.kind==='optics'?'施工单名 · 地点和营业待核':
+        (stop.directory?'位置待核实 · 前往导览栏':zone)+
+        (stop.number?' · '+stop.number+'号（项目POI）':'')+' · '+
+        (p.source==='OSM'?'原地图点位':p.hours||'高德未提供营业时间');
       b.append(caption);
       b.title = p.address || zone;
       b.onfocus = b.onmouseenter = () => drawMap($('atlas'), P, true, p);
@@ -306,6 +319,13 @@ function shopDirectory() {
     b.textContent = n + ' · 外部记录';
     b.onclick = () => jump(point);
     shops.push({ b, match: normalize(b.textContent), title: normalize(n) });
+  }
+  for(const q of world.jiaCourts??[]){
+    if(spots.some(s=>s.name===q.n)) continue;
+    const b=document.createElement('button');
+    b.className='shopResult';
+    b.textContent=q.n;b.onclick=()=>jump(q);
+    shops.push({b,match:normalize(q.n),title:normalize(q.n)});
   }
   field.oninput = () => {
     const key = normalize(field.value);
@@ -350,7 +370,7 @@ function interact() {
     if (L.open<.9) return;
     openPanel('lift',L.name+' · 选择楼层');
     for (const [j,y] of L.levels.entries()) {
-      const label=L===world.lift ? ['读者大厅','自习区','中文书库','外文书库','阅览区'][j] : '';
+      const label=L===world.lift ? libraryFloors[j].label : '';
       option((j+1)+' 楼'+(j===i?' · 本层':'')+(label?' · '+label:''),()=>{
         if (i!==j) {
           P.vx=P.vz=0;
@@ -532,7 +552,9 @@ function action(k) {
     return;
   }
   if (k === 'Enter' || k === 'NumpadEnter') return commandPanel();
-  if (P.flying && k !== 'KeyM' && k !== 'KeyV') return;
+  if ((k === 'AltLeft' || k === 'AltRight') && !P.board && !flight.landing)
+    orbit ??= { view, pitch };
+  if (P.flying && !['KeyM','KeyV','Punch'].includes(k)) return;
   if (k === 'KeyK') game.punch(time, true);
   if (k === 'Space') game.leap();
   if (k === 'Punch') game.punch(time);
@@ -544,13 +566,18 @@ function action(k) {
 }
 window.addEventListener('keydown', (e) => {
   if (e.target.matches?.('input') && e.code !== 'Escape') return;
-  if (mode === 'play' && ['Space','Enter','NumpadEnter'].includes(e.code)) e.preventDefault();
+  if (mode === 'play' && ['Space','Enter','NumpadEnter','AltLeft','AltRight'].includes(e.code)) e.preventDefault();
   if (!e.repeat) {
     keys.add(e.code);
     action(e.code);
   }
 });
-window.addEventListener('keyup', (e) => keys.delete(e.code));
+window.addEventListener('keyup', e => {
+  keys.delete(e.code);
+  if (e.code !== 'AltLeft' && e.code !== 'AltRight') return;
+  if (orbit) e.preventDefault();
+  if (!keys.has('AltLeft') && !keys.has('AltRight')) endOrbit();
+});
 window.addEventListener('blur', () => {
   resetInputs();
   if (mode === 'play' && !mobile) pause();
@@ -602,7 +629,7 @@ document.addEventListener('mousemove', (e) => {
   if (
     !mobile &&
     mode === 'play' &&
-    (document.pointerLockElement || e.buttons) &&
+    (document.pointerLockElement || e.buttons || orbit) &&
     Math.max(Math.abs(e.movementX), Math.abs(e.movementY)) <= 180
   )
     look(e.movementX, e.movementY, 0.0026);
@@ -612,7 +639,7 @@ canvas.oncontextmenu = e => { if (mode === 'play') e.preventDefault(); };
 canvas.onpointerdown = (e) => {
   if (mode !== 'play') return;
   if (!mobile) {
-    if ((e.button === 0 || e.button === 2) && document.pointerLockElement === canvas && !P.flying && !P.seat && !P.escalator)
+    if ((e.button === 0 || e.button === 2) && document.pointerLockElement === canvas && !flight.landing && !P.seat && !P.escalator)
       game.punch(time, e.button === 2);
     lock();
     return;
@@ -660,7 +687,8 @@ function move(dt, draw = true) {
     fast = keys.has('ShiftLeft') || keys.has('ShiftRight');
   if (P.flying) {
     if (flight.landing) pitch = T.MathUtils.damp(pitch, -.14, 8, dt);
-    flight.step(dt, view, forward, turn, axis('Space','KeyC'), fast);
+    flight.step(dt, orbit?.view ?? view, forward, turn, axis('Space','KeyC'), fast);
+    game.updateSwing(time);
     if (draw) {
       self.root.visible = true;
       self.root.position.set(P.x, P.y+.057, P.z);
@@ -682,6 +710,7 @@ function move(dt, draw = true) {
     return;
   }
   if (keys.has('KeyK')) game.punch(time, true);
+  const fromYaw = P.yaw;
   let dx = 0,
     dz = 0;
   if (P.ride) {
@@ -690,22 +719,25 @@ function move(dt, draw = true) {
     const a = Number.isFinite(angle) ? angle : 0;
     P.yaw += a;
     view += a;
-    if (time - lastView > 1.35 && Math.abs(P.speed) > 0.2)
+    if (orbit) orbit.view += a;
+    if (!orbit && time - lastView > 1.35 && Math.abs(P.speed) > 0.2)
       view += Math.atan2(Math.sin(P.yaw - view), Math.cos(P.yaw - view)) * Math.min(1, dt * 3.3);
     dx = P.speed * Math.sin(P.yaw) * dt;
     dz = P.speed * Math.cos(P.yaw) * dt;
   } else {
+    // No stamina timer or cap: Shift works for the full duration of a run.
+    const heading = orbit?.view ?? view;
     const speed = (P.swim ? (fast ? 3.9 : 2.2) : fast ? 6.6 : 3.3) / Math.max(1, Math.hypot(forward, turn));
     const rate = P.swim ? 6 : P.air ? 6 : forward || turn ? 13 : 17;
-    P.vx = T.MathUtils.damp(P.vx || 0, (Math.sin(view) * forward - Math.cos(view) * turn) * speed, rate, dt);
-    P.vz = T.MathUtils.damp(P.vz || 0, (Math.cos(view) * forward + Math.sin(view) * turn) * speed, rate, dt);
+    P.vx = T.MathUtils.damp(P.vx || 0, (Math.sin(heading) * forward - Math.cos(heading) * turn) * speed, rate, dt);
+    P.vz = T.MathUtils.damp(P.vz || 0, (Math.cos(heading) * forward + Math.sin(heading) * turn) * speed, rate, dt);
     dx = Math.abs(P.vx) < 0.012 ? 0 : P.vx * dt;
     dz = Math.abs(P.vz) < 0.012 ? 0 : P.vz * dt;
     if (P.shove?.until > time) {
       dx += P.shove.x * dt;
       dz += P.shove.z * dt;
     }
-    if ((dx || dz) && !P.climb && !(P.aimUntil > time)) {
+    if ((dx || dz) && !orbit && !P.climb && !(P.aimUntil > time)) {
       let a = Math.atan2(dx, dz) - P.yaw;
       P.yaw += Math.atan2(Math.sin(a), Math.cos(a)) * (1 - Math.exp(-dt * 17));
     }
@@ -720,6 +752,14 @@ function move(dt, draw = true) {
     if (P.ride) {
       const x = P.x + dx / n, z = P.z + dz / n;
       if (!game.allowed(x, z, r, traffic.active)) {
+        P.speed = 0;
+        break;
+      }
+      if (traffic.blockVehicleMove(traffic.active, x, z, P.yaw, P.speed, i ? P.yaw : fromYaw)) {
+        if (!i) {
+          view += fromYaw - P.yaw;
+          P.yaw = fromYaw;
+        }
         P.speed = 0;
         break;
       }
@@ -757,6 +797,12 @@ function move(dt, draw = true) {
 }
 function follow(ground, blend, v) {
   finiteView();
+  if(P.seat?.kind==='grandstand') {
+    self.root.visible=false;
+    camera.position.set(P.x+.14*Math.sin(view),ground+1.30,P.z+.14*Math.cos(view));
+    camera.rotation.set(pitch,Math.PI+view,0,'YXZ');
+    return;
+  }
   if(traffic?.passengerView?.(camera,view,pitch,self)) return;
   if (P.flying) return flight.follow(view,pitch);
   if (!Number.isFinite(ground)) ground = P.y;
@@ -791,8 +837,8 @@ function follow(ground, blend, v) {
     const height=room.heightAt?.(P) ?? (room.n.includes('会议')?8:room.n==='图书馆'?world.lift.step:4);
     const base=room.floorAt || room.lifts ? ground : room.y;
     camera.position.y = Math.min(camera.position.y, base + height - 0.45);
-  } else if (world.below(P)) camera.position.y = Math.min(camera.position.y, world.marketY - 0.48);
-  else if (inGarage) camera.position.y = Math.min(camera.position.y, ground + 3.23);
+  } else if(world.below(P)&&!world.entry(P.x,P.z)) camera.position.y=Math.min(camera.position.y,world.marketY-.48);
+  else if (inGarage) camera.position.y = Math.min(camera.position.y, ground + 2.76);
   camera.rotation.set(pitch, Math.PI + view, 0, 'YXZ');
 }
 function ui(castNow) {
@@ -846,7 +892,7 @@ function ui(castNow) {
     (start.index === 4 ? '向校长接取 · ' : '接取 · ') + start.name;
   else if (near?.role === 'president' && !P.ride && near.actor.owner.photoUntil > time)
     $('prompt').textContent = (mobile ? '' : '[E] ') + '与校长合影';
-  $('location').textContent = [...spots].sort((a, b) => distance(a) - distance(b))[0].name;
+  $('location').textContent = world.below(P) ? '乾园地下商业街 B1' : [...spots].sort((a,b)=>distance(a)-distance(b))[0].name;
   const L=nearbyLift(world,P);
   if (L) {
     const floor=L.index(L.y)+1;
@@ -864,18 +910,20 @@ function ui(castNow) {
   $('tips').textContent = P.ride
     ? (traffic.active?.kind === 'cycle' ? 'WASD　骑行　　最高 35 km/h' : 'WASD　驾驶　　Shift　加速') +
       '　　空格　刹车　　F　下车　 H 鸣笛　　V　拍照　　M　地图'
-    : 'WASD 移动　Shift 加速　空格 跳跃　左键 连招　K / 右键 踢　E 互动　V 拍照　M 地图';
+    : 'WASD 移动　Shift 长跑　空格 跳跃　左键 连招　K / 右键 踢　Alt 环视　E 互动　V 拍照　M 地图';
   if (!P.ride && !mobile) $('tips').textContent += '　Esc 换装 / 暂停';
   if(P.passenger) $('tips').textContent='副驾驶　鼠标环顾　F 下车';
-  if(P.seat) $('tips').textContent=P.seat.kind==='monitor'?'游戏内画面　E 切换镜头　F 起身':'E 互动　F 起身';
+  if(P.seat) $('tips').textContent=P.seat.kind==='monitor'?'游戏内画面　E 切换镜头　F 起身':
+    P.seat.kind==='grandstand'?'看台观赛　E / F 起身':'E 互动　F 起身';
   if(P.escalator) $('prompt').textContent=P.escalator.s.title+' · 自动上行';
   if (P.flying) {
     flight.display();
-    $('tips').textContent = 'WASD 巡航　空格 上升　C 下降　Shift 加速　鼠标 转向 / 俯视　M 地图';
+    $('tips').textContent = 'WASD 巡航　空格 上升　C 下降　Shift 加速　鼠标 转向　Alt 环视　左键 空中连拳　M 地图';
     $('prompt').textContent = '';
     $('nameplate').hidden = true;
     near = null;
   }
+  if (orbit) $('tips').textContent = 'Alt 自由视角　鼠标环视　V 拍照　松开 Alt 回正';
   drawMap($('mini'), P);
 }
 let prev = 0,
@@ -974,8 +1022,8 @@ async function init() {
     { name: '国旗广场', x: world.flag.x, z: world.flag.z - 38, yaw: 0 },
     { name: '世纪广场 · 大鼎', x: 0, z: world.dingZ - 27, yaw: 0 },
     { name: '乾园 · 私人电动车停车区', x: 488, z: 937, yaw: 0 },
-    { name: '乾园地下商业街', x: 485, z: 925, yaw: Math.PI / 2 },
-    { name: '美子的茶 · 美子の茶', x: world.tea.x, z: world.tea.z + 10, yaw: Math.PI },
+
+    {name:'美子的茶 · 美子の茶',x:world.teaFront.x,y:world.teaFront.y,z:world.teaFront.z-3.15,yaw:0},
     { name: '小北门', x: -526.2, z: 132, yaw: Math.PI },
     { name: '龙翔街 · 龙翔商业街', x: -524, z: 70, yaw: Math.PI + 0.383 },
     { name: '西门', x: -1001, z: 935, yaw: 1.57 },
@@ -990,6 +1038,7 @@ async function init() {
   staff = campusLife(world, P, models, notify);
   facilities = services(world, P, staff, {
     play, notify, jump, openPanel, option, view: () => view, balance: () => cash,
+    visitInvite: () => tasks?.active === 4,
     face(yaw) {view=yaw; pitch=-.16;},
     pay(cost) {
       if (cost > cash) { notify('余额不足'); return false; }

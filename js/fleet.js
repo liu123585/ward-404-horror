@@ -14,11 +14,29 @@ function driveDefaults(v) {
   v.normal = positive(v.normal, normal);
   v.max = positive(v.max, top);
   v.response = positive(v.response, 8.5);
-  v.accel = positive(v.accel, 4.6);
+  v.accel = positive(v.accel, acceleration[v.kind] || 4.6);
   if (!Number.isFinite(v.energy)) v.energy = v.kind === 'ev' ? 73 : 100;
   if (!Number.isFinite(v.angle)) v.angle = 0;
   if (!Number.isFinite(v.steer)) v.steer = 0;
   if (!Number.isFinite(v.lean)) v.lean = 0;
+}
+const acceleration = { cycle:3.2, sedan:6.05, suv:5.8, truck:4.05, parcel:4.35 };
+const reverseLimit = { cycle:3.3, ev:5, sedan:8, suv:8, truck:7, parcel:6 };
+const hulls = {
+  cycle:[.35,1.11,1], ev:[.41,1.16,1.2], parcel:[.65,1.42,3],
+  sedan:[1.065,2.32,12], suv:[1.065,2.39,14], truck:[1.19,2.92,22],
+};
+// Signed clearance between oriented game footprints, positive when separated.
+// Bounding tests in the caller eliminate the many mounts outside this tile.
+function clearance(x,z,c,s,shape,q,k,t,other) {
+  const [a,b]=shape,[u,v]=other, dx=q.x-x,dz=q.z-z;
+  const parallel=Math.abs(c*k+s*t), cross=Math.abs(c*t-s*k);
+  return Math.max(
+    Math.abs(dx*c-dz*s)-(a+u*parallel+v*cross),
+    Math.abs(dx*s+dz*c)-(b+u*cross+v*parallel),
+    Math.abs(dx*k-dz*t)-(u+a*parallel+b*cross),
+    Math.abs(dx*t+dz*k)-(v+a*cross+b*parallel),
+  );
 }
 const colors = [0xf4f4f0, 0x232f40, 0xbac5cb, 0x2862a2],
   cycleColors = [0x128aff, 0xffc119, 0x18cfb3];
@@ -37,8 +55,10 @@ export function fleet(w, P, models, notify) {
     const q = v.root.position;
     if (v.electricCar) {
       if (Math.abs(Math.cos(v.root.rotation.y)) < .94) return;
-      const bay = w.chargeBays?.find(b =>
-        Math.abs(q.x - b.x) <= 1.1 && Math.abs(q.z - b.z) <= 1.85 && Math.abs(q.y - b.y) <= 1.5);
+      const basement = w.parkingAt?.(q.x,q.z,q.y);
+      const bay = (basement ? w.garagePorts : w.chargeBays)?.find(b =>
+        Math.abs(q.x - b.x) <= (basement ? .78 : 1.1) &&
+        Math.abs(q.z - b.z) <= (basement ? 1.1 : 1.85) && Math.abs(q.y - b.y) <= 1.5);
       if (bay) return { id: bay, x: bay.x, y: bay.y + 1.08, z: bay.z + (bay.poleZ ?? 2.6) };
     } else if (v.kind === 'ev') {
       for (const [x, z, , , y = w.land(x,z)] of w.sheds) {
@@ -155,19 +175,15 @@ export function fleet(w, P, models, notify) {
       const v = add('ev', x + side * 2.5, z, Math.PI);
       connect(v, socket(v));
     }
-  for (let [x, z] of w.garages)
-    for (let i = -4; i <= 4; i++)
-      for (let s of [-1, 1]) {
-        if (i === 0 || i === 2) continue;
-        add(
-          i % 2 ? 'suv' : 'sedan',
-          x + i * 3 + 1.5,
-          z + 46 + s * 12,
-          s < 0 ? 0 : Math.PI,
-          colors[(i + 4) % 4],
-          -w.garageDepth,
-        );
-      }
+  // Spawn on the level slab, not at the varying height of the grass overhead.
+  // Keep a clear through lane and never occupy a charging bay at startup.
+  for (const deck of w.parkingDecks) {
+    const dryBays = deck.bays.filter(b => !b.ev);
+    for (let j=0;j<14;j++) {
+      const bay = dryBays[Math.floor((j+.5)*dryBays.length/14)];
+      add(j%2 ? 'suv' : 'sedan', bay.x,bay.z,bay.yaw,colors[j%4],bay.y - w.bridgeHeight(bay.x,bay.z));
+    }
+  }
   for (let [x, z] of [
     [-26, -31],
     [25, -36],
@@ -301,7 +317,7 @@ export function fleet(w, P, models, notify) {
     }
     if (v.fallen) {
       v.root.rotation.z = 0;
-      v.root.position.y = w.bridgeHeight(v.root.position.x, v.root.position.z) + 0.055;
+      v.root.position.y = w.bridgeHeight(v.root.position.x, v.root.position.z, v.root.position.y) + 0.055;
       v.fallen = false;
     }
     return true;
@@ -332,6 +348,45 @@ export function fleet(w, P, models, notify) {
       P.yaw = b.yaw;
       P.board = null;
     }
+  }
+  function separation(v, x, z, y, yaw, skip, fromX, fromZ, fromYaw) {
+    const c=Math.cos(yaw),s=Math.sin(yaw),shape=hulls[v.kind]||hulls.cycle;
+    for (const other of list) {
+      if(other===v || other===skip || other.flying) continue;
+      const q=other.root.position, dy=Math.abs(q.y-y);
+      if(dy>(other.kind==='truck'||v.kind==='truck'?1.75:1.3) || Math.abs(q.x-x)>6.3 || Math.abs(q.z-z)>6.3) continue;
+      const angle=other.root.rotation.y, k=Math.cos(angle), t=Math.sin(angle), target=hulls[other.kind]||hulls.cycle;
+      const gap=clearance(x,z,c,s,shape,q,k,t,target);
+      if(gap>=.025) continue;
+      // Old overlapping spawn slots or a game reset can be driven apart, never deeper.
+      if(fromYaw!=null && gap>clearance(fromX,fromZ,Math.cos(fromYaw),Math.sin(fromYaw),shape,q,k,t,target)+.0001) continue;
+      return other;
+    }
+  }
+  function blockVehicleMove(v,x,z,yaw,speed,previousYaw=v?.root.rotation.y) {
+    if(!v) return false;
+    const q=v.root.position, ours=v===current && !P.passenger, px=ours?P.x:q.x, pz=ours?P.z:q.z;
+    const y=w.bridgeHeight(x,z,q.y)+.055;
+    const hit=separation(v,x,z,y,yaw,null,px,pz,previousYaw);
+    if(!hit) return false;
+    // A firm bump stops the mover; parked props may give a little if the
+    // next position has room. Moving NPCs are never forced off their routes.
+    if(!hit.traffic && hit!==current && hit!==P.board?.v && Math.abs(speed)>.9) {
+      const p=hit.root.position, a=hit.root.rotation.y, shape=hulls[hit.kind]||hulls.cycle;
+      const dx=p.x-px,dz=p.z-pz,len=Math.max(.01,Math.hypot(dx,dz));
+      const weight=Math.min(1.35,(hulls[v.kind]||hulls.cycle)[2]/shape[2]);
+      const d=Math.min(.24, Math.abs(speed)*.020*weight);
+      const u=p.x+d*dx/len,b=p.z+d*dz/len,h=w.bridgeHeight(u,b,p.y)+.055;
+      const old=w.parkingAt?.(p.x,p.z,p.y);
+      const foot=t=>!w.solid(u+Math.sin(a)*t,b+Math.cos(a)*t,shape[0],false,h);
+      if(Math.abs(h-p.y)<.22 && old===w.parkingAt?.(u,b,h) &&
+        (w.lake(u,b)==null || w.deck(u,b)!=null) && foot(0) && foot(shape[1]-.34) && foot(-shape[1]+.34) &&
+        !separation(hit,u,b,h,a,v,p.x,p.z,a)) {
+        disconnect(hit);
+        p.set(u,h,b);
+      }
+    }
+    return true;
   }
   function passengerView(camera, view, pitch, player) {
     if (!P.passenger || P.board || !current) return false;
@@ -368,11 +423,11 @@ export function fleet(w, P, models, notify) {
     }
     const v = current,
       bike = v.kind === 'cycle',
-      ev = v.kind === 'ev';
+      ev = v.kind === 'ev', twoWheels = bike || ev;
     if (v.charging && (Math.abs(P.speed) > .05 || (forward && !stop))) disconnect(v);
     let speed = fast || bike ? v.max : v.normal;
     if ((ev || v.electricCar) && v.energy <= 0) speed = 1.35;
-    const reverse = v.electricCar ? 8 : 3;
+    const reverse = reverseLimit[v.kind] || 3;
     const target = stop ? 0 : forward * (forward < 0 ? Math.min(reverse, speed) : speed);
     const rate = P.braking
       ? 36
@@ -382,11 +437,7 @@ export function fleet(w, P, models, notify) {
           ? 2.1
           : target * P.speed < 0
             ? 9
-            : v.kind === 'truck'
-              ? 2
-              : bike
-                ? 3.2
-                : (v.accel ?? 4.6);
+            : v.accel;
     P.speed += clamp(target - P.speed, -dt * rate, dt * rate);
     if (P.braking && Math.abs(P.speed) < 0.05) {
       P.braking = false;
@@ -396,16 +447,15 @@ export function fleet(w, P, models, notify) {
     }
     v.steer = T.MathUtils.damp(
       v.steer,
-      -turn * Math.min(bike ? .39 : .56, Math.atan(((bike ? 1.16 : 1.85) * v.base) / (Math.abs(P.speed) || .01))),
-      bike ? 6.7 : v.response,
+      -turn * Math.min(twoWheels ? .39 : .56, Math.atan(((twoWheels ? 1.18 : 1.85) * v.base) / (Math.abs(P.speed) || .01))),
+      twoWheels ? (turn ? 6.7 : 11) : v.response,
       dt,
     );
     const omega = (P.speed * Math.tan(v.steer)) / v.base;
     v.lean = T.MathUtils.damp(
       v.lean,
-      bike ? -clamp(Math.atan((P.speed * omega) / 9.81) * .15, -.105, .105)
-        : v.narrow ? -clamp(Math.atan((P.speed * omega) / 9.81), -.42, .42) : 0,
-      bike ? (turn ? 5.4 : 8.2) : 7,
+      twoWheels && turn ? -clamp(Math.atan((P.speed * omega) / 9.81) * .14, -.105, .105) : 0,
+      twoWheels ? (turn ? 5.4 : 10) : 7,
       dt,
     );
     return Number.isFinite(omega) ? omega * dt : 0;
@@ -503,23 +553,35 @@ export function fleet(w, P, models, notify) {
       dx * Math.sin(v.root.rotation.y) + dz * Math.cos(v.root.rotation.y) > 0
     )
       d = 0;
-    // Cross to the opposite carriageway beyond the median, without teleporting or reversing in place.
-    if (v.traffic.curve != null) {
-      const a = Math.min(Math.PI, v.traffic.curve + d / lane);
-      v.traffic.curve = a;
-      v.steer = Math.atan(v.base / lane);
-      q.x = -dir * lane * Math.cos(a);
-      q.z = (dir > 0 ? 425 : 18) + dir * lane * Math.sin(a);
-      v.root.rotation.y = (dir > 0 ? 0 : Math.PI) + a;
-      if (a >= Math.PI) {
-        v.traffic.dir = -dir;
-        v.traffic.curve = null;
-        v.steer = 0;
+    // Sweep the ambient path in the same short steps as the player. Sample
+    // the actual U-turn and heading as well as straight segments.
+    const origin=v.traffic.curve, steps=Math.max(1,Math.ceil(d/.16));
+    let traveled=0;
+    for (let i=0;i<steps;i++) {
+      const segment=d/steps;
+      if(segment<=0) break;
+      const a=origin==null ? null : Math.min(Math.PI,origin+(traveled+segment)/lane);
+      const x=a==null ? q.x : -dir*lane*Math.cos(a);
+      const z=a==null ? q.z+dir*segment : (dir>0?425:18)+dir*lane*Math.sin(a);
+      const yaw=a==null?v.root.rotation.y:(dir>0?0:Math.PI)+a;
+      if(blockVehicleMove(v,x,z,yaw,speed)) {
+        v.traffic.pace=Math.max(.16,v.traffic.pace*.42);
+        break;
       }
-    } else {
-      q.z += dir * d;
-      if (q.z > 425 || q.z < 18) v.traffic.curve = 0;
+      q.x=x;q.z=z;v.root.rotation.y=yaw;traveled+=segment;
+      if(a!=null) {
+        v.steer=Math.atan(v.base/lane);
+        if(a>=Math.PI) {
+          v.traffic.dir=-dir;v.traffic.curve=null;v.steer=0;
+          break;
+        }
+        v.traffic.curve=a;
+      } else if(q.z>425 || q.z<18) {
+        v.traffic.curve=0;
+        break;
+      }
     }
+    d=traveled;
     q.y = w.bridgeHeight(q.x, q.z) + 0.055;
     animate(v, d);
     return d;
@@ -577,7 +639,7 @@ export function fleet(w, P, models, notify) {
     gauge(current, P.passenger && current?.traffic && !P.board ? current.cruise || 0 : P.speed, t);
   }
   return {
-    list, riders, extra, passengerView,
+    list, riders, extra, passengerView, blockVehicleMove,
     nearest,
     toggle,
     transition,

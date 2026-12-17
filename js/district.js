@@ -1,3 +1,4 @@
+import { parking } from './parking.js';
 import { T, canvas, group, box, sign, cyl, bake, instances, tile } from './kit.js';
 import { station } from './venues.js';
 import { bell } from './sound.js';
@@ -11,6 +12,27 @@ import { markets } from './market.js';
 // Lane dimensions are gameplay clearances in the existing opening, not a site survey.
 const laneName = { walk:'步行通道', cycle:'非机动车道', car:'机动车道' };
 const northZ = -3.6;
+// A drawn avatar icon, not a camera feed. Only the simulated lane state drives it.
+function avatarPanel(arm, side) {
+  const map=canvas(128,152,(ctx,W,H)=>{
+    ctx.fillStyle='#112137'; ctx.fillRect(0,0,W,H);
+    ctx.strokeStyle=ctx.fillStyle='#ffffff'; ctx.lineWidth=6;
+    ctx.beginPath(); ctx.arc(64,59,23,0,2*Math.PI); ctx.fill();
+    ctx.beginPath(); ctx.arc(64,118,35,Math.PI,2*Math.PI); ctx.fill();
+    for(const sx of [1,-1]) for(const sy of [1,-1]) {
+      ctx.beginPath(); ctx.moveTo(64+sx*31,76+sy*62);
+      ctx.lineTo(64+sx*51,76+sy*62); ctx.lineTo(64+sx*51,76+sy*42); ctx.stroke();
+    }
+  });
+  const panel=new T.MeshBasicMaterial({map,color:0x8ddbff});
+  for(const face of [-1,1]) {
+    const screen=new T.Mesh(new T.PlaneGeometry(.20,.24),panel);
+    screen.position.set(side*1.06,1.54,face*.612);
+    screen.rotation.y=face<0 ? Math.PI:0;
+    arm.add(screen);
+  }
+  return panel;
+}
 function lanes(w, g, y, side, block, loc, gate) {
   const [gx,gz,a] = gate, co=Math.cos(a), si=Math.sin(a);
   const silver = 0xacb9c3, blue = 0x195aa2, green = 0x047864;
@@ -43,15 +65,16 @@ function lanes(w, g, y, side, block, loc, gate) {
       if (offset >= 5) continue;
       box(g, metal, x,1.36,northZ+face*.51,.072,.42,.08);
       box(g, 0x112137, x,1.56,northZ+face*.55,.24,.34,.09);
-      box(g, 0x83e6fd, x,1.53,northZ+face*.60,.19,.22,.025);
+      if (gx!==0 || offset!==2.06) box(g, 0x83e6fd, x,1.53,northZ+face*.60,.19,.22,.025);
     }
   }
   for (const [kind,center,width] of [['walk',1,1.6],['cycle',3.64,2.64],['car',7.67,4.34]]) {
     const cx = side*center, car = kind==='car';
     const [X,Z]=loc(cx,northZ);
     const arm = group(w.scene,X,y,Z,a), leaves=[];
+    const avatar=gx===0 && kind==='walk' ? avatarPanel(arm,side) : null;
     for(const face of [-1,1]) {
-      const label=sign(g,laneName[kind],cx,.074,northZ+face*2.3,width*.95,car ? .73 : .53,
+      const label=sign(g,avatar ? '模拟刷脸' : laneName[kind],cx,.074,northZ+face*2.3,width*.95,car ? .73 : .53,
         'white',car ? '#195aa2' : '#047864',face>0 ? 0 : Math.PI);
       label.rotation.x=face>0 ? -Math.PI/2 : Math.PI/2;
     }
@@ -71,7 +94,7 @@ function lanes(w, g, y, side, block, loc, gate) {
         leaves.push(bake(leaf));
       }
     }
-    w.doors.push({cx:X,cz:Z,kind,width,arm,leaves,s:side,car,si,co,gate,open:0});
+    w.doors.push({cx:X,cz:Z,kind,width,arm,leaves,s:side,car,si,co,gate,avatar,open:0});
   }
 }
 function requiredLane(p, vehicle) {
@@ -110,11 +133,12 @@ function updateLane(d,p,vehicle,dt,notify) {
   d.warned=wrong;
   if (near && !d.open) {
     bell();
-    notify(laneName[d.kind]+' · 放行',1.2);
+    notify(d.avatar ? '北门 · 模拟人脸识别通过，步行放行' : laneName[d.kind]+' · 放行',1.2);
   }
   const before=d.open;
   d.open=T.MathUtils.clamp(before+dt*(near?3.6:-1.8),0,1);
   if (d.open===before) return;
+  if(d.avatar) d.avatar.color.setHex(d.open>.94 ? 0x61ff9b : d.open>0 ? 0xffcd67 : 0x8ddbff);
   const u=d.open*d.open*(3-2*d.open);
   if(d.car) d.leaves[0].rotation.z=d.s*u*1.55;
   else d.leaves.forEach((leaf,i)=>{
@@ -300,50 +324,7 @@ export function district(w) {
   }
   w.sheds = sites;
   instances(w.scene, shed, sites);
-  for (let [x, z] of w.garages) {
-    const grade = w.land(x, z), g = group(w.scene, x, grade, z);
-    const basementWall = (u, v, width, depth) =>
-      w.block(x + u, z + v, width, depth, grade - 0.25, grade - w.garageDepth - 0.4);
-    box(g, 0x606973, 0, -2.21, 14, 8, 0.21, 28.35).rotation.x = 0.149;
-    for (let s of [-1, 1]) {
-      for (let j = 1; j < 28; j += 2)
-        box(g, j % 4 === 1 ? metal : orange, s * 3.85, 0.41 - 0.15 * j, j, 0.1, 0.42, 2.04).rotation.x =
-          0.149;
-      sign(g, '出口 ↑', s * 10, -1.95, 28.13, 4, 0.92, 'white', '#00705d', 0);
-    }
-    box(g, 0x437f79, 0, -4.33, 46, 40, 0.26, 36);
-    for (let s of [-1, 1]) {
-      box(g, metal, s * 4, -1.7, 14, 0.24, 5.8, 28);
-      w.block(x + s * 4, z + 14, 0.24, 28);
-      basementWall(s * 20, 46, 0.25, 36);
-      basementWall(s * 12, 28, 16, 0.2);
-      box(g, pale, s * 20, -2.25, 46, 0.25, 4, 36);
-      box(g, pale, s * 12, -2.25, 28, 16, 4, 0.2);
-    }
-    basementWall(0, 64, 40, 0.21);
-    box(g, pale, 0, -2.25, 64, 40, 4, 0.21);
-    box(g, pale, 0, -0.43, 46, 40, 0.22, 36);
-    // Mark the back lip of the opening, without obstructing the ramp below.
-    for (const s of [-1, 1]) box(g, metal, s * 3.9, 0.5, 28, 0.18, 1, 0.2);
-    box(g, orange, 0, 0.92, 28, 8, 0.16, 0.2);
-    w.block(x, z + 28, 8, 0.2, grade + 1, grade - 0.25);
-    for (let s of [-1, 1]) box(g, metal, 3.92 * s, 1.5, 0, 0.21, 3, 0.22);
-    box(g, metal, 0, 3, 2, 9, 0.23, 6);
-    sign(g, 'P    地下停车场     ↓    限高 2.2 m', 0, 3, -1.2, 8, 0.81, 'white', '#175d9a');
-    for (let i = -8; i < 8; i++) box(g, i % 2 ? orange : metal, i * 0.5 + 0.25, 2.31, 0, 0.5, 0.2, 0.14);
-    for (let i = 0; i < 28; i++) box(g, 0x969b98, 0, -0.15 * i + 0.01, i, 7.9, 0.028, 0.13);
-    for (let i = -5; i <= 5; i++)
-      for (let s of [-1, 1]) {
-        box(g, pale, i * 3, -4.18, 46 + s * 12, 0.09, 0.02, 8);
-        if (i % 2 === 0) {
-          box(g, pale, i * 3, -2.3, 46 + s * 7, 0.74, 3.8, 0.74);
-          box(g, orange, i * 3, -3, 46 + s * 7, 0.78, 0.53, 0.78);
-          box(g, 0xffffee, i * 3, -0.65, 46 + s * 5, 3, 0.12, 0.33);
-        }
-      }
-    bake(g);
-    w.chunks.push([g, x, z, 210]);
-  }
+  parking(w);
   const h = group(w.scene, 625, w.land(625, 1080), 1080);
   for (let i = -1; i <= 1; i++) {
     let H = i ? 36 : 56;

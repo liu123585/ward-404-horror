@@ -52,17 +52,20 @@ export function activity(w, P, models, notify) {
     w.props.push(g);
   }
   function punch(t, kick = false) {
-    if (P.flying || P.board || P.air || P.windup || P.ride || P.swim || t-last < .295) return;
-    const a = target(actors,P,t,kick,w);
+    const aerial = !!(P.air || P.windup || P.flying);
+    if (P.board || P.ride || P.swim || P.climb || (kick && aerial) || t-last < (aerial ? .202 : .295)) return;
+    // Aerial combos are a visual, alternating boxing motion, not an aerial target lock.
+    const a = !aerial && target(actors,P,t,kick,w);
     P.lowKick = !!a && a.owner.down > t;
-    P.combo = (kick || P.lowKick) ? 2 : t-last < .95 ? ((P.combo ?? -1)+1)%3 : 0;
+    P.combo = aerial ? (t-last < .86 && P.combo===0 ? 1 : 0)
+      : (kick || P.lowKick) ? 2 : t-last < .95 ? ((P.combo ?? -1)+1)%3 : 0;
     if (P.lowKick) {
       const q=a.root.position;
       P.yaw=Math.atan2(q.x-P.x,q.z-P.z);
       P.aimUntil=t+.24;
     }
     last=t;
-    hit=false;
+    hit=aerial;
     cue('swing');
     tone(380,60,0,.17,.08);
   }
@@ -72,15 +75,16 @@ export function activity(w, P, models, notify) {
     if (p.reaction || p.down>t || p.flee>t) return;
     Object.assign(p, { talkStart: t, fx: o.x, fz: o.z, dodge: 0 });
     // Keep each actor in one register. These are exact keys in the original
-    // 20-take voice pack, including the older 二食堂 name.
+    // voice pack and recovered Gemini takes, including the older 二食堂 name.
     const list=p.guard ? [
       '同学，进门慢点。','校园卡收好啦。','车停在棚子里啊。','等行人先走。','天热，别忘带水。',
     ] : a.look?.female ? [
-      '琴湖的风一吹，早八都清醒了。','下次一起去看牡丹吧。','今天二食堂排队了吗？',
+      '琴湖的风一吹，早八都清醒了。','下次一起去看牡丹吧。','走路去公教正好消食。','下课去取快递吧，我在菁园十一号楼等你。','今天二食堂排队了吗？',
       '我这杯柠檬水才四块！','去龙祥街整碗牛肉汤？','菁园的快递取了吗？','图书馆还有座吗？',
       '你看琴湖边的柳树。','今天去二食堂？我先去找个座儿。','菁园十二号楼下，老规矩，冰鲜柠檬水。',
     ] : [
       '早上的琴湖最安静。沿这条路往里走，过桥就能看到树荫。','小北门出去就能吃夜宵。',
+      '去工科楼记得看楼号，绕一圈可就要迟到了。','要拍北门全景，往开元大道退一点，校名才能拍全。',
       '走进大北门，右手边就是图书馆。','天热，别忘带水。','等行人先走。',
     ];
     const hour = new Date().getHours();
@@ -98,6 +102,12 @@ export function activity(w, P, models, notify) {
     p.talk = t + clamp(0.55 + msg.length * 0.17, 2, 5);
     speak(msg, p.k);
     notify(p.name + '　' + msg.replace('龙祥街', '龙翔街'), p.talk - t);
+  }
+  function updateSwing(t) {
+    const age = t - last, kicking=P.combo===2;
+    const duration=kicking ? .29 : .34;
+    P.punch=age>=0 && age<duration && !P.board && !P.ride ?
+      Math.sin(Math.PI*age/duration)**(kicking ? .64 : 1) : 0;
   }
   function leap() {
     if (P.ride || P.board || P.air || P.windup > 0 || nearbyLift(w,P)?.inside(P)) return;
@@ -127,8 +137,8 @@ export function activity(w, P, models, notify) {
   }
   function allowed(x,z,r,vehicle) {
     if (!gatePassage(w,P,x,z,vehicle)) return false;
-    if (w.entry(x, z) && P.ride) return false;
-    if (w.below(P) && !w.entry(x, z) && !w.arcade(x, z, r)) return false;
+    if(P.ride&&w.market.flights.some(({rect:[l,f,a,b]})=>x+r>l&&x-r<a&&z+r>f&&z-r<b)) return false;
+    if(w.below(P)&&!w.arcade(x,z,r)) return false;
     if (w.solid(x, z, r, false, P.y)) return false;
     const lift=nearbyLift(w,P);
     if (lift?.inside(P) && lift.target!==lift.y && !lift.inside({ x,z })) return false;
@@ -218,11 +228,7 @@ export function activity(w, P, models, notify) {
       }
     }
     P.swimBlend = T.MathUtils.damp(P.swimBlend || 0, P.swim ? 1 : 0, 14, dt);
-    const age = t - last;
-    const kicking=P.combo===2;
-    const duration=kicking ? .29 : .34;
-    P.punch=age<duration && !P.board && !P.ride ?
-      (kicking ? Math.sin(Math.PI*Math.min(1,age/duration))**.64 : Math.sin(Math.PI*age/duration)) : 0;
+    updateSwing(t);
     if (P.swim && t > next) {
       next = t + 0.21;
       let m = rings.shift();
@@ -377,5 +383,5 @@ export function activity(w, P, models, notify) {
     shake *= Math.exp(-10 * dt);
     return shake * Math.sin(t * 91);
   }
-  return { tick, integrate, allowed, leap, talk, punch, contact };
+  return { tick, integrate, allowed, leap, talk, punch, updateSwing, contact };
 }

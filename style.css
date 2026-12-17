@@ -992,7 +992,36 @@ article h2 {
   font-weight: 650;
   touch-action: manipulation;
 }
-#options nav button { color: var(--ui-primary); background: var(--ui-tint); }
+#panel[data-kind="pause"] #options {
+  width: min(510px, 79vw);
+  max-width: none;
+}
+#panel[data-kind="pause"] #options nav { gap: 12px; padding-top: 16px; }
+#panel[data-kind="pause"] #options nav button {
+  min-height: clamp(58px, 8.4vh, 76px);
+  padding: 12px 8px;
+  font-size: clamp(19px, 2vw, 23px);
+  font-weight: 700;
+  line-height: 1.22;
+  color: #164e89;
+  background: #e7f2ff;
+  border: 1.5px solid #bbd6f2;
+  border-radius: 15px;
+}
+#panel[data-kind="pause"] #options nav button:first-child {
+  color: #fff;
+  background: #1d5fa7;
+  border-color: #154b88;
+}
+#panel[data-kind="pause"] #options nav button:is(:hover,:focus-visible) {
+  outline: 3px solid #7ab5e9;
+  outline-offset: 1px;
+}
+@media(max-width: 520px) {
+  #panel[data-kind="pause"] article { padding: 16px 12px; }
+  #panel[data-kind="pause"] #options { width: min(83vw, 402px); }
+  #panel[data-kind="pause"] #options nav button { min-height: 56px; font-size: 19px; }
+}
 #options nav button:hover, #options nav button:focus-visible {
   background: var(--ui-tint-active);
   border-color: var(--ui-sky);
@@ -1011,8 +1040,14 @@ article h2 {
     align-items: center;
   }
   #panel[data-kind="pause"] canvas { align-self: center; justify-self: center; }
-  #options nav { border: 0; padding: 0; }
-  #panel[data-kind="pause"] #options button { min-height: 44px; padding: 6px 3px; }
+  #panel[data-kind="pause"] #options nav { border: 0; padding: 0; gap: 7px; }
+  #panel[data-kind="pause"] #options button { min-height: 46px; padding: 6px 3px; }
+  #panel[data-kind="pause"] #options nav button {
+    font-size: clamp(16px, 2.4vmax, 20px);
+    min-height: clamp(50px, 14vmin, 62px);
+    padding: 5px 2px;
+    border-radius: 12px;
+  }
 }
 #places .shopResult {
   background: #f8fafc;
