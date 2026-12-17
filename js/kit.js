@@ -236,6 +236,8 @@ export function sky(scene, low) {
  }`,
     }),
   );
+  // The survey camera can rise above the sky sphere: draw it before distant terrain.
+  dome.renderOrder = -100;
   scene.add(dome);
   scene.add(new T.HemisphereLight(0xe5f1ff, 0xf2dec4, 1.65));
   const sun = new T.DirectionalLight(0xfff0cd, 2.04);

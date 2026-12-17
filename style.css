@@ -998,3 +998,34 @@ article h2 {
   color: #ffffff;
   border-color: rgba(255, 255, 255, 0.5);
 }
+
+#wallClock {
+  flex: none;
+  color: var(--ui-primary);
+  font: 700 15px/1.2 system-ui, sans-serif;
+  font-variant-numeric: tabular-nums;
+}
+#place { max-width: calc(100% - 270px); }
+#place strong { overflow: hidden; text-overflow: ellipsis; }
+#place span { flex: none; }
+#flightInfo {
+  position: absolute; bottom: 14%; left: 50%; transform: translateX(-50%);
+  padding: 8px 16px; max-width: 88%; text-align: center; border-radius: 12px;
+  color: #f3fcff; background: #102b49ed; border: 1px solid #9ddae8;
+  font: 600 14px/1.5 system-ui, sans-serif; font-variant-numeric: tabular-nums;
+}
+#commandInput {
+  border: 1px solid #aec5dd; border-radius: 12px; color: var(--ui-ink);
+  padding: 12px 16px; width: min(280px, 60vw); max-width: 75%;
+  font: 600 18px system-ui, sans-serif; letter-spacing: .14em; user-select: text;
+}
+#commandInput:focus { outline: 2px solid var(--ui-sky); }
+@media (max-width: 760px) {
+  #place { gap: 6px; max-width: 58%; padding: 7px 10px; }
+  #place span { padding: 2px 4px; }
+  #wallClock { font-size: 12px; }
+}
+@media (max-width: 500px) and (orientation: portrait) {
+  #app:not(.rotate) #place { flex-wrap: wrap; border-radius: 12px; }
+  #app:not(.rotate) #place strong { max-width: 48%; }
+}

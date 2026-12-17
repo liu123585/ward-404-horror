@@ -1,3 +1,4 @@
+import { reactionPose } from './reactions.js';
 import { fitLook } from './wardrobe.js';
 import { T, TAU, cyl, rod, orb, group, put, tile, shadow, bake, clamp } from './kit.js';
 import { GLTFLoader } from '../vendor/GLTFLoader.js';
@@ -236,8 +237,15 @@ export function person(parent, model, height = 1.76, look = model.userData.stude
       } else if (act.punch) {
         let j = act.punch;
         if (act.combo === 2 && s > 0) {
-          l.thigh(0.12, -1 + j, j);
-          l.knee(0, -1 + j, j);
+          if (act.lowKick) {
+            // Lift the knee, then plant the foot toward the prone target.
+            l.thigh(.12,-1+j*.94,j*1.12);
+            l.knee(.02,-1,j*.68);
+          } else {
+            l.thigh(.12,-1+j*1.13,j);
+            l.knee(0,-1+j,j);
+          }
+          l.arm(s*.4,-1+j*.7,-j);
         } else if ((act.combo === 0 ? 1 : -1) === s) {
           l.arm(s * 0.2, -1 + j, j);
           l.elbow(act.combo === 1 ? 0.7 : 0, -0.45 + j * 0.45, 1);
@@ -311,6 +319,7 @@ export function walkers(w, models, low) {
   for (let s of [-1, 1]) for (let i = 0; i < 17; i++) add(s * 17.75, 30 + i * 32, 0, 9);
   for (let i = 0; i < 8; i++) add(-57 - i * 12, 32, 6, 0);
   for (let [x, z] of w.gates) {
+    if (x === 0 && z === 0) continue; // North booth has a dedicated uniformed guard.
     add(x + 5, z + 5, 0, 0);
     Object.assign(people.at(-1), { guard: true, name: '校园保安' });
   }
@@ -360,6 +369,7 @@ export function walkers(w, models, low) {
     for (let a of pool) {
       const p = a.owner;
       if (!p) continue;
+      if (reactionPose(w,a,player,t,dt)) continue;
       const l = Math.hypot(p.dx, p.dz),
         u = (((t - (p.pause || 0)) * 1.31) / (l || 1) + p.k * 1.51) % 4,
         f = u < 2 ? 1 : -1;
@@ -368,30 +378,12 @@ export function walkers(w, models, low) {
       if (p.talk > t) {
         p.pause = (p.pause || 0) + dt;
       }
-      if (p.dodge > t && !(p.down > t)) {
-        let f = 1 - Math.exp(-dt * 5);
-        x = p.fx += (p.tx - p.fx) * f;
-        z = p.fz += (p.tz - p.fz) * f;
-        p.x = x;
-        p.z = z;
-      } else if (p.talk > t || p.down > t || p.flee > t) {
-        if (p.flee > t && p.recover <= t) {
-          let angle = Math.atan2(p.fx - player.x, p.fz - player.z),
-            a = p.fx + dt * 4 * Math.sin(angle),
-            b = p.fz + dt * 4 * Math.cos(angle);
-          if (!w.solid(a, b) && w.lake(a, b) == null) {
-            p.fx = a;
-            p.fz = b;
-          }
-        }
-        let f = clamp((p.down - t - 1.64) / 0.36, 0, 1);
-        x = p.fx + (p.originX != null && p.down > t ? (p.originX - p.fx) * f * f : 0);
-        z = p.fz + (p.originZ != null && p.down > t ? (p.originZ - p.fz) * f * f : 0);
-        if (!(p.talk > t)) {
-          p.x = x;
-          p.z = z;
-          p.dx = p.dz = 0;
-        }
+      if (p.dodge > t) {
+        const fraction=1-Math.exp(-dt*5);
+        x=p.x=p.fx+=(p.tx-p.fx)*fraction;
+        z=p.z=p.fz+=(p.tz-p.fz)*fraction;
+      } else if (p.talk>t) {
+        x=p.fx; z=p.fz;
       }
       if (w.solid(x, z) || (w.lake(x, z) != null && w.deck(x, z) == null)) {
         a.root.visible = false;
@@ -407,9 +399,7 @@ export function walkers(w, models, low) {
         Math.atan2(Math.sin(yaw - a.root.rotation.y), Math.cos(yaw - a.root.rotation.y)) *
         (1 - Math.exp(-dt * 10));
       a.root.rotation.x = 0;
-      a.root.rotation.z = p.down > t ? Math.min(1.43, (p.down - t) * 4, (t - p.impact) * 6) : 0;
-      if (p.down > t)
-        a.root.position.y += 0.23 + (p.lift || 0) * Math.sin(Math.PI * clamp((t - p.impact) / 0.45, 0, 1));
+      a.root.rotation.z = 0;
       if (Math.hypot(x - player.x, z - player.z) < 30 || !a.last || t - a.last > 0.11) {
         p.gait = p.flee > t ? 4 : l ? 1.31 : 0;
         a.pose(

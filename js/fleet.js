@@ -1,9 +1,24 @@
 import { startBoarding, advanceBoarding } from './boarding.js';
 import { T, clamp, box, sign, group, bake } from './kit.js';
-import { vehicle, animate, seated } from './vehicles.js';
+import { vehicle, animate, seated, specs } from './vehicles.js';
 import { person } from './people.js';
 import { tone, speak, bell } from './sound.js';
 import { gauge } from './dial.js';
+// Some cached or game-supplied vehicle records predate the steering/energy fields.
+function driveDefaults(v) {
+  const [, radius, wheelbase, normal, top] = specs[v.kind] || specs.cycle;
+  const positive = (x, fallback) => Number.isFinite(x) && x > 0 ? x : fallback;
+  v.r = positive(v.r, radius);
+  v.base = positive(v.base, wheelbase);
+  v.normal = positive(v.normal, normal);
+  v.max = positive(v.max, top);
+  v.response = positive(v.response, 8.5);
+  v.accel = positive(v.accel, 4.6);
+  if (!Number.isFinite(v.energy)) v.energy = v.kind === 'ev' ? 73 : 100;
+  if (!Number.isFinite(v.angle)) v.angle = 0;
+  if (!Number.isFinite(v.steer)) v.steer = 0;
+  if (!Number.isFinite(v.lean)) v.lean = 0;
+}
 const colors = [0xf4f4f0, 0x232f40, 0xbac5cb, 0x2862a2],
   cycleColors = [0x128aff, 0xffc119, 0x18cfb3];
 const pick = (items) => items[Math.floor(Math.random() * items.length)];
@@ -28,6 +43,7 @@ export function fleet(w, P, models, notify) {
         )
         .getHex();
     const v = vehicle(scene, kind, color, id);
+    driveDefaults(v);
     v.root.position.set(x, w.bridgeHeight(x, z) + 0.055, z);
     v.root.rotation.order = 'YXZ';
     v.root.rotation.y = yaw;
@@ -123,7 +139,7 @@ export function fleet(w, P, models, notify) {
   bake(notice);
   w.block(-13.8, -39, 4.55, 0.18);
   function nearest() {
-    if (P.board || P.ride || P.swim || P.air || P.windup > 0) return null;
+    if (P.flying || P.board || P.ride || P.swim || P.air || P.windup > 0) return null;
     let best = null,
       r = 3.5;
     for (let v of list) {
@@ -165,6 +181,7 @@ export function fleet(w, P, models, notify) {
     }
     const v = current || nearest();
     if (!v) return false;
+    driveDefaults(v);
     const b = startBoarding(P, v, !!current, w);
     if (!b) {
       notify('驾驶位旁没有站立空间');
@@ -207,7 +224,12 @@ export function fleet(w, P, models, notify) {
       P.board = null;
     }
   }
-  function drive(dt, forward, turn, fast, stop) {
+  function drive(dt, forward = 0, turn = 0, fast = false, stop = false) {
+    if (!current || !Number.isFinite(dt) || dt <= 0) return 0;
+    driveDefaults(current);
+    if (!Number.isFinite(P.speed)) P.speed = 0;
+    if (!Number.isFinite(forward)) forward = 0;
+    if (!Number.isFinite(turn)) turn = 0;
     if (P.braking) {
       stop = true;
       turn = 0;
@@ -257,7 +279,7 @@ export function fleet(w, P, models, notify) {
       7,
       dt,
     );
-    return omega * dt;
+    return Number.isFinite(omega) ? omega * dt : 0;
   }
   function sync(d, draw) {
     let v = current;
@@ -292,7 +314,7 @@ export function fleet(w, P, models, notify) {
     }
     let count = 0;
     for (let a of actors) {
-      if (!a.root.visible || !a.owner || a.owner.down > t) continue;
+      if (!a.root.visible || !a.owner || a.owner.role || a.owner.reaction || a.owner.down > t) continue;
       const q = a.root.position,
         x = q.x - P.x,
         z = q.z - P.z,

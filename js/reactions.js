@@ -1,0 +1,147 @@
+import { clamp } from './kit.js';
+import { cue, tone, speak } from './sound.js';
+
+const lines = {
+  guard: ['住手！先往后退！', '别再动手了，听见没有？', '请同事过来一趟！'],
+  teacher: ['同学，有话好好说！', '你先冷静一下！', '旁边的同学，帮忙叫一下保卫处！'],
+  president: ['请停下，有问题可以谈。', '别伤着周围的同学！'],
+  cook: ['哎哟！手里还有热菜呢！', '快住手，别把人烫着了！', '快帮我喊个人来！'],
+  warden: ['哎！宿舍门口可不能打人！', '我这就叫保安过来！'],
+  doctor: ['先停下，别再伤人了！', '麻烦帮忙叫保卫处！'],
+  nurse: ['别动手，里面还有病人！', '快帮我叫个人来！'],
+  tea: ['哎！你干什么？', '别推了，饮料要洒了！'],
+  owner: ['住手！我这儿还做生意呢！', '再动手我就喊人了！'],
+  passer: ['哎！你干什么？', '别打了！', '谁能来帮个忙？'],
+};
+const roleOf = p => p.guard ? 'guard' : p.role === 'professor' ? 'teacher' : p.role || 'passer';
+const distance = (a,b) => Math.hypot(a.x-b.x,a.z-b.z);
+
+// A swing can find the closest prone target on any side. Upright targets still require a clear front arc.
+export function target(actors, P, t, kick, w) {
+  let best, score = Infinity;
+  for (const a of actors) {
+    const p=a.owner, q=a.root.position;
+    if (!a.root.visible || !p || Math.abs(q.y-P.y)>1.55) continue;
+    const dx=q.x-P.x, dz=q.z-P.z, d=Math.hypot(dx,dz), down=p.down>t;
+    if (d>(down ? 2.65 : kick ? 2.46 : 2.05)) continue;
+    if (!down && dx*Math.sin(P.yaw)+dz*Math.cos(P.yaw) < (kick ? .04 : .22)*d) continue;
+    if (d+(down ? 0 : 3)>=score) continue;
+    let clear=true;
+    for(let i=.18;i<d-.12;i+=.16) {
+      if(w.solid(P.x+dx*i/d,P.z+dz*i/d,.04,false,P.y+1.15)) {clear=false;break;}
+    }
+    if(!clear) continue;
+    best=a;
+    score=d+(down ? 0 : 3);
+  }
+  return best;
+}
+
+function canStand(w,p,x,z,fromY) {
+  if(w.solid(x,z,.29,false,fromY) || (w.lake(x,z)!=null && w.deck(x,z)==null)) return false;
+  if(Math.abs(z+3.6)<.38 && Math.abs(x)<20) return false;
+  return p.role || Math.abs(w.bridgeHeight(x,z)-fromY)<.65;
+}
+
+export function react(w,a,t,sx,sz,speed,crash,notify) {
+  const p=a.owner, q=a.root.position, wasDown=p.down>t;
+  if(crash && (wasDown || p.recover>t)) return false;
+  const role=roleOf(p), group=lines[role] || lines.passer;
+  const counter=!crash && (role==='guard' || (role==='passer' && !a.look?.female && p.k%3!==0));
+  const run=!counter && !p.role && !p.guard;
+  const normal=p.reaction?.home || {x:q.x,y:q.y,z:q.z};
+  const force=wasDown ? .24 : crash ? clamp(.8+speed*.3,.8,4) : speed>3 ? 1.14 : .66;
+  let x=q.x, z=q.z;
+  for(let i=.11;i<=force;i+=.11) {
+    const u=q.x+sx*i,v=q.z+sz*i;
+    if(!canStand(w,p,u,v,normal.y)) break;
+    x=u; z=v;
+  }
+  p.reaction = { home:normal, x,y:normal.y,z, fromX:q.x,fromZ:q.z, age:t,
+    ground:wasDown, run, counter, swings:0, next:0, strike:-10 };
+  p.impact=wasDown ? t-.33 : t;
+  p.down=t+(wasDown ? 1.06 : counter ? .75 : 1.95);
+  p.recover=p.down+.36;
+  p.talk=p.dodge=p.flee=p.photoUntil=p.punch=0;
+  const line=group[(p.reactionLine || 0)%group.length];
+  p.reactionLine=(p.reactionLine || 0)+1;
+  notify(p.name+'：'+line,1.85);
+  speak(line,p.k ?? 0);
+  cue('impact');
+  tone(wasDown ? 132 : 175,52,0,.14,.17);
+  return true;
+}
+
+function walk(w,p,r,x,z,pace,dt) {
+  const d=Math.hypot(x-r.x,z-r.z);
+  if (d<.015) return false;
+  let moved=false;
+  for(let left=Math.min(pace*dt,d); left>.0001; left-=.12) {
+    const s=Math.min(left,.12)/Math.max(.001,Math.hypot(x-r.x,z-r.z));
+    const a=r.x+(x-r.x)*s,b=r.z+(z-r.z)*s;
+    if(!canStand(w,p,a,b,r.y)) break;
+    r.x=a; r.z=b; moved=true;
+    if (!p.role) r.y=w.bridgeHeight(a,b)+.051;
+  }
+  return moved;
+}
+
+// Shared by walkers and fixed service NPCs. Stations return to the same anchor after a reaction.
+export function reactionPose(w,a,P,t,dt) {
+  const p=a.owner,r=p.reaction;
+  if(!r) return false;
+  const root=a.root,down=p.down>t, age=t-r.age;
+  const dir=Math.atan2(P.x-r.x,P.z-r.z);
+  let yaw=dir, moving=false, x=r.x,z=r.z, lift=0;
+  p.punch=0;
+  if(down) {
+    const u=1-clamp(age/(r.ground ? .14 : .32),0,1);
+    x+=(r.fromX-x)*u*u;
+    z+=(r.fromZ-z)*u*u;
+    lift=.21+Math.sin((1-u)*Math.PI)*(r.ground ? .11 : .27);
+  } else if(t>p.recover) {
+    const elapsed=t-p.recover;
+    if(r.counter && elapsed<3.1 && !P.flying && !P.ride && !P.board &&
+        distance(P,r)<5.7 && Math.abs(P.y-r.y)<1.2) {
+      if(distance(P,r)>1.12) moving=walk(w,p,r,P.x,P.z,3.25,dt);
+      if(distance(P,r)<1.55 && t>=r.next && r.swings<2) {
+        r.next=t+.86; r.strike=t; r.connected=false; r.swings++;
+        cue('swing');
+      }
+      const phase=t-r.strike;
+      if(phase<.37) {
+        p.combo=r.swings%2;
+        p.punch=Math.sin(Math.PI*phase/.37);
+        if(!r.connected && phase>=.095 && distance(P,r)<1.75 &&
+           !w.solid((P.x+r.x)/2,(P.z+r.z)/2,.08,false,P.y+1)) {
+          r.connected=true;
+          P.stamina=Math.max(0,P.stamina-4);
+          P.shove={x:Math.sin(dir)*3.6,z:Math.cos(dir)*3.6,until:t+.16};
+          cue('impact');
+          tone(142,68,0,.13,.13);
+        }
+      }
+    } else if(r.run && elapsed<2.9) {
+      p.flee=p.recover+2.9;
+      yaw+=Math.PI;
+      moving=walk(w,p,r,r.x+Math.sin(yaw)*2,r.z+Math.cos(yaw)*2,3.9,dt);
+    } else if((p.role || p.guard) && distance(r,r.home)>.08 && elapsed<7) {
+      yaw=Math.atan2(r.home.x-r.x,r.home.z-r.z);
+      moving=walk(w,p,r,r.home.x,r.home.z,2.4,dt);
+    } else {
+      if(!p.role && !p.guard) Object.assign(p,{x:r.x,z:r.z,dx:0,dz:0});
+      p.reaction=null;
+      p.flee=p.punch=0;
+      root.rotation.z=0;
+      if(p.role) root.position.set(p.x,p.y+.055,p.z);
+      return false;
+    }
+    x=r.x;z=r.z;
+  }
+  p.gait=moving?3.6:0;
+  root.visible=true;
+  root.position.set(x,r.y+lift,z);
+  root.rotation.set(0,yaw,down ? Math.min(1.43,(p.down-t)*5.5,(t-p.impact)*7) : 0,'YXZ');
+  a.pose(t*12,false,moving,p,t);
+  return true;
+}

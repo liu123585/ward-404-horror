@@ -5,6 +5,110 @@ const metal = 0x344956,
   orange = 0xf8b632,
   glass = new T.MeshLambertMaterial({ color: 0x82c5de, transparent: true, opacity: 0.28, depthWrite: false });
 import { markets } from './market.js';
+
+// The university documents separate pedestrian and motor access (notice 64119).
+// Lane dimensions are gameplay clearances in the existing opening, not a site survey.
+const laneName = { walk:'步行通道', cycle:'非机动车道', car:'机动车道' };
+const northZ = -3.6;
+function northLanes(w, g, y, side, block) {
+  const silver = 0xacb9c3, blue = 0x195aa2, green = 0x047864;
+  // Existing booth footprint: low panels, glazing, window rails and a projecting fascia.
+  const u = side * 11.8;
+  box(g, silver, u, .56, -1.05, 3.3, .9, .09);
+  box(g, metal, u, 1.03, -1.11, 3.42, .06, .19);
+  box(g, silver, u, 3.21, 1, 4.14, .08, 4.96);
+  for (let sign of [-1,1]) {
+    box(g, silver, u+sign*1.63,.56,1,.09,.91,4.1);
+    box(g, metal, u+sign*.57,1.94,-1.06,.05,1.86,.07);
+    box(g, metal, u+sign*1.65,1.94,1,.06,1.86,.07);
+  }
+  // Close the gaps from the outer posts to the existing stone piers.
+  for(let i=0;i<17;i++) box(g,silver,side*(10.28+i*.59),.59,northZ,.055,1.13,.07);
+  for(const h of [.16,.91,1.14]) box(g,metal,side*15.12,h,northZ,9.82,.065,.08);
+  block(side*15.12,northZ,9.82,.14);
+  for (const [offset, width] of [[0,.4],[2.06,.52],[5.23,.54],[10.05,.42]]) {
+    if (offset === 0 && side < 0) continue;
+    const x = side*offset;
+    box(g, silver, x,.58,northZ,width,1.12,1.52);
+    box(g, metal, x,1.17,northZ,width+.018,.08,1.54);
+    block(x, northZ, width, 1.52);
+    for (const face of [-1,1]) {
+      box(g, green, x,1.08,northZ+face*.77,width*.8,.065,.022);
+      if (offset >= 5) continue;
+      box(g, metal, x,1.36,northZ+face*.51,.072,.42,.08);
+      box(g, 0x112137, x,1.56,northZ+face*.55,.24,.34,.09);
+      box(g, 0x83e6fd, x,1.53,northZ+face*.60,.19,.22,.025);
+    }
+  }
+  for (const [kind,center,width] of [['walk',1,1.6],['cycle',3.64,2.64],['car',7.67,4.34]]) {
+    const cx = side*center, car = kind==='car';
+    const arm = group(w.scene,cx,y,northZ), leaves=[];
+    for(const face of [-1,1]) {
+      const label=sign(g,laneName[kind],cx,.074,northZ+face*2.3,width*.95,car ? .73 : .53,
+        'white',car ? blue : green,face>0 ? 0 : Math.PI);
+      label.rotation.x=face>0 ? -Math.PI/2 : Math.PI/2;
+    }
+    if(car) {
+      const pivot=group(arm,-side*width/2,1.03,0);
+      box(pivot,pale,side*width/2,0,0,width,.13,.095);
+      for(let n=.25;n<width;n+=.56) box(pivot,0xc63630,side*n,0,0,.24,.14,.105);
+      leaves.push(bake(pivot));
+    } else {
+      const half=width/2-.025;
+      for (let s of [-1,1]) {
+        const leaf=group(arm,s*width/2,.67,0);
+        box(leaf,glass,-s*half/2,0,0,half,.77,.07);
+        for(const h of [-.36,.36]) box(leaf,silver,-s*half/2,h,0,half,.048,.075);
+        box(leaf,kind==='cycle' ? blue : green,-s*half/2,.11,0,half,.093,.085);
+        box(leaf,silver,-s*half,0,0,.03,.76,.08);
+        leaves.push(bake(leaf));
+      }
+    }
+    w.doors.push({cx,cz:northZ,kind,width,arm,leaves,s:side,car,si:0,co:1,open:0});
+  }
+}
+function requiredLane(p, vehicle) {
+  return !p.ride ? 'walk' : vehicle?.narrow ? 'cycle' : 'car';
+}
+// Project the front and sides of the vehicle, not just the player's centre.
+export function northPassage(w,p,x,z,vehicle) {
+  if (Math.abs(x)>20.2 || Math.abs(z-northZ)>4.5) return true;
+  const lane=requiredLane(p,vehicle);
+  const [a,b] = lane==='walk' ? [.3,.3] : lane==='cycle' ? [.39,1.06] :
+    vehicle.kind==='truck' ? [1.15,3.1] : vehicle.kind==='parcel' ? [.68,1.36] : [1,2.35];
+  const s=Math.abs(Math.sin(p.yaw)),c=Math.abs(Math.cos(p.yaw));
+  const breadth = p.ride ? a*c+b*s : a, length=p.ride ? a*s+b*c : b;
+  const depth=Math.abs(z-northZ);
+  if (depth>=length+.16) return true;
+  // A dismount or respawn inside the threshold must be allowed to back out.
+  if (depth>Math.abs(p.z-northZ) && (z-northZ)*(p.z-northZ)>=0) return true;
+  return w.doors.some(d=>d.kind===lane && d.open>.94 &&
+    Math.abs(x-d.cx)+breadth < d.width*.5-.045);
+}
+function updateLane(d,p,vehicle,dt,notify) {
+  const dx=Math.abs(p.x-d.cx), dz=Math.abs(p.z-d.cz);
+  d.arm.visible=dx<155 && dz<155;
+  if(!d.arm.visible && d.open===0) return;
+  const aligned=dx<d.width*.5, wanted=requiredLane(p,vehicle);
+  const near=aligned && wanted===d.kind && dz<({walk:3,cycle:6,car:11})[d.kind];
+  const wrong=aligned && wanted!==d.kind && dz<(p.ride?5:2.5);
+  if (wrong && !d.warned) notify('请走'+laneName[wanted],1.6);
+  d.warned=wrong;
+  if (near && !d.open) {
+    bell();
+    notify(laneName[d.kind]+' · 放行',1.2);
+  }
+  const before=d.open;
+  d.open=T.MathUtils.clamp(before+dt*(near?3.6:-1.8),0,1);
+  if (d.open===before) return;
+  const u=d.open*d.open*(3-2*d.open);
+  if(d.car) d.leaves[0].rotation.z=d.s*u*1.55;
+  else d.leaves.forEach((leaf,i)=>{
+    if (d.kind==='cycle') leaf.scale.x=1-.98*u;
+    else leaf.rotation.y=(i?1:-1)*1.55*u;
+  });
+}
+
 export function district(w) {
   const monitor = canvas(512, 256, (ctx, W, H) => {
     ctx.fillStyle = '#a5cde1';
@@ -83,6 +187,10 @@ export function district(w) {
         box(g, lcd, u + j * 0.86, 1.43, 0.27, 0.74, 0.45, 0.02);
       }
       sign(g, '来访登记   ·   值班制度', u, 2.42, -0.9, 2.7, 0.45, '#27537a', '#ecf1e5', 0);
+      if (!x && !z) {
+        northLanes(w,g,y,s,block);
+        continue;
+      }
       for (let [v, width, car] of [
         [1.2, 1.9, false],
         [3.55, 1.9, false],
@@ -213,8 +321,12 @@ export function district(w) {
   bake(h);
   w.chunks.push([h, 625, 1080, 510]);
 }
-export function gates(w, p, dt, notify) {
+export function gates(w, p, dt, notify, vehicle) {
   for (let d of w.doors) {
+    if (d.kind) {
+      updateLane(d,p,vehicle,dt,notify);
+      continue;
+    }
     let dx = p.x - d.cx,
       dz = p.z - d.cz,
       near =

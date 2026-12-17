@@ -2,7 +2,8 @@ import { T, box, group, cyl, sign, bake, clamp, put, orb } from './kit.js';
 
 import { tone, speak, cue } from './sound.js';
 import { floor, elevator } from './halls.js';
-import { gates } from './district.js';
+import { gates, northPassage } from './district.js';
+import { target, react } from './reactions.js';
 export function activity(w, P, models, notify) {
   let scene = w.scene,
     actors = [],
@@ -49,18 +50,25 @@ export function activity(w, P, models, notify) {
     bake(g);
     w.props.push(g);
   }
-  function punch(t) {
-    if (P.board || P.air || P.windup || P.ride || P.swim || t - last < 0.27) return;
-    P.combo = t - last < 0.95 ? (P.combo + 1) % 3 : 0;
-    last = t;
-    hit = false;
+  function punch(t, kick = false) {
+    if (P.flying || P.board || P.air || P.windup || P.ride || P.swim || t-last < .295) return;
+    const a = target(actors,P,t,kick,w);
+    P.lowKick = !!a && a.owner.down > t;
+    P.combo = (kick || P.lowKick) ? 2 : t-last < .95 ? ((P.combo ?? -1)+1)%3 : 0;
+    if (P.lowKick) {
+      const q=a.root.position;
+      P.yaw=Math.atan2(q.x-P.x,q.z-P.z);
+      P.aimUntil=t+.24;
+    }
+    last=t;
+    hit=false;
     cue('swing');
-    tone(380, 60, 0, 0.17, 0.08);
+    tone(380,60,0,.17,.08);
   }
   function talk(a, t) {
     let p = a.owner,
       o = a.root.position;
-    if (p.down > t || p.flee > t) return;
+    if (p.reaction || p.down>t || p.flee>t) return;
     Object.assign(p, { talkStart: t, fx: o.x, fz: o.z, dodge: 0 });
     const list = p.guard
       ? [
@@ -132,7 +140,8 @@ export function activity(w, P, models, notify) {
     }
     P.windup = 0.085;
   }
-  function allowed(x, z, r) {
+  function allowed(x,z,r,vehicle) {
+    if (!northPassage(w,P,x,z,vehicle)) return false;
     if (w.entry(x, z) && P.ride) return false;
     if (w.below(P) && !w.entry(x, z) && !w.arcade(x, z, r)) return false;
     if (w.solid(x, z, r, false, P.y)) return false;
@@ -152,7 +161,7 @@ export function activity(w, P, models, notify) {
     if (P.y - h > 2 && !P.air && !P.swim && w.lake(x, z) == null) return false;
     for (let d of w.doors)
       if (
-        d.open < 0.72 &&
+        !d.kind && d.open < 0.72 &&
         Math.abs((x - d.cx) * d.co - (z - d.cz) * d.si) < d.width * 0.5 &&
         Math.abs((x - d.cx) * d.si + (z - d.cz) * d.co) < r + 0.06
       )
@@ -188,7 +197,7 @@ export function activity(w, P, models, notify) {
       }
     }
     elevator(w.lift, P, dt);
-    gates(w, P, dt, notify);
+    gates(w, P, dt, notify, fleet.active);
     let ground = floor(w, P, P.x, P.z),
       water = w.deck(P.x, P.z) == null ? w.lake(P.x, P.z) : null;
     if (P.climb) {
@@ -230,7 +239,10 @@ export function activity(w, P, models, notify) {
     }
     P.swimBlend = T.MathUtils.damp(P.swimBlend || 0, P.swim ? 1 : 0, 14, dt);
     const age = t - last;
-    P.punch = age < 0.36 && !P.board && !P.ride ? Math.sin(age * 8.7266) : 0;
+    const kicking=P.combo===2;
+    const duration=kicking ? .29 : .34;
+    P.punch=age<duration && !P.board && !P.ride ?
+      (kicking ? Math.sin(Math.PI*Math.min(1,age/duration))**.64 : Math.sin(Math.PI*age/duration)) : 0;
     if (P.swim && t > next) {
       next = t + 0.21;
       let m = rings.shift();
@@ -257,42 +269,14 @@ export function activity(w, P, models, notify) {
         );
     });
   }
-  function bounce(a, t, sx, sz, speed, crash) {
-    const p = a.owner,
-      q = a.root.position;
-    if (p.down > t || p.recover > t) return;
-    const force = clamp(0.83 + speed * 0.32, 0.83, 5);
-    let x = q.x,
-      z = q.z;
-    for (let d = 0.12; d < force; d += 0.12) {
-      const u = q.x + d * sx,
-        v = q.z + d * sz;
-      if (w.solid(u, v) || w.lake(u, v) != null) break;
-      x = u;
-      z = v;
-    }
-    Object.assign(p, {
-      down: t + 2.36,
-      recover: t + 3.3,
-      originX: q.x,
-      originZ: q.z,
-      fx: x,
-      fz: z,
-      impact: t,
-      lift: Math.min(0.97, speed * 0.085),
-      dodge: 0,
-      talk: 0,
-      flee: 0,
-      quipped: false,
-      run: !crash && Math.random() < 0.65,
-    });
+  function bounce(a,t,sx,sz,speed,crash) {
+    if (!react(w,a,t,sx,sz,speed,crash,notify)) return;
     if (!a.star) {
-      a.star = sign(a.root, '✦  ✧  ✦', 0, 2, 0, 1.12, 0.37, '#ffda4d', null, 0);
-      a.star.material.side = T.DoubleSide;
+      a.star = sign(a.root, '✦  ✧  ✦', 0, 2, 0, 1.12, .37, '#ffda4d', null, 0);
+      a.star.material.side=T.DoubleSide;
     }
-    shake = 0.055 + Math.min(0.1, speed * 0.01);
-    cue('impact');
-    tone(172, 42, 0, 0.16, 0.24);
+    shake=.055+Math.min(.1,speed*.01);
+    if (!crash) P.hitStop=.046;
   }
   function contact(v, x, z, yaw, speed, t) {
     if (!speed) return false;
@@ -325,14 +309,27 @@ export function activity(w, P, models, notify) {
   }
   function tick(list, dt, t, fleet) {
     actors = list;
-    const strike = !P.board && !P.ride && !hit && t - last >= 0.115 && t - last < 0.5;
-    if (strike) hit = true;
-    const sx = Math.sin(P.yaw),
-      sz = Math.cos(P.yaw);
+    const kick=P.combo===2, age=t-last;
+    const striking=!P.flying && !P.board && !P.ride && !P.swim && !hit &&
+      age>=(kick ? .058 : .09) && age<.32;
+    const victim=striking && target(actors,P,t,kick,w);
+    if(victim) {
+      const q=victim.root.position;
+      if(kick || victim.owner.down>t) {
+        P.lowKick=victim.owner.down>t;
+        P.yaw=Math.atan2(q.x-P.x,q.z-P.z);
+        P.aimUntil=t+.14;
+      }
+      bounce(victim,t,Math.sin(P.yaw),Math.cos(P.yaw),kick ? 5 : 2,false);
+      hit=true;
+    }
+    const strike=striking && !victim;
+    const sx=Math.sin(P.yaw),sz=Math.cos(P.yaw);
     function toss(m, v) {
       let q = m.position,
         b = m.userData;
       if (strike && Math.abs(q.y - P.y) < 1.25 && Math.hypot(q.x - P.x - sx, q.z - P.z - sz) < 1.27) {
+        hit = true;
         Object.assign(b, {
           vx: sx * (P.combo === 2 ? 8 : 5),
           vz: sz * (P.combo === 2 ? 8 : 5),
@@ -383,26 +380,12 @@ export function activity(w, P, models, notify) {
     for (let a of actors) {
       if (a.star) a.star.visible = false;
       if (!a.root.visible || !a.owner) continue;
-      let p = a.owner,
-        q = a.root.position,
-        dx = q.x - P.x,
-        dz = q.z - P.z;
-      if (strike && Math.abs(q.y - P.y) < 1.5 && Math.hypot(dx, dz) < 2.12 && dx * sx + dz * sz > 0)
-        bounce(a, t, sx, sz, P.combo === 2 ? 5 : 2, false);
+      const p=a.owner;
       if (p.down > t && a.star) {
         a.star.visible = true;
         a.star.quaternion.copy(a.root.quaternion).invert();
         a.star.rotateY(P.yaw + Math.PI);
         a.star.position.set(0.16 * Math.sin(t * 6), 2, 0.32 * Math.cos(t * 6));
-      }
-      if (p.down <= t && !p.quipped) {
-        p.quipped = true;
-        p.flee = p.run ? t + 3.6 : 0;
-        if (t - p.down < 0.4) {
-          const line = ['同学，进门慢点。', '我这杯柠檬水才四块！', '早八还有五分钟，快走！'][p.k % 3];
-          notify(p.name + '　' + line, 2.2);
-          speak(line, p.k);
-        }
       }
     }
     shake *= Math.exp(-10 * dt);

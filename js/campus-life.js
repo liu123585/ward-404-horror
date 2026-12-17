@@ -1,3 +1,4 @@
+import { reactionPose } from './reactions.js';
 import { T } from './kit.js';
 import { person } from './people.js';
 import { outfits } from './wardrobe.js';
@@ -97,6 +98,7 @@ export function dressingRoom(scene, models, renderer) {
 }
 
 const jobs = {
+  guard: ['校园保安', false, '同学，步行走窄闸，骑车走旁边的宽闸。', '机动车请走抬杆通道，注意让行。'],
   teacher: ['大学老师', true, '后排那位，别低头了，点到你啦！', '没听懂的先别走，咱再过一遍。'],
   professor: ['教授', false, '这题不难。别急，我还没说完，难的是下一题。', '坐前排吧，黑板上这一步最关键。'],
   president: ['校长', false, '同学，一起拍张照？记得把学校也拍进去。', '开元逛熟了吗？去会议中心门前试试地标打卡吧。'],
@@ -116,6 +118,8 @@ export function campusLife(w, P, models, notify) {
     const [name] = jobs[role];
     stations.push({ role, site, x, y, z, yaw, name, dialog: true, line: 0 });
   }
+  // Gameplay station by the existing north booth, not an asserted surveyed position.
+  place('guard', '开元北门', 11.8, -2.28);
   for (const q of w.zones) {
     const { x, y, z, n, b } = q, front = z - b;
     if (n.startsWith('公教')) {
@@ -182,11 +186,12 @@ export function campusLife(w, P, models, notify) {
         a.owner = p;
         a.root.visible = true;
         a.root.position.set(p.x, p.y + 0.055, p.z);
-        a.root.rotation.y = p.yaw;
+        a.root.rotation.set(0,p.yaw,0);
         return a;
       });
     }
     for (const a of live) {
+      if (reactionPose(w,a,P,time,dt)) continue;
       const p = a.owner, angle = (p.talk > time ? Math.atan2(P.x - p.x, P.z - p.z) : p.yaw) - a.root.rotation.y;
       a.root.rotation.y += Math.atan2(Math.sin(angle), Math.cos(angle)) * (1 - Math.exp(-dt * 7));
       a.pose(0, false, false, p, time);
@@ -195,7 +200,7 @@ export function campusLife(w, P, models, notify) {
   }
   function talk(actor, time) {
     const p = actor.owner;
-    if (!p?.role) return;
+    if (!p?.role || p.reaction) return;
     const line = jobs[p.role][2 + p.line % 2];
     p.line++;
     p.talkStart = time;

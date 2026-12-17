@@ -9,7 +9,8 @@ import { campusLife, dressingRoom } from './campus-life.js';
 import { missions } from './missions.js';
 import * as sound from './sound.js';
 import { activity } from './play.js';
-let game, wardrobe, staff, tasks;
+import { inspection } from './inspection.js';
+let game, wardrobe, staff, tasks, flight;
 import { guide } from './guide.js';
 const $ = (id) => document.getElementById(id),
   app = $('app'),
@@ -93,6 +94,7 @@ function resize() {
   app.classList.toggle('rotate', turned);
   app.style.width = w + 'px';
   app.style.height = h + 'px';
+  if (!w || !h) return;
   renderer.setPixelRatio(ratio);
   renderer.setSize(w, h, false);
   camera.aspect = w / h;
@@ -180,6 +182,8 @@ function pause() {
   option('回到北门', () => jump(spots[0]));
   if (mobile) option('一键横屏', landscape);
   option('回到首页', () => {
+    flight.stop();
+    pitch = clamp(pitch, -.91, .57);
     tasks.cancel();
     panel.hidden = true;
     mode = 'home';
@@ -188,6 +192,7 @@ function pause() {
   });
 }
 function jump(s) {
+  flight.stop();
   if (tasks.timed) tasks.cancel();
   near = null;
   const [x, z] = safe(s.x, s.z);
@@ -304,6 +309,7 @@ function interact() {
     latest = 0;
     return;
   }
+  if (near?.actor?.owner?.reaction) return;
   if (!near) {
     notify('走近同学、店铺或金色光柱再互动');
     return;
@@ -408,6 +414,40 @@ function snap(portrait = false, guest = null) {
     camera.updateProjectionMatrix();
   }
 }
+function commandPanel() {
+  openPanel('command', '输入指令');
+  const field = document.createElement('input');
+  field.id = 'commandInput';
+  field.setAttribute('aria-label', '指令');
+  field.spellcheck = false;
+  field.autocomplete = 'off';
+  field.maxLength = 32;
+  $('options').append(field);
+  function submit() {
+    const value = field.value.trim().toUpperCase();
+    field.value = '';
+    play();
+    if (value !== 'FLY') {
+      if (value) notify('未识别的指令', 1.2);
+      return;
+    }
+    const wasFlying = P.flying;
+    flight.toggle();
+    if (!wasFlying && P.flying) {
+      pitch = -.52;
+      $('toast').hidden = true;
+      until = 0;
+    }
+  }
+  option('确认', submit);
+  field.onkeydown = e => {
+    if (e.isComposing || e.key !== 'Enter') return;
+    e.preventDefault();
+    e.stopPropagation();
+    if (!e.repeat) submit();
+  };
+  field.focus();
+}
 function action(k) {
   if (k === 'Escape') {
     if (mode === 'play') pause();
@@ -419,6 +459,9 @@ function action(k) {
     return;
   }
   if (mode !== 'play') return;
+  if (k === 'Enter' || k === 'NumpadEnter') return commandPanel();
+  if (P.flying && k !== 'KeyM' && k !== 'KeyV') return;
+  if (k === 'KeyK') game.punch(time, true);
   if (k === 'Space') game.leap();
   if (k === 'Punch') game.punch(time);
   if (k === 'KeyF') mount();
@@ -428,7 +471,8 @@ function action(k) {
   if (k === 'KeyH') traffic.horn(time);
 }
 window.addEventListener('keydown', (e) => {
-  if (e.target === $('placeSearch') && e.code !== 'Escape') return;
+  if (e.target.matches?.('input') && e.code !== 'Escape') return;
+  if (mode === 'play' && ['Space','Enter','NumpadEnter'].includes(e.code)) e.preventDefault();
   if (!e.repeat) {
     keys.add(e.code);
     action(e.code);
@@ -479,7 +523,7 @@ stick.onlostpointercapture = () => {
 };
 function look(x, y, m) {
   view -= x * m;
-  pitch = clamp(pitch - y * m, -0.91, 0.57);
+  pitch = clamp(pitch - y * m, P.flying ? -1.56 : -0.91, P.flying ? .18 : .57);
   lastView = time;
 }
 document.addEventListener('mousemove', (e) => {
@@ -492,10 +536,12 @@ document.addEventListener('mousemove', (e) => {
     look(e.movementX, e.movementY, 0.0026);
 });
 let finger;
+canvas.oncontextmenu = e => { if (mode === 'play') e.preventDefault(); };
 canvas.onpointerdown = (e) => {
   if (mode !== 'play') return;
   if (!mobile) {
-    if (e.button === 0 && document.pointerLockElement === canvas) game.punch(time);
+    if ((e.button === 0 || e.button === 2) && document.pointerLockElement === canvas && !P.flying)
+      game.punch(time, e.button === 2);
     lock();
     return;
   }
@@ -511,7 +557,19 @@ canvas.onpointermove = (e) => {
 };
 canvas.onlostpointercapture = () => (finger = null);
 const axis = (a, b) => Number(keys.has(a)) - Number(keys.has(b));
+const good = { x:P.x, y:P.y, z:P.z, yaw:P.yaw, view, pitch };
+function finiteView() {
+  for (const key of ['x','y','z','yaw']) {
+    if (!Number.isFinite(P[key])) P[key] = good[key];
+    else good[key] = P[key];
+  }
+  if (!Number.isFinite(view)) view = good.view;
+  if (!Number.isFinite(pitch)) pitch = good.pitch;
+  good.view = view;
+  good.pitch = pitch;
+}
 function move(dt, draw = true) {
+  if (!Number.isFinite(P.yaw + P.x + P.z + P.y + view + pitch)) finiteView();
   if (P.board) {
     const b = P.board;
     traffic.transition(dt);
@@ -527,10 +585,24 @@ function move(dt, draw = true) {
   const forward = clamp(axis('KeyW', 'KeyS') - joyY, -1, 1),
     turn = clamp(axis('KeyD', 'KeyA') + joyX, -1, 1),
     fast = keys.has('ShiftLeft') || keys.has('ShiftRight');
+  if (P.flying) {
+    if (flight.landing) pitch = T.MathUtils.damp(pitch, -.14, 8, dt);
+    flight.step(dt, view, forward, turn, axis('Space','KeyC'), fast);
+    if (draw) {
+      self.root.visible = true;
+      self.root.position.set(P.x, P.y+.057, P.z);
+      self.root.rotation.set(0,P.yaw,0,'YXZ');
+      self.pose(step, false, false, P, time);
+      follow(P.y,0,null);
+    }
+    return;
+  }
+  if (keys.has('KeyK')) game.punch(time, true);
   let dx = 0,
     dz = 0;
   if (P.ride) {
-    const a = traffic.drive(dt, forward, turn, fast, keys.has('Space'));
+    const angle = traffic.drive(dt, forward, turn, fast, keys.has('Space'));
+    const a = Number.isFinite(angle) ? angle : 0;
     P.yaw += a;
     view += a;
     if (time - lastView > 1.35 && Math.abs(P.speed) > 0.2)
@@ -544,7 +616,11 @@ function move(dt, draw = true) {
     P.vz = T.MathUtils.damp(P.vz || 0, (Math.cos(view) * forward + Math.sin(view) * turn) * speed, rate, dt);
     dx = Math.abs(P.vx) < 0.012 ? 0 : P.vx * dt;
     dz = Math.abs(P.vz) < 0.012 ? 0 : P.vz * dt;
-    if ((dx || dz) && !P.climb) {
+    if (P.shove?.until > time) {
+      dx += P.shove.x * dt;
+      dz += P.shove.z * dt;
+    }
+    if ((dx || dz) && !P.climb && !(P.aimUntil > time)) {
       let a = Math.atan2(dx, dz) - P.yaw;
       P.yaw += Math.atan2(Math.sin(a), Math.cos(a)) * (1 - Math.exp(-dt * 17));
     }
@@ -558,7 +634,7 @@ function move(dt, draw = true) {
   for (let i = 0; i < n; i++) {
     if (P.ride) {
       if (
-        game.allowed(P.x + dx / n, P.z + dz / n, r) &&
+        game.allowed(P.x + dx / n, P.z + dz / n, r, traffic.active) &&
         !game.contact(traffic.active, P.x + dx / n, P.z + dz / n, P.yaw, P.speed, time)
       ) {
         P.x += dx / n;
@@ -594,12 +670,19 @@ function move(dt, draw = true) {
   follow(ground, P.ride ? 1 : 0, traffic.active);
 }
 function follow(ground, blend, v) {
+  finiteView();
+  if (P.flying) return flight.follow(view,pitch);
+  if (!Number.isFinite(ground)) ground = P.y;
+  blend = Number.isFinite(blend) ? clamp(blend,0,1) : 0;
   const lenCam = world.lift.inside(P)
     ? 1.7
     : T.MathUtils.lerp(3.92, v?.narrow ? 5.05 : v?.kind === 'truck' ? 9 : 7.4, blend);
+  const inGarage = world.ramp(P.x, P.z) < -3.7;
   let back = 0.42;
   while (
     back < lenCam &&
+    // Garage entrances are open only along the ramp. Stop before the solid wall behind parked cars.
+    (!inGarage || world.ramp(P.x - Math.sin(view) * (back + 0.4), P.z - Math.cos(view) * (back + 0.4)) < -3.4) &&
     (!world.below(P) ||
       world.entry(P.x - Math.sin(view) * back, P.z - Math.cos(view) * back) ||
       world.arcade(P.x - Math.sin(view) * back, P.z - Math.cos(view) * back, 0.12)) &&
@@ -622,17 +705,19 @@ function follow(ground, blend, v) {
     const base = room.n.startsWith('公教') || room.n === '图书馆' ? ground : room.y;
     camera.position.y = Math.min(camera.position.y, base + height - 0.45);
   } else if (world.below(P)) camera.position.y = Math.min(camera.position.y, world.marketY - 0.48);
-  else if (world.ramp(P.x, P.z) < -3.7) camera.position.y = Math.min(camera.position.y, ground + 3.23);
+  else if (inGarage) camera.position.y = Math.min(camera.position.y, ground + 3.23);
   camera.rotation.set(pitch, Math.PI + view, 0, 'YXZ');
 }
 function ui(castNow) {
+  const clock = new Date().toTimeString().slice(0,5);
+  if ($('wallClock').textContent !== clock) $('wallClock').textContent = clock;
   let candidate = null,
     limit = 4.6;
   for (let q of [
     ...world.stops,
     ...marks,
     ...castNow
-      .filter((a) => a.root.visible)
+      .filter((a) => a.root.visible && !a.owner?.reaction)
       .map((a) => ({ ...a.owner, actor: a, x: a.root.position.x, z: a.root.position.z })),
   ]) {
     if (
@@ -688,8 +773,15 @@ function ui(castNow) {
   $('toast').hidden = time >= until;
   $('tips').textContent = P.ride
     ? 'WASD　驾驶　　Shift　加速　　空格　刹车　　F　下车　 H 鸣笛　　V　拍照　　M　地图'
-    : 'WASD 移动　Shift 加速　空格 跳跃　左键 连招　E 互动　V 拍照　M 地图';
+    : 'WASD 移动　Shift 加速　空格 跳跃　左键 连招　K / 右键 踢　E 互动　V 拍照　M 地图';
   if (!P.ride && !mobile) $('tips').textContent += '　Esc 换装 / 暂停';
+  if (P.flying) {
+    flight.display();
+    $('tips').textContent = 'WASD 巡航　空格 上升　C 下降　Shift 加速　鼠标 转向 / 俯视　M 地图';
+    $('prompt').textContent = '';
+    $('nameplate').hidden = true;
+    near = null;
+  }
   drawMap($('mini'), P);
 }
 let prev = 0,
@@ -699,8 +791,12 @@ function advance(dt) {
   const h = 1 / 240;
   acc += dt;
   while (acc + 1e-10 >= h) {
-    time += h;
     acc -= h;
+    if (P.hitStop > 0) {
+      P.hitStop = Math.max(0, P.hitStop - h);
+      continue;
+    }
+    time += h;
     move(h, acc + 1e-10 < h);
   }
 }
@@ -717,14 +813,15 @@ function frame(now) {
     world.update(mode === 'home' ? 0 : P.x, mode === 'home' ? 0 : P.z, time);
     sun(camera.position);
     let castNow = crowd(mode === 'home' ? { x: 0, z: -30 } : P, time, dt);
+    if (mode === 'play') castNow = castNow.concat(staff.update(dt, time));
     traffic.update(dt, time, castNow, game.contact);
-    camera.position.y += game.tick(castNow, dt, time, traffic);
+    const shake = game.tick(castNow, dt, time, traffic);
+    if (!P.flying && Number.isFinite(shake)) camera.position.y += shake;
     if (P.swim && mode === 'play') camera.position.y = Math.max(camera.position.y, P.y + 1.04);
     for (let m of marks) m.model.rotation.y = time * 0.72;
     camera.updateMatrixWorld();
     if (mode === 'play') {
       tasks.tick(dt, time);
-      castNow = castNow.concat(staff.update(dt, time));
     }
     if (mode === 'play' && time > latest) {
       ui(castNow);
@@ -775,6 +872,7 @@ async function init() {
   await world.assemble(data, dem, stage);
   await stage(85, '正在就位多车种车队与 NPC…');
   traffic = fleet(world, P, models, notify);
+  flight = inspection(world, traffic, P, camera, notify);
   game = activity(world, P, models, notify);
   spots.push(
     { name: '国旗广场', x: world.flag.x, z: world.flag.z - 38, yaw: 0 },

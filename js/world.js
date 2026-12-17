@@ -447,11 +447,12 @@ export class Campus {
     for (let fn of this.anim) fn(x, z, t);
     this.ripple.offset.y = Math.sin(t * 0.7) * 0.013;
     this.ripple.offset.x = t * 0.015;
-    for (let [g, a, b, r] of this.chunks)
+    for (let [g, a, b, r] of this.chunks) {
+      const range = r + (r >= 280 ? this.surveyRange || 0 : 0);
       g.visible =
         (g.userData.floor == null || Math.abs(g.userData.floor - this.eye) < (g.userData.range ?? 4.6)) &&
-        Math.abs(a - x) < r &&
-        Math.abs(b - z) < r;
+        Math.abs(a - x) < range && Math.abs(b - z) < range;
+    }
   }
 }
 const paleColor = 0xf5eee5;

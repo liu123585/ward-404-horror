@@ -11,6 +11,7 @@ const styles = [
   [0x216064, 0x56bbaa, 0x223346, 0xc5f687, 0x443958],
 ];
 const uniforms = {
+  guard: [0x222936, 0x242e39, 0x161e2a, 0xcbd2dc],
   teacher: [0xd6e9fb, 0xd6e9fb, ink, 0x164980],
   professor: [0x535665, 0x535665, 0x3a4055, 0x993d4e],
   president: [0x223754, 0x223754, 0x263349, 0xab324a],
@@ -105,7 +106,13 @@ function portrait(g, { female, role, outfit }, skin, accent) {
       trim(g,sheen,[[.019,-.01,-.18],[.023,-.087,-.235],[.035,-.177,-.217]],.006);
     }
   }
-  if (role === 'cook') {
+  // Dark duty jacket and peaked cap, based on the campus news photo (2026-02-16).
+  if (role === 'guard') {
+    cyl(g,0x19222e,0,.119,-.008,.137,.105,28);
+    orb(g,0x283748,0,.172,0,.151,.039,.152);
+    orb(g,0x101721,0,.074,.105,.119,.012,.107);
+    orb(g,accent,0,.119,.131,.021,.025,.005);
+  } else if (role === 'cook') {
     cyl(g,cream,0,.126,-.015,.123,.08,24);
     for(let i=0;i<6;i++) orb(g,0xffffff,.074*Math.sin(i*TAU/6),.184,-.015+.07*Math.cos(i*TAU/6),.078,.071,.073);
   } else if (role === 'nurse') {
@@ -164,6 +171,15 @@ function jacket(g, look, palette, skin) {
   }
   if (look.skirt) cut(g, bottom, [[.662,.245,.178],[.77,.216,.158],[.97,.169,.119]],true);
   if (staff) {
+    if (role === 'guard') {
+      for (const s of [-1,1]) {
+        box(g,accent,s*.143,1.46,0,.08,.011,.06);
+        box(g,0x131b23,s*.085,1.239,.125,.12,.104,.012);
+        box(g,0x35414f,s*.085,1.286,.137,.126,.025,.012);
+      }
+      box(g,0x131b23,0,1.014,0,.368,.063,.267);
+      box(g,accent,0,1.014,.136,.055,.046,.012);
+    }
     if (['cook','owner','tea'].includes(role)) {
       for (const s of [-1,1]) rod(g, accent,[.065*s,1.467,.078],[.077*s,1.303,.121],.012);
       box(g,accent,0,1.137,.13,.211,.39,.018);
