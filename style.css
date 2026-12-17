@@ -81,10 +81,11 @@ button:disabled {
   z-index: 4;
 }
 .brand .crest {
-  width: 58px;
-  height: 58px;
+  width: clamp(74px, 6.2vw, 96px);
+  height: clamp(74px, 6.2vw, 96px);
   flex: none;
-  filter: drop-shadow(0 4px 12px rgba(42, 16, 68, 0.42));
+  object-fit: contain;
+  filter: drop-shadow(0 4px 14px rgba(42, 16, 68, 0.36));
 }
 .brand b {
   padding: 4px 9px;
@@ -410,7 +411,12 @@ h2 {
     font-size: 14px;
   }
   .brand {
-    font-size: 12px;
+    font-size: 13px;
+    gap: 10px;
+  }
+  .brand .crest {
+    width: 64px;
+    height: 64px;
   }
   .brand b {
     font-size: 16px;
@@ -673,3 +679,322 @@ h2 {
 #places .shopResult small{display:block;color:#456763;font-size:12px;margin-top:3px}
 #places button{flex-shrink:0}
 @media(orientation:portrait){#app:not(.rotate) #directory {width:74vw;min-height:24vh}}
+
+/* === 正式游戏 UI 浅色通透精修层（Light & Airy Frosted Glass · 河科大开元风云）=== */
+:root {
+  --ui-surface: rgba(255, 255, 255, 0.88);
+  --ui-surface-soft: rgba(248, 250, 252, 0.92);
+  --ui-tint: #f0f6fc;
+  --ui-tint-active: #e8f2fc;
+  --ui-border: rgba(29, 95, 167, 0.18);
+  --ui-border-strong: rgba(59, 130, 246, 0.38);
+  --ui-ink: #0f2338;
+  --ui-muted: #475569;
+  --ui-primary: #1d5fa7;
+  --ui-sky: #3b82f6;
+  --ui-haust: #6a2c91;
+  --ui-shadow: 0 10px 28px rgba(15, 35, 56, 0.14), 0 2px 6px rgba(15, 35, 56, 0.06);
+}
+
+body {
+  background: #e8f2fc;
+  color: var(--ui-ink);
+  font-family: 'PingFang SC', 'Microsoft YaHei UI', 'Microsoft YaHei', system-ui, -apple-system, sans-serif;
+  -webkit-font-smoothing: antialiased;
+}
+
+/* 封面与加载页：清透亮白雾蓝渐变 + 精致按钮 */
+#home.loading {
+  background:
+    linear-gradient(100deg, rgba(255, 255, 255, 0.94) 0%, rgba(240, 246, 252, 0.82) 44%, rgba(240, 246, 252, 0.18) 82%),
+    linear-gradient(0deg, rgba(248, 250, 252, 0.92) 0%, rgba(248, 250, 252, 0) 48%),
+    #e8f2fc url('./assets/bootview.jpg') center/cover no-repeat;
+  color: var(--ui-ink);
+}
+#home:not(.loading) .brand,
+#home:not(.loading) .intro {
+  color: #ffffff;
+}
+.brand {
+  padding: 8px 18px 8px 10px;
+  border-radius: 999px;
+  background: var(--ui-surface);
+  backdrop-filter: blur(14px);
+  -webkit-backdrop-filter: blur(14px);
+  border: 1px solid rgba(255, 255, 255, 0.9);
+  box-shadow: var(--ui-shadow);
+  color: var(--ui-ink) !important;
+  text-shadow: none !important;
+}
+.brand b {
+  padding: 3px 10px;
+  border-radius: 8px;
+  border: none;
+  background: linear-gradient(135deg, var(--ui-haust), #4c1d73);
+  color: #ffffff;
+  font-size: 20px;
+  box-shadow: 0 3px 10px rgba(106, 44, 145, 0.28);
+}
+.loading .latin {
+  color: var(--ui-primary);
+}
+.latin:before {
+  background: linear-gradient(90deg, var(--ui-primary), var(--ui-sky));
+  border-radius: 99px;
+}
+.loading h1 {
+  color: var(--ui-ink);
+  text-shadow: 0 4px 18px rgba(255, 255, 255, 0.9);
+}
+
+#loader {
+  width: min(440px, 88vw);
+  padding: 14px 18px;
+  border-radius: 16px;
+  background: var(--ui-surface);
+  backdrop-filter: blur(14px);
+  -webkit-backdrop-filter: blur(14px);
+  border: 1px solid var(--ui-border);
+  box-shadow: var(--ui-shadow);
+  color: var(--ui-ink);
+}
+#percent {
+  color: var(--ui-primary);
+}
+.loading #loader .track,
+.track {
+  height: 8px;
+  background: #dbeafe;
+  border-radius: 999px;
+  margin-top: 6px;
+}
+.track i {
+  background: linear-gradient(90deg, var(--ui-primary), var(--ui-sky), #38bdf8);
+  border-radius: 999px;
+  box-shadow: 0 0 12px rgba(59, 130, 246, 0.45);
+}
+
+button,
+a {
+  background: var(--ui-surface);
+  color: var(--ui-ink);
+  border: 1px solid var(--ui-border);
+  box-shadow: 0 4px 14px rgba(15, 35, 56, 0.1);
+  transition:
+    transform 0.16s ease,
+    background 0.16s ease,
+    box-shadow 0.16s ease,
+    border-color 0.16s ease;
+}
+button:hover,
+a:hover {
+  background: var(--ui-tint-active);
+  border-color: var(--ui-border-strong);
+  transform: translateY(-1px);
+  box-shadow: 0 8px 20px rgba(29, 95, 167, 0.18);
+}
+.gold,
+#save {
+  background: linear-gradient(135deg, #2563eb, #1d5fa7);
+  color: #ffffff;
+  border: 1px solid rgba(255, 255, 255, 0.35);
+  box-shadow: 0 8px 22px rgba(29, 95, 167, 0.34);
+}
+.gold:hover,
+#save:hover {
+  background: linear-gradient(135deg, #3b82f6, #2563eb);
+  color: #ffffff;
+  box-shadow: 0 10px 26px rgba(37, 99, 235, 0.42);
+}
+
+/* 游戏内 HUD：清爽白瓷磨砂玻璃 */
+#place,
+#tips,
+#toast,
+#nameplate,
+#board {
+  background: var(--ui-surface);
+  color: var(--ui-ink);
+  backdrop-filter: blur(14px);
+  -webkit-backdrop-filter: blur(14px);
+  border: 1px solid var(--ui-border);
+  box-shadow: var(--ui-shadow);
+}
+#place {
+  border-radius: 999px;
+  padding: 9px 18px;
+}
+#place i {
+  background: var(--ui-sky);
+  box-shadow: 0 0 0 4px rgba(59, 130, 246, 0.2);
+}
+#place strong {
+  color: var(--ui-ink);
+  font-size: 15px;
+}
+#place span {
+  color: var(--ui-primary);
+  background: var(--ui-tint-active);
+  padding: 2px 10px;
+  border-radius: 999px;
+  font-weight: 700;
+}
+
+/* 雷达小地图：柔和多层白瓷边框 + 皇家蓝指北针 */
+#radar {
+  border: 4px solid rgba(255, 255, 255, 0.94);
+  box-shadow:
+    0 12px 30px rgba(15, 35, 56, 0.2),
+    0 0 0 1px rgba(29, 95, 167, 0.22);
+}
+#radar button {
+  border: none;
+  box-shadow: none;
+  background: #f0f6fc;
+}
+#radar button:hover {
+  transform: none;
+}
+#radar b {
+  background: linear-gradient(135deg, var(--ui-primary), var(--ui-sky));
+  color: #ffffff;
+  border: 2px solid #ffffff;
+  width: 26px;
+  height: 26px;
+  line-height: 22px;
+  left: calc(50% - 13px);
+  top: -13px;
+  box-shadow: 0 3px 10px rgba(29, 95, 167, 0.35);
+}
+
+#tips {
+  border-radius: 999px;
+  padding: 8px 20px;
+  color: var(--ui-muted);
+  font-size: 12.5px;
+  letter-spacing: 0.03em;
+}
+#prompt {
+  background: linear-gradient(135deg, #2563eb, #1d5fa7);
+  color: #ffffff;
+  border: 1px solid rgba(255, 255, 255, 0.45);
+  border-radius: 999px;
+  padding: 9px 22px;
+  box-shadow: 0 10px 24px rgba(29, 95, 167, 0.32);
+}
+#toast {
+  border-radius: 14px;
+  border-left: 4px solid var(--ui-sky);
+  padding: 10px 20px;
+  font-size: 14px;
+}
+#board {
+  border-radius: 999px;
+  color: var(--ui-primary);
+  border: 1px solid var(--ui-border-strong);
+}
+#nameplate {
+  border-radius: 10px;
+  padding: 4px 12px;
+  font-weight: 700;
+}
+
+/* 暂停、校园地图与商铺搜索弹窗：纯净白瓷卡片 */
+#panel {
+  background: rgba(15, 35, 56, 0.34);
+  backdrop-filter: blur(8px);
+  -webkit-backdrop-filter: blur(8px);
+}
+article {
+  background: #ffffff;
+  color: var(--ui-ink);
+  border: 1px solid #dbe7f3;
+  border-radius: 22px;
+  padding: 24px 26px;
+  box-shadow: 0 24px 60px rgba(15, 35, 56, 0.22);
+}
+article h2 {
+  color: var(--ui-ink);
+  letter-spacing: 0.04em;
+}
+#close {
+  background: var(--ui-tint);
+  color: var(--ui-muted);
+  border: 1px solid var(--ui-border);
+  border-radius: 50%;
+  width: 34px;
+  height: 34px;
+  line-height: 30px;
+}
+#close:hover {
+  background: var(--ui-tint-active);
+  color: var(--ui-primary);
+}
+#placeSearch {
+  background: #f8fafc;
+  color: var(--ui-ink);
+  border: 1.5px solid #cbd9ea;
+  border-radius: 12px;
+  padding: 11px 14px;
+  font-size: 15px;
+}
+#placeSearch:focus {
+  outline: none;
+  background: #ffffff;
+  border-color: var(--ui-sky);
+  box-shadow: 0 0 0 3px rgba(59, 130, 246, 0.16);
+}
+#places {
+  scrollbar-width: thin;
+  scrollbar-color: #bfd5ec transparent;
+}
+#places button,
+#options button {
+  background: var(--ui-tint);
+  color: var(--ui-ink);
+  border: 1px solid #dbe7f3;
+  border-radius: 12px;
+  box-shadow: none;
+}
+#places button:hover,
+#options button:hover {
+  background: var(--ui-tint-active);
+  border-color: var(--ui-sky);
+  color: var(--ui-primary);
+}
+#places .shopResult {
+  background: #f8fafc;
+  color: var(--ui-ink);
+  border: 1px solid #dbe7f3;
+  border-left: 4px solid var(--ui-sky);
+}
+#places .shopResult:hover,
+#places .shopResult:focus {
+  background: var(--ui-tint-active);
+  border-color: var(--ui-sky);
+}
+#places .shopResult small {
+  color: var(--ui-muted);
+}
+
+/* 移动端触控按钮同步浅色通透质感 */
+#stick {
+  background: rgba(255, 255, 255, 0.36);
+  border: 2px solid rgba(255, 255, 255, 0.85);
+  backdrop-filter: blur(8px);
+}
+#stick i {
+  background: rgba(255, 255, 255, 0.92);
+  box-shadow: 0 4px 12px rgba(15, 35, 56, 0.18);
+}
+#pad button {
+  background: rgba(255, 255, 255, 0.86);
+  color: var(--ui-ink);
+  border: 1.5px solid rgba(29, 95, 167, 0.25);
+  backdrop-filter: blur(8px);
+}
+#pad button:last-child {
+  background: linear-gradient(135deg, #2563eb, #1d5fa7);
+  color: #ffffff;
+  border-color: rgba(255, 255, 255, 0.5);
+}
