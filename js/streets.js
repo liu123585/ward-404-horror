@@ -115,12 +115,12 @@ function shore(w) {
 }
 
 function peonies(w) {
-  // The brief gives the total area only. The outline by the lake, paths and
+  // School reporting confirms area and cultivars. The outline by the lake, paths and
   // cultivar placement illustrate a walkable garden, not a surveyed planting map.
   const x=-164,z=970,a=80,b=17912/(4*a),g=group(w.scene),path=group(w.scene);
   const garden=w.garden={x,z,a,b,area:4*a*b,beds:0,blooms:0};
   const bud=new T.IcosahedronGeometry(1,0), beds=group(w.scene);
-  const names=['姚黄','赵粉','白雪塔','魏紫'], colors=[0xf2d57b,0xed8c98,0xfff4e8,0xaa5387];
+  const names=['洛阳红','梨花粉','玉板白','黄翠羽'], colors=[0xb53059,0xf0a5b3,0xfff4e8,0xf4e292];
   const sites=names.map(()=>[]);
   for(let dx=-70;dx<=70;dx+=14) for(let dz=-42;dz<=42;dz+=12) {
     if(!dx||!dz) continue;
@@ -153,8 +153,8 @@ function peonies(w) {
     for(const s of [-1,1]) sign(g,title,X,y+1.46,Z+s*.084,width,.74,'#fff1c4','#325445',s>0?0:Math.PI);
     w.block(X,Z,.13,.13);
   }
-  marker(x+4,z-45,'牡丹园 · 知行路 · 17,912 m² / 布局示意',8.0);
-  for(const [i,name] of names.entries()) marker(x+(i%2?5:-5),z+(i<2?-18:18),name+' · 示意品种');
+  marker(x+4,z-45,'牡丹园 · 琴湖畔 · 校方报道 17,912 m²',8.0);
+  for(const [i,name] of names.entries()) marker(x+(i%2?5:-5),z+(i<2?-18:18),name+' · 报道品种 / 花床示意');
   for(let k=-25;k<=25;k++) {
     const v=z+2*k;
     if(w.lake(x,v)==null && !w.onRoad(x,v,1)) {
@@ -173,7 +173,7 @@ function peonies(w) {
   }
   for(let j=0;j<3;j++) cyl(g,j===0?0x244f4d:0x36716a,x,y+3.64+j*.49,z,5.33-j*1.47,.3,6);
   cyl(g,gold,x,y+5.35,z,.21,.77,6);
-  w.routes.push({x,z:z-46,name:'牡丹园 · 知行路（园址示意）'},{x,z:z-7,name:'牡丹园 · 凉亭拍照'});
+  w.routes.push({x,z:z-46,name:'牡丹园 · 知行路（游戏示意）'},{x,z:z-7,name:'牡丹园 · 凉亭拍照'});
   w.chunks.push([bake(g),x,z,240],[beds,x,z,178],[path,x,z,230]);
 }
 

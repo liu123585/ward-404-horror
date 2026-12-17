@@ -20,7 +20,7 @@ function driveDefaults(v) {
   if (!Number.isFinite(v.steer)) v.steer = 0;
   if (!Number.isFinite(v.lean)) v.lean = 0;
 }
-const acceleration = { cycle:3.2, sedan:6.05, suv:5.8, truck:4.05, parcel:4.35 };
+const acceleration = { cycle:3.6, sedan:6.8, suv:6.55, truck:4.65, parcel:5 };
 const reverseLimit = { cycle:3.3, ev:5, sedan:8, suv:8, truck:7, parcel:6 };
 const hulls = {
   cycle:[.35,1.11,1], ev:[.41,1.16,1.2], parcel:[.65,1.42,3],

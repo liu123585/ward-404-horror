@@ -173,13 +173,17 @@ export function terrain(w, raw) {
   };
   marketLayout(w);
   parkingLevels(w);
-  w.deck = (x, z) =>
-    taixue.deck(x,z) ?? (Math.abs(z - 684.52) < 2.47 && Math.abs(x + 387.46) < 14.36
+  w.deck = (x,z,y=Infinity) => {
+    const tai=taixue.deck(x,z);
+    const water=tai==null ? null : w.lake(x,z);
+    if (tai!=null && (water==null || y>=water+.45)) return tai;
+    return Math.abs(z - 684.52) < 2.47 && Math.abs(x + 387.46) < 14.36
         ? 2.75 * (1 - ((x + 387.46) / 14.36) ** 2)
         : Math.abs(z - 520) < 2.5 && x >= 151 && x <= 187
           ? Math.sin(((x - 151) * Math.PI) / 36) * 0.62
-          : null);
-  w.bridgeHeight = (x, z, y) => w.parkingAt(x,z,y)?.floor ?? w.deck(x, z) ?? w.conference.floor(x, z) ?? (w.land(x, z) + w.ramp(x, z, y));
+          : null;
+  };
+  w.bridgeHeight = (x, z, y) => w.parkingAt(x,z,y)?.floor ?? w.deck(x, z, y) ?? w.conference.floor(x, z) ?? (w.land(x, z) + w.ramp(x, z, y));
   w.drape = (g) => {
     g.traverse((m) => {
       if (!m.isMesh) return;

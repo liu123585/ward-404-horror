@@ -132,8 +132,9 @@ export function guide(w, points) {
           ? q.name
           : q.name.replace('进入', '').replace('河南科技大学', '').split(' · ')[0],
         len = p.measureText(name).width;
-      if (q.mark || points.includes(q)) {
-        p.fillStyle = q.done ? '#547874' : '#cd582c';
+      if(q.checkpoint&&!zoomed)continue;
+      if(q.mark||q.checkpoint||points.includes(q)) {
+        p.fillStyle=q.checkpoint?(q.done?'#387c59':'#209685'):q.done?'#547874':'#cd582c';
         p.beginPath();
         p.arc(x, y, 7, 0, 7);
         p.fill();

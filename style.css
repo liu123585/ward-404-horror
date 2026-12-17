@@ -1116,3 +1116,25 @@ article h2 {
   #app:not(.rotate) #place { flex-wrap: wrap; border-radius: 12px; }
   #app:not(.rotate) #place strong { max-width: 48%; }
 }
+
+#albumCount {
+  pointer-events:auto; display:inline-flex; align-items:center; flex:none;
+  padding:4px 8px; min-height:25px; border-radius:999px;
+  font:800 12px/1.15 system-ui,sans-serif; color:#14544f; background:#dff5f0;
+  border:1px solid #99d7cb; font-variant-numeric:tabular-nums; cursor:pointer;
+}
+#albumCount:focus-visible {outline:2px solid #32aa9c;outline-offset:2px}
+#panel[data-kind="progress"] article {width:min(710px,92vw); max-height:91vh}
+#panel[data-kind="progress"] #options {display:flex;align-items:stretch;flex-direction:column;gap:10px}
+#panel[data-kind="progress"] .progress-nav {
+  display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;padding-top:6px;
+}
+#panel[data-kind="progress"] .progress-entries {
+  display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:7px;
+  max-height:min(57vh,600px);overflow:auto;overscroll-behavior:contain;padding:2px;
+}
+#panel[data-kind="progress"] .progress-entries article {grid-column:1/-1;padding:13px 16px}
+.progress-entries button {text-align:left}
+.progress-entries p {margin:5px 0;color:#244458;font-size:14px}
+.race-chart {display:block;width:100%;height:auto;border-radius:9px}
+@media (max-width:480px){#albumCount{font-size:10px}#panel[data-kind="progress"] .progress-entries {grid-template-columns:1fr}}

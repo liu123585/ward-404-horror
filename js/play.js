@@ -69,6 +69,17 @@ export function activity(w, P, models, notify) {
     cue('swing');
     tone(380,60,0,.17,.08);
   }
+  // An optional second, text-only punchline. Never hand it to a speech engine.
+  const studentQuips = [
+    '我早八没迟到，只是赶上了下一节。',
+    '说好一起复习，结果我们一起找了半小时插座。',
+    '琴湖的风很公平，骑哪边都是逆风。',
+    '你也来借书？我借个地方把作业赶完。',
+    '我说去跑步，室友听成跑去吃饭。都没错。',
+    '去食堂之前我还有选择困难，进门后我只看哪队短。',
+    '三园跑完，微信步数没动。原来是你在替我跑。',
+    '今天的运动量：宿舍到快递站，负重返程。',
+  ];
   function talk(a, t) {
     let p = a.owner,
       o = a.root.position;
@@ -101,7 +112,12 @@ export function activity(w, P, models, notify) {
     p.line = ((p.line ?? Math.floor(Math.random() * 4)) + 1) % 4;
     p.talk = t + clamp(0.55 + msg.length * 0.17, 2, 5);
     speak(msg, p.k);
-    notify(p.name + '　' + msg.replace('龙祥街', '龙翔街'), p.talk - t);
+    const count = p.quipCount = (p.quipCount || 0) + 1;
+    const quip = !p.guard && count % 2 === 0
+      ? studentQuips[(p.k + count / 2 - 1) % studentQuips.length] : '';
+    if (quip) p.talk = Math.max(p.talk, t + 4.8);
+    notify(p.name + '　' + msg.replace('龙祥街', '龙翔街') +
+      (quip ? '　· 彩蛋字幕：' + quip : ''), p.talk - t);
   }
   function updateSwing(t) {
     const age = t - last, kicking=P.combo===2;
@@ -189,7 +205,7 @@ export function activity(w, P, models, notify) {
     moveLifts(w,P,dt);
     gates(w, P, dt, notify, fleet.active);
     let ground = floor(w, P, P.x, P.z),
-      water = w.deck(P.x, P.z) == null ? w.lake(P.x, P.z) : null;
+      water = w.deck(P.x, P.z, P.y) == null ? w.lake(P.x, P.z) : null;
     if (P.climb) {
       P.swim = false;
     } else if (water != null && ground < water - 0.79 && P.y <= water - 0.68 && P.vy <= 0) {

@@ -183,11 +183,12 @@ export function services(w, P, staff, api) {
     const choices=[];
     if(serving&&!serving.empty) choices.push(['吃完'+serving.name,()=>{
       serving.empty=true;
+      api.note?.('meal',s.site);
       notify('吃完'+serving.name+'，起身后请到回收处归还餐盘');
     }]);
     if(s.share) choices.push(['和同学聊天',()=>menu('同学：吃完有什么安排？',[
-      ['还有课',()=>notify('同学：那你先走吧，我也快上课了。')],
-      ['去湖边看看',()=>notify('同学：去牡丹园看看吧，正好能拍照！')],
+      ['还有课',()=>{api.note?.('share',s.site);notify('同学：那你先走吧，我也快上课了。');}],
+      ['去湖边看看',()=>{api.note?.('share',s.site);notify('同学：去牡丹园看看吧，正好能拍照！');}],
     ])]);
     choices.push(['起身',stand]);
     menu(s.site+' · '+(s.share?'拼桌':'就座'),choices);
@@ -282,7 +283,7 @@ export function services(w, P, staff, api) {
       }
       case 'reception': return menu(s.site+' · 办事导览（游戏示意）',
         s.q.rooms.map(room=>[room.label,()=>jump(room)]));
-      case 'office': return notify(s.label+' · '+(s.label==='会议室'?'已参加模拟会议':'已完成来访'));
+      case 'office': return notify(s.label+' · '+(s.label.endsWith('会议室')?'已参加模拟会议':'已完成来访'));
       case 'food': return order(s);
       case 'pickup':
         if (!pending) return notify('请先到同一窗口的点餐口选餐');
@@ -372,7 +373,7 @@ export function services(w, P, staff, api) {
         const {subject,list}=s.syllabus;
         const choices=list.map(([name,question,right,wrong],i)=>[name,()=>{
           const answers=[
-            [right,()=>{studied+=3;notify('答对了 · '+name+' · 学习进度 '+studied);}],
+            [right,()=>{studied+=3;api.note?.('course',subject);notify('答对了 · '+name+' · 学习进度 '+studied);}],
             [wrong,()=>notify('再想一想，回到课程可重试')],
           ];
           menu(name+' · '+question,i%2?answers.reverse():answers);

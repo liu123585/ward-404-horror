@@ -2,13 +2,14 @@ import { T, group, box, sign } from './kit.js';
 import { person } from './people.js';
 import { vehicle, seated, animate } from './vehicles.js';
 import { bell, tone, speak } from './sound.js';
+import { extraCourses } from './mission-routes.js';
 
 const distance = (a, b) => Math.hypot(a.x - b.x, a.z - b.z);
 const names = ['早八生死 90 秒', '开元跑腿外卖之王', '琴湖 & 广场竞速赛', '开元风云人物'];
 const prizes = [90, 180, 260, 320];
-const saveKey = 'kaiyuan.missions.v1';
+const saveKey='kaiyuan.missions.v2';
 
-function courses(w) {
+function courses(w,progress) {
   const { x, z } = w.flag;
   const zone = (name) => w.zones.find((q) => q.n === name);
   const shop = (pattern) => w.stops.find((s) => pattern.test(s.name));
@@ -62,7 +63,13 @@ function courses(w) {
       stop('穿过小北门，前往龙翔街', -526, 70, 5),
     ],
   ];
-  return { starts, routes };
+  starts.forEach((q,i)=>Object.assign(q,{id:'legacy-'+(i+1),prize:prizes[i]}));
+  for(const plan of extraCourses(w,progress)) {
+    starts.push({...plan.start,index:starts.length+1,yaw:plan.yaw??0,
+      name:plan.name,id:plan.id,prize:plan.prize,race:!!plan.race});
+    routes.push(plan.route);
+  }
+  return {starts,routes};
 }
 
 function light(parent, geometry, alpha, y = 0, color = 0xffcf42) {
@@ -84,7 +91,7 @@ function column(w, q) {
   }
   const badge = group(g, 0, 3.65, 0);
   for (const yaw of [0, Math.PI])
-    sign(badge, '0' + q.index + '   ' + q.name, 0, 0, 0, 5.5, 0.76, '#ffe998', '#48300a', yaw);
+    sign(badge, String(q.index).padStart(2,'0')+'   '+q.name, 0, 0, 0, 5.5, 0.76, '#ffe998', '#48300a', yaw);
   return g;
 }
 
@@ -147,8 +154,8 @@ function raceTeam(w, models, start, route) {
   return { reset, advance };
 }
 
-export function missions(w, P, models, fleet, hud, notify, credit) {
-  const { starts, routes } = courses(w);
+export function missions(w,P,models,fleet,hud,notify,credit,progress) {
+  const {starts,routes}=courses(w,progress);
   const { panel, success, prize } = notice(hud);
   const columns = starts.map((q) => column(w, q));
   const disc = group(w.scene), hoop = group(w.scene);
@@ -158,16 +165,17 @@ export function missions(w, P, models, fleet, hud, notify, credit) {
   light(hoop, new T.TorusGeometry(4, 0.29, 8, 48), 0.34);
   light(hoop, new T.TorusGeometry(4, 0.1, 8, 48), 1, 0, 0xfff2a3);
   disc.visible = hoop.visible = false;
-  let active = 0, step = 0, timer = 0, target, finishAt = 0, team, racing = false, rank = 1;
+  let active=0, step=0, timer=0, target, finishAt=0, team, racing=false, rank=1, lap=0, splits=[];
   const bikes = [];
   let completed = 0;
-  try { completed = Number(localStorage.getItem(saveKey)) & 15; } catch {}
+  try{completed=Number(localStorage.getItem(saveKey)??localStorage.getItem('kaiyuan.missions.v1'))&4095;}catch{}
+  starts.forEach((q,i)=>{if(completed&(1<<i)) progress.note('mission',q.id);});
   function bike(i) {
     // One registered event scooter per start; no duplicates for retries.
     let v = bikes[i];
     if (v && v === fleet.active) return;
     if (!v) {
-      v = vehicle(w.scene, 'ev', [0x377cd6, 0xff8556, 0x079778, 0xffbf24][i], 900 + i);
+      v=vehicle(w.scene,'ev',[0x377cd6,0xff8556,0x079778,0xffbf24][i%4],900+i);
       bikes[i] = v;
       fleet.list.push(v);
       if (i === 3) {
@@ -177,8 +185,14 @@ export function missions(w, P, models, fleet, hud, notify, credit) {
         sign(v.root, '金 翼', 0, 0.7, -0.89, 0.32, 0.12, '#ffec8c', '#12314b', Math.PI);
       }
     }
-    const q = starts[Math.min(2, i)], x = q.x + (i < 2 ? 1.48 : 0);
-    const z = q.z + (i === 3 ? 4.4 : i === 2 ? 1.52 : 0);
+    const q=starts[i===3?2:i], side=i<2?1.48:0;
+    let x=q.x+side,z=q.z+(i===3?4.4:i===2?1.52:0);
+    if(q.race){
+      for(const k of [1,-1,1.42,-1.42]){
+        const X=q.x+2.04*k*Math.cos(q.yaw),Z=q.z-2.04*k*Math.sin(q.yaw);
+        if(!w.solid(X,Z,.55,false,w.bridgeHeight(X,Z))&&w.lake(X,Z)==null){x=X;z=Z;break;}
+      }
+    }
     v.root.visible = true;
     v.root.position.set(x, w.bridgeHeight(x, z) + 0.055, z);
     v.root.rotation.set(0, q.yaw, 0, 'YXZ');
@@ -194,16 +208,16 @@ export function missions(w, P, models, fleet, hud, notify, credit) {
   document.getElementById('place').append(title);
   w.missionPins = starts;
   const inside = (q) => distance(P, q) <= q.radius && Math.abs(P.y - q.y) < 1.35;
-  const nearby = () => !active && !P.air && !P.swim && starts.find(inside);
+  const nearby=()=>!active&&!P.air&&!P.swim&&!P.flying&&!P.passenger&&starts.find(inside);
   function aim() {
     const route = routes[active - 1];
     target = route[step];
     w.missionPins = [{ ...target, active: true, index: step + 1 }];
-    const gate = active === 3;
+    const gate=active===3||starts[active-1].race;
     disc.visible = !gate;
     hoop.visible = gate;
     if (gate) {
-      const last = step ? route[step - 1] : starts[2];
+      const last=step?route[step-1]:starts[active-1];
       hoop.position.set(target.x, target.y + 1.05, target.z);
       hoop.rotation.y = Math.atan2(target.x - last.x, target.z - last.z);
     } else {
@@ -216,11 +230,12 @@ export function missions(w, P, models, fleet, hud, notify, credit) {
     if (!q || P.board || P.braking) return false;
     active = q.index;
     step = 0;
-    timer = [90, 480, 0, 0][active - 1];
+    timer=([90,480][active-1]??0);
+    lap=0;splits=[];
     rank = 1;
     racing = false;
     success.hidden = true;
-    if (active !== 4 && !P.ride) bike(active - 1);
+    if((active<=3||q.race)&&!P.ride)bike(active-1);
     if (active === 3) team ??= raceTeam(w, models, starts[2], routes[2]);
     aim();
     bell();
@@ -242,14 +257,19 @@ export function missions(w, P, models, fleet, hud, notify, credit) {
     if (message) notify(message, 3.5);
   }
   function pass(t) {
-    const amount = prizes[active - 1];
-    completed |= 1 << (active - 1);
+    const q=starts[active-1],amount=q.prize;
+    const isNew=(completed&(1<<(active-1)))===0;
+    completed|=1<<(active-1);
+    progress.note('mission',q.id);
+    if(q.id==='library-five')progress.note('library5');
+    const pb=q.race&&progress.record(q.id,lap,splits);
     try { localStorage.setItem(saveKey, String(completed)); } catch {}
-    credit(amount);
+    if(isNew||active<=4) credit(amount);
     if (active === 3) bike(3);
     title.hidden = !(completed & 8);
-    prize.textContent = '校园币 +' + amount +
-      (active === 3 ? '　解锁限定金翼电驴 · 广场起点旁' : active === 4 ? '　称号解锁 · 开元风云人物' : '');
+    prize.textContent=(isNew||active<=4?'校园币 +'+amount:'已记录重跑')+
+      (q.race?'　'+progress.clock(lap)+(pb?' · 新个人最佳':' · 见本机成绩') :
+      active===3?'　解锁限定金翼电驴 · 广场起点旁':active===4?'　称号解锁 · 开元风云人物':'');
     success.hidden = false;
     finishAt = t + 4;
     [392, 494, 587, 784, 988, 1175].forEach((f, i) => {
@@ -267,7 +287,11 @@ export function missions(w, P, models, fleet, hud, notify, credit) {
     if (active === 2 && !['ev', 'parcel'].includes(kind)) return '按 F 骑私人电驴或快递三轮';
     if (active === 3 && kind !== 'ev') return '按 F 骑电驴';
     if (active === 3 && !racing) return '骑到起点发车';
-    return '';
+    if(starts[active-1].race) {
+      if(kind!=='ev'||P.passenger) return '请骑电驴，副座不可比赛';
+      if(!racing) return '骑到光柱才开始计时';
+    } else if(active>=5&&kind) return '请下车步行';
+    return target?.rule?.()||'';
   }
   function tick(dt, time) {
     if (time >= finishAt) success.hidden = true;
@@ -278,7 +302,13 @@ export function missions(w, P, models, fleet, hud, notify, credit) {
         g.children.at(-1).rotation.y = Math.atan2(P.x - g.position.x, P.z - g.position.z) - g.rotation.y;
       }
     });
-    if (!active) return;
+    if(!active)return;
+    const q=starts[active-1];
+    if(P.flying)return end('飞行巡查不计入任务，返回光柱后可重试。');
+    if(q.race&&!racing&&P.ride&&!P.passenger&&!P.board&&fleet.active?.kind==='ev'&&distance(P,q)<5.5){
+      racing=true;notify('已发车 · 按顺序经过每道计时门',2.05);
+    }
+    if(q.race&&racing) lap+=dt;
     if (timer > 0 && (timer -= dt) <= 0)
       return end(active === 1 ? '老师已经点完名啦！回到光柱可重试。' : '订单超时，回到光柱可重试。');
     if (active === 3) {
@@ -299,21 +329,25 @@ export function missions(w, P, models, fleet, hud, notify, credit) {
           notify(step === 2 ? '盒饭装好，趁热送！' : '饮品取到啦，别洒了！', 2);
         } else notify('订单已送达！', 1.5);
       }
+      if(q.race)splits.push(lap);
       if (++step === routes[active - 1].length) return pass(time);
       aim();
       bell();
     }
-    const extra = timer > 0 ? '　' + Math.ceil(timer) + ' 秒' : active === 3 ? '　第 ' + rank + '/4 名' : '';
-    const hint = requirement();
-    const caption = names[active - 1] + '　' + step + '/' + routes[active - 1].length + extra +
+    const extra=q.race&&racing?'　'+progress.clock(lap):timer>0?'　'+Math.ceil(timer)+' 秒':active===3?'　第 '+rank+'/4 名':'';
+    const hint=requirement();
+    const caption=q.name+ '　' + step + '/' + routes[active - 1].length + extra +
       '\n' + (hint ? hint + ' · ' : '') + target.name + '　' + Math.ceil(distance(P, target)) + ' m';
     panel.hidden = false;
     if (panel.textContent !== caption) panel.textContent = caption;
   }
   return {
-    starts, tick, accept, nearby,
-    get active() { return active; },
-    get timed() { return active && active !== 4; },
+    starts,routes,tick,accept,nearby,
+    get target(){return target;},
+    get step(){return step;},
+    get completed(){return completed;},
+    get active(){return active;},
+    get timed(){return !!active&&(active<=3||!!starts[active-1].race);},
     cancel() { end('已退出任务，可随时回到金色光柱再来。'); },
   };
 }

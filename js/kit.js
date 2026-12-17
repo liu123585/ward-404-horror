@@ -215,6 +215,29 @@ export const shadow = new T.MeshBasicMaterial({
   transparent: true,
   depthWrite: false,
 });
+// One additive batch for all lamps. The coordinates come from the lamp model,
+// not a random city skyline; the depth buffer hides light behind buildings.
+function litStreets(scene) {
+  const sites = scene.userData.streetLights;
+  if (!sites?.length) return;
+  const glow = canvas(64, 64, (p, w, h) => {
+    const a = p.createRadialGradient(w/2, h/2, 0, w/2, h/2, w/2);
+    a.addColorStop(0, '#fffde6');
+    a.addColorStop(.1, '#ffe6abdd');
+    a.addColorStop(.29, '#ffb65c66');
+    a.addColorStop(1, '#ffb65c00');
+    p.fillStyle = a;
+    p.fillRect(0, 0, w, h);
+  });
+  const points = sites.map(([x,z,a=0,s=1,y=0]) => new T.Vector3(
+    x + 2.5*s*Math.cos(a), y + 8.09*s, z - 2.5*s*Math.sin(a)));
+  const lamps = new T.Points(new T.BufferGeometry().setFromPoints(points),
+    new T.PointsMaterial({ map:glow, size:5.6, transparent:true, depthWrite:false,
+      blending:T.AdditiveBlending, fog:false }));
+  lamps.name = '夜间路灯';
+  scene.add(lamps);
+  return lamps;
+}
 export function sky(scene, low) {
   scene.background = new T.Color(0xc1e2f5);
   scene.fog = new T.FogExp2(0xd1e6f2, 0.00355);
@@ -225,7 +248,9 @@ export function sky(scene, low) {
       depthWrite: false,
       vertexShader:
         'varying vec3 v; void main(){v=position;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}',
+      uniforms:{dusk:{value:0}},
       fragmentShader: `varying vec3 v;
+ uniform float dusk;
  float hash(vec2 p){return fract(sin(dot(p,vec2(41.3,289.1)))*43758.545);}
  float noise(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);return mix(mix(hash(i),hash(i+vec2(1,0)),f.x),mix(hash(i+vec2(0,1)),hash(i+1.),f.x),f.y);}
  void main(){vec3 d=normalize(v); float a=clamp(d.y,0.,1.);
@@ -233,6 +258,16 @@ export function sky(scene, low) {
  vec2 p=d.xz/(a+.04)*1.8;float f=0.,t=.55;
  for(int j=0;j<5;j++){f+=t*noise(p);p=p*2.08+3.75;t*=.51;}
  c=mix(c,vec3(1.,.99,.97),smoothstep(.55,.78,f)*smoothstep(.01,.18,a)*.91);
+ if (dusk > 0.) {
+   vec3 evening = mix(vec3(.066,.115,.225),vec3(.004,.011,.041),smoothstep(0.,.65,a));
+   vec2 cells = (d.xz / (1. + a)) * 155.;
+   vec2 fleck = fract(cells) - .5;
+   float star = step(.986,hash(floor(cells))) * (1.-smoothstep(.02,.145,length(fleck)));
+   float moon = length(d-normalize(vec3(.23,.32,.98)));
+   evening += vec3(.85,.91,1.) * (star * smoothstep(.06,.4,a) + 1.-smoothstep(.032,.035,moon) + .18*exp(-moon*12.));
+   evening += vec3(.034,.045,.068)*smoothstep(.58,.77,f)*smoothstep(.02,.15,a);
+   c = mix(c, evening, dusk);
+ }
  gl_FragColor=vec4(c,1.);
  #include <colorspace_fragment>
  }`,
@@ -241,7 +276,8 @@ export function sky(scene, low) {
   // The survey camera can rise above the sky sphere: draw it before distant terrain.
   dome.renderOrder = -100;
   scene.add(dome);
-  scene.add(new T.HemisphereLight(0xe5f1ff, 0xf2dec4, 1.65));
+  const fill = new T.HemisphereLight(0xe5f1ff, 0xf2dec4, 1.65);
+  scene.add(fill);
   const sun = new T.DirectionalLight(0xfff0cd, 2.04);
   sun.castShadow = !isIOS;
   sun.shadow.mapSize.setScalar(low ? 1024 : 2048);
@@ -249,7 +285,21 @@ export function sky(scene, low) {
   sun.shadow.normalBias = 0.045;
   sun.shadow.bias = -0.00022;
   scene.add(sun, sun.target);
-  return (pos) => {
+  let lamps, lastNight;
+  return (pos, night = false) => {
+    if (night !== lastNight) {
+      lastNight = night;
+      dome.material.uniforms.dusk.value = Number(night);
+      scene.background.setHex(night ? 0x28385b : 0xc1e2f5);
+      scene.fog.color.setHex(night ? 0x344963 : 0xd1e6f2);
+      fill.color.setHex(night ? 0xa3c4fb : 0xe5f1ff);
+      fill.groundColor.setHex(night ? 0xc8b8b1 : 0xf2dec4);
+      fill.intensity = night ? 1.06 : 1.65;
+      sun.color.setHex(night ? 0xc1d8ff : 0xfff0cd);
+      sun.intensity = night ? .72 : 2.04;
+      if (night && !lamps) lamps = litStreets(scene);
+      if (lamps) lamps.visible = night;
+    }
     dome.position.copy(pos);
     let x = Math.round(pos.x / 3) * 3,
       z = Math.round(pos.z / 3) * 3;

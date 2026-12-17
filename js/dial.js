@@ -29,11 +29,11 @@ export function gauge(v, speed, t) {
     battery = ev || v.electricCar,
     low = battery && v.energy < 20,
     charging = battery && v.charging,
-    ticks = v.electricCar ? 50 : 40;
+    ticks = Math.max(v.electricCar ? 50 : 40, 10 * Math.ceil((v.max || 0) * 3.6 / 20));
   const key = [
     v.name, v.passenger,
     km.toFixed(1),
-    Math.floor(v.energy),
+    Math.floor(v.energy), ticks,
     charging,
     charging && v.energy < 100 ? Math.floor(t * 30) : 0,
     speed < 0,

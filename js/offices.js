@@ -42,14 +42,15 @@ export function addOffices(w,q,g) {
       piece(0xded9cf,u+4.65*s,1.9,v-5.2,6.5,3.8,.15);
     }
     piece(0xded9cf,u,1.9,v+5.2,16,3.8,.15);
-    sign(g,label,u,2.83,v-5.31,4.34,.63,'#fff4cf','#305e63');
-    sign(g,label+' · 模拟办公区',u,2.21,v+5.06,5.8,.66);
+    const caption=admin&&label==='会议室'?'第一会议室':label;
+    sign(g,caption+(caption!==label?' · 示意':''),u,2.83,v-5.31,4.34,.63,'#fff4cf','#305e63');
+    sign(g,caption+(admin?' · 办公与会议 / 布局待核':' · 模拟办公区'),u,2.21,v+5.06,5.8,.66);
     if(label==='会议室') {
       piece(wood,u,.76,v+.85,7.62,.13,2);
       for (let j=-2;j<3;j++) for(const s of [-1,1])
         box(g,trim,u+j*1.41,.48,v+.85+s*1.55,.6,.9,.56);
     } else desk(u,v+.6);
-    const room=point(u,v-1.37,label+' · '+(admin?'来访交流':'办理业务'),'office',{label});
+    const room=point(u,v-1.37,caption+' · '+(admin?'来访交流':'办理业务'),'office',{label:caption});
     q.rooms.push(room);
   }
   if(!admin) w.routes.push({...q.reception,name:n+' · 办公大厅'});

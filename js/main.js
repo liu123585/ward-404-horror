@@ -11,11 +11,12 @@ import { Campus } from './world.js';
 import { cast, walkers } from './people.js';
 import { campusLife, dressingRoom } from './campus-life.js';
 import { missions } from './missions.js';
+import { campusProgress } from './campus-progress.js';
 import { services } from './services.js';
 import * as sound from './sound.js';
 import { activity } from './play.js';
 import { inspection } from './inspection.js';
-let game, wardrobe, staff, tasks, flight;
+let game,wardrobe,staff,tasks,flight,progress;
 import { guide } from './guide.js';
 const $ = (id) => document.getElementById(id),
   app = $('app'),
@@ -189,6 +190,24 @@ function option(s, fn, parent = $('options')) {
   b.textContent = s;
   b.onclick = fn;
   parent.append(b);
+  return b;
+}
+function showChallenges(){
+  openPanel('progress','任务一览 · '+progress.state.finished.size+'/12');
+  const nav=document.createElement('nav');nav.className='progress-nav';$('options').append(nav);
+  option('打卡册',()=>progress.show('book'),nav);
+  option('三园成绩',()=>progress.show('times'),nav);
+  option('继续漫游',play,nav);
+  const grid=document.createElement('section');grid.className='progress-entries';$('options').append(grid);
+  for(const q of tasks.starts) {
+    const done=(tasks.completed&(1<<(q.index-1)))!==0;
+    option((done?'✓　':'○　')+String(q.index).padStart(2,'0')+'　'+q.name,()=>jump(q),grid);
+  }
+}
+function saveBalance(delta=0){
+  cash=Math.min(999999,Math.max(0,cash+delta));
+  $('cash').textContent='¥ '+cash;
+  try {localStorage.setItem('kaiyuan.balance.v1',String(cash));}catch{}
 }
 function pause() {
   if (mode !== 'play') return;
@@ -205,7 +224,9 @@ function pause() {
   $('options').append(links);
   const link = (label, fn) => option(label, fn, links);
   link('继续漫游', play);
-  link('校园地图', showMap);
+  link('校园地图',showMap);
+  link('打卡册 / 成就 / 成绩',()=>progress.show());
+  link('12 关任务',showChallenges);
   link('回到北门', () => jump(spots[0]));
   link('回到首页', () => {
     flight.stop();
@@ -392,6 +413,8 @@ function interact() {
     latest = 0;
     return;
   }
+  const record=progress.near();
+  if(record) {progress.collect(record);sound.bell();latest=0;return;}
   const service = facilities.nearby();
   if (service) { service.enter(); latest = 0; return; }
   if (near?.facility || near?.actor?.owner?.reaction) return;
@@ -424,7 +447,7 @@ function interact() {
   if (near.shop) {
     if (cash < near.price) return notify('余额不足');
     sound.bell();
-    cash -= near.price;
+    saveBalance(-near.price);
     notify(near.price ? '已购买' + near.shop + '　−¥' + near.price : '快递已取出，记得带回宿舍！');
   } else {
     sound.bell();
@@ -438,8 +461,28 @@ function interact() {
   $('count').textContent = '印记 ' + count + '/4';
   near = null;
 }
-let photoURL;
-function snap(portrait = false, guest = null) {
+// The real-time clock never changes when previewing either lighting preset.
+let lightOverride = null, night = false, nightSeen = false, nextLighting = 0;
+function lighting() {
+  const h = new Date().getHours();
+  night = lightOverride ?? (h < 6 || h >= 19);
+  const label = (night ? '夜景' : '白昼') + (lightOverride == null ? ' · 随本机时间' : ' · 手动');
+  $('wallClock').title = label + '，按 N 或点时间切换';
+  $('wallClock').dataset.light = night ? 'night' : 'day';
+  $('wallClock').setAttribute('aria-label', label + '，切换日夜');
+}
+function nextLight() {
+  if (mode !== 'play') return;
+  const h = new Date().getHours(), automatic = h < 6 || h >= 19;
+  lightOverride = !night === automatic ? null : !night;
+  lighting();
+  sun(camera.position, night);
+  notify((night ? '夜景' : '白昼') + (lightOverride == null ? ' · 跟随本机时间' : ' · 再按 N 或点时间恢复'), 2);
+}
+$('wallClock').style.cssText = 'pointer-events:auto;cursor:pointer;touch-action:manipulation';
+$('wallClock').onclick = nextLight;
+let photoURL, shotNumber = 0;
+function snap(portrait = true, guest = null) {
   const oldSize = renderer.getSize(new T.Vector2()),
     old = camera.aspect;
   const c = document.createElement('canvas'),
@@ -465,25 +508,42 @@ function snap(portrait = false, guest = null) {
     camera.updateProjectionMatrix();
     renderer.render(scene, camera);
     p.drawImage(canvas, 0, 0);
-    p.fillStyle = '#10272de8';
-    p.fillRect(0, h - 106, w, 106);
-    p.fillStyle = '#f8df93';
-    p.font = 'bold 34px Microsoft YaHei';
-    p.fillText('开元风云  /  ' + $('location').textContent, 40, h - 41);
-    p.font = '26px Microsoft YaHei';
-    p.textAlign = 'right';
+    const now = new Date(), stamp = now.getFullYear() + '.' +
+      String(now.getMonth()+1).padStart(2,'0') + '.' + String(now.getDate()).padStart(2,'0') +
+      '   ' + now.toTimeString().slice(0,5);
+    const place = ($('location').textContent || '开元校区').trim();
+    const fade = p.createLinearGradient(0, h-300, 0, h);
+    fade.addColorStop(0, 'rgba(4,18,32,0)');
+    fade.addColorStop(1, 'rgba(4,18,32,.9)');
+    p.fillStyle = fade;
+    p.fillRect(0, h-300, w, 300);
+    p.fillStyle = '#ffd47a';
+    p.fillRect(55, h-165, 6, 109);
+    p.font = '700 46px "Microsoft YaHei",sans-serif';
     p.fillStyle = 'white';
-    p.fillText('中国·洛阳·开元大道263号', w - 40, h - 43);
-    openPanel('photo', '校园留影');
-    option(portrait ? '切换横图' : '切换竖图', () => snap(!portrait, guest));
-    if (photoURL) URL.revokeObjectURL(photoURL);
+    p.fillText(place, 86, h-120, w-453);
+    p.font = '600 26px "Microsoft YaHei",sans-serif';
+    p.fillText('中国·洛阳·开元大道263号', 86, h-61, w-435);
+    p.fillStyle = '#ffdf9e';
+    p.textAlign = 'right';
+    p.font = '700 34px "Microsoft YaHei",sans-serif';
+    p.fillText('开元风云  /  ' + (night ? '夜游' : '日游'), w-54, h-120);
+    p.fillStyle = '#fff';
+    p.font = '25px system-ui,sans-serif';
+    p.fillText(stamp, w-54, h-61);
+    const id = ++shotNumber;
+    openPanel('photo', portrait ? '校园留影 · 9:16' : '校园留影 · 16:9');
+    option(portrait ? '切换横图 16:9' : '切换竖图 9:16', () => snap(!portrait, guest));
     $('save').hidden = true;
     c.toBlob((b) => {
-      if (!b) return;
+      if (id !== shotNumber || mode !== 'photo') return;
+      if (!b) { $('heading').textContent = '照片生成失败，请重新拍摄'; return; }
+      if (photoURL) URL.revokeObjectURL(photoURL);
       photoURL = URL.createObjectURL(b);
       $('save').href = $('photo').src = photoURL;
+      $('save').download = '开元风云-' + stamp.replace(/[ .:]+/g, '-') + (portrait ? '-9x16.png' : '-16x9.png');
       $('save').hidden = false;
-      if (!mobile && !portrait && !guest) $('save').click();
+      if (typeof progress !== 'undefined') progress?.note('photo');
     }, 'image/png');
   } finally {
     if (guest) {
@@ -544,6 +604,8 @@ function action(k) {
     return;
   }
   if (mode !== 'play') return;
+  if(k==='KeyN')return nextLight();
+  if(k==='KeyJ')return progress.show();
   if(P.escalator) return;
   if(P.seat) {
     if(k==='KeyF'||k==='Space') facilities.stand();
@@ -727,7 +789,7 @@ function move(dt, draw = true) {
   } else {
     // No stamina timer or cap: Shift works for the full duration of a run.
     const heading = orbit?.view ?? view;
-    const speed = (P.swim ? (fast ? 3.9 : 2.2) : fast ? 6.6 : 3.3) / Math.max(1, Math.hypot(forward, turn));
+    const speed = (P.swim ? (fast ? 3.9 : 2.2) : fast ? 8.6 : 3.3) / Math.max(1, Math.hypot(forward, turn));
     const rate = P.swim ? 6 : P.air ? 6 : forward || turn ? 13 : 17;
     P.vx = T.MathUtils.damp(P.vx || 0, (Math.sin(heading) * forward - Math.cos(heading) * turn) * speed, rate, dt);
     P.vz = T.MathUtils.damp(P.vz || 0, (Math.cos(heading) * forward + Math.sin(heading) * turn) * speed, rate, dt);
@@ -890,6 +952,10 @@ function ui(castNow) {
   const start = tasks.nearby();
   if (start) $('prompt').textContent = (mobile ? '' : '[E] ') +
     (start.index === 4 ? '向校长接取 · ' : '接取 · ') + start.name;
+  else if(progress.near()) {
+    const q=progress.near();
+    $('prompt').textContent=(mobile?'':'[E] ')+(q.checkpoint?'打卡 · ':'看看 · ')+q.name;
+  }
   else if (near?.role === 'president' && !P.ride && near.actor.owner.photoUntil > time)
     $('prompt').textContent = (mobile ? '' : '[E] ') + '与校长合影';
   $('location').textContent = world.below(P) ? '乾园地下商业街 B1' : [...spots].sort((a,b)=>distance(a)-distance(b))[0].name;
@@ -908,9 +974,9 @@ function ui(castNow) {
   }
   $('toast').hidden = time >= until;
   $('tips').textContent = P.ride
-    ? (traffic.active?.kind === 'cycle' ? 'WASD　骑行　　最高 35 km/h' : 'WASD　驾驶　　Shift　加速') +
+    ? (traffic.active?.kind==='cycle'?'WASD　骑行　　最高 '+Math.round((traffic.active.max||42/3.6)*3.6)+' km/h':'WASD　驾驶　　Shift　加速') +
       '　　空格　刹车　　F　下车　 H 鸣笛　　V　拍照　　M　地图'
-    : 'WASD 移动　Shift 长跑　空格 跳跃　左键 连招　K / 右键 踢　Alt 环视　E 互动　V 拍照　M 地图';
+    : 'WASD 移动　Shift 长跑　空格 跳跃　左键 连招　K / 右键 踢　Alt 环视　E 互动　V 拍照　M 地图　J 打卡册　N 昼夜';
   if (!P.ride && !mobile) $('tips').textContent += '　Esc 换装 / 暂停';
   if(P.passenger) $('tips').textContent='副驾驶　鼠标环顾　F 下车';
   if(P.seat) $('tips').textContent=P.seat.kind==='monitor'?'游戏内画面　E 切换镜头　F 起身':
@@ -953,7 +1019,8 @@ function frame(now) {
     } else advance(dt);
     world.eye = P.y;
     world.update(mode === 'home' ? 0 : P.x, mode === 'home' ? 0 : P.z, time);
-    sun(camera.position);
+    if (now >= nextLighting) { lighting(); nextLighting = now + 1000; }
+    sun(camera.position, night);
     let castNow = crowd(mode === 'home' ? { x: 0, z: -30 } : P, time, dt);
     if (mode === 'play') castNow = castNow.concat(staff.update(dt, time));
     traffic.update(dt, time, castNow, game.contact);
@@ -965,13 +1032,18 @@ function frame(now) {
     camera.updateMatrixWorld();
     if (mode === 'play') {
       tasks.tick(dt, time);
-      facilities.tick(dt, time);
+      facilities.tick(dt,time);
+      progress.tick(dt,time,traffic);
     }
     if (mode === 'play' && time > latest) {
       ui(castNow);
       latest = time + 0.078;
     }
     renderer.render(scene, camera);
+    if (mode === 'play' && night && !nightSeen && typeof progress !== 'undefined' && progress) {
+      nightSeen = true;
+      progress.note('night');
+    }
     if (dt > 0.04) quality++;
     else quality = Math.max(0, quality - 1);
     if (quality > 40 && ratio > 1) {
@@ -983,17 +1055,17 @@ function frame(now) {
   requestAnimationFrame(frame);
 }
 async function init() {
-  function progress(n, msg) {
+  function loadBar(n,msg) {
     $('phase').textContent = msg;
     $('percent').textContent = n + '%';
     $('bar').style.transform = 'scaleX(' + n / 100 + ')';
   }
   async function stage(n, msg) {
-    progress(n, msg);
+    loadBar(n,msg);
     await new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done)));
   }
   let done = 0;
-  const loaded = () => progress(++done * 5, '正在读取地形与人物资源…');
+  const loaded=()=>loadBar(++done*5, '正在读取地形与人物资源…');
   const resource = async (file, format) => {
     let r = await fetch(asset('./assets/data/' + file));
     if (!r.ok) throw Error(file);
@@ -1038,12 +1110,12 @@ async function init() {
   staff = campusLife(world, P, models, notify);
   facilities = services(world, P, staff, {
     play, notify, jump, openPanel, option, view: () => view, balance: () => cash,
-    visitInvite: () => tasks?.active === 4,
+    visitInvite:()=>tasks?.active===4,
+    note:(k,v)=>progress?.note(k,v),
     face(yaw) {view=yaw; pitch=-.16;},
     pay(cost) {
       if (cost > cash) { notify('余额不足'); return false; }
-      cash -= cost;
-      $('cash').textContent = '¥ ' + cash;
+      saveBalance(-cost);
       return true;
     },
   });
@@ -1053,10 +1125,15 @@ async function init() {
     if(spot && entry) Object.assign(spot,entry);
   }
   spots.push(...staff.places, ...facilities.places);
-  tasks = missions(world, P, models, traffic, hud, notify, (amount) => {
-    cash += amount;
-    $('cash').textContent = '¥ ' + cash;
-  });
+  try{
+    const saved=localStorage.getItem('kaiyuan.balance.v1');
+    if(saved!==null&&Number.isFinite(Number(saved)))cash=Number(saved);
+  }catch{}
+  saveBalance();
+  progress=campusProgress(world,P,{notify,openPanel,option,jump,play,
+    options:$('options'),counter:$('albumCount')});
+  $('albumCount').onclick=()=>progress.show();
+  tasks=missions(world,P,models,traffic,hud,notify,saveBalance,progress);
   wardrobe = dressingRoom(scene, models, renderer);
   self = wardrobe.initial;
 
@@ -1071,10 +1148,10 @@ async function init() {
     sign(m.model, '洛', 0, 0, 0.092, 0.49, 0.52, '#852c20', null, 0, 'KaiTi,serif');
   }
   await stage(93, '正在绘制校园导览图…');
-  drawMap = guide(world, [...spots, ...marks]);
+  drawMap=guide(world,[...spots,...marks,...progress.marks]);
   for (const q of tasks.starts) {
     const b = document.createElement('button');
-    b.textContent = '任务 0' + q.index + ' · ' + q.name;
+    b.textContent='任务 '+String(q.index).padStart(2,'0')+' · '+q.name;
     b.onclick = () => jump(q);
     $('places').append(b);
   }

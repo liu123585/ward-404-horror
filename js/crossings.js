@@ -34,6 +34,7 @@ function taixueGeometry(w) {
   });
   for (const s of [-1,1]) {
     const x=s*center, lane=group(g,x,0,0);
+    const outerRail=s*(width/2-.16), innerRail=-s*(width/2-.18);
     lane.name=s<0?'太学桥 · 西幅':'太学桥 · 东幅';
     const top=new T.PlaneGeometry(width,end-start,1,(end-start)/dz);
     top.rotateX(-Math.PI/2); top.translate(0,0,(start+end)/2);
@@ -47,22 +48,26 @@ function taixueGeometry(w) {
       // The supporting shell stays entirely within this lane.
       box(lane,0x938e82,0,mid-.33,z+dz/2,width-.024,.57,len+.015).rotation.x=slope;
       box(lane,0xddcfba,-s*(width/2-.08),mid+.068,z+dz/2,.145,.14,len+.013).rotation.x=slope;
-      const rail=s*(width/2-.16);
-      for(const a of [.41,1.1])
+      for(const rail of [outerRail,innerRail])for(const a of [.41,1.1])
         box(lane,0xd1c8bb,rail,mid+a,z+dz/2,.18,.14,len+.015).rotation.x=slope;
+      // The game collider follows the elevation of this railing, ending at
+      // the approaches and leaving the water underneath completely navigable.
+      w.block(x+innerRail,z+dz/2,.31,dz,Math.max(h,next)+1.39,Math.min(h,next)-.18);
     }
-    const rail=s*(width/2-.16);
-    for(let z=start;z<=end;z+=2.67){
-      const h=height(z);
-      box(lane,0xe4dacb,rail,h+.65,z,.28,1.30,.31);
-      box(lane,0xeee4d5,rail,h+1.28,z,.36,.12,.36);
+    const postCount=Math.ceil((end-start)/2.67);
+    for(let i=0;i<=postCount;i++){
+      const z=start+i*(end-start)/postCount, h=height(z);
+      for(const rail of [outerRail,innerRail]){
+        box(lane,0xe4dacb,rail,h+.65,z,.28,1.30,.31);
+        box(lane,0xeee4d5,rail,h+1.28,z,.34,.12,.34);
+      }
     }
     for(const z of [248,262,278,292])for(const u of [-3.65,3.65]){
       const ground=w.land(x+u,z)-.32, top=height(z)-.49;
       if(top>ground) box(lane,0x8c857b,u,(top+ground)/2,z,1.22,top-ground,1.8);
     }
-    sign(lane,'太学桥',rail-s*.13,height(268)+.73,268,3.15,.59,'#fff0c6','#867460',-s*Math.PI/2);
-    w.block(x+rail,(start+end)/2,.31,end-start);
+    sign(lane,'太学桥',outerRail-s*.13,height(268)+.73,268,3.15,.59,'#fff0c6','#867460',-s*Math.PI/2);
+    w.block(x+outerRail,(start+end)/2,.31,end-start);
     bake(lane);
   }
   w.chunks.push([g,0,(start+end)/2,520]);
@@ -207,8 +212,8 @@ export function crossings(w) {
     {a:[151,520],b:[187,520],width:5,road:null},
     ...built,
   ];
-  w.deck = (x,z) => {
-    const v = old(x,z);
+  w.deck = (x,z,y) => {
+    const v = old(x,z,y);
     if (v != null) return v;
     for (const b of built) if (b.within(x,z)) return b.profile(b.coords(x,z)[1]);
     return null;

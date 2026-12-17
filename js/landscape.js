@@ -88,13 +88,9 @@ function lamp() {
   return bake(g);
 }
 export function foliage(w, treeSites, lightSites) {
-  const t = tree(),
-    l = lamp(),
-    b = new T.Group();
+  const t = tree(), l = lamp();
   const geo = new T.PlaneGeometry();
   const leaves = canopy();
-  for (let j = 0; j < 3; j++) put(b, geo, leaves, 0, 0.52, 0, 2.7, 1.45).rotation.y = j * 1.05;
-  bake(b);
   const willow = new T.Group();
   cyl(willow, bark, 0, 1.85, 0, 0.28, 4.3, 8);
   for (let i = 0; i < 12; i++) {
@@ -117,7 +113,7 @@ export function foliage(w, treeSites, lightSites) {
   const add = (id, site) => {
     let [x, z] = site,
       k = Math.floor(x / 115) + ':' + Math.floor(z / 115);
-    if (!chunks.has(k)) chunks.set(k, [[], [], [], []]);
+    if (!chunks.has(k)) chunks.set(k, [[], [], []]);
     site[4] = w.land(x, z);
     chunks.get(k)[id].push(site);
   };
@@ -129,24 +125,24 @@ export function foliage(w, treeSites, lightSites) {
         [0, 12],
         [0, -12],
       ].some(([u, v]) => w.lake(x + u, z + v) != null)
-        ? 3
+        ? 2
         : 0,
       [x, z, rnd() * TAU, (Math.abs(x) < 23 && z > 32 ? 1.16 : 0.82) + rnd() * 0.39],
     );
-    if (rnd() < 0.6) add(2, [x, z, rnd() * TAU, 0.7 + rnd() * 0.5]);
   }
   for (const p of lightSites) add(1, p);
+  w.scene.userData.streetLights = lightSites;
   for (const [key, sites] of chunks) {
     const [x, z] = key.split(':').map(Number),
       g = group(w.scene);
     sites.forEach((ls, i) => {
-      if (ls.length) instances(g, [t, l, b, willow][i], ls);
+      if (ls.length) instances(g, [t, l, willow][i], ls);
     });
     let far = group(w.scene),
       low = new T.Group();
     cyl(low, bark, 0, 2.5, 0, 0.26, 5, 4);
     for (let j = 0; j < 2; j++) put(low, geo, leaves, 0, 7.4, 0, 8.5, 7.7).rotation.set(0, j * 1.57, j * 2.3);
-    instances(far, low, [...sites[0], ...sites[3]]);
+    instances(far, low, [...sites[0], ...sites[2]]);
     w.anim.push((u, v) => {
       let d = Math.hypot(u - x * 115 - 57, v - z * 115 - 57);
       g.visible = d < 166;
@@ -171,12 +167,12 @@ export function roads(w) {
     if (!chunks.has(key)) chunks.set(key, group(w.scene));
     return chunks.get(key);
   };
-  const canPlant = (x, z) => {
+  const canPlant = (x, z, avenue = false) => {
     const garden=w.garden;
     if((garden&&Math.abs(x-garden.x)<garden.a&&Math.abs(z-garden.z)<garden.b) ||
       w.chargeBays?.some(p=>Math.abs(x-p.x)<5&&Math.abs(z-p.z)<13)) return false;
     if (
-      (Math.abs(x) < 21 && z < 310) ||
+      (!avenue && Math.abs(x) < 21 && z < 310) ||
       (z < 17 && Math.abs(x) < 68) ||
       (z < 209 && z > 10 && x > -224 && x < -47) ||
       w.fields.some(q=>Math.abs(x-q.x)<q.a+1 && Math.abs(z-q.z)<q.b+2) ||
@@ -202,6 +198,26 @@ export function roads(w) {
     taken.add(key);
     return true;
   };
+  // Only street verges receive new tree instances. Preserve garden beds and
+  // other deliberate scene plants; remove the random meadow/bank rows.
+  const treesNear = new Map(), gap = 10.5;
+  function streetTree(x,z) {
+    if (!w.onRoad(x,z,4.5) || w.buildings.some(({rect}) => rect &&
+      x>rect[0]-6 && x<rect[2]+6 && z>rect[1]-6 && z<rect[3]+6)) return;
+    const i=Math.floor(x/gap),j=Math.floor(z/gap),key=(a,b)=>a+':'+b;
+    for(let u=i-1;u<=i+1;u++)for(let v=j-1;v<=j+1;v++)
+      if(treesNear.get(key(u,v))?.some(([a,b])=>Math.hypot(a-x,b-z)<gap)) return;
+    const k=key(i,j);
+    if(!treesNear.has(k)) treesNear.set(k,[]);
+    treesNear.get(k).push([x,z]);
+    trees.push([x,z]);
+    const y=w.land(x,z);
+    w.block(x,z,.46,.46,y+8,y-.25);
+  }
+  for(const s of [-1,1])for(let z=39;z<230;z+=23){
+    const x=s*19.25;
+    if(canPlant(x,z,true)) streetTree(x,z);
+  }
   for (const r of w.roads) {
     if (r.guideOnly) continue;
     let next = 3,
@@ -254,10 +270,7 @@ export function roads(w) {
             continue;
           if (canPlant(tx, tz)) {
             if (dist % 4 === 0) lights.push([tx, tz, angle + (s > 0 ? Math.PI : 0)]);
-            else {
-              trees.push([tx, tz]);
-              w.block(tx, tz, 0.46, 0.46);
-            }
+            else if (dist % 2 === 1) streetTree(tx,tz);
           }
         }
       }
@@ -269,8 +282,6 @@ export function roads(w) {
   for (const s of [-1, 1]) {
     tile(g, asphalt, s * 12.4, 0.04, 23.4, 10, 16.2, 4);
     for (let i = 0; i < 12; i++) stripes.push([s * (8.1 + i * 0.75), 18, 0]);
-    for (let i = 0; i < 11; i++) trees.push([s * (28 + i * 4.7), 6 + rnd() * 3]);
-    for (let i = 0; i < 18; i++) trees.push([s * (54 + rnd() * 6), -48 + rnd() * 40]);
   }
   const bed = 0x538337;
   for (let j = 0; j < 7; j++) {
@@ -300,38 +311,10 @@ export function roads(w) {
     for (let j = 0; j < 23; j++) {
       let z = 35 + 8.35 * j;
       if (j % 4 === 0) lights.push([s * 18.6, z, s > 0 ? Math.PI : 0]);
-      else {
-        trees.push([s * 19.25, z]);
-        w.block(s * 19.25, z, 0.5, 0.5);
-      }
     }
     for (let j = 0; j < 7; j++) lights.push([s * 6.4, 39 + j * 29, s > 0 ? 0 : Math.PI]);
-    for (let i = 0; i < 3; i++) trees.push([s * (25 + i * 8), -21]);
-    for (let i = 0; i < 50; i++) {
-      const x = s * (28 + rnd() * 8),
-        z = 19 + i * 9;
-      if (canPlant(x, z) && !w.onRoad(x, z, 2)) trees.push([x, z]);
-    }
   }
   w.streetTrees=trees.length;
-  for (let i = 0; i < 160; i++) {
-    const x = rnd() * 1580 - 790,
-      z = rnd() * 1410 + 58;
-    if (
-      Math.abs(x) < 28 ||
-      w.buildings.some((b) => b.estimated && Math.abs(x - b.c[0]) < 48 && Math.abs(z - b.c[1]) < 38) ||
-      w.onRoad(x, z, 3) ||
-      (Math.abs(x) < 80 && Math.abs(z - w.dingZ) < 82)
-    )
-      continue;
-    if (canPlant(x, z)) trees.push([x, z]);
-  }
-  for (let water of w.waters)
-    for (let [x, z] of water.pts.filter((_,i)=>i%4===0)) {
-      let a = x + rnd() * 13 - 6,
-        b = z + rnd() * 13 - 6;
-      if (!w.onRoad(a, b, 2) && canPlant(a, b)) trees.push([a, b]);
-    }
   for (const [key, g] of chunks) {
     const [x, z] = key.split(':').map(Number);
     bake(g);
