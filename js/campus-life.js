@@ -128,6 +128,10 @@ export function campusLife(w, P, models, notify) {
         place(i === 1 ? 'professor' : 'teacher', n, x + u, z + 3.85, y + i * 4);
     } else if (/园\d/.test(n)) {
       place('warden', n, x - 5, front + 0.77, y);
+    } else if (q.counters) {
+      for (const c of q.counters) place('cook', n, c.x, c.z, c.y);
+      const first = q.counters[0].point;
+      places.push({ name: n + ' · 打饭窗口', x: first.x, y: first.y, z: first.z });
     } else if (n.endsWith('餐厅')) {
       place('cook', n, x, front + 18.85, y);
       places.push({ name: n + ' · 打饭窗口', x, z: front + 16.2 });
@@ -152,6 +156,7 @@ export function campusLife(w, P, models, notify) {
     places.push({ name: site + ' · 医护', x, z: z - 2.4 });
   }
   for (const s of w.stops) {
+    if (s.service || s.directory) continue;
     const isTea = /蜜雪冰城|美子[的の]茶|奶茶|茶百道|1点点|古茗|茶饮/.test(s.name);
     if (!isTea && s.poi?.zone !== 'street') continue;
     const yaw = s.yaw ?? Math.PI;

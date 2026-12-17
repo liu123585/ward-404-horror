@@ -7,6 +7,7 @@ import { Campus } from './world.js';
 import { cast, walkers } from './people.js';
 import { campusLife, dressingRoom } from './campus-life.js';
 import { missions } from './missions.js';
+import { services } from './services.js';
 import * as sound from './sound.js';
 import { activity } from './play.js';
 import { inspection } from './inspection.js';
@@ -39,6 +40,7 @@ const sun = sky(scene, mobile),
   P = { y: 0, vy: 0, x: -8.5, z: -49, yaw: 0, speed: 0, ride: false },
   keys = new Set();
 let world,
+  facilities,
   self,
   traffic,
   crowd,
@@ -195,8 +197,9 @@ function jump(s) {
   flight.stop();
   if (tasks.timed) tasks.cancel();
   near = null;
-  const [x, z] = safe(s.x, s.z);
-  P.y = s.poi?.zone === 'underground' ? world.marketY - 4.32 : world.bridgeHeight(x, z);
+  const y = s.poi?.zone === 'underground' ? world.marketY - 4.32 : s.y;
+  const [x, z] = safe(s.x, s.z, 0.7, y);
+  P.y = y ?? world.bridgeHeight(x, z);
   P.vx = P.vz = P.windup = P.vy = 0;
   P.swimBlend = 0;
   P.climb = null;
@@ -212,12 +215,12 @@ function jump(s) {
   $('toast').hidden = true;
   until = 0;
 }
-function safe(x, z, r = 0.7) {
+function safe(x, z, r = 0.7, y) {
   for (let i = 0; i < 48; i++)
     for (let k = 0; k < 12; k++) {
       let a = x + i * Math.cos(k * 0.524),
         b = z + i * Math.sin(k * 0.524);
-      if (!world.solid(a, b, r) && (!world.lake(a, b) || world.deck(a, b) != null)) return [a, b];
+      if (!world.solid(a, b, r, false, y) && (!world.lake(a, b) || world.deck(a, b) != null)) return [a, b];
     }
   return [P.x, P.z];
 }
@@ -245,17 +248,44 @@ function shopDirectory() {
       b.textContent = p.name;
       const caption = document.createElement('small');
       caption.textContent =
-        zone + ' · ' + (p.source === 'OSM' ? '原地图点位' : p.hours || '高德未提供营业时间');
+        (stop.directory ? '位置待核实 · 前往导览栏' : zone) + ' · ' + (p.source === 'OSM' ? '原地图点位' : p.hours || '高德未提供营业时间');
       b.append(caption);
       b.title = p.address || zone;
       b.onfocus = b.onmouseenter = () => drawMap($('atlas'), P, true, p);
       b.onclick = () => jump(stop);
       return {
         b,
-        match: normalize([zone, p.name, stop.name, p.address].join(' ')),
+        match: normalize([zone, p.name, stop.name, p.address, stop.service?.name,
+          ...(stop.service?.store?.dishes || [])].join(' ')),
         title: normalize(p.name),
       };
     });
+  // Supplement the AMap index with campus-source windows and floor facilities.
+  // Never pretend a dish or a simulated counter is a registered business.
+  for (const s of world.services) {
+    if (!s.floor || !['food', 'return', 'flush', 'wash', 'directory', 'drink', 'lift'].includes(s.kind)) continue;
+    if (world.stops.some(stop => stop.service === s)) continue;
+    const tag = s.site + ' ' + s.floor + 'F';
+    const label = s.kind === 'flush' ? s.name.slice(0, 4) + ' · 入口' : s.name.replace(' · 选餐', '');
+    const b = document.createElement('button');
+    b.className = 'shopResult';
+    b.textContent = label;
+    const caption = document.createElement('small');
+    caption.textContent = tag + (s.store?.category ? ' · 游戏菜品区' : '');
+    b.append(caption);
+    const target = s.kind === 'flush' ? { x: s.x, z: s.z + 6.7, y: s.y, yaw: Math.PI } : s;
+    b.onclick = () => jump(target);
+    const terms = [tag, label, s.kind === 'flush' ? '厕所' : '', s.kind === 'drink' ? '饮水机' : '', ...(s.store?.dishes || [])];
+    shops.push({ b, match: normalize(terms.join(' ')), title: normalize(label) });
+  }
+  for (const { n, point } of world.coverage) {
+    if (point?.kind !== 'stamp') continue;
+    const b = document.createElement('button');
+    b.className = 'shopResult';
+    b.textContent = n + ' · 外部记录';
+    b.onclick = () => jump(point);
+    shops.push({ b, match: normalize(b.textContent), title: normalize(n) });
+  }
   field.oninput = () => {
     const key = normalize(field.value);
     const list = defaults.filter((b) => normalize(b.textContent).includes(key));
@@ -309,7 +339,9 @@ function interact() {
     latest = 0;
     return;
   }
-  if (near?.actor?.owner?.reaction) return;
+  const service = facilities.nearby();
+  if (service) { service.enter(); latest = 0; return; }
+  if (near?.facility || near?.actor?.owner?.reaction) return;
   if (!near) {
     notify('走近同学、店铺或金色光柱再互动');
     return;
@@ -702,7 +734,7 @@ function follow(ground, blend, v) {
   const room = world.zones.find((q) => Math.abs(P.x - q.x) < q.a && Math.abs(P.z - q.z) < q.b);
   if (room) {
     const height = room.n.includes('会议') ? 8 : room.n === '图书馆' ? world.lift.step : 4;
-    const base = room.n.startsWith('公教') || room.n === '图书馆' ? ground : room.y;
+    const base = room.floorAt || room.n.startsWith('公教') || room.n === '图书馆' ? ground : room.y;
     camera.position.y = Math.min(camera.position.y, base + height - 0.45);
   } else if (world.below(P)) camera.position.y = Math.min(camera.position.y, world.marketY - 0.48);
   else if (inGarage) camera.position.y = Math.min(camera.position.y, ground + 3.23);
@@ -721,7 +753,7 @@ function ui(castNow) {
       .map((a) => ({ ...a.owner, actor: a, x: a.root.position.x, z: a.root.position.z })),
   ]) {
     if (
-      q.done ||
+      q.service || q.directory || q.done ||
       (q.actor && Math.abs(q.actor.root.position.y - P.y) > 2) ||
       (!q.actor && Math.abs((q.y ?? world.bridgeHeight(q.x, q.z)) - P.y) > 2)
     )
@@ -732,7 +764,9 @@ function ui(castNow) {
       candidate = q;
     }
   }
-  near = candidate;
+  near = facilities.nearby();
+  if (near) near.facility = true;
+  else near = candidate;
   $('prompt').textContent = near
     ? (mobile ? '' : '[E] ') +
       (near.shop
@@ -822,6 +856,7 @@ function frame(now) {
     camera.updateMatrixWorld();
     if (mode === 'play') {
       tasks.tick(dt, time);
+      facilities.tick(dt, time);
     }
     if (mode === 'play' && time > latest) {
       ui(castNow);
@@ -892,7 +927,20 @@ async function init() {
     ...world.routes.filter((q) => !spots.some((s) => s.name === q.name)),
   );
   staff = campusLife(world, P, models, notify);
-  spots.push(...staff.places);
+  facilities = services(world, P, staff, {
+    play, notify, jump, openPanel, option, view: () => view, balance: () => cash,
+    pay(cost) {
+      if (cost > cash) { notify('余额不足'); return false; }
+      cash -= cost;
+      $('cash').textContent = '¥ ' + cash;
+      return true;
+    },
+  });
+  for (const hall of world.zones.filter(q => q.counters)) {
+    const spot = spots.find(s => s.name === hall.n);
+    if (spot) Object.assign(spot, { x: hall.x, z: hall.z - hall.b - 4 });
+  }
+  spots.push(...staff.places, ...facilities.places);
   tasks = missions(world, P, models, traffic, hud, notify, (amount) => {
     cash += amount;
     $('cash').textContent = '¥ ' + cash;

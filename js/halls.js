@@ -1,6 +1,7 @@
 import { T, box, cyl, group, sign, bake, clamp, canvas, put, tile, surface } from './kit.js';
 import { bell } from './sound.js';
 import { librarySpec } from './landmarks.js';
+import { dining } from './dining.js';
 const stone = 0xe1dbc9,
   iron = 0x35485c,
   wood = 0xbc8651,
@@ -232,7 +233,7 @@ function entrance(w, g, x, z, n, dorm = false) {
     box(g, stone, x + s * 5, 1.4, z + 2, 3, 2.8, 0.23);
     sign(
       g,
-      s === 1 ? '校园公告栏' : dorm ? '宿管值班室' : '楼梯 ↑    电梯 →',
+      s === 1 ? '校园公告栏' : dorm ? '宿管值班室' : n.endsWith('餐厅') ? '楼梯 →  /  就餐 ↑' : '楼梯 ↑    电梯 →',
       x + s * 5,
       2.33,
       z + 1.86,
@@ -256,6 +257,7 @@ function entrance(w, g, x, z, n, dorm = false) {
   }
 }
 export function buildHall(w, b) {
+  if (dining(w, b, entrance)) return;
   const [l, f, r, d] = b.rect,
     x = (l + r) / 2,
     z = (f + d) / 2,
@@ -596,6 +598,7 @@ export function floor(w, p, x, z) {
   if (w.entry(x, z)) return w.marketY - 0.18 * Math.min(24, Math.floor((x - 490) * 2) + 1);
   if (w.below(p) && w.arcade(x, z)) return w.marketY - 4.32;
   const q = w.zones.find((q) => Math.abs(x - q.x) < q.a && Math.abs(z - q.z) < q.b);
+  if (q?.floorAt) return q.floorAt(p, x, z);
   if (q?.n === '图书馆') {
     let L = w.lift;
     if (L.inside({ x, z })) return L.y;

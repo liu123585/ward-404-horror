@@ -273,7 +273,19 @@ export function person(parent, model, height = 1.76, look = model.userData.stude
           );
         }
       }
-      if (carry && s < 0 && !down && !(act.recover > now)) {
+      if (!ride && !b && !act.swim && !act.punch && !act.air && !act.climb &&
+          (act.mealPose || act.hoopPose || act.racketPose)) {
+        const offset = body.position.y - bindY;
+        if (act.hoopPose?.release > 0) {
+          l.reach(l.arm, l.elbow, 0.13 * s, 1.44 + 0.37 * act.hoopPose.release, 0.42, offset);
+        } else if (s > 0 && act.hoopPose?.bounce != null) {
+          l.reach(l.arm, l.elbow, 0.39, 0.8 + 0.3 * act.hoopPose.bounce, 0.06, offset);
+        } else if (s > 0 && act.racketPose) {
+          l.reach(l.arm, l.elbow, 0.43, 1.02, 0.23, offset);
+        } else if (act.mealPose) {
+          l.reach(l.arm, l.elbow, s * 0.26, 0.965, 0.43, offset);
+        }
+      } else if (carry && s < 0 && !down && !(act.recover > now)) {
         const book = look.prop === 'book';
         l.reach(l.arm, l.elbow, book ? -.075 : -.215, book ? 1.18 : 1.12 + .035 * Math.sin(beat),
           book ? .18 : .245, body.position.y - bindY);

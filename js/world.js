@@ -1,4 +1,5 @@
 import { terrain } from './terrain.js';
+import { courts } from './courts.js';
 import { buildHall, vertical, linkGap } from './halls.js';
 import { district } from './district.js';
 import { T, box, cyl, rod, put, tile, sign, group, bake, canvas, mat, surface, rnd, clamp } from './kit.js';
@@ -107,6 +108,7 @@ export class Campus {
     this.chunks = [];
     this.blocks = [];
     this.stops = [];
+    this.services = [];
     this.jiaMilk = d.pois[3];
     this.pois = pois;
     this.flag = pois.find((p) => p.name.endsWith('-国旗广场'));
@@ -165,6 +167,7 @@ export class Campus {
     plaza(this);
     arch(this);
     this.bridge();
+    courts(this);
     this.shops();
     details(this);
     district(this);
@@ -180,8 +183,8 @@ export class Campus {
           this.cells.get(k).push(b);
         }
   }
-  block(x, z, w, d, top) {
-    this.blocks.push([x - w / 2, z - d / 2, x + w / 2, z + d / 2, null, top]);
+  block(x, z, w, d, top, bottom) {
+    this.blocks.push([x - w / 2, z - d / 2, x + w / 2, z + d / 2, null, top, bottom]);
   }
   onRoad(x, z, r = 0) {
     return this.segments.some(
@@ -220,11 +223,11 @@ export class Campus {
     }
 
     if (x < -1030 || x > 900 || z < -303 || z > 1680) return true;
-    for (const [a, b, c, d, p, top] of this.cells && r <= 1
+    for (const [a, b, c, d, p, top, bottom] of this.cells && r <= 1
       ? this.cells.get(Math.floor(x / 24) + 128 * Math.floor(z / 24)) || []
       : this.blocks)
       if (
-        (top == null || y < top) &&
+        (top == null || y < top) && (bottom == null || y >= bottom) &&
         x + r > a &&
         x - r < c &&
         z + r > b &&

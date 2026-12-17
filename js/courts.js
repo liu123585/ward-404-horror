@@ -1,0 +1,210 @@
+import { T, box, cyl, rod, sign, put, orb, group, bake, canvas } from './kit.js';
+import { stairs } from './venues.js';
+import { bell, tone } from './sound.js';
+
+// Approximate clear pads, north of 菁园餐厅 between the existing roads.
+// The badminton hall is confirmed on 2F; these XY positions are not a survey.
+export const courtPads = [
+  { x: -761, z: 713, a: 10, b: 16.5, n: '菁园附近篮球场' },
+  { x: -737, z: 713, a: 10.5, b: 15, n: '风雨球场' },
+];
+const white = 0xfaf9e9, iron = 0x344957, green = 0x205561;
+const lamp = new T.MeshBasicMaterial({ color: 0xfff7ce });
+const rimZ = 12.425, three = 6.75, upper = 4.6;
+const frame = (g, x, y, z, r, col, tube) =>
+  put(g, new T.TorusGeometry(r, tube, 6, 32), col, x, y, z);
+
+function paint(g, y, basket) {
+  const a = basket ? 7.5 : 3.05, b = basket ? 14 : 6.7;
+  const map = canvas(640, 1152, (c, W, H) => {
+    c.scale(W / (2 * a + 1.2), H / (2 * b + 1.2));
+    c.translate(a + 0.6, b + 0.6);
+    c.fillStyle = basket ? '#367677' : '#257967';
+    c.fillRect(-a - 1, -b - 1, a * 2 + 2, b * 2 + 2);
+    c.strokeStyle = '#fff8df'; c.lineWidth = basket ? 0.087 : 0.053;
+    c.strokeRect(-a, -b, 2 * a, 2 * b);
+    const line = (x, z, u, v) => { c.beginPath(); c.moveTo(x, z); c.lineTo(u, v); c.stroke(); };
+    const circle = (z, r, arc = false) => {
+      c.beginPath(); c.arc(0, z, r, arc ? Math.PI : 0, Math.PI * 2); c.stroke();
+    };
+    line(-a, 0, a, 0);
+    if (basket) circle(0, 1.8);
+    for (let i = 0; i < 2; i++) {
+      c.rotate(Math.PI);
+      if (basket) {
+        c.fillStyle = '#bc6546';
+        c.fillRect(-2.45, 8.2, 4.9, 5.8);
+        c.strokeRect(-2.45, 8.2, 4.9, 5.8);
+        circle(8.2, 1.8, true);
+        circle(rimZ, three, true);
+        for (const s of [-1, 1]) line(s * three, rimZ, s * three, b);
+      } else {
+        line(-a, 1.98, a, 1.98); line(-a, 5.94, a, 5.94);
+        line(2.59, -b, 2.59, b); line(0, 1.98, 0, b);
+      }
+    }
+  });
+  const mesh = put(g, new T.PlaneGeometry(2 * a + 1.2, 2 * b + 1.2),
+    new T.MeshBasicMaterial({ map }), 0, y + 0.043, 0);
+  mesh.rotation.x = -Math.PI / 2;
+}
+
+export function courts(w) {
+  const [court, hall] = courtPads.map(p => ({ ...p, y: w.land(p.x, p.z) }));
+  w.courts = { court, hall };
+  w.zones.push(court, hall);
+  const g = group(w.scene, court.x, court.y, court.z);
+  box(g, 0xa45e44, 0, -0.16, 0, 19.9, 0.36, 33);
+  paint(g, 0, true);
+  for (const s of [-1, 1]) {
+    box(g, green, 0, 1.77, 14.94 * s, 0.36, 3.54, 0.4);
+    w.block(court.x, court.z + s * 14.94, 0.4, 0.4);
+    box(g, iron, 0, 3.42, 13.95 * s, 0.24, 0.18, 2);
+    box(g, white, 0, 3.46, 12.95 * s, 1.82, 1.05, 0.07);
+    box(g, green, 0, 3.47, 12.89 * s, 0.66, 0.49, 0.06);
+    box(g, white, 0, 3.47, 12.84 * s, 0.57, 0.39, 0.06);
+    box(g, 0xe05224, 0, 3.05, 12.77 * s, 0.11, 0.07, 0.31);
+    frame(g, 0, 3.05, rimZ * s, 0.23, 0xe05224, 0.024).rotation.x = Math.PI / 2;
+    for (let j = 0; j < 12; j++) {
+      const a = j * Math.PI / 6;
+      rod(g, white, [0.22 * Math.cos(a), 3.04, rimZ * s + 0.22 * Math.sin(a)],
+        [0.136 * Math.cos(a + 0.59), 2.67, rimZ * s + 0.136 * Math.sin(a + 0.59)], 0.01);
+    }
+    for (const side of [-1, 1]) {
+      cyl(g, iron, 9 * s, 3.4, side * 10, 0.095, 6.8);
+      box(g, lamp, 9 * s, 6.76, side * 10, 1.36, 0.18, 0.82);
+      w.block(court.x + 9 * s, court.z + 10 * side, 0.24, 0.24);
+    }
+  }
+  sign(g, '篮球  /  中圈拿球 · 对准篮筐投篮', 4.9, 1.62, -15.55, 7.1, 0.86);
+  bake(g); w.chunks.push([g, court.x, court.z, 190]);
+  w.routes.push({ name: court.n + ' · 拿球', x: court.x, z: court.z - 0.72 });
+
+  const h = group(w.scene, hall.x, hall.y, hall.z);
+  const { a, b, x, z, y } = hall;
+  stairs(w, hall, 2, upper, -7.15, -10, 10, 3.4);
+  box(h, green, 0, 12.7, 0, a * 2 + 1.5, 0.45, b * 2 + 0.6);
+  for (const s of [-1, 1]) {
+    box(h, 0x568588, s * a, 8.5, 0, 0.18, 7.9, b * 2);
+    box(h, 0x568588, 0, 8.5, s * b, 2 * a, 7.9, 0.18);
+    w.block(s * a + x, z, 0.19, b * 2, y + 12.7, y + upper - 0.52);
+    w.block(x, z + s * b, a * 2, 0.19, y + 12.7, y + upper - 0.52);
+    for (let v = -14; v <= 14; v += 7) {
+      box(h, iron, (a - 0.28) * s, 6.23, v, 0.44, 12.5, 0.42);
+      w.block(x + (a - 0.28) * s, z + v, 0.44, 0.42);
+      box(h, lamp, 3 * s, 11.2, v, 0.38, 0.08, 3.6);
+      box(h, 0xaccad2, 10.27 * s, 9.2, v, 0.1, 3, 5);
+    }
+    cyl(h, iron, s * 3.12, upper + 0.79, 0, 0.044, 1.58);
+  }
+  paint(h, upper, false);
+  box(h, white, 0, upper + 1.55, 0, 6.27, 0.06, 0.062);
+  for (let i = 0; i <= 7; i++) box(h, iron, 0, upper + 0.8 + i * 0.1, 0, 6.22, 0.012, 0.018);
+  for (let i = -31; i <= 31; i++) box(h, iron, i / 10, upper + 1.16, 0, 0.014, 0.74, 0.02);
+  w.block(x, z, 6.3, 0.09, y + upper + 2.3, y + upper - 0.5);
+  sign(h, '风 雨 球 场    /    2F  羽毛球馆', 0, 5.9, -b - 0.13, 15, 1.45);
+  sign(h, '楼梯上二楼 →', 0, 3.75, -b, 5.7, 0.76);
+  sign(h, '羽毛球  /  对准球网挥拍', 0, upper + 3.2, b - 0.15, 8.8, 1.03);
+  bake(h); w.chunks.push([h, x, z, 350]);
+  w.routes.push({ name: '风雨球场 · 楼梯', x: x - 7.15, z: z - 11.6 },
+    { name: '风雨球场 2F · 羽毛球', x, y: y + upper, z: z - 4.3 });
+}
+
+export function sports(w, P, view, notify) {
+  const { court, hall } = w.courts;
+  const ball = group(w.scene), bird = group(w.scene), bat = group(w.scene);
+  orb(ball, 0xe56626, 0, 0, 0, 0.124, 0.124, 0.124);
+  for (const r of [0, 1.57]) frame(ball, 0, 0, 0, 0.123, iron, 0.006).rotation.y = r;
+  frame(ball, 0, 0, 0, 0.123, iron, 0.006).rotation.x = Math.PI / 2;
+  orb(bird, 0xffdc4a, 0, 0, 0, 0.064, 0.07, 0.064);
+  put(bird, new T.CylinderGeometry(0.106, 0.043, 0.17, 9), white, 0, 0.12, 0);
+  cyl(bat, 0xc55e29, 0, 0.27, 0, 0.035, 0.55);
+  frame(bat, 0, 0.76, 0, 0.217, white, 0.023);
+  for (let j = -3; j <= 3; j++) box(bat, 0xbfd4c9, j * 0.05, 0.76, 0, 0.009, 0.33, 0.006);
+  for (const obj of [ball, bird, bat]) { bake(obj); obj.visible = false; }
+  let dribble = false, shot = null, rally = null, score = 0, passes = 0;
+  const inside = (q, top = 0) => !P.ride && !P.flying && !P.swim && Math.abs(P.y - q.y - top) < 1.45 &&
+    Math.abs(P.x - q.x) < q.a && Math.abs(P.z - q.z) < q.b;
+  const heading = () => ({ dx: Math.sin(view()), dz: Math.cos(view()) });
+  function shoot() {
+    if (!dribble) {
+      dribble = true;
+      notify('开始运球 · 视角对准任一篮筐，按 E 投篮');
+      return;
+    }
+    if (shot) return;
+    const { dx, dz } = heading();
+    const z = court.z + (dz >= 0 ? rimZ : -rimZ);
+    const d = Math.hypot(court.x - P.x, z - P.z);
+    const aligned = (court.x - P.x) * dx + (z - P.z) * dz > d * Math.cos(0.072);
+    shot = { t: 0, x: P.x, z: P.z, tx: aligned ? court.x : P.x + d * dx,
+      tz: aligned ? z : P.z + d * dz, rim: z, distance: d };
+    tone(225, 90, 0, 0.18, 0.11);
+  }
+  function swing() {
+    if (rally) return;
+    const { dx, dz } = heading(), reach = 9.6;
+    rally = { t: 0, x: P.x, z: P.z, dx: dx * reach, dz: dz * reach, crossed: false };
+    tone(320, 1240, 0, 0.1, 0.085);
+  }
+  function nearby() {
+    if (inside(court)) {
+      if (dribble) return { name: (shot ? '投篮中' : '对准篮筐投篮') + ' · ' + score + ' 分', enter: shoot };
+      if (Math.hypot(P.x - court.x, P.z - court.z) <= 2.8)
+        return { name: '拿篮球 · ' + score + ' 分', enter: shoot };
+    }
+    if (inside(hall, upper) && Math.abs(P.x - hall.x) < 3.8 && Math.abs(P.z - hall.z) < 7.3)
+      return { name: '羽毛球 · 挥拍过网 ' + passes + ' 次', enter: swing };
+    return null;
+  }
+  function tick(dt, time) {
+    if (!inside(court)) { dribble = false; shot = null; }
+    ball.visible = Math.hypot(P.x - court.x, P.z - court.z) < 62;
+    if (shot) {
+      const s = shot, previous = s.t;
+      s.t += dt / (0.65 + 0.037 * s.distance);
+      const t = s.t;
+      ball.position.set(s.x + (s.tx - s.x) * t, court.y + 1.68 + 1.37 * t + 7 * t * (1 - t), s.z + (s.tz - s.z) * t);
+      if (previous < 1 && t >= 1) {
+        // Evaluate the descending crossing, not whichever render frame came closest.
+        const hit = s.distance > 0.4 && Math.hypot(s.tx - court.x, s.tz - s.rim) <= 0.23 - 0.124;
+        const points = hit ? (s.distance >= three ? 3 : 2) : 0;
+        score += points;
+        notify((hit ? '进球！+' + points : '未进，再试一次') + ' · 累计 ' + score + ' 分');
+        bell(hit);
+      }
+      if (t >= 1.36) shot = null;
+    } else if (dribble) {
+      ball.position.set(P.x + 0.39 * Math.cos(P.yaw), P.y + 0.14 + 0.86 * Math.abs(Math.sin(time * 6)),
+        P.z - 0.39 * Math.sin(P.yaw));
+      ball.rotation.x = time * 4;
+    } else ball.position.set(court.x + 0.77, court.y + 0.17, court.z);
+    const playing = inside(hall, upper) && Math.abs(P.x - hall.x) < 3.8 && Math.abs(P.z - hall.z) < 7.3;
+    P.hoopPose = !dribble ? null : shot ? { release: Math.max(0, 1 - shot.t * 2) } :
+      { bounce: Math.abs(Math.sin(time * 6)) };
+    P.racketPose = playing;
+    bat.visible = playing;
+    bird.visible = playing || !!rally;
+    bat.position.set(P.x + 0.43 * Math.cos(P.yaw) + 0.23 * Math.sin(P.yaw), P.y + 0.96,
+      P.z - 0.43 * Math.sin(P.yaw) + 0.23 * Math.cos(P.yaw));
+    bat.rotation.set(rally ? Math.min(1.63, rally.t * 6) - 0.58 : -0.22, view(), 0, 'YXZ');
+    if (!inside(hall, upper)) rally = null;
+    if (rally) {
+      const s = rally, t = s.t = Math.min(1, s.t + dt / 1.12);
+      const height = u => 1.32 * (1 - u) + 11.6 * u * (1 - u);
+      bird.position.set(s.x + s.dx * t, hall.y + upper + height(t), s.z + s.dz * t);
+      const crossing = (hall.z - s.z) / s.dz;
+      if (!s.crossed && crossing > 0 && crossing <= t && Math.abs(s.x + s.dx * crossing - hall.x) <= 3.05 &&
+          height(crossing) > 1.55) {
+        s.crossed = true;
+        notify('成功过网 · ' + (++passes) + ' 次');
+        bell();
+      }
+      if (t === 1) {
+        if (!s.crossed) notify('未过网 · 退到发球线后，面向球网再试');
+        rally = null;
+      }
+    } else bird.position.set(P.x, P.y + 1.32, P.z);
+  }
+  return { nearby, tick };
+}

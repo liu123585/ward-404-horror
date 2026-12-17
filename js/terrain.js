@@ -1,4 +1,5 @@
 import { T, clamp, put, surface, box, group, bake } from './kit.js';
+import { courtPads } from './courts.js';
 // WGS84 registration from OSM way 953701612. 25 scene units, decimetres.
 export function terrain(w, raw) {
   const grid = new Float32Array(raw.length);
@@ -39,6 +40,7 @@ export function terrain(w, raw) {
       apron.b += 3.5;
     }
   }
+  for (const p of courtPads) add(p.x, p.z, p.a + 1, p.b + 1);
   add(0, 0, 64, 54, 0);
   add(-142, 113, 99, 96, 0);
   add(w.flag.x, w.flag.z, 50, 50, 0);

@@ -42,6 +42,14 @@ export function guide(w, points) {
     7,
   );
   for (let a of w.buildings) poly(a.pts, '#b69079');
+  for (const q of Object.values(w.courts)) {
+    const {x, z, a, b} = q;
+    poly([[x-a, z-b], [x+a, z-b], [x+a, z+b], [x-a, z+b]], q === w.courts.hall ? '#527a8a' : '#bf6a45');
+    if (q === w.courts.court) {
+      poly([[x-a, z], [x+a, z]], '#fff8de', 1.35);
+      poly(circle(x, z, 2.1), '#fff8de', 1.35);
+    }
+  }
   poly(
     [
       [-210, 48],
