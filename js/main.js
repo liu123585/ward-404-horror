@@ -4,10 +4,12 @@ import { fleet } from './fleet.js';
 import { seated } from './vehicles.js';
 import { T, group, sky, clamp, orb, sign, box, bake, isIOS } from './kit.js';
 import { Campus } from './world.js';
-import { person, cast, walkers } from './people.js';
+import { cast, walkers } from './people.js';
+import { campusLife, dressingRoom } from './campus-life.js';
+import { missions } from './missions.js';
 import * as sound from './sound.js';
 import { activity } from './play.js';
-let game;
+let game, wardrobe, staff, tasks;
 import { guide } from './guide.js';
 const $ = (id) => document.getElementById(id),
   app = $('app'),
@@ -66,16 +68,16 @@ let view = 0.138,
 const spots = [
   { name: '开元北门', x: -8.5, z: -49, yaw: 0 },
   { name: '开元图书馆', x: -42, z: 14, yaw: -0.78 },
-  { name: '琴湖桥', x: -12, z: 246, yaw: 0 },
+  { name: '太学桥', x: -12, z: 246, yaw: 0 },
 
   { name: '公教楼群', x: -117, z: 602, yaw: 0.22 },
   { name: '博园', x: 88, z: 800, yaw: 0 },
   { name: '工科楼群', x: 367, z: 613, yaw: 0 },
   { name: '嘉园餐厅', x: -668, z: 444, yaw: 0 },
-  { name: '第二学生食堂', x: -680, z: 717, yaw: 0 },
-  { name: '乾园食堂', x: 539, z: 823, yaw: 0 },
+  { name: '菁园餐厅', x: -680, z: 717, yaw: 0 },
+  { name: '乾园餐厅', x: 539, z: 823, yaw: 0 },
   { name: '菁园12号楼', x: -349, z: 1261, yaw: 0 },
-  { name: '琴湖拱桥', x: -365, z: 683, yaw: -Math.PI / 2 },
+  { name: '西侧步行拱桥', x: -365, z: 683, yaw: -Math.PI / 2 },
 ];
 const marks = [
   ['龙门石窟', -6, -20],
@@ -170,12 +172,15 @@ function option(s, fn) {
 }
 function pause() {
   if (mode !== 'play') return;
-  openPanel('pause', '开元风云');
+  openPanel('pause', '开元风云 · 体力 ' + Math.round(P.stamina) + '%');
+  wardrobe.menu($('options'), (actor) => { self = actor; });
+  if (tasks.active) option('退出当前任务', () => { tasks.cancel(); play(); });
   option('继续漫游', play);
   option('校园地图', showMap);
   option('回到北门', () => jump(spots[0]));
   if (mobile) option('一键横屏', landscape);
   option('回到首页', () => {
+    tasks.cancel();
     panel.hidden = true;
     mode = 'home';
     home.hidden = false;
@@ -183,6 +188,7 @@ function pause() {
   });
 }
 function jump(s) {
+  if (tasks.timed) tasks.cancel();
   near = null;
   const [x, z] = safe(s.x, s.z);
   P.y = s.poi?.zone === 'underground' ? world.marketY - 4.32 : world.bridgeHeight(x, z);
@@ -221,7 +227,7 @@ function shopDirectory() {
     street: '龙翔街',
     tea: '乾园地面',
     underground: '乾园地下街 B1',
-    second: '第二学生食堂',
+    second: '菁园餐厅',
   };
   const normalize = (s) => s.toLowerCase().replace(/龙祥/g, '龙翔').replace(/の/g, '的').replace(/\s+/g, '');
   const shops = world.stops
@@ -262,7 +268,7 @@ function shopDirectory() {
 }
 function showMap() {
   if (!drawMap) return;
-  openPanel('map', '开元校区 · 选择地点前往');
+  openPanel('map', tasks.timed ? '开元校区 · 传送将退出限时任务' : '开元校区 · 选择地点前往');
   $('placeSearch').value = '';
   $('placeSearch').oninput();
 }
@@ -278,20 +284,41 @@ function interact() {
   if (L.inside(P) && (L.open <= 0.8 || L.target !== L.y)) return;
   if (L.inside(P) && L.open > 0.8) {
     openPanel('lift', '图书馆 · 选择楼层');
-    for (let i = 0; i < 5; i++)
+    for (let i = 0; i < L.floors; i++)
       option(i + 1 + ' 楼 · ' + (i ? '自习区与书库' : '大厅'), () => {
-        L.target = i * 5;
+        L.target = i * L.step;
         play();
       });
     return;
   }
   if (Math.abs(P.x - L.x) < 4 && Math.abs(P.z - L.z + 3) < 2) {
-    L.target = T.MathUtils.clamp(Math.round(P.y / 5), 0, 4) * 5;
+    L.target = T.MathUtils.clamp(Math.round(P.y / L.step), 0, L.floors - 1) * L.step;
     notify('已呼叫电梯');
     return;
   }
+  if (tasks.accept()) {
+    if (tasks.active === 4) {
+      const host = staff.stations.find((p) => p.role === 'president' && p.site.includes('会议'));
+      if (host) Object.assign(host, { talkStart: time, talk: time + 3, line: 2 });
+    }
+    latest = 0;
+    return;
+  }
   if (!near) {
-    notify('走近同学、店铺或洛阳印记再互动');
+    notify('走近同学、店铺或金色光柱再互动');
+    return;
+  }
+  if (near.role) {
+    const owner = near.actor.owner;
+    if (!owner || owner.site !== near.site || distance(near) > 4.6) return;
+    if (near.role === 'president' && !P.ride && owner.photoUntil > time) {
+      owner.photoUntil = 0;
+      snap(false, near.actor);
+      return;
+    }
+    staff.talk(near.actor, time);
+    if (near.role === 'president') owner.photoUntil = time + 8;
+    latest = 0;
     return;
   }
   if (near.dialog) {
@@ -321,14 +348,26 @@ function interact() {
   near = null;
 }
 let photoURL;
-function snap(portrait = false) {
+function snap(portrait = false, guest = null) {
   const oldSize = renderer.getSize(new T.Vector2()),
     old = camera.aspect;
   const c = document.createElement('canvas'),
     p = c.getContext('2d'),
     w = (c.width = portrait ? 1080 : 1920),
     h = (c.height = portrait ? 1920 : 1080);
+  const playerPos = self.root.position.clone(), playerRot = self.root.quaternion.clone();
+  const camPos = camera.position.clone(), camRot = camera.quaternion.clone();
+  const guestRot = guest?.root.quaternion.clone();
   try {
+    if (guest) {
+      const q = guest.root.position;
+      guest.root.rotation.set(0, Math.PI, 0);
+      self.root.position.set(q.x + 0.86, q.y, q.z);
+      self.root.rotation.set(0, Math.PI + 0.12, 0);
+      self.pose(0, false, false, { talk: time + 1, line: 1 }, time);
+      camera.position.set(q.x + 0.43, q.y + 1.42, q.z - (portrait ? 3.75 : 2.25));
+      camera.lookAt(q.x + 0.43, q.y + 0.96, q.z);
+    }
     renderer.setPixelRatio(1);
     renderer.setSize(w, h, false);
     camera.aspect = w / h;
@@ -345,7 +384,7 @@ function snap(portrait = false) {
     p.fillStyle = 'white';
     p.fillText('中国·洛阳·开元大道263号', w - 40, h - 43);
     openPanel('photo', '校园留影');
-    option(portrait ? '切换横图' : '切换竖图', () => snap(!portrait));
+    option(portrait ? '切换横图' : '切换竖图', () => snap(!portrait, guest));
     if (photoURL) URL.revokeObjectURL(photoURL);
     $('save').hidden = true;
     c.toBlob((b) => {
@@ -353,9 +392,16 @@ function snap(portrait = false) {
       photoURL = URL.createObjectURL(b);
       $('save').href = $('photo').src = photoURL;
       $('save').hidden = false;
-      if (!mobile && !portrait) $('save').click();
+      if (!mobile && !portrait && !guest) $('save').click();
     }, 'image/png');
   } finally {
+    if (guest) {
+      camera.position.copy(camPos);
+      camera.quaternion.copy(camRot);
+      guest.root.quaternion.copy(guestRot);
+      self.root.position.copy(playerPos);
+      self.root.quaternion.copy(playerRot);
+    }
     renderer.setPixelRatio(ratio);
     renderer.setSize(oldSize.x, oldSize.y, false);
     camera.aspect = old;
@@ -572,7 +618,7 @@ function follow(ground, blend, v) {
   // Avoid looking through the next slab when aiming down in tight interiors.
   const room = world.zones.find((q) => Math.abs(P.x - q.x) < q.a && Math.abs(P.z - q.z) < q.b);
   if (room) {
-    const height = room.n.includes('会议') ? 8 : room.n === '图书馆' ? 5 : 4;
+    const height = room.n.includes('会议') ? 8 : room.n === '图书馆' ? world.lift.step : 4;
     const base = room.n.startsWith('公教') || room.n === '图书馆' ? ground : room.y;
     camera.position.y = Math.min(camera.position.y, base + height - 0.45);
   } else if (world.below(P)) camera.position.y = Math.min(camera.position.y, world.marketY - 0.48);
@@ -621,6 +667,11 @@ function ui(castNow) {
       tag.style.top = (1 - v.y) * 50 + '%';
     }
   }
+  const start = tasks.nearby();
+  if (start) $('prompt').textContent = (mobile ? '' : '[E] ') +
+    (start.index === 4 ? '向校长接取 · ' : '接取 · ') + start.name;
+  else if (near?.role === 'president' && !P.ride && near.actor.owner.photoUntil > time)
+    $('prompt').textContent = (mobile ? '' : '[E] ') + '与校长合影';
   $('location').textContent = [...spots].sort((a, b) => distance(a) - distance(b))[0].name;
   let L = world.lift;
   if (L.inside(P) || (Math.abs(P.x - L.x) < 4 && Math.abs(P.z - L.z + 3) < 2))
@@ -628,7 +679,7 @@ function ui(castNow) {
       (mobile ? '互动' : '[E]') +
       (L.inside(P) ? (L.open > 0.8 ? ' 选择楼层' : ' 电梯运行中') : ' 呼叫电梯') +
       ' · ' +
-      (1 + Math.round(L.y / 5)) +
+      (1 + Math.round(L.y / L.step)) +
       ' F';
   $('ride').textContent = P.ride ? '下车' : '上车';
   if (mobile) {
@@ -638,6 +689,7 @@ function ui(castNow) {
   $('tips').textContent = P.ride
     ? 'WASD　驾驶　　Shift　加速　　空格　刹车　　F　下车　 H 鸣笛　　V　拍照　　M　地图'
     : 'WASD 移动　Shift 加速　空格 跳跃　左键 连招　E 互动　V 拍照　M 地图';
+  if (!P.ride && !mobile) $('tips').textContent += '　Esc 换装 / 暂停';
   drawMap($('mini'), P);
 }
 let prev = 0,
@@ -670,6 +722,10 @@ function frame(now) {
     if (P.swim && mode === 'play') camera.position.y = Math.max(camera.position.y, P.y + 1.04);
     for (let m of marks) m.model.rotation.y = time * 0.72;
     camera.updateMatrixWorld();
+    if (mode === 'play') {
+      tasks.tick(dt, time);
+      castNow = castNow.concat(staff.update(dt, time));
+    }
     if (mode === 'play' && time > latest) {
       ui(castNow);
       latest = time + 0.078;
@@ -737,7 +793,14 @@ async function init() {
     { name: '河南科技大学第一附属医院（开元院区）', x: 630, z: 1027 },
     ...world.routes.filter((q) => !spots.some((s) => s.name === q.name)),
   );
-  self = person(scene, models[0]);
+  staff = campusLife(world, P, models, notify);
+  spots.push(...staff.places);
+  tasks = missions(world, P, models, traffic, hud, notify, (amount) => {
+    cash += amount;
+    $('cash').textContent = '¥ ' + cash;
+  });
+  wardrobe = dressingRoom(scene, models, renderer);
+  self = wardrobe.initial;
 
   self.root.position.set(P.x, 0.06, P.z);
   self.pose();
@@ -751,6 +814,12 @@ async function init() {
   }
   await stage(93, '正在绘制校园导览图…');
   drawMap = guide(world, [...spots, ...marks]);
+  for (const q of tasks.starts) {
+    const b = document.createElement('button');
+    b.textContent = '任务 0' + q.index + ' · ' + q.name;
+    b.onclick = () => jump(q);
+    $('places').append(b);
+  }
   for (const m of marks) {
     const b = document.createElement('button');
     b.textContent = '印记 · ' + m.name;

@@ -1,5 +1,6 @@
 import { T, box, cyl, group, sign, bake, clamp, canvas, put, tile, surface } from './kit.js';
 import { bell } from './sound.js';
+import { librarySpec } from './landmarks.js';
 const stone = 0xe1dbc9,
   iron = 0x35485c,
   wood = 0xbc8651,
@@ -306,11 +307,16 @@ export function buildHall(w, b) {
   }
   const bottom = teach ? 12 : conf ? 8 : 4;
   box(g, dorm || teach ? red : 0xc7bfae, 0, (b.h + bottom) / 2, 0, 2 * a, Math.max(0.2, b.h - bottom), 2 * h);
-  for (let j = bottom; j < b.h; j += 3.6)
+  // The guide specifies floor counts, not measured metres. Keep all estimate windows below the roof.
+  const rows = b.floors ? b.floors - (teach ? 3 : 1) : Math.max(1, Math.round((b.h - bottom) / 3.6));
+  const pitch = (b.h - bottom) / rows;
+  for (let row = 0; row < rows; row++) {
+    const j = bottom + row * pitch;
     for (let s of [-1, 1]) {
       box(g, stone, 0, j, s * h, 2 * a + 0.6, 0.38, 0.68);
-      for (let i = -a + 1.9; i < a; i += 3.8) box(g, 0x40617a, i, j + 1.76, h * s, 2.63, 1.94, 0.19);
+      for (let i = -a + 1.9; i < a; i += 3.8) box(g, 0x40617a, i, j + pitch / 2, h * s, 2.63, 1.94, 0.19);
     }
+  }
   box(g, stone, 0, b.h, 0, 2 * a + 0.8, 0.42, 2 * h + 0.8);
   if (!teach && !conf) {
     for (let s of [-1, 1]) {
@@ -363,7 +369,7 @@ export function buildHall(w, b) {
       else for (let s of [-1, 1]) detail(w, x + s * 13, y, row, '食堂');
     }
   } else if (h >= 7) {
-    const u = teach ? (n.startsWith('公教3') ? -18 : 18) : Math.min(a - 10, 13),
+    const u = teach ? (b.classroomOffset ?? 18) : Math.min(a - 10, 13),
       v = teach ? 0 : Math.min(0, 10 - h);
     detail(w, x + u, y, z + v, '教室');
     for (let s of [-1, 1]) {
@@ -417,7 +423,7 @@ export function buildHall(w, b) {
         '#155563',
         dir === 1 ? Math.PI : 0,
       );
-      detail(w, x + (n.startsWith('公教3') ? -18 : 18), y + level, z, '教室');
+      detail(w, x + (b.classroomOffset ?? 18), y + level, z, '教室');
     }
   }
   if (conf) for (let j = 0; j < 9; j++) w.steps.push([x, z + 5 - j * 1.4, 9, 0.7, j * 0.19]);
@@ -456,6 +462,7 @@ export function vertical(w) {
   }
   bake(bridge);
   w.chunks.push([bridge, -180, 720, 370]);
+  const { floors, step } = librarySpec;
   const g = group(w.scene),
     x = -161,
     z = 79;
@@ -464,7 +471,7 @@ export function vertical(w) {
     w.block(x + 25.5 * s, 53, 45, 0.18);
   }
   w.block(-108, 53, 11, 0.18);
-  for (let i = 0; i < 5; i++) pane(g, -108, i * 5 + 2, 53, 11, 0.09);
+  for (let i = 0; i < floors; i++) pane(g, -108, i * step + 2, 53, 11, 0.09);
   w.block(-79, 83, 2, 8);
   w.routes.push({ x, z: 47, name: '图书馆正门' });
   entrance(w, g, x, 53, '开元图书馆');
@@ -482,9 +489,9 @@ export function vertical(w) {
       box(lobby, iron, u + i * 2, 1.47, 0, 0.08, 0.46, 0.06);
       box(lobby, iron, u + i * 2, 1.74, 0, 0.92, 0.54, 0.11);
       box(lobby, 0x497891, u + i * 2, 1.74, -0.062, 0.84, 0.47, 0.02);
-      box(lobby, lamp, u + i * 2, 4.56, 0, 3, 0.075, 0.25);
+      box(lobby, lamp, u + i * 2, step - 0.42, 0, 3, 0.075, 0.25);
     }
-    for (let i of [-1, 1]) box(lobby, iron, u + i * 2.25, 4.08, -0.6, 0.03, 1.68, 0.03);
+    for (let i of [-1, 1]) box(lobby, iron, u + i * 2.25, 3.72, -0.6, 0.03, 1.12, 0.03);
     sign(
       lobby,
       s < 0 ? '读者服务  /  SERVICE' : '借阅咨询  /  INFO',
@@ -497,7 +504,7 @@ export function vertical(w) {
       '#176369',
     );
     box(lobby, iron, s * 4.65, 1.32, 5.6, 1.38, 2.64, 0.24);
-    for (let i = 0; i < 5; i++)
+    for (let i = 0; i < floors; i++)
       sign(
         lobby,
         i + 1 + 'F  ' + ['读者大厅', '自习区', '中文书库', '外文书库', '阅览区'][i],
@@ -527,33 +534,33 @@ export function vertical(w) {
   }
   box(cab, iron, -1.57, 1.55, 2.29, 0.7, 1.76, 0.1);
   const displays = [];
-  for (let i = 0; i < 5; i++) {
+  for (let i = 0; i < floors; i++) {
     sign(cab, String(i + 1), -1.57, 0.98 + i * 0.25, 2.22, 0.22, 0.21, '#f9f4ca', '#566470');
     displays.push(sign(cab, i + 1 + ' F', -1.57, 2.23, 2.21, 0.58, 0.29, '#fff19a', '#112135'));
   }
   w.anim.push(() =>
-    displays.forEach((display, i) => (display.visible = i === Math.round(cab.position.y / 5))),
+    displays.forEach((display, i) => (display.visible = i === Math.round(cab.position.y / step))),
   );
-  for (let i = 0; i < 5; i++) {
-    let Y = i * 5;
+  for (let i = 0; i < floors; i++) {
+    let Y = i * step;
     for (let s of [-1, 1]) {
       const outer = s < 0 ? -205 : -78,
         inner = x + s * 2.5;
       box(g, stone, (outer + inner) / 2, Y - 0.16, 113, Math.abs(outer - inner), 0.32, 119);
       if (i === 0) pane(g, s < 0 ? -205 : -79, 1.97, 113, 0.09, 119);
-      box(g, iron, x + s * 2.58, Y + 2.5, z, 0.12, 5, 5.4);
+      box(g, iron, x + s * 2.58, Y + step / 2, z, 0.12, step, 5.4);
       let door = box(w.scene, 0xb2bfc5, x + s * 1.25, Y + 2, z - 2.5, 2.5, 4, 0.15);
       doors.push({ door, s, i });
     }
     box(g, stone, x, Y - 0.16, 65, 5, 0.32, 23);
     box(g, stone, x, Y - 0.16, 127, 5, 0.32, 91);
-    box(g, iron, x, Y + 2.5, z + 2.6, 5, 5, 0.14);
-    sign(g, i + 1 + ' F', x, Y + 4.34, z - 2.63, 1.45, 0.53);
+    box(g, iron, x, Y + step / 2, z + 2.6, 5, step, 0.14);
+    sign(g, i + 1 + ' F', x, Y + 4.1, z - 2.63, 1.45, 0.29);
     sign(g, '▲ ▼', x + 3, Y + 1.4, z - 2.62, 0.65, 0.42);
     for (let k of [-195, -175, -148, -126])
       for (let t of [59, 85, 110, 135, 160]) {
-        box(g, stone, k, Y + 2.5, t, 0.66, 5, 0.66);
-        box(g, 0xfffce6, k + 3, Y + 4.55, t, 5, 0.095, 0.36);
+        box(g, stone, k, Y + step / 2, t, 0.66, step, 0.66);
+        box(g, 0xfffce6, k + 3, Y + step - 0.42, t, 5, 0.095, 0.36);
       }
     for (let u of [-185, -134])
       for (let v of [69, 95, 118]) {
@@ -566,6 +573,8 @@ export function vertical(w) {
   w.chunks.push([g, x, z, 362]);
   w.zones.push({ x: -142, z: 113, a: 65, b: 60, n: '图书馆', y: 0 });
   const lift = (w.lift = {
+    floors,
+    step,
     x,
     z,
     cab,
@@ -578,8 +587,8 @@ export function vertical(w) {
     const near = Math.abs(w.eye - lift.y) < 8;
     cab.visible = near && Math.abs(px - x) < 90 && Math.abs(pz - z) < 90;
     for (let { door, s, i } of doors) {
-      door.visible = Math.abs(w.eye - i * 5) < 8 && Math.abs(px - x) < 105 && Math.abs(pz - z) < 105;
-      door.position.x = x + s * (1.25 + (Math.abs(lift.y - i * 5) < 0.02 ? lift.open * 2.45 : 0));
+      door.visible = Math.abs(w.eye - i * step) < 8 && Math.abs(px - x) < 105 && Math.abs(pz - z) < 105;
+      door.position.x = x + s * (1.25 + (Math.abs(lift.y - i * step) < 0.02 ? lift.open * 2.45 : 0));
     }
   });
 }
@@ -590,7 +599,7 @@ export function floor(w, p, x, z) {
   if (q?.n === '图书馆') {
     let L = w.lift;
     if (L.inside({ x, z })) return L.y;
-    return clamp(Math.floor((p.y + 1.7) / 5), 0, 4) * 5;
+    return clamp(Math.floor((p.y + 1.7) / L.step), 0, L.floors - 1) * L.step;
   }
   if (q?.n.startsWith('公教')) {
     let u = x - q.x,

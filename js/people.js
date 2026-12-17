@@ -1,12 +1,15 @@
-import { T, TAU, box, cyl, rod, orb, group, put, tile, shadow, bake, sign, clamp } from './kit.js';
+import { fitLook } from './wardrobe.js';
+import { T, TAU, cyl, rod, orb, group, put, tile, shadow, bake, clamp } from './kit.js';
 import { GLTFLoader } from '../vendor/GLTFLoader.js';
 import { MeshoptDecoder } from '../vendor/meshopt_decoder.module.js';
 import { clone } from '../vendor/SkeletonUtils.js';
 const loader = new GLTFLoader().setMeshoptDecoder(MeshoptDecoder);
 export async function cast(onLoad = () => {}) {
   return Promise.all(
-    ['li', 'zhang', 'zhao', 'chen'].map(async (key) => {
+    ['li', 'zhang', 'zhao', 'chen'].map(async (key, index) => {
       const model = (await loader.loadAsync('./assets/models/npc/npc_' + key + '.glb')).scene;
+      // Fleet riders also get campus dress, without changing the boarding or vehicle code.
+      model.userData.student = { female: index % 2 === 1, outfit: index };
       model.traverse((o) => {
         if (o.isMesh) {
           o.castShadow = true;
@@ -20,7 +23,7 @@ export async function cast(onLoad = () => {}) {
     }),
   );
 }
-export function person(parent, model, height = 1.76) {
+export function person(parent, model, height = 1.76, look = model.userData.student) {
   const root = group(parent),
     body = clone(model);
   root.add(body);
@@ -82,6 +85,7 @@ export function person(parent, model, height = 1.76) {
     knee: joint(s, 'Leg', 'Foot'),
     ankle: joint(s, 'Foot', 'ToeBase'),
   }));
+  const carry = look && fitLook(body, height, look);
   const helmet = group(root, 0, 1.538, 0.047);
   put(
     helmet,
@@ -101,6 +105,7 @@ export function person(parent, model, height = 1.76) {
     orb(helmet, 0x233043, f * 0.04, 0.101, -0.101, 0.012, 0.011, 0.039);
   }
   bake(helmet);
+  if (look) helmet.scale.setScalar(1.12 * height / 1.76);
   const shade = tile(root, shadow, 0, 0.025, 0, 1.06, 0.78, 1);
   shade.geometry.attributes.uv.copy(new T.PlaneGeometry().attributes.uv);
   const head = body.getObjectByName('Head'),
@@ -131,7 +136,7 @@ export function person(parent, model, height = 1.76) {
       0.108 * swim;
     if (vehicle) {
       body.position.y += (vehicle.kind === 'cycle' ? -0.047 : -0.128) * (b?.seat ?? 1);
-      helmet.position.y = 1.538 + body.position.y - bindY + 0.113;
+      helmet.position.y = (look ? height * .95 : 1.651) + body.position.y - bindY;
     }
     if (head) {
       head.quaternion.copy(neck);
@@ -260,13 +265,19 @@ export function person(parent, model, height = 1.76) {
           );
         }
       }
+      if (carry && s < 0 && !down && !(act.recover > now)) {
+        const book = look.prop === 'book';
+        l.reach(l.arm, l.elbow, book ? -.075 : -.215, book ? 1.18 : 1.12 + .035 * Math.sin(beat),
+          book ? .18 : .245, body.position.y - bindY);
+      }
       l.ankle(0, -0.43, 1);
     }
+    carry?.(root);
     helmet.visible = ride && !!vehicle?.open;
     shade.visible = !ride && !act.swim && !act.air;
   }
   pose();
-  return { root, pose, body };
+  return { root, pose, body, look };
 }
 export function walkers(w, models, low) {
   const people = [],
@@ -286,7 +297,7 @@ export function walkers(w, models, low) {
     '去工科楼记得看楼号，绕一圈可就要迟到了。',
     '要拍北门全景，往开元大道退一点，校名才能拍全。',
     '走进大北门，右手边就是图书馆。',
-    '今天去二食堂？我先去找个座儿。',
+    '今天去菁园餐厅？我先去找个座儿。',
     '菁园十二号楼下，老规矩，冰鲜柠檬水。',
     '我绕琴湖跑了一圈，准备去喝碗牛肉汤。',
     '下课去取快递吧，我在菁园十一号楼等你。',
@@ -322,18 +333,11 @@ export function walkers(w, models, low) {
   ])
     for (let i = 0; i < 8; i++) add(x - 35 + i * 10, z - 28, 4, 0);
   for (let i = 0; i < (low ? 5 : 10); i++) {
-    const avatar = person(w.scene, models[(i + 1) % 4], 1.65 + (i % 4) * 0.043);
-    if (i % 3 !== 1) {
-      const backpack = group(avatar.root, 0, 1.24, -0.147);
-      const fabric = [0x23394f, 0xc3974e, 0x56664a, 0x843b31, 0x305554][i % 5];
-      box(backpack, fabric, 0, 0, 0, 0.32, 0.38, 0.134);
-      orb(backpack, fabric, 0, 0.18, 0, 0.161, 0.069, 0.069);
-      box(backpack, 0x272f38, 0, -0.076, -0.084, 0.27, 0.146, 0.042);
-      box(backpack, 0xf3e7cb, 0, 0.041, -0.076, 0.07, 0.04, 0.02);
-      for (let s of [-1, 1]) rod(backpack, fabric, [s * 0.121, 0.16, 0], [s * 0.125, 0.196, 0.182], 0.02);
-      bake(backpack);
-    }
-    pool.push(avatar);
+    const female = i % 2 === 0;
+    const outfit = (Math.floor(i / 2) + (female ? 1 : 0)) % 4;
+    const prop = ['book','pack','cup','pack',null][i % 5];
+    pool.push(person(w.scene, models[female ? 1 : 0], (female ? 1.65 : 1.74) + (i % 3) * .027,
+      { female, outfit, prop, skirt: female && outfit === 1 }));
   }
   let next = 0,
     nearby = [];

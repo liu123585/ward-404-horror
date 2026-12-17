@@ -88,7 +88,7 @@ function shell(g, b) {
       l = Math.hypot(a - x, d - z);
     if (l < 0.05) continue;
     const u = Math.max(0.5, Math.round(l / 3.8) * 0.5),
-      v = Math.round(h / 3.55);
+      v = b.floors ?? Math.round(h / 3.55);
     p.push(x, 0, z, a, 0, d, a, h, d, x, 0, z, a, h, d, x, h, z);
     uv.push(0, 0, u, 0, u, v, 0, 0, u, v, 0, v);
   }
@@ -101,14 +101,6 @@ function shell(g, b) {
   roof.rotateX(-Math.PI / 2);
   put(g, roof, 0x969997, 0, h, 0);
 }
-const names = [
-  '材料科学与工程学院',
-  '信息工程学院 · 人工智能学院',
-  '土木建筑学院',
-  '数学与统计学院',
-  '化学化工学院',
-  '综合教学楼',
-];
 export class Campus {
   constructor(scene, d, pois) {
     this.scene = scene;
@@ -128,12 +120,8 @@ export class Campus {
     this.buildings = d.buildings.map((b) => ({
       ...b,
       pts: b.pts.map(project),
-      name: (b.name.startsWith('肿')
-        ? '河南科技大学第一附属医院（开元院区）'
-        : b.name === '食堂'
-          ? '乾园食堂'
-          : b.name
-      )
+      // Normalize existing source numbers only (B104/105/125/189/190). Never infer a college from a number.
+      name: (b.name === '肿瘤大楼' ? '河南科技大学第一附属医院（开元院区）' : b.name)
         .replace(/^工科(\d)$/, '工科$1号楼')
         .replace(/^([菁乾]园\d+)$/, '$1号楼'),
       c: project([b.cx, b.cz]),
@@ -146,16 +134,13 @@ export class Campus {
     this.doors = [];
     this.anim = [];
 
-    for (let [i, n] of [
-      [45, 4],
-      [46, 5],
-      [53, 8],
-    ])
-      this.buildings[i].name = '嘉园' + n + '号楼';
+    // Campus guide: west row, between Jiayuan 6 and the canteen. Only the footprint is synthetic.
     this.buildings.push({
-      name: '嘉园7号楼',
+      name: '嘉园5号楼',
       c: [-684, 428],
-      h: 20,
+      h: 19,
+      floors: 6,
+      heightStatus: 'estimate',
       pts: [
         [-738, 417],
         [-630, 417],
@@ -288,7 +273,7 @@ export class Campus {
           box(g, 0xe3dace, 19 * s, 1.16, z + 1.4, 0.25, 0.22, 2.8);
         }
       }
-      sign(g, '琴 湖 桥', 18.84 * s, 0.48, 269, 2.4, 0.69, '#ffc555', '#958474', (s * Math.PI) / 2);
+      sign(g, '太 学 桥', 18.84 * s, 0.48, 269, 2.4, 0.69, '#ffc555', '#958474', (s * Math.PI) / 2);
       this.block(19 * s, 268, 0.35, 64);
     }
     bake(g);
@@ -306,13 +291,12 @@ export class Campus {
         this.block(625, 1080, 142, 34);
         continue;
       }
-      if (b.name && !/医院|茶水|浴池/.test(b.name)) buildHall(this, b);
+      if (b.name && !b.exteriorOnly && !/医院|茶水|浴池/.test(b.name)) buildHall(this, b);
       else {
         shell(g, b);
         this.blocks.push([...bounds(b.pts), b.pts]);
       }
-      if (b.name) {
-        const match = b.name.match(/工科(\d)/);
+      if (b.name && b.labelPart !== false) {
         const [a, f, c] = b.rect;
         let pos = (a + c) / 2;
         sign(
@@ -326,7 +310,6 @@ export class Campus {
           '#fffbdd',
           '#644c45',
         );
-        if (match) sign(g, names[match[1] - 1], pos, b.h - 1.9, f - 0.5, 18, 2.3);
       }
     }
     for (let [k, g] of groups) {
@@ -337,27 +320,27 @@ export class Campus {
     this.teaching();
   }
   teaching() {
-    const g = group(this.scene),
-      stone = 0xe5dcd0;
-    // Estimated footprints west of the ceremonial axis, not part of the OSM layer.
+    // haust_verification.json: match the campus guide by skywalk topology, not array order.
+    // Footprints are estimates. NW/NE pair, west/east wings, then the long south range.
     const sites = [
-      [-213, 660],
-      [-100, 660],
-      [-261, 720],
-      [-90, 724],
-      [-177, 793],
-      [452, 788],
+      [-213, 660, '公教2号楼', 5], // NW, linked to 1 and 4
+      [-100, 660, '公教1号楼', 5], // NE, linked to 2 and 3
+      [-261, 720, '公教4号楼', 4, 43, -18], // west of courtyard
+      [-90, 724, '公教3号楼', 4], // east of courtyard
+      [-177, 793, '公教5号楼', 5, 53], // south, linked to both wings
+      [452, 788, '工科区（楼号待核实）'], // south of 6; the guide places 2 to its east
     ];
-    sites.forEach(([x, z], i) => {
-      const name = i === 5 ? '工科2号楼' : '公教' + (i + 1) + '号楼';
-      const a = i === 4 ? 53 : 43;
+    sites.forEach(([x, z, name, floors, a = 43, classroomOffset = 18]) => {
       const pts = [
         [-a, -10],
         [a, -10],
         [a, 10],
         [-a, 10],
       ].map(([a, b]) => [x + a, z + b]);
-      const b = { pts, name, c: [x, z], h: 21, style: 'brick', estimated: true };
+      const b = {
+        pts, name, c: [x, z], floors, classroomOffset,
+        h: floors ? floors * 4 : 21, heightStatus: 'estimate', style: 'brick', estimated: true,
+      };
       this.buildings.push(b);
       b.rect = [x - a, z - 10, x + a, z + 10];
       b.level = this.land(x, z);

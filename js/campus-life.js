@@ -1,0 +1,209 @@
+import { T } from './kit.js';
+import { person } from './people.js';
+import { outfits } from './wardrobe.js';
+import { speak } from './sound.js';
+
+// Keep the gameplay transform (including the current vehicle) when changing a rig.
+export function dressingRoom(scene, models, renderer) {
+  const key = 'kaiyuan.look.v1', cache = new Map();
+  let current;
+  let chosen = 0;
+  try {
+    const n = Number(localStorage.getItem(key));
+    if (Number.isInteger(n) && n >= 0 && n < outfits.length * 2) chosen = n;
+  } catch {}
+  function select(n) {
+    const female = n >= outfits.length, outfit = n % outfits.length;
+    if (!cache.has(n))
+      cache.set(n, person(scene, models[+female], female ? 1.68 : 1.8, { female, outfit, hero: true }));
+    const a = cache.get(n);
+    if (current && current !== a) {
+      a.root.position.copy(current.root.position);
+      a.root.quaternion.copy(current.root.quaternion);
+      a.root.visible = current.root.visible;
+      current.root.removeFromParent();
+      scene.add(a.root);
+    }
+    chosen = n;
+    return (current = a);
+  }
+  // Render a front and back contact sheet only on menu changes, not a second RAF.
+  const studio = new T.Scene(), lens = new T.PerspectiveCamera(32, 0.74, 0.05, 10);
+  studio.background = new T.Color(0xdeeaf4);
+  const keyLight = new T.DirectionalLight(0xfff3dc, 1.85);
+  keyLight.position.set(3, 6, 5);
+  studio.add(keyLight, new T.HemisphereLight(0xffffff, 0xe4edff, 1.96));
+  lens.position.set(0, 1.13, 3.58);
+  lens.lookAt(0, 0.91, 0);
+  function preview(canvas) {
+    const a = current.root, pos = a.position.clone(), rot = a.quaternion.clone(), visible = a.visible;
+    const oldSize = renderer.getSize(new T.Vector2()), ratio = renderer.getPixelRatio();
+    const ctx = canvas.getContext('2d');
+    try {
+      renderer.setPixelRatio(1);
+      renderer.setSize(222, 300, false);
+      studio.add(a);
+      a.visible = true;
+      a.position.set(0, 0, 0);
+      a.rotation.set(0, 0, 0);
+      current.pose();
+      for (let i = 0; i < 2; i++) {
+        a.rotation.y = i ? Math.PI - 0.46 : 0.23;
+        renderer.render(studio, lens);
+        ctx.drawImage(renderer.domElement, i * 222, 0);
+      }
+    } finally {
+      scene.add(a);
+      a.visible = visible;
+      a.position.copy(pos);
+      a.quaternion.copy(rot);
+      renderer.setPixelRatio(ratio);
+      renderer.setSize(oldSize.x, oldSize.y, false);
+    }
+  }
+  function menu(parent, onChange) {
+    const photo = document.createElement('canvas');
+    photo.width = 444;
+    photo.height = 300;
+    photo.style.cssText = 'height:min(22vh,165px);border-radius:16px;max-width:90%;';
+    const row = document.createElement('div');
+    row.style.cssText = 'display:grid;grid-template-columns:1fr 1fr;gap:6px;flex-basis:100%;';
+    parent.append(photo, row);
+    const buttons = ['帅气男主', '靓丽女主', ...outfits].map((name, i) => {
+      const b = document.createElement('button');
+      b.textContent = name;
+      b.onclick = () => {
+        const index = i < 2 ? i * outfits.length + current.look.outfit :
+          i - 2 + Number(current.look.female) * outfits.length;
+        onChange(select(index));
+        try { localStorage.setItem(key, String(index)); } catch {}
+        update();
+      };
+      row.append(b);
+      return b;
+    });
+    function update() {
+      buttons.forEach((b, i) => {
+        const pressed = i < 2 ? +current.look.female === i : i - 2 === current.look.outfit;
+        b.setAttribute('aria-pressed', String(pressed));
+        b.style.background = pressed ? '#1d5fa7' : '';
+        b.style.color = pressed ? '#fff' : '';
+      });
+      preview(photo);
+    }
+    update();
+  }
+  return { initial: select(chosen), menu };
+}
+
+const jobs = {
+  teacher: ['大学老师', true, '后排那位，别低头了，点到你啦！', '没听懂的先别走，咱再过一遍。'],
+  professor: ['教授', false, '这题不难。别急，我还没说完，难的是下一题。', '坐前排吧，黑板上这一步最关键。'],
+  president: ['校长', false, '同学，一起拍张照？记得把学校也拍进去。', '开元逛熟了吗？去会议中心门前试试地标打卡吧。'],
+  cook: ['食堂打饭阿姨', true, '同学要哪个菜？今天阿姨不手抖！', '米饭够不够？不够再来加啊。'],
+  doctor: ['医生', false, '状态恢复了，别再拿咖啡当水喝啦。', '今晚早点睡，早八可不等人。'],
+  nurse: ['温柔护士', true, '歇好了吧？这回可别又空腹去跑步。', '水给你满上了，路上慢点儿。'],
+  warden: ['宿管阿姨', true, '又忘带钥匙啦？先来这儿登记一下。', '快递拿了就上楼，别堆门口啊。'],
+  tea: ['奶茶店员', true, '还是少冰三分糖？吸管在右手边。', '这杯刚做好，拿稳哦！'],
+  owner: ['商铺老板', false, '刚下课吧？进来坐会儿，慢慢挑。', '老样子？给你留了一份呢。'],
+};
+
+// Bind stations to the same surveyed building/entrance anchors as the interior builders.
+export function campusLife(w, P, models, notify) {
+  const stations = [], pool = [], places = [];
+  P.stamina = 100;
+  function place(role, site, x, z, y = w.bridgeHeight(x, z), yaw = Math.PI) {
+    const [name] = jobs[role];
+    stations.push({ role, site, x, y, z, yaw, name, dialog: true, line: 0 });
+  }
+  for (const q of w.zones) {
+    const { x, y, z, n, b } = q, front = z - b;
+    if (n.startsWith('公教')) {
+      const u = w.buildings.find((a) => a.name === n)?.classroomOffset ?? 18;
+      for (let i = 0; i < 3; i++)
+        place(i === 1 ? 'professor' : 'teacher', n, x + u, z + 3.85, y + i * 4);
+    } else if (/园\d/.test(n)) {
+      place('warden', n, x - 5, front + 0.77, y);
+    } else if (n.endsWith('餐厅')) {
+      place('cook', n, x, front + 18.85, y);
+      places.push({ name: n + ' · 打饭窗口', x, z: front + 16.2 });
+    } else if (n.includes('会议')) {
+      place('president', n, x, front - 7.5);
+    } else if (n === '图书馆') {
+      place('president', '图书馆广场', -161, front - 10);
+      places.push({ name: '图书馆广场 · 校长合影', x: -161, z: front - 12 });
+    } else if (/教学楼|工科\d|文科|学院|致远楼|工程试验/.test(n) && b >= 7) {
+      place('professor', n, x + Math.min(q.a - 10, 13), z + Math.min(0, 10 - b) + 3.85, y);
+    }
+  }
+  // 校医院官网只给出“体育馆南侧”，服务点不代表实测楼址，也不增建建筑。
+  const gym = w.zones.find((q) => q.n === '体育馆');
+  const hospitals = [
+    ['校医院 · 体育馆南侧服务点（位置待核实）', gym.x, gym.z + gym.b + 12],
+    ['河南科技大学第一附属医院（开元院区）', 625, 1059],
+  ];
+  for (const [site, x, z] of hospitals) {
+    place('doctor', site, x - 1.6, z);
+    place('nurse', site, x + 1.6, z);
+    places.push({ name: site + ' · 医护', x, z: z - 2.4 });
+  }
+  for (const s of w.stops) {
+    const isTea = /蜜雪冰城|美子[的の]茶|奶茶|茶百道|1点点|古茗|茶饮/.test(s.name);
+    if (!isTea && s.poi?.zone !== 'street') continue;
+    const yaw = s.yaw ?? Math.PI;
+    const jing = s.name.startsWith('菁园12号楼');
+    const x = s.x + Math.cos(yaw) * 1.12, z = s.z - Math.sin(yaw) * 1.12 + (jing ? 2.55 : 0);
+    place(isTea ? 'tea' : 'owner', s.name, x, z, s.y, yaw);
+  }
+  let next = -1, live = [], lastX = Infinity, lastZ = Infinity;
+  function update(dt, time) {
+    const exertion = P.swim || (!P.ride && P.gait > 4);
+    P.stamina = T.MathUtils.clamp(P.stamina + dt * (exertion ? -1.1 : 0.45), 0, 100);
+    if (time >= next || Math.hypot(P.x - lastX, P.z - lastZ) > 5) {
+      next = time + 0.22;
+      lastX = P.x;
+      lastZ = P.z;
+      const distance = (p) => Math.hypot(P.x - p.x, P.z - p.z);
+      const nearby = stations.filter((p) => Math.abs(P.y - p.y) < 3.4 && distance(p) < 32)
+        .sort((a, b) => distance(a) - distance(b)).slice(0, 10);
+      for (const a of pool) if (!nearby.includes(a.owner)) {
+        a.owner = null;
+        a.root.visible = false;
+      }
+      live = nearby.map((p) => {
+        let a = pool.find((b) => b.owner === p);
+        if (a) return a;
+        a = pool.find((b) => !b.owner && b.look.role === p.role);
+        if (!a) {
+          const female = jobs[p.role][1];
+          a = person(w.scene, models[+female], female ? 1.65 : 1.77, { role: p.role, female });
+          pool.push(a);
+        }
+        a.owner = p;
+        a.root.visible = true;
+        a.root.position.set(p.x, p.y + 0.055, p.z);
+        a.root.rotation.y = p.yaw;
+        return a;
+      });
+    }
+    for (const a of live) {
+      const p = a.owner, angle = (p.talk > time ? Math.atan2(P.x - p.x, P.z - p.z) : p.yaw) - a.root.rotation.y;
+      a.root.rotation.y += Math.atan2(Math.sin(angle), Math.cos(angle)) * (1 - Math.exp(-dt * 7));
+      a.pose(0, false, false, p, time);
+    }
+    return live;
+  }
+  function talk(actor, time) {
+    const p = actor.owner;
+    if (!p?.role) return;
+    const line = jobs[p.role][2 + p.line % 2];
+    p.line++;
+    p.talkStart = time;
+    p.talk = time + 3;
+    const medical = p.role === 'doctor' || p.role === 'nurse';
+    if (medical) P.stamina = 100;
+    notify(p.name + '：' + line + (medical ? '　免费恢复 · 体力 100%' : ''), 4);
+    speak(line, p.line);
+  }
+  return { places, stations, update, talk };
+}

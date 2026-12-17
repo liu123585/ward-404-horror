@@ -107,7 +107,12 @@ export function gateway(w) {
     });
   bake(g);
 }
+// Library floor directory + construction design (see assets/data/haust_verification.json).
+// The 23.4 m design height covers five above-ground levels; floor pitch is an estimate.
+export const librarySpec = Object.freeze({ floors: 5, height: 23.4, step: 4.6 });
 export function library(w) {
+  const { floors, height, step } = librarySpec;
+  const eaves = floors * step, roofDepth = height - eaves;
   const g = group(w.scene, -142, 0, 113);
   tile(g, paving, 0, 0.038, 0, 196, 189, 5);
   // recessed front, curtain wall and cylindrical corner pavilion
@@ -131,19 +136,19 @@ export function library(w) {
       b,
       new T.MeshLambertMaterial({ color: 0x75bad1, transparent: true, opacity: 0.28, depthWrite: false }),
       0,
-      14.5,
+      (eaves + step) / 2,
       0,
       len,
-      19,
+      eaves - step,
       0.15,
     );
-    for (let j = 0; j < 5; j++) {
-      box(b, pale, 0, j * 4.65 + 4.44, -2.1, len + 1, 0.95, 1.45);
-      for (let k = -len / 2; k < len / 2; k += 2) box(b, trim, k, j * 4.65 + 2, -2.11, 0.08, 4, 0.17);
+    for (let j = 0; j < floors; j++) {
+      box(b, pale, 0, (j + 1) * step - 0.475, -2.1, len + 1, 0.95, 1.45);
+      for (let k = -len / 2; k < len / 2; k += 2) box(b, trim, k, j * step + 2, -2.11, 0.08, 4, 0.17);
     }
     for (let k = -len / 2; k <= len / 2; k += 4)
-      if (x !== -19 || Math.abs(k) > 4) box(b, stone, k, 11.9, -2.5, k % 12 === 0 ? 1.1 : 0.62, 23.8, 1.4);
-    box(b, pale, 0, 23.7, -2.55, len + 2, 1.2, 1.75);
+      if (x !== -19 || Math.abs(k) > 4) box(b, stone, k, eaves / 2, -2.5, k % 12 === 0 ? 1.1 : 0.62, eaves, 1.4);
+    box(b, pale, 0, height - 0.6, -2.55, len + 2, 1.2, 1.75);
   }
   wing(-19, -60, 0, 96);
   wing(64, 16, -Math.PI / 2, 88);
@@ -153,31 +158,34 @@ export function library(w) {
   w.block(-78, 129, 6, 88);
   w.block(-206, 113, 6, 122);
   w.block(-142, 173, 130, 6);
-  for (let y of [5, 10, 15, 20, 25]) {
-    cyl(g, blue, 52, y - 2.5, -48, 13.5, 4.98, 64);
+  for (let i = 1; i <= floors; i++) {
+    const y = i * step;
+    cyl(g, blue, 52, y - step / 2, -48, 13.5, step - 0.02, 64);
     cyl(g, metal, 52, y, -48, 13.86, 0.52, 64);
     cyl(g, pale, 52, y + 0.3, -48, 13.92, 0.15, 64);
   }
   w.block(-90, 65, 26, 26);
   for (let i = 0; i < 44; i++) {
     const a = (i * TAU) / 44;
-    box(g, trim, 52 + 13.51 * Math.cos(a), 12.5, -48 + 13.51 * Math.sin(a), 0.15, 25, 0.15);
+    box(g, trim, 52 + 13.51 * Math.cos(a), eaves / 2, -48 + 13.51 * Math.sin(a), 0.15, eaves, 0.15);
   }
   for (let i = -60; i <= 60; i += 12)
     for (let s of [-1, 1]) {
-      if ((i < 38 || s === 1) && i !== -24) box(g, pale, i, 14, s * 59, 1, 28, 1);
-      if (i > -36 || s === -1) box(g, pale, s * 63, 14, i, 1, 28, 1);
+      if ((i < 38 || s === 1) && i !== -24) box(g, pale, i, eaves / 2, s * 59, 1, eaves, 1);
+      if (i > -36 || s === -1) box(g, pale, s * 63, eaves / 2, i, 1, eaves, 1);
     }
+  const layer = roofDepth / 8;
   for (let i = 0; i < 6; i++)
-    box(g, i % 2 ? roof : 0xa1a3a0, 0, 27.8 + i * 0.52, 0, 141 + i * 0.55, 0.53, 136 + i * 0.55);
-  for (let y of [5, 10, 15, 20]) {
-    box(g, glass, 36, y - 2.55, -54, 32, 4.9, 0.32);
+    box(g, i % 2 ? roof : 0xa1a3a0, 0, height - (5.5 - i) * layer, 0, 141 + i * 0.55, layer, 136 + i * 0.55);
+  for (let i = 1; i <= floors; i++) {
+    const y = i * step;
+    box(g, glass, 36, y - step / 2, -54, 32, step - 0.1, 0.32);
     box(g, pale, 36, y, -54, 32, 0.36, 1.75);
-    for (let x = 22; x <= 40; x += 2) box(g, trim, x, y - 2.55, -54.3, 0.12, 4.9, 0.18);
+    for (let x = 22; x <= 40; x += 2) box(g, trim, x, y - step / 2, -54.3, 0.12, step - 0.1, 0.18);
   }
-  for (let z = -28; z < 60; z += 4) box(g, trim, 63.1, 26, z, 0.36, 2, 0.34);
-  for (let x = -60; x < 63; x += 4) box(g, trim, x, 26, -59, 0.36, 2, 0.34);
-  box(g, pale, 0, 27.45, 0, 141, 0.38, 136);
+  for (let z = -28; z < 60; z += 4) box(g, trim, 63.1, eaves - 1, z, 0.36, 2, 0.34);
+  for (let x = -60; x < 63; x += 4) box(g, trim, x, eaves - 1, -59, 0.36, 2, 0.34);
+  box(g, pale, 0, eaves + layer, 0, 141, 2 * layer, 136);
 
   sign(g, '图 书 馆', 0, 6, -63.3, 14, 3.8, '#ffeaad', '#524538', Math.PI, script);
   bake(g);

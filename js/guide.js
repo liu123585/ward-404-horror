@@ -68,8 +68,11 @@ export function guide(w, points) {
   }
   const labels = [
     ...points,
+    ...w.waters.flatMap((water) => water.labels ?? []),
     ...w.stops,
-    ...w.buildings.filter((b) => b.name).map((b) => ({ name: b.name, x: b.c[0], z: b.c[1] })),
+    ...w.buildings
+      .filter((b) => b.name && b.labelPart !== false)
+      .map((b) => ({ name: b.name, x: b.c[0], z: b.c[1] })),
   ];
   return (el, player, zoomed = false, selected = null) => {
     const size = zoomed ? 960 : Math.round(el.clientWidth * 2.35);
@@ -118,6 +121,42 @@ export function guide(w, points) {
       p.strokeText(name, x, y);
       p.fillText(name, x, y);
     }
+    // Non-destructive mission overlay: active destination stays on the radar rim.
+    p.save();
+    const pins = w.missionPins ?? [];
+    const dist = (q) => Math.hypot(q.x - player.x, q.z - player.z);
+    const nearest = pins.reduce((a, b) => !a || dist(b) < dist(a) ? b : a, null);
+    for (const q of pins) {
+      let dx = (X(q.x, q.z) - cx) * u, dz = (Z(q.x, q.z) - cz) * u;
+      const d = Math.hypot(dx, dz), radius = zoomed ? 17 : Math.max(17, fs * 0.85);
+      if (!zoomed && d > r - radius - 5) {
+        if (!q.active && q !== nearest) continue;
+        const k = (r - radius - 5) / d;
+        dx *= k;
+        dz *= k;
+      }
+      if (q.active) {
+        p.beginPath();
+        p.moveTo(r + (rx - cx) * u, r + (rz - cz) * u);
+        p.lineTo(r + dx, r + dz);
+        p.strokeStyle = '#ffae16';
+        p.lineWidth = 6;
+        p.setLineDash([13, 9]);
+        p.stroke();
+        p.setLineDash([]);
+      }
+      p.beginPath();
+      p.arc(r + dx, r + dz, radius, 0, Math.PI * 2);
+      p.fillStyle = '#ffdc51';
+      p.fill();
+      p.strokeStyle = '#6d3d10';
+      p.lineWidth = 3;
+      p.stroke();
+      p.font = '900 ' + radius * 1.28 + 'px Arial';
+      p.fillStyle = '#502f03';
+      p.fillText(q.index, r + dx, r + dz + 1);
+    }
+    p.restore();
     p.save();
     p.translate(r + (rx - cx) * u, r + (rz - cz) * u);
     p.rotate(Math.PI - player.yaw - tilt);
