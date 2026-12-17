@@ -24,7 +24,6 @@ export function gauge(v, speed, t) {
     return;
   }
   const km = Math.abs(speed) * 3.6,
-    over = false,
     bike = v.kind === 'cycle',
     ev = v.kind === 'ev',
     energy = bike || ev,
@@ -35,12 +34,12 @@ export function gauge(v, speed, t) {
     km.toFixed(1),
     Math.floor(v.energy),
     boost,
-    boost || over ? Math.floor(t * 45) : 0,
+    boost ? Math.floor(t * 45) : 0,
     speed < 0,
   ].join();
   if (key === last) return;
   last = key;
-  const accent = over ? '#ff7545' : '#71e4ff',
+  const accent = '#71e4ff',
     power = low ? '#ff5e55' : ev ? '#5ff5a4' : '#ffdd62',
     n = Math.min(1, km / 80);
   c.save();
@@ -55,7 +54,7 @@ export function gauge(v, speed, t) {
   c.beginPath();
   c.arc(0, 0, 234, 0, 2 * pi);
   c.fill();
-  arc(228, 1, 4, over ? '#ff583e' : '#66909b');
+  arc(228, 1, 4, '#66909b');
   arc(215, 1, 12, '#294957');
   if (n) arc(215, n, 12, accent);
   for (let i = 0; i <= 40; i++) {

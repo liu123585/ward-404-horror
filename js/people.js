@@ -304,9 +304,12 @@ export function walkers(w, models, low) {
     Object.assign(people.at(-1), { guard: true, name: '校园保安' });
   }
   for (let q of w.routes) add(q.x + 4, q.z, 2, 0);
-  for (let spot of w.stops) add(spot.x - 3, spot.z - 2, 0, 0);
+  for (let spot of w.stops.filter(
+    (q, i) => q.poi?.zone !== 'underground' && (q.poi?.zone !== 'street' || i % 9 === 0),
+  ))
+    add(spot.x - 3, spot.z - 2, 0, 0);
   for (const [x, z] of [
-    [0, 595],
+    [0, w.dingZ - 22],
     [-100, 660],
     [-213, 660],
     [92, 851],

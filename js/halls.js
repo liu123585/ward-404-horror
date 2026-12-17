@@ -584,6 +584,8 @@ export function vertical(w) {
   });
 }
 export function floor(w, p, x, z) {
+  if (w.entry(x, z)) return w.marketY - 0.18 * Math.min(24, Math.floor((x - 490) * 2) + 1);
+  if (w.below(p) && w.arcade(x, z)) return w.marketY - 4.32;
   const q = w.zones.find((q) => Math.abs(x - q.x) < q.a && Math.abs(z - q.z) < q.b);
   if (q?.n === '图书馆') {
     let L = w.lift;

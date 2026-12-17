@@ -173,6 +173,9 @@ export function roads(w) {
       (Math.abs(x) < 21 && z < 310) ||
       (z < 17 && Math.abs(x) < 68) ||
       (z < 209 && z > 10 && x > -224 && x < -47) ||
+      Math.hypot(x - w.flag.x, z - w.flag.z) < 51 ||
+      (x > 478 && x < 607 && z > 897 && z < 939) ||
+      (z < 100 && Math.abs(x + 525 - 0.403 * (z - 64)) < 25) ||
       w.linkGap(x, z) ||
       w.lake(x, z) != null ||
       w.zones.some((q) => Math.abs(x - q.x) < q.a + 3 && Math.abs(z - q.z) < q.b + 6) ||
@@ -192,14 +195,25 @@ export function roads(w) {
       dist = 0;
     for (let j = 1; j < r.pts.length; j++) {
       if (r === w.roads[81]) continue;
-      const [ax, az] = r.pts[j - 1],
+      let [ax, az] = r.pts[j - 1],
         [bx, bz] = r.pts[j];
+      // End the road meshes at the stairwell retaining walls, including their end caps.
+      if (r === w.roads[220] && Math.abs(ax - 499) < 2) {
+        if (az < 922 && bz > 922) bz = 915;
+        else if (az < 928 && bz > 928) az = 935;
+      }
+      if (r === w.roads[221] && ax < 490 && bx > 490 && Math.abs(bz - 925) < 2) bx = 484;
       const dx = bx - ax,
         dz = bz - az,
         L = Math.hypot(dx, dz),
         x = (ax + bx) / 2,
         z = (az + bz) / 2;
       if (L < 0.12 || Math.abs(x) > 1060 || z > 1770 || z < -200) continue;
+      if (
+        Math.hypot(x - w.flag.x, z - w.flag.z) < 38 ||
+        (z < 76 && Math.abs(x + 525 - 0.403 * (z - 64)) < 19)
+      )
+        continue;
       const angle = Math.atan2(dx, dz),
         nx = dz / L,
         nz = -dx / L,

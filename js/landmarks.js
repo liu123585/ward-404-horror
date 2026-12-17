@@ -182,13 +182,105 @@ export function library(w) {
   sign(g, '图 书 馆', 0, 6, -63.3, 14, 3.8, '#ffeaad', '#524538', Math.PI, script);
   bake(g);
 }
+function flagSquare(w) {
+  const { x, z } = w.flag,
+    g = group(w.scene, x, 0, z);
+  const ring = (a, b, h, color) => {
+    const m = put(g, new T.RingGeometry(a, b, 144), color, 0, h, 0);
+    m.rotation.x = -Math.PI / 2;
+  };
+  ring(33, 47, 0.092, 0xcdc2a9);
+  ring(35, 45, 0.111, 0x505660);
+  for (let i of [35.4, 44.6]) ring(i, i + 0.16, 0.122, 0xfff5dc);
+  for (let i = 0; i < 48; i++) {
+    const a = (i * TAU) / 48;
+    box(g, 0xffdd82, 40 * Math.sin(a), 0.135, 40 * Math.cos(a), 2.5, 0.012, 0.15).rotation.y = a;
+    if (i % 4 === 2) {
+      const u = Math.sin(a) * 46,
+        v = Math.cos(a) * 46;
+      cyl(g, metal, u, 2.6, v, 0.09, 5.2, 8);
+      orb(g, 0xfff2d2, u, 5.3, v, 0.28, 0.32, 0.28);
+    }
+  }
+  cyl(g, 0xc6bba6, 0, 2.03, 0, 20.4, 0.4, 120);
+  ring(17.7, 18, 2.242, 0x977046);
+  ring(6, 6.23, 2.241, 0x977046);
+  for (let j = 0; j < 4; j++) {
+    const a = group(g, 0, 0, 0, (j * Math.PI) / 2);
+    for (let i = 0; i < 12; i++) {
+      const rad = 33 - ((i + 0.5) * 13) / 12;
+      box(a, i % 2 ? 0xdcd3c4 : 0xc4b9a7, 0, 0.18 * i + 0.135, rad, 8.6, 0.24, 1.11);
+      for (let s of [-1, 1]) box(a, 0xa79684, 4.38 * s, 0.18 * i + 0.24, rad, 0.25, 0.46, 1.12);
+    }
+  }
+  cyl(g, stone, 0, 2.38, 0, 2.9, 0.3, 48);
+  cyl(g, 0x9c4434, 0, 2.74, 0, 1.86, 0.56, 48);
+  cyl(g, 0xd3dade, 0, 16, 0, 0.137, 26.2, 16);
+  orb(g, 0xf3bd59, 0, 29.25, 0, 0.26, 0.26, 0.26);
+  w.block(x, z, 3.7, 3.7);
+  bake(g);
+  w.chunks.push([g, x, z, 472]);
+  const cloth = canvas(900, 600, (ctx, W, H) => {
+    ctx.scale(W / 30, H / 20);
+    ctx.fillStyle = '#de2910';
+    ctx.fillRect(0, 0, 30, 20);
+    ctx.fillStyle = '#ffde00';
+    for (let [u, v, r] of [
+      [5, 5, 3],
+      [10, 2, 1],
+      [12, 4, 1],
+      [12, 7, 1],
+      [10, 9, 1],
+    ]) {
+      const a = r === 3 ? -Math.PI / 2 : Math.atan2(5 - v, 5 - u);
+      ctx.beginPath();
+      for (let i = 0; i < 10; i++) {
+        const t = a + (i * Math.PI) / 5,
+          k = i % 2 ? r * 0.382 : r;
+        ctx.lineTo(u + k * Math.cos(t), v + k * Math.sin(t));
+      }
+      ctx.fill();
+    }
+  });
+  const geo = new T.PlaneGeometry(9, 6, 36, 12);
+  geo.translate(4.5, -3, 0);
+  const flag = put(
+    w.scene,
+    geo,
+    new T.MeshLambertMaterial({ map: cloth, side: T.DoubleSide }),
+    x - 0.13,
+    28.8,
+    z,
+  );
+  flag.rotation.y = Math.PI;
+  const pos = geo.attributes.position,
+    rest = pos.array.slice();
+  w.anim.push((px, pz, t) => {
+    flag.visible = Math.hypot(px - x, pz - z) < 480;
+    if (!flag.visible) return;
+    for (let i = 0; i < pos.count; i++) {
+      const u = rest[i * 3],
+        v = rest[i * 3 + 1],
+        a = u * 1.38 - t * 4.1 + v * 0.15;
+      pos.setXYZ(
+        i,
+        u * 0.96,
+        v + u * (Math.cos(a) * 0.023 - 0.048),
+        u * (0.13 * Math.sin(a) + 0.036 * Math.sin(2.3 * a)),
+      );
+    }
+    pos.needsUpdate = true;
+    geo.computeVertexNormals();
+  });
+}
 export function plaza(w) {
+  flagSquare(w);
   const z = w.dingZ,
-    g = group(w.scene, 0, 0, z);
+    g = group(w.scene, 0, w.land(0, z), z);
   const stonework = paving.clone();
   stonework.repeat.set(27, 27);
-  cyl(g, stonework, 0, 0.039, 0, 67, 0.03, 96);
-  for (let i = 0; i < 16; i++) tile(g, 0xb1aba1, 0, 0.058, 0, 0.19, 130, 1, (i * Math.PI) / 16);
+  cyl(g, stonework, 0, 0.055, 0, 29, 0.06, 96);
+  for (let i = 0; i < 16; i++) tile(g, 0xb1aba1, 0, 0.091, 0, 0.19, 57, 1, (i * Math.PI) / 16);
   const jade = 0x37473f,
     patina = 0x657361;
   for (let k = 0; k < 11; k++) box(g, pale, 0, 0.15 + k * 0.25, 0, 23 - k * 0.86, 0.27, 22 - k * 0.86);
@@ -231,7 +323,8 @@ export function plaza(w) {
         s < 0 ? Math.PI : 0,
         script,
       );
-  w.block(0, z, 22, 21);
+  w.block(0, z, 10, 8);
+  for (let i = 10; i >= 0; i--) w.steps.push([0, z, 11.5 - i * 0.43, 11 - i * 0.43, 0.285 + i * 0.25]);
   bake(g);
 }
 

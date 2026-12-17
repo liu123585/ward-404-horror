@@ -133,6 +133,8 @@ export function activity(w, P, models, notify) {
     P.windup = 0.085;
   }
   function allowed(x, z, r) {
+    if (w.entry(x, z) && P.ride) return false;
+    if (w.below(P) && !w.entry(x, z) && !w.arcade(x, z, r)) return false;
     if (w.solid(x, z, r, false, P.y)) return false;
     if (w.lift.inside(P) && w.lift.target !== w.lift.y && !w.lift.inside({ x, z })) return false;
     if (w.ramp(P.x, P.z) < -3.8 && !w.ramp(x, z)) return false;

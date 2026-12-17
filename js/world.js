@@ -110,12 +110,16 @@ const names = [
   '综合教学楼',
 ];
 export class Campus {
-  constructor(scene, d, dem) {
+  constructor(scene, d, pois) {
     this.scene = scene;
     this.chunks = [];
     this.blocks = [];
     this.stops = [];
-    this.dingZ = 595;
+    this.jiaMilk = d.pois[3];
+    this.pois = pois;
+    this.flag = pois.find((p) => p.name.endsWith('-国旗广场'));
+    this.tea = pois.find((p) => p.zone === 'tea');
+    this.dingZ = 740;
     this.roads = d.roads.map((r) => ({ ...r, w: r.w * scale, pts: r.pts.map(project) }));
     this.segments = [];
     for (const r of this.roads)
@@ -165,7 +169,7 @@ export class Campus {
     // The retail frontage replaces the generic blocks that spanned the entire street.
     this.buildings = this.buildings.filter((b) => {
       const [l, f, r, d] = bounds(b.pts);
-      return b.name || !(l < -518 && r > -532 && f < 0 && d > -145);
+      return b.name || !(f < 78 && d > -304 && l < -501 + 0.403 * (d - 64) && r > -549 + 0.403 * (f - 64));
     });
     terrain(this, dem);
     this.water();
@@ -176,7 +180,7 @@ export class Campus {
     plaza(this);
     arch(this);
     this.bridge();
-    this.shops(d.pois);
+    this.shops();
     details(this);
     district(this);
     vertical(this);
@@ -219,6 +223,7 @@ export class Campus {
       )
     )
       return true;
+    if (this.below?.({ x, z, y }) && x >= 506) return false;
     const L = this.lift;
     if (L && Math.abs(x - L.x) < 2.65 + r && Math.abs(z - L.z) < 2.67 + r) {
       if (
@@ -359,114 +364,101 @@ export class Campus {
       buildHall(this, b);
     });
   }
-  shops(pois) {
-    const places = [
-      ['嘉园餐厅', -668, 464],
-      ['菁园12号楼', -349, 1286],
-      ['乾园食堂', 539, 846],
-      ['第二学生食堂', -682, 736],
-      ['第二学生食堂', -670, 736],
-      ['嘉园12号楼', -535, 539],
-      ['菁园11号楼', -432, 1425],
-      ['菁园12号楼', -338, 1286],
-    ];
-    places.forEach(([zone, x, z], i) => {
-      const name = i < 5 ? pois[i + 3].name : i === 5 ? '快递中心' : '菜鸟驿站',
-        color = i >= 6 ? '#126fbd' : i === 5 ? '#007267' : '#c12326';
-      // OSM POIs often lie inside the restaurant. Place the till on the reachable side.
-      const g = group(this.scene);
-      if (i === 1 || i === 7) {
-        const hall = this.zones.find((q) => q.n === zone);
+  shops() {
+    // Shop pins often lie within a building. Use the closest accessible frontage.
+    // No independent AMap result for the Jiayuan shop. Retain its source-map pin.
+    const osm = this.jiaMilk;
+    const [mx, mz] = project([osm.x, osm.z]);
+    this.pois.push({ name: osm.name, x: mx, z: mz, zone: 'jia', type: '05', source: 'OSM' });
+    for (const p of this.pois.filter(
+      (p) => p.zone === 'jing' && /蜜雪冰城\(科大菁园店|菜鸟驿站|菁园快递站/.test(p.name),
+    )) {
+      const parcel = !p.name.startsWith('蜜雪');
+      const zone = p.name.includes('菜鸟') ? '菁园11号楼' : '菁园12号楼';
+      const hall = this.zones.find((q) => q.n === zone);
+      const x = hall.x + (zone.includes('11') ? 15 : parcel ? -9.5 : -20),
         z = hall.z - hall.b - 2.56;
-        x = hall.x - (i === 1 ? 20 : 9.5);
-      } else while (this.solid(x, z, 5, true) && z > 400) z -= 2;
-      const open = i === 1 || i >= 6;
-      if (open) {
-        this.routes.push({ name: zone + ' · ' + name, x, z: z - 8 });
-        box(g, 0xe4dcd0, x, -0.12, z, 9, 0.35, 5.8);
-        for (let s of [-1, 1]) {
-          box(g, 0x243643, x + s * 4.17, 1.6, z - 2.44, 0.12, 3.2, 0.13);
-          box(g, 0xfffada, x + s * 2.35, 3.58, z, 2.5, 0.07, 0.17);
-        }
+      const name = p.name.split('(')[0],
+        color = parcel ? '#126fbd' : '#c12326',
+        g = group(this.scene);
+      p.front = true;
+
+      this.routes.push({ name: zone + ' · ' + name, x, z: z - 8 });
+      box(g, 0xe4dcd0, x, -0.12, z, 9, 0.35, 5.8);
+      for (let s of [-1, 1]) {
+        box(g, 0x243643, x + s * 4.17, 1.6, z - 2.44, 0.12, 3.2, 0.13);
+        box(g, 0xfffada, x + s * 2.35, 3.58, z, 2.5, 0.07, 0.17);
       }
-      if (open) {
-        box(g, 0xf9eddb, x, 1.9, z + 2.48, 9, 3.8, 0.12);
-        box(g, 0xfff7e7, x, 3.73, z, 9, 0.14, 5);
-        for (let s of [-1, 1]) {
-          box(g, 0xf9eddb, x + s * 4.45, 1.9, z, 0.16, 3.8, 5);
-          this.block(x + s * 4.45, z, 0.16, 5);
+      box(g, 0xf9eddb, x, 1.9, z + 2.48, 9, 3.8, 0.12);
+      box(g, 0xfff7e7, x, 3.73, z, 9, 0.14, 5);
+      for (let s of [-1, 1]) {
+        box(g, 0xf9eddb, x + s * 4.45, 1.9, z, 0.16, 3.8, 5);
+        this.block(x + s * 4.45, z, 0.16, 5);
+      }
+      this.block(x, z + 2.48, 9, 0.14);
+      if (parcel) {
+        box(g, 0x1564b4, x - 1, 1.14, z - 2.96, 5.8, 0.12, 0.84);
+        box(g, 0xd9ab6b, x - 2.45, 1.42, z - 2.96, 0.82, 0.42, 0.55);
+        box(g, 0xfffaf1, x - 2.45, 1.42, z - 3.25, 0.3, 0.16, 0.035);
+        sign(g, '取件台   /   自助扫码', x - 1, 0.71, z - 3.38, 3.3, 0.54, 'white', '#1564b4');
+        for (let k = 0; k < 4; k++) {
+          box(g, 0x2d4858, x, 0.48 + k * 0.61, z + 1.45, 8, 0.09, 1.2);
+          for (let j = -5; j <= 5; j++) {
+            box(g, j % 2 ? 0xc1935f : 0xe7b87d, x + j * 0.68, 0.77 + k * 0.61, z + 1.43, 0.61, 0.46, 0.82);
+            box(g, 0xfffbf2, x + j * 0.68, 0.76 + k * 0.61, z + 1, 0.32, 0.17, 0.03);
+          }
         }
-        this.block(x, z + 2.48, 9, 0.14);
-        if (i >= 6) {
-          box(g, 0x1564b4, x - 1, 1.14, z - 2.96, 5.8, 0.12, 0.84);
-          box(g, 0xd9ab6b, x - 2.45, 1.42, z - 2.96, 0.82, 0.42, 0.55);
-          box(g, 0xfffaf1, x - 2.45, 1.42, z - 3.25, 0.3, 0.16, 0.035);
-          sign(g, '取件台   /   自助扫码', x - 1, 0.71, z - 3.38, 3.3, 0.54, 'white', '#1564b4');
-          for (let k = 0; k < 4; k++) {
-            box(g, 0x2d4858, x, 0.48 + k * 0.61, z + 1.45, 8, 0.09, 1.2);
-            for (let j = -5; j <= 5; j++) {
-              box(g, j % 2 ? 0xc1935f : 0xe7b87d, x + j * 0.68, 0.77 + k * 0.61, z + 1.43, 0.61, 0.46, 0.82);
-              box(g, 0xfffbf2, x + j * 0.68, 0.76 + k * 0.61, z + 1, 0.32, 0.17, 0.03);
-            }
-          }
-          sign(g, '出示取件码', x, 3, z + 1, 3, 0.48);
-        } else {
-          box(g, 0xd62933, x - 1, 1.14, z - 2.96, 5.8, 0.12, 0.84);
-          for (let j = -3; j <= 0; j++) {
-            cyl(g, 0xfffaf1, x + j * 0.54, 1.37, z - 2.97, 0.145, 0.31);
-            cyl(g, 0xd82528, x + j * 0.54, 1.37, z - 2.97, 0.15, 0.092);
-            cyl(g, 0xe34535, x + j * 0.54, 1.65, z - 2.97, 0.018, 0.27);
-          }
-          for (let j = 0; j < 3; j++) {
-            for (let s of [-1, 1])
-              box(g, 0x344956, x - 2.75 + j * 2.72 + s, 3.17, z - 0.55, 0.03, 1.01, 0.03);
-            box(g, 0xb21825, x - 2.75 + j * 2.72, 2.33, z - 0.55, 2.7, 0.67, 0.09);
-            sign(
-              g,
-              ['冰鲜柠檬水  ¥4', '珍珠奶茶  ¥7', '鲜冰淇淋  ¥2'][j],
-              x - 2.75 + j * 2.72,
-              2.33,
-              z - 0.62,
-              2.6,
-              0.59,
-              '#bc1220',
-              '#fff7db',
-            );
-          }
-          sign(g, '蜜雪冰城    ·    取餐口', x - 1, 0.7, z - 3.38, 4.4, 0.57, 'white', '#d62933');
-          box(g, 0xaab6bd, x + 2, 1, z + 1.68, 1.55, 2, 1.22);
-          sign(g, '制冰机', x + 2, 1.71, z + 1, 1.28, 0.39);
-          box(g, 0x303f4a, x + 1, 0.99, z - 2.32, 0.75, 0.57, 0.18);
-          cyl(g, 0xf8d53d, x - 4.8, 1, z - 3, 0.69, 0.14).rotation.x = Math.PI / 2;
-          sign(g, '柠檬同学', x - 4.8, 0.44, z - 3.1, 1.5, 0.46, 'white', '#d12b33');
-          for (let s of [-1, 1])
-            cyl(g, 0x312e30, x - 4.8 + s * 0.22, 1.07, z - 3.09, 0.068, 0.08).rotation.x = Math.PI / 2;
-        }
+        sign(g, '出示取件码', x, 3, z + 1, 3, 0.48);
       } else {
-        box(g, 0xf2e7cf, x, 1.9, z, 9, 3.8, 5);
-        box(g, 0x24424b, x, 1.65, z - 2.54, 8.7, 2.92, 0.1);
-        for (let j = -4; j <= 4; j += 2) box(g, 0xdfd7c8, x + j, 1.7, z - 2.66, 0.11, 3, 0.12);
+        box(g, 0xd62933, x - 1, 1.14, z - 2.96, 5.8, 0.12, 0.84);
+        for (let j = -3; j <= 0; j++) {
+          cyl(g, 0xfffaf1, x + j * 0.54, 1.37, z - 2.97, 0.145, 0.31);
+          cyl(g, 0xd82528, x + j * 0.54, 1.37, z - 2.97, 0.15, 0.092);
+          cyl(g, 0xe34535, x + j * 0.54, 1.65, z - 2.97, 0.018, 0.27);
+        }
+        for (let j = 0; j < 3; j++) {
+          for (let s of [-1, 1]) box(g, 0x344956, x - 2.75 + j * 2.72 + s, 3.17, z - 0.55, 0.03, 1.01, 0.03);
+          box(g, 0xb21825, x - 2.75 + j * 2.72, 2.33, z - 0.55, 2.7, 0.67, 0.09);
+          sign(
+            g,
+            ['冰鲜柠檬水  ¥4', '珍珠奶茶  ¥7', '鲜冰淇淋  ¥2'][j],
+            x - 2.75 + j * 2.72,
+            2.33,
+            z - 0.62,
+            2.6,
+            0.59,
+            '#bc1220',
+            '#fff7db',
+          );
+        }
+        sign(g, '蜜雪冰城    ·    取餐口', x - 1, 0.7, z - 3.38, 4.4, 0.57, 'white', '#d62933');
+        box(g, 0xaab6bd, x + 2, 1, z + 1.68, 1.55, 2, 1.22);
+        sign(g, '制冰机', x + 2, 1.71, z + 1, 1.28, 0.39);
+        box(g, 0x303f4a, x + 1, 0.99, z - 2.32, 0.75, 0.57, 0.18);
+        cyl(g, 0xf8d53d, x - 4.8, 1, z - 3, 0.69, 0.14).rotation.x = Math.PI / 2;
+        sign(g, '柠檬同学', x - 4.8, 0.44, z - 3.1, 1.5, 0.46, 'white', '#d12b33');
+        for (let s of [-1, 1])
+          cyl(g, 0x312e30, x - 4.8 + s * 0.22, 1.07, z - 3.09, 0.068, 0.08).rotation.x = Math.PI / 2;
       }
       box(g, color, x, 3.54, z - 2.85, 9.4, 1.13, 0.92);
       sign(g, name, x, 3.52, z - 3.33, 7, 1, 'white', color);
       for (let k = 0; k < 18; k++)
         box(g, k % 2 ? 0xfff4df : color, x - 4.25 + k * 0.5, 2.74, z - 3.34, 0.5, 0.08, 1.68).rotation.x =
           -0.22;
-      box(g, paleColor, x - (open ? 1 : 0), 0.57, z - 2.96, open ? 5.8 : 6.8, 1.14, 0.78);
-      if (open) this.block(x - 1, z - 2.96, 5.8, 0.78);
-      else this.block(x, z, 9, 6.3);
+      box(g, paleColor, x - 1, 0.57, z - 2.96, 5.8, 1.14, 0.78);
+      this.block(x - 1, z - 2.96, 5.8, 0.78);
       this.stops.push({
         x,
         z: z - 4.6,
         name: zone + ' · ' + name,
-        shop: i < 3 ? '冰鲜柠檬水' : i === 3 ? '炸鸡' : i === 4 ? '披萨' : '取件',
-        price: i < 3 ? 4 : i === 3 ? 12 : i === 4 ? 18 : 0,
-        poi: i < 5 ? project([pois[i + 3].x, pois[i + 3].z]) : null,
+        shop: parcel ? '取件' : '冰鲜柠檬水',
+        price: parcel ? 0 : 4,
+        poi: p,
       });
       bake(g);
       g.position.y = this.land(x, z);
       this.chunks.push([g, x, z, 102]);
-    });
+    }
   }
   update(x, z, t) {
     for (let fn of this.anim) fn(x, z, t);

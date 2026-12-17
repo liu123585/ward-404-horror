@@ -41,13 +41,16 @@ export function terrain(w, raw) {
   }
   add(0, 0, 64, 54, 0);
   add(-142, 113, 99, 96, 0);
-  add(0, 595, 70, 35, 0);
+  add(w.flag.x, w.flag.z, 50, 50, 0);
+  add(0, w.dingZ, 32, 32, 1);
+  add(544, 920, 65, 20);
   add(0, 268, 21, 33, 0);
   add(-388, 684, 20, 5, 0);
   add(169, 520, 23, 5, 0);
   add(-171, 721, 141, 90, 1);
   add(452, 788, 45, 13);
-  add(-525, -47, 33, 169, 0);
+  add(-525, 80, 28, 52, 0);
+  for (let z = 64; z > -320; z -= 32) add(-525 + 0.403 * (z - 64), z, 33, 21, 0);
   w.garages = [
     [-40, 104],
     [260, 800],
@@ -124,6 +127,8 @@ export function terrain(w, raw) {
       }
     }
     if (blend < 1 && weight) h = T.MathUtils.lerp(h, datum / weight, smooth(blend));
+    const radius = Math.hypot(x - w.flag.x, z - w.flag.z);
+    if (radius < 33) return 2.16 * clamp((33 - radius) / 13, 0, 1);
     if (wet(x, z)) {
       let n = 0;
       for (let d of [2, 4, 6]) if (wet(x + d, z) && wet(x - d, z) && wet(x, z + d) && wet(x, z - d)) n++;
@@ -141,6 +146,12 @@ export function terrain(w, raw) {
         }
     return h;
   };
+  w.marketY = w.land(518, 925);
+  w.entry = (x, z) => x >= 490 && x < 506 && z >= 922 && z <= 928;
+  w.arcade = (x, z, r = 0) =>
+    (x >= 506 && x < 601 - r && z > 918 + r && z < 932 - r) ||
+    (x > 514 + r && x < 522 - r && z > 899 + r && z <= 919);
+  w.below = (p) => (w.entry(p.x, p.z) || w.arcade(p.x, p.z)) && p.y < w.marketY - 2;
   w.ramp = (x, z) => {
     for (let [a, b] of w.garages) {
       let u = Math.abs(x - a),
@@ -181,7 +192,9 @@ export function terrain(w, raw) {
       let fine = w.waters.some((b) =>
         b.pts.some(([u, v]) => Math.abs(x + 64 - u) < 150 && Math.abs(z + 64 - v) < 150),
       );
-      const garage = w.garages.some(([u, v]) => Math.abs(x + 64 - u) < 90 && Math.abs(z + 64 - v - 16) < 90);
+      const garage =
+        (Math.abs(x + 64 - 498) < 80 && Math.abs(z + 64 - 925) < 75) ||
+        w.garages.some(([u, v]) => Math.abs(x + 64 - u) < 90 && Math.abs(z + 64 - v - 16) < 90);
       let n = garage ? 128 : fine ? 64 : 32,
         geo = new T.PlaneGeometry(128, 128, n, n);
       geo.rotateX(-Math.PI / 2);
@@ -199,7 +212,7 @@ export function terrain(w, raw) {
         for (let j = 0; j < src.length; j += 3) {
           const u = x + 64 + (a.getX(src[j]) + a.getX(src[j + 1]) + a.getX(src[j + 2])) / 3;
           const v = z + 64 + (a.getZ(src[j]) + a.getZ(src[j + 1]) + a.getZ(src[j + 2])) / 3;
-          if (!w.garages.some(([cx, cz]) => Math.abs(u - cx) < 4 && v > cz && v < cz + 32))
+          if (!w.entry(u, v) && !w.garages.some(([cx, cz]) => Math.abs(u - cx) < 4 && v > cz && v < cz + 32))
             indices.push(src[j], src[j + 1], src[j + 2]);
         }
         geo.setIndex(indices);

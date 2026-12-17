@@ -67,10 +67,87 @@ function cabin(g, suv, col) {
     box(g, dark, s * 0.67, 0.47, suv ? -2.32 : -2.25, 0.33, 0.06, 0.09);
   }
 }
-function build(kind, col) {
+// Name, free-running speed (m/s), acceleration (m/s²), wheelbase (m), steering response (1/s).
+export const scooters = [
+  ['复古圆灯', 10.6, 3.65, 1.23, 8.3],
+  ['运动踏板', 13.5, 5.1, 1.26, 9.4],
+  ['彩箱通勤', 11.3, 3.9, 1.24, 7.9],
+  ['风挡车筐', 10.2, 3.55, 1.19, 7.6],
+  ['轻巧通勤', 9.6, 4.4, 1.09, 10.8],
+  ['双人长座', 12.2, 4.15, 1.34, 7.3],
+];
+const visor = new T.MeshPhongMaterial({
+  color: 0xaad8e9,
+  opacity: 0.35,
+  transparent: true,
+  depthWrite: false,
+  side: T.DoubleSide,
+});
+function customise(body, front, col, style) {
+  // Front mudguard and indicators move with the steering assembly.
+  for (let j = -4; j <= 4; j++) {
+    const a = j * 0.235;
+    box(front, col, 0, 0.276 + Math.cos(a) * 0.314, Math.sin(a) * 0.314, 0.179, 0.033, 0.081).rotation.x = a;
+  }
+  for (let s of [-1, 1]) {
+    orb(front, 0xffb535, s * 0.232, 1.092, -0.185, 0.047, 0.031, 0.043);
+    box(body, 0x717c82, s * 0.166, 0.314, 0.153, 0.055, 0.021, 0.398);
+    rod(front, dark, [s * 0.13, 1.15, -0.24], [s * 0.324, 1.16, -0.178], 0.009);
+  }
+  if (style === 0) {
+    orb(body, col, 0, 0.58, -0.51, 0.29, 0.25, 0.46);
+    orb(front, col, 0, 0.81, -0.12, 0.264, 0.38, 0.135);
+    cyl(front, steel, 0, 1.09, -0.035, 0.152, 0.2, 24).rotation.x = Math.PI / 2;
+    cyl(front, lamp, 0, 1.09, 0.071, 0.128, 0.028, 24).rotation.x = Math.PI / 2;
+    orb(body, 0x71452c, 0, 0.757, -0.33, 0.196, 0.074, 0.34);
+  } else if (style === 1) {
+    for (let s of [-1, 1]) {
+      box(front, col, 0.121 * s, 0.86, -0.12, 0.21, 0.53, 0.16).rotation.set(-0.44, 0, -s * 0.24);
+      box(front, lamp, 0.147 * s, 0.984, 0.034, 0.214, 0.055, 0.045).rotation.z = 0.29 * s;
+      box(body, dark, 0.215 * s, 0.56, -0.31, 0.04, 0.14, 0.64).rotation.x = 0.32;
+      box(body, 0xf8bd39, 0.238 * s, 0.61, -0.3, 0.012, 0.037, 0.53).rotation.x = 0.32;
+    }
+  } else if (style === 2) {
+    box(body, steel, 0, 0.845, -0.79, 0.47, 0.06, 0.48);
+    box(body, col, 0, 1.035, -0.83, 0.56, 0.39, 0.49);
+    box(body, 0xf3d8ae, 0, 1.226, -0.83, 0.574, 0.084, 0.505);
+    box(body, red, 0, 1.096, -1.083, 0.51, 0.077, 0.03);
+    box(body, dark, 0, 1.07, -1.104, 0.107, 0.115, 0.027);
+  } else if (style === 3) {
+    box(front, visor, 0, 1.39, -0.062, 0.66, 0.68, 0.029).rotation.x = -0.18;
+    for (let s of [-1, 1]) {
+      rod(front, steel, [s * 0.29, 0.86, -0.12], [s * 0.29, 1.66, -0.12], 0.011);
+      for (let i = 0; i < 6; i++) {
+        box(front, 0xac7c48, s * 0.24, 0.705 + 0.045 * i, 0.096, 0.016, 0.022, 0.37);
+        box(front, 0xac7c48, 0, 0.705 + 0.045 * i, 0.096 + s * 0.18, 0.49, 0.022, 0.016);
+      }
+    }
+    box(front, woodBasket, 0, 0.688, 0.1, 0.49, 0.049, 0.37);
+  } else if (style === 4) {
+    for (let s of [-1, 1]) {
+      rod(body, col, [s * 0.09, 0.36, -0.52], [s * 0.09, 0.75, -0.22], 0.033);
+      rod(body, steel, [s * 0.09, 0.35, -0.51], [s * 0.09, 0.42, 0.27], 0.026);
+    }
+    box(body, col, 0, 0.453, -0.16, 0.25, 0.34, 0.32);
+    box(body, steel, 0, 0.69, -0.666, 0.32, 0.04, 0.41);
+    box(front, creamTrim, 0, 1.075, -0.1, 0.32, 0.12, 0.14);
+  } else {
+    box(body, dark, 0, 0.765, -0.52, 0.361, 0.126, 0.928);
+    for (let s of [-1, 1]) {
+      rod(body, steel, [s * 0.16, 0.68, -0.81], [s * 0.16, 1.03, -0.94], 0.022);
+      box(body, creamTrim, s * 0.184, 0.785, -0.52, 0.019, 0.018, 0.89);
+      box(body, steel, s * 0.235, 0.36, -0.51, 0.14, 0.042, 0.23);
+    }
+    box(body, 0x52332a, 0, 1.03, -0.94, 0.43, 0.21, 0.1);
+  }
+}
+const woodBasket = 0x8e5e32,
+  creamTrim = 0xffebbf;
+function build(kind, col, style) {
   const root = new T.Group(),
     body = group(root),
-    [, r, base] = specs[kind],
+    [, r, standardBase] = specs[kind],
+    base = kind === 'ev' ? scooters[style][3] : standardBase,
     cycle = kind === 'cycle',
     ev = kind === 'ev',
     parcel = kind === 'parcel',
@@ -119,7 +196,7 @@ function build(kind, col) {
     }
     rod(front, steel, [-0.34, 1.16, -0.26], [0.34, 1.16, -0.26], 0.019);
     rod(front, col, [0, 0.55, -0.05], [0, 1.16, -0.26], 0.039);
-    orb(front, lamp, 0, 1.06, -0.067, 0.071, 0.064, 0.076);
+    if (!ev || style > 1) orb(front, lamp, 0, 1.06, -0.067, 0.071, 0.064, 0.076);
     if (cycle) {
       rod(body, col, [0, 0.333, 0], [0, 0.74, 0.5], 0.041);
       rod(body, col, [0, 0.333, 0], [0, 0.88, -0.21], 0.034);
@@ -139,12 +216,13 @@ function build(kind, col) {
       }
       bake(crank);
     } else {
-      box(body, col, 0, 0.5, -0.26, 0.41, 0.41, 0.67);
+      if (!ev || style !== 4) box(body, col, 0, 0.5, -0.26, 0.41, 0.41, 0.67);
       box(body, dark, 0, 0.25, 0.13, 0.44, 0.1, 0.7);
       rod(body, col, [0, 0.27, 0.36], [0, 0.92, base / 2 - 0.12], 0.094);
       if (ev) {
-        sign(body, '河科大校园通行证', 0, 0.52, -0.842, 0.392, 0.107, '#15322a', '#c4f4cc');
-        box(body, col, 0, 0.64, -0.69, 0.42, 0.37, 0.3);
+        customise(body, front, col, style);
+        box(body, steel, 0, 0.524, -0.86, 0.416, 0.164, 0.025);
+        if (style !== 4) box(body, col, 0, 0.64, -0.69, 0.42, 0.37, 0.3);
         box(body, red, 0, 0.73, -0.85, 0.28, 0.057, 0.025);
       }
       if (parcel) {
@@ -229,9 +307,11 @@ function build(kind, col) {
   shade.geometry.attributes.uv.copy(new T.PlaneGeometry().attributes.uv);
   return root;
 }
-export function vehicle(scene, kind, col) {
-  let key = kind + col;
-  if (!templates.has(key)) templates.set(key, build(kind, col));
+export function vehicle(scene, kind, col, serial = 0) {
+  const style = serial % scooters.length,
+    model = kind === 'ev' ? scooters[style] : null;
+  let key = kind + ':' + col + ':' + style;
+  if (!templates.has(key)) templates.set(key, build(kind, col, style));
   const root = templates.get(key).clone(),
     wheels = [],
     turn = [];
@@ -239,16 +319,32 @@ export function vehicle(scene, kind, col) {
     if (m.name === 'wheel') wheels.push(m);
     if (m.name === 'turn') turn.push(m);
   });
+  if (model) {
+    sign(root, '河科大校园通行证', 0, 0.551, -0.875, 0.4, 0.08, '#13372a', '#ccf9cf');
+    sign(
+      root,
+      'HKD · ' + String(serial + 1).padStart(4, '0'),
+      0,
+      0.475,
+      -0.875,
+      0.4,
+      0.064,
+      '#f8fff7',
+      '#144e3e',
+    );
+  }
   scene.add(root);
   const [name, r, base, normal, max] = specs[kind];
   return {
     root,
     kind,
-    name,
+    name: model?.[0] ?? name,
+    accel: model?.[2],
     r,
-    base,
-    normal,
-    max,
+    base: model?.[3] ?? base,
+    response: model?.[4] ?? 8.5,
+    normal: model?.[1] ?? normal,
+    max: model?.[1] ?? max,
     turn,
     wheels,
     door: root.getObjectByName('door'),

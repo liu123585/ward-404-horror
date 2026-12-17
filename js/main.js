@@ -67,7 +67,7 @@ const spots = [
   { name: '开元北门', x: -8.5, z: -49, yaw: 0 },
   { name: '开元图书馆', x: -42, z: 14, yaw: -0.78 },
   { name: '琴湖桥', x: -12, z: 246, yaw: 0 },
-  { name: '大鼎广场', x: 0, z: 556, yaw: 0 },
+
   { name: '公教楼群', x: -117, z: 602, yaw: 0.22 },
   { name: '博园', x: 88, z: 800, yaw: 0 },
   { name: '工科楼群', x: 367, z: 613, yaw: 0 },
@@ -185,7 +185,7 @@ function pause() {
 function jump(s) {
   near = null;
   const [x, z] = safe(s.x, s.z);
-  P.y = world.bridgeHeight(x, z);
+  P.y = s.poi?.zone === 'underground' ? world.marketY - 4.32 : world.bridgeHeight(x, z);
   P.vx = P.vz = P.windup = P.vy = 0;
   P.swimBlend = 0;
   P.climb = null;
@@ -210,10 +210,61 @@ function safe(x, z, r = 0.7) {
     }
   return [P.x, P.z];
 }
+function shopDirectory() {
+  const places = $('places'),
+    field = $('placeSearch'),
+    defaults = [...places.children];
+  const zones = {
+    jing: '菁园',
+    jia: '嘉园',
+    qian: '乾园',
+    street: '龙翔街',
+    tea: '乾园地面',
+    underground: '乾园地下街 B1',
+    second: '第二学生食堂',
+  };
+  const normalize = (s) => s.toLowerCase().replace(/龙祥/g, '龙翔').replace(/の/g, '的').replace(/\s+/g, '');
+  const shops = world.stops
+    .filter((s) => s.poi)
+    .map((stop) => {
+      const p = stop.poi,
+        zone = zones[p.zone];
+      const b = document.createElement('button');
+      b.className = 'shopResult';
+      b.textContent = p.name;
+      const caption = document.createElement('small');
+      caption.textContent =
+        zone + ' · ' + (p.source === 'OSM' ? '原地图点位' : p.hours || '高德未提供营业时间');
+      b.append(caption);
+      b.title = p.address || zone;
+      b.onfocus = b.onmouseenter = () => drawMap($('atlas'), P, true, p);
+      b.onclick = () => jump(stop);
+      return {
+        b,
+        match: normalize([zone, p.name, stop.name, p.address].join(' ')),
+        title: normalize(p.name),
+      };
+    });
+  field.oninput = () => {
+    const key = normalize(field.value);
+    const list = defaults.filter((b) => normalize(b.textContent).includes(key));
+    if (key) {
+      const found = shops
+        .filter((s) => s.match.includes(key))
+        .sort((a, b) => Number(b.title.includes(key)) - Number(a.title.includes(key)));
+      list.push(...found.map((s) => s.b));
+    }
+    places.replaceChildren(...list);
+    if (!list.length) places.textContent = '没有找到匹配的地点';
+    places.scrollTop = 0;
+    drawMap($('atlas'), P, true);
+  };
+}
 function showMap() {
   if (!drawMap) return;
   openPanel('map', '开元校区 · 选择地点前往');
-  drawMap($('atlas'), P, true);
+  $('placeSearch').value = '';
+  $('placeSearch').oninput();
 }
 function mount() {
   if (!traffic.toggle()) return;
@@ -331,6 +382,7 @@ function action(k) {
   if (k === 'KeyH') traffic.horn(time);
 }
 window.addEventListener('keydown', (e) => {
+  if (e.target === $('placeSearch') && e.code !== 'Escape') return;
   if (!e.repeat) {
     keys.add(e.code);
     action(e.code);
@@ -502,6 +554,9 @@ function follow(ground, blend, v) {
   let back = 0.42;
   while (
     back < lenCam &&
+    (!world.below(P) ||
+      world.entry(P.x - Math.sin(view) * back, P.z - Math.cos(view) * back) ||
+      world.arcade(P.x - Math.sin(view) * back, P.z - Math.cos(view) * back, 0.12)) &&
     !world.solid(P.x - Math.sin(view) * back, P.z - Math.cos(view) * back, 0.12, true, P.y)
   )
     back += 0.18;
@@ -520,7 +575,8 @@ function follow(ground, blend, v) {
     const height = room.n.includes('会议') ? 8 : room.n === '图书馆' ? 5 : 4;
     const base = room.n.startsWith('公教') || room.n === '图书馆' ? ground : room.y;
     camera.position.y = Math.min(camera.position.y, base + height - 0.45);
-  } else if (world.ramp(P.x, P.z) < -3.7) camera.position.y = Math.min(camera.position.y, ground + 3.23);
+  } else if (world.below(P)) camera.position.y = Math.min(camera.position.y, world.marketY - 0.48);
+  else if (world.ramp(P.x, P.z) < -3.7) camera.position.y = Math.min(camera.position.y, ground + 3.23);
   camera.rotation.set(pitch, Math.PI + view, 0, 'YXZ');
 }
 function ui(castNow) {
@@ -536,7 +592,7 @@ function ui(castNow) {
     if (
       q.done ||
       (q.actor && Math.abs(q.actor.root.position.y - P.y) > 2) ||
-      (!q.actor && Math.abs(world.bridgeHeight(q.x, q.z) - P.y) > 2)
+      (!q.actor && Math.abs((q.y ?? world.bridgeHeight(q.x, q.z)) - P.y) > 2)
     )
       continue;
     const d = distance(q);
@@ -649,22 +705,29 @@ async function init() {
     return result;
   };
   await stage(0, '正在拉取开元卫星地形…');
-  const [data, models, dem] = await Promise.all([
+  const [data, models, dem, locations] = await Promise.all([
     resource('haust_real_map.json', 'json'),
     cast(loaded),
     resource('relief.bin', 'arrayBuffer').then((b) => new Int16Array(b)),
+    resource('amap_pois.json', 'json'),
     treesReady,
   ]);
   if (dem.length !== 93 * 91) throw Error('高程数据不完整');
   await stage(35, '正在生成开元校区地势…');
-  world = new Campus(scene, data, dem);
+  world = new Campus(scene, data, locations.pois);
+  world.message = notify;
   await world.assemble(data, dem, stage);
   await stage(85, '正在就位多车种车队与 NPC…');
   traffic = fleet(world, P, models, notify);
   game = activity(world, P, models, notify);
   spots.push(
-    { name: '小北门', x: -526, z: 132, yaw: Math.PI },
-    { name: '龙翔街 · 龙翔商业街', x: -525, z: 23, yaw: Math.PI },
+    { name: '国旗广场', x: world.flag.x, z: world.flag.z - 38, yaw: 0 },
+    { name: '世纪广场 · 大鼎', x: 0, z: world.dingZ - 27, yaw: 0 },
+    { name: '乾园 · 私人电动车停车区', x: 488, z: 937, yaw: 0 },
+    { name: '乾园地下商业街', x: 485, z: 925, yaw: Math.PI / 2 },
+    { name: '美子的茶 · 美子の茶', x: world.tea.x, z: world.tea.z + 10, yaw: Math.PI },
+    { name: '小北门', x: -526.2, z: 132, yaw: Math.PI },
+    { name: '龙翔街 · 龙翔商业街', x: -524, z: 70, yaw: Math.PI + 0.383 },
     { name: '西门', x: -1001, z: 935, yaw: 1.57 },
     { name: '南门', x: -140, z: 1516, yaw: Math.PI },
     { name: '亲水木桥', x: 148, z: 520, yaw: 1.57 },
@@ -701,6 +764,7 @@ async function init() {
     b.onclick = () => jump(q);
     $('places').append(b);
   }
+  shopDirectory();
   await stage(97, '正在渲染开元北门…');
   frame(performance.now());
   await stage(100, '准备就绪');

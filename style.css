@@ -664,3 +664,12 @@ h2 {
     bottom: 64px;
   }
 }
+
+#directory { width:min(306px,32vw);display:flex;flex-direction:column;gap:10px;max-height:68vh }
+#placeSearch { width:100%;font:inherit;font-size:16px;padding:11px 14px;color:#183c40;background:white;border:1px solid #aec5bc;border-radius:10px;user-select:text; }
+#placeSearch:focus{outline:2px solid #37776e}
+#places .shopResult{text-align:left;white-space:normal;background:#e8eee7;color:#17433d;border-left:4px solid #328176;line-height:1.5}
+#places .shopResult:hover,#places .shopResult:focus{background:#c9e4d7}
+#places .shopResult small{display:block;color:#456763;font-size:12px;margin-top:3px}
+#places button{flex-shrink:0}
+@media(orientation:portrait){#app:not(.rotate) #directory {width:74vw;min-height:24vh}}

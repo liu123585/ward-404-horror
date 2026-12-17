@@ -15,8 +15,19 @@ export function fleet(w, P, models, notify) {
     lastHorn = -2;
   const dry = (x, z) => !w.solid(x, z, 0.38) && (w.lake(x, z) == null || w.deck(x, z) != null);
   const nearShed = (x, z) => w.sheds.some(([a, b]) => Math.abs(x - a) < 6.45 && Math.abs(z - b) < 2.55);
+  let serial = 0;
   function add(kind, x, z, yaw = 0, color = colors[list.length % 4]) {
-    const v = vehicle(scene, kind, color);
+    const id = kind === 'ev' ? serial++ : 0;
+    if (kind === 'ev')
+      color = new T.Color()
+        .setHSL(
+          (id * 0.381966 + 0.023) % 1,
+          0.32 + 0.105 * (id % 5),
+          0.22 + 0.115 * (Math.floor(id / 3) % 6),
+          T.SRGBColorSpace,
+        )
+        .getHex();
+    const v = vehicle(scene, kind, color, id);
     v.root.position.set(x, w.bridgeHeight(x, z) + 0.055, z);
     v.root.rotation.order = 'YXZ';
     v.root.rotation.y = yaw;
@@ -83,12 +94,13 @@ export function fleet(w, P, models, notify) {
   ])
     add('parcel', x, z, 0, 0x2375ae);
   add('truck', 18, -35, 0, 0xf1f1e5);
+  for (let i = 0; i < 6; i++) add('ev', 485 + i * 1.38, 943, Math.PI);
   for (let [i, kind] of ['cycle', 'sedan', 'truck', 'suv', 'parcel', 'cycle', 'sedan', 'ev'].entries()) {
     const dir = i % 2 ? 1 : -1;
     let v = add(
       kind,
       -dir * (kind === 'cycle' ? 15.8 : 12.3),
-      40 + i * 65,
+      40 + i * 52,
       dir > 0 ? 0 : Math.PI,
       kind === 'cycle' ? cycleColors[i % 3] : colors[i % 4],
     );
@@ -224,7 +236,7 @@ export function fleet(w, P, models, notify) {
               ? 2
               : bike
                 ? 3.2
-                : 4.6;
+                : (v.accel ?? 4.6);
     P.speed += clamp(target - P.speed, -dt * rate, dt * rate);
     if (P.braking && Math.abs(P.speed) < 0.05) {
       P.braking = false;
@@ -235,7 +247,7 @@ export function fleet(w, P, models, notify) {
     v.steer = T.MathUtils.damp(
       v.steer,
       -turn * Math.min(0.56, Math.atan((1.85 * v.base) / (Math.abs(P.speed) || 0.01))),
-      8.5,
+      v.response,
       dt,
     );
     const omega = (P.speed * Math.tan(v.steer)) / v.base;
@@ -346,7 +358,7 @@ export function fleet(w, P, models, notify) {
           v.traffic.curve = a;
           v.steer = Math.atan(v.base / lane);
           q.x = -dir * lane * Math.cos(a);
-          q.z = (dir > 0 ? 535 : 18) + dir * lane * Math.sin(a);
+          q.z = (dir > 0 ? 425 : 18) + dir * lane * Math.sin(a);
           v.root.rotation.y = (dir > 0 ? 0 : Math.PI) + a;
           if (a >= Math.PI) {
             v.traffic.dir = -dir;
@@ -355,7 +367,7 @@ export function fleet(w, P, models, notify) {
           }
         } else {
           q.z += dir * d;
-          if (q.z > 535 || q.z < 18) v.traffic.curve = 0;
+          if (q.z > 425 || q.z < 18) v.traffic.curve = 0;
         }
         q.y = w.bridgeHeight(q.x, q.z) + 0.055;
         animate(v, d);

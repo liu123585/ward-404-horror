@@ -40,7 +40,7 @@ export function details(w) {
     }
     for (let i = 0; i < 12; i++) {
       const z = 38 + i * 39;
-      if (z > 228 && z < 312) continue;
+      if ((z > 228 && z < 312) || z > w.flag.z - 54) continue;
       plants.push([s * 21.5, z, Math.PI / 2]);
       rests.push([s * 21.5, z + 5, (s * Math.PI) / 2]);
     }
@@ -52,45 +52,12 @@ export function details(w) {
     for (let j = 0; j < 17; j++) {
       let a = ((j + 0.4) * Math.PI) / 17;
       if (Math.abs(Math.cos(a)) < 0.15 || Math.sin(a) < 0.19) continue;
-      plants.push([s * 58 * Math.sin(a), 595 + 58 * Math.cos(a), s * a]);
+      plants.push([s * 27 * Math.sin(a), w.dingZ + 27 * Math.cos(a), s * a]);
     }
   }
   for (let q of w.stops) {
     let g = group(frame, q.x, 0, q.z);
     tile(g, walk, 0, 0.063, 3, 14, 10, 2.6);
-    if (q.price && !q.name.startsWith('菁园12号楼')) {
-      for (let i = 0; i < 3; i++) {
-        let x = (i - 1) * 1.6;
-        box(g, iron, x, 2.08, 1.88, 1.54, 0.82, 0.18);
-        sign(
-          g,
-          q.price === 4 ? ['冰鲜柠檬水', '茉莉绿茶', '冰淇淋'][i] : ['经典套餐', '今日推荐', '饮品'][i],
-          x,
-          2.29,
-          1.77,
-          1.43,
-          0.36,
-          '#382218',
-          '#ffe7c5',
-        );
-        sign(
-          g,
-          q.price === 4 ? ['¥ 4', '¥ 4', '¥ 2'][i] : '欢迎光临',
-          x,
-          1.9,
-          1.77,
-          1.43,
-          0.41,
-          '#ffdc9e',
-          '#663333',
-        );
-        cyl(g, 0xfff4dd, x, 1.31, 1.32, 0.109, 0.27);
-        cyl(g, 0xe94843, x, 1.45, 1.32, 0.12, 0.033);
-        cyl(g, 0xeeeeee, x, 1.55, 1.32, 0.013, 0.23);
-      }
-      sign(g, '点 单', -1.7, 0.75, 1.19, 1.13, 0.51, '#fff', '#b72626');
-      sign(g, '取 餐', 1.7, 0.75, 1.19, 1.13, 0.51, '#fff', '#b72626');
-    }
   }
   for (let b of w.buildings.filter((b) => b.estimated)) {
     const [x, z] = b.c;
@@ -106,7 +73,8 @@ export function details(w) {
     [-23, 31, '开元图书馆  →'],
     [22, 27, '琴湖桥   ↑'],
     [-21, 196, '文科楼   →'],
-    [21, 305, '大鼎广场   ↑'],
+    [21, 305, '国旗广场   ↑'],
+    [21, 604, '世纪广场 · 大鼎   ↑'],
     [-365, 530, '嘉园   →'],
   ]) {
     box(frame, iron, x, 1.44, z, 0.112, 2.88, 0.115);

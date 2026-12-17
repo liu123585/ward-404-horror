@@ -25,6 +25,22 @@ export function guide(w, points) {
   }
   for (let a of w.waters) poly(a.pts, '#569ec1');
   for (let a of w.roads) poly(a.pts, '#fffef2', 1.65 * a.w);
+  const circle = (x, z, r) =>
+    Array.from({ length: 81 }, (_, i) => [
+      x + Math.cos((i * Math.PI) / 40) * r,
+      z + Math.sin((i * Math.PI) / 40) * r,
+    ]);
+  poly(circle(w.flag.x, w.flag.z, 40), '#fffef2', 15);
+  poly(circle(w.flag.x, w.flag.z, 20), '#ddc999');
+  poly(circle(0, w.dingZ, 29), '#decebc');
+  poly(
+    [
+      [490, 925],
+      [601, 925],
+    ],
+    '#926243',
+    7,
+  );
   for (let a of w.buildings) poly(a.pts, '#b69079');
   poly(
     [
@@ -43,12 +59,19 @@ export function guide(w, points) {
     '#687d84',
     11,
   );
+  // Dots retain the projected survey pins even where a facade has to move to a doorway.
+  for (const p of w.pois) {
+    g.fillStyle = p.zone === 'underground' ? '#60428e' : '#c46a30';
+    g.beginPath();
+    g.arc(X(p.x, p.z), Z(p.x, p.z), 3.2, 0, Math.PI * 2);
+    g.fill();
+  }
   const labels = [
     ...points,
     ...w.stops,
     ...w.buildings.filter((b) => b.name).map((b) => ({ name: b.name, x: b.c[0], z: b.c[1] })),
   ];
-  return (el, player, zoomed = false) => {
+  return (el, player, zoomed = false, selected = null) => {
     const size = zoomed ? 960 : Math.round(el.clientWidth * 2.35);
     if (!size) return;
     if (el.width !== size) el.width = el.height = size;
@@ -110,5 +133,20 @@ export function guide(w, points) {
     p.fillStyle = '#004ecd';
     p.fill();
     p.restore();
+    if (zoomed && selected) {
+      const px = r + (X(selected.x, selected.z) - cx) * u,
+        pz = r + (Z(selected.x, selected.z) - cz) * u;
+      p.beginPath();
+      p.arc(px, pz, 22, 0, Math.PI * 2);
+      p.fillStyle = '#eb5e28';
+      p.fill();
+      p.lineWidth = 6;
+      p.strokeStyle = 'white';
+      p.stroke();
+      p.beginPath();
+      p.arc(px, pz, 8, 0, Math.PI * 2);
+      p.fillStyle = 'white';
+      p.fill();
+    }
   };
 }
