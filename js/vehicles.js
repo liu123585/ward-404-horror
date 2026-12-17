@@ -7,8 +7,8 @@ const steel = 0xa6b4b8,
 export const specs = {
   cycle: ['共享单车', 0.342, 1.14, 35 / 3.6, 35 / 3.6],
   ev: ['个人电动车', 0.276, 1.22, 8, 12],
-  sedan: ['轿车', 0.326, 2.63, 11, 19],
-  suv: ['SUV', 0.37, 2.74, 11, 18],
+  sedan: ['轿车', 0.326, 2.63, 14, 100 / 3.6],
+  suv: ['SUV', 0.37, 2.74, 14, 100 / 3.6],
   truck: ['环卫车', 0.445, 3.21, 6, 8],
   parcel: ['快递三轮', 0.284, 1.68, 6.2, 9],
 };
@@ -17,7 +17,7 @@ const windowGlass = new T.MeshPhongMaterial({
   color: 0x355b70,
   shininess: 95,
   transparent: true,
-  opacity: 0.68,
+  opacity: 0.34,
   depthWrite: false,
   side: T.DoubleSide,
 });
@@ -40,19 +40,19 @@ function cabin(g, suv, col) {
   ];
   let geo = new T.BufferGeometry();
   geo.setAttribute('position', new T.Float32BufferAttribute(p.flat(), 3));
-  geo.setIndex([0, 4, 5, 0, 5, 1, 2, 6, 7, 2, 7, 3, 3, 7, 4, 3, 4, 0]);
+  geo.setIndex([0, 4, 5, 0, 5, 1, 2, 6, 7, 2, 7, 3]);
   geo.setAttribute('uv', new T.Float32BufferAttribute(new Float32Array(16), 2));
   geo.computeVertexNormals();
-  box(
+  for (const side of [-1,1]) box(
     g,
     windowGlass,
-    0.797,
+    0.797 * side,
     (top + 0.98) / 2,
     (rear - 0.31) / 2,
     0.024,
     top - 0.98,
     -rear - 0.31,
-  ).rotation.z = 0.14;
+  ).rotation.z = 0.14 * side;
   put(g, geo, windowGlass, 0, 0, 0);
   box(g, col, 0, top + 0.03, (r + f) / 2, 1.51, 0.082, f - r + 0.05);
   for (let i = 0; i < 4; i++) {
@@ -268,22 +268,31 @@ function build(kind, col, style) {
     rod(door, col, [-0.16, top, -width], [-0.16, top, frontTop], 0.032);
     box(door, dark, 0.06, h + 0.14, -0.32, 0.19, 0.093, 0.145);
     bake(door);
+    // Mirror the entire door, including window, handle and mirror, around the opposite hinge.
+    const passengerDoor = door.clone();
+    passengerDoor.name = 'passengerDoor';
+    passengerDoor.position.x = -a;
+    passengerDoor.scale.x = -1;
+    root.add(passengerDoor);
     for (let [lo, hi] of [
       [-len / 2, back],
       [edge, len / 2],
     ])
       box(body, col, 0, (h + 0.44) / 2, (lo + hi) / 2, 2 * a, h - 0.44, hi - lo);
-    box(body, col, -a + 0.05, (h + 0.44) / 2, (back + edge) / 2, 0.1, h - 0.44, width);
     box(body, dark, 0, 0.428, 0, 2 * a, 0.07, len);
-    box(body, dark, 0.395, truck ? 1.36 : 0.62, truck ? 1.86 : 0, 0.58, 0.18, 0.6);
+    for (const side of [-1, 1])
+      box(body, dark, 0.395 * side, truck ? 1.36 : 0.62, truck ? 1.86 : 0, 0.58, 0.18, 0.6);
+    const dash = truck ? 2.44 : .91;
+    box(body, dark, 0, h - .08, dash, a * 1.81, .21, .42);
+    box(body, steel, 0, h - .075, dash - .213, a * 1.73, .019, .017);
+    put(body, new T.TorusGeometry(.173,.021,6,20), 0x172029, .385, h + .035, dash - .37).rotation.x = -.49;
+    rod(body,dark,[.385,h + .035,dash - .37],[.385,h - .05,dash],.045);
 
     for (let s of [-1, 1]) {
       box(body, red, s * a * 0.73, truck ? 1 : 0.82, -len / 2 - 0.015, a * 0.48, 0.13, 0.06);
       box(body, lamp, s * a * 0.74, truck ? 1 : 0.8, len / 2 + 0.016, a * 0.47, 0.13, 0.065);
       box(body, dark, s * a, 0.49, 0, 0.05, 0.09, base - 0.7);
-      if (s < 0) box(body, dark, s * (a + 0.064), 1.15, 0.78, 0.19, 0.093, 0.145);
-      for (let j of [-1, 1])
-        if (s < 0 || j < 0) box(body, steel, s * (a + 0.012), 0.91, j * 0.72, 0.035, 0.046, 0.21);
+      if (!truck) box(body, steel, s * (a + 0.012), 0.91, -0.72, 0.035, 0.046, 0.21);
     }
     box(body, dark, 0, 0.62, len / 2 + 0.01, a * 0.95, 0.26, 0.05);
     for (let i = 0; i < 4; i++) box(body, steel, 0, 0.54 + i * 0.054, len / 2 + 0.05, a * 0.87, 0.013, 0.022);
@@ -292,7 +301,6 @@ function build(kind, col, style) {
       box(body, col, 0, 2.55, 1.91, 2.12, 0.18, 1.79);
       box(body, col, 0, 1.9, 1.12, 2.12, 1.24, 0.19);
       box(body, windowGlass, 0, 2.06, 2.77, 2.1, 0.81, 0.055);
-      box(body, windowGlass, -1.05, 2.06, 1.96, 0.06, 0.81, 1.55);
       for (let s of [-1, 1]) box(body, col, s, 2.07, 2.69, 0.13, 0.8, 0.14);
       box(body, 0x4b9b7e, 0, 1.91, -0.92, 2.14, 1.56, 3.73);
       for (let i = 0; i < 7; i++) box(body, 0x89c2ae, 0, 1.95, -2.45 + i * 0.51, 2.19, 1.53, 0.077);
@@ -348,10 +356,12 @@ export function vehicle(scene, kind, col, serial = 0) {
     turn,
     wheels,
     door: root.getObjectByName('door'),
+    passengerDoor: root.getObjectByName('passengerDoor'),
     crank: root.getObjectByName('crank'),
     narrow: ['cycle', 'ev'].includes(kind),
     open: ['cycle', 'ev', 'parcel'].includes(kind),
-    energy: kind === 'ev' ? 73 : 100,
+    electricCar: kind === 'sedan' || kind === 'suv',
+    energy: kind === 'ev' ? 73 : kind === 'sedan' || kind === 'suv' ? 78 : 100,
     angle: 0,
     steer: 0,
     lean: 0,
@@ -365,13 +375,14 @@ export function animate(v, d) {
 }
 export function seated(a, v, t) {
   a.root.visible = true;
+  const passenger = v.passenger && a !== v.owner;
   let q = v.root,
     local = new T.Vector3(
-      !v.open ? 0.385 : 0,
+      !v.open ? (passenger ? -0.385 : 0.385) : 0,
       !v.open ? (v.kind === 'truck' ? 0.48 : v.kind === 'suv' ? -0.025 : -0.205) : 0,
       !v.open ? (v.kind === 'truck' ? 1.96 : 0.04) : v.kind === 'parcel' ? 0.01 : -0.215,
     );
   a.root.position.copy(local.applyQuaternion(q.quaternion).add(q.position));
   a.root.quaternion.copy(q.quaternion);
-  a.pose(0, true, false, { vehicle: v }, t);
+  a.pose(0, true, false, { vehicle: v, passenger }, t);
 }

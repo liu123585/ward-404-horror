@@ -248,6 +248,8 @@ export class Campus {
     );
   }
   solid(x, z, r = 0.38, ignoreWater = false, y = -100) {
+    if(this.boyuan && !this.visitPass && Math.abs(x-this.boyuan.x)<3.2+r &&
+        Math.abs(z-this.boyuan.z+this.boyuan.b)<.27+r) return true;
     if (shaftBlocked(this,x,z,r,y)) return true;
     if (y > 3.4 && linkGap(x, z)) return false;
     if (

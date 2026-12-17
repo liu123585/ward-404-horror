@@ -291,7 +291,9 @@ export function activity(w, P, models, notify) {
     const kick=P.combo===2, age=t-last;
     const striking=!P.flying && !P.board && !P.ride && !P.swim && !hit &&
       age>=(kick ? .058 : .09) && age<.32;
-    const victim=striking && target(actors,P,t,kick,w);
+    // Mounted scooter riders are not part of the pedestrian crowd. Share its
+    // reach, line-of-sight and reaction checks; don't also hit the scooter.
+    const victim=striking && target(actors.concat(fleet.riders.filter(a => a.riding)),P,t,kick,w);
     if(victim) {
       const q=victim.root.position;
       if(kick || victim.owner.down>t) {
@@ -299,7 +301,12 @@ export function activity(w, P, models, notify) {
         P.yaw=Math.atan2(q.x-P.x,q.z-P.z);
         P.aimUntil=t+.14;
       }
-      bounce(victim,t,Math.sin(P.yaw),Math.cos(P.yaw),kick ? 5 : 2,false);
+      if (bounce(victim,t,Math.sin(P.yaw),Math.cos(P.yaw),kick ? 5 : 2,false) && victim.riding) {
+        victim.riding.traffic = null;
+        victim.riding.steer = 0;
+        victim.riding = null;
+        notify('骑手已跌落 · 靠近电动车按 F 骑行', 2.1);
+      }
       hit=true;
     }
     const strike=striking && !victim;
@@ -356,7 +363,7 @@ export function activity(w, P, models, notify) {
     for (let v of fleet.list)
       if (v.kind === 'cycle' && v !== fleet.active && !v.traffic && v !== P.board?.v && (strike || v.flying))
         toss(v.root, v);
-    for (let a of actors) {
+    for (let a of actors.concat(fleet.riders)) {
       if (a.star) a.star.visible = false;
       if (!a.root.visible || !a.owner) continue;
       const p=a.owner;

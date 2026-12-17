@@ -89,7 +89,7 @@ export function slab(g,q,color,left,front,right,back,top) {
     if(r-l>.001 && b-f>.001) box(g,color,(l+r)/2,top-.13,(b+f)/2,r-l,.26,b-f);
   };
   let regions=[[left,front,right,back]];
-  for(const L of q.lifts||[]) {
+  for(const L of [...(q.lifts||[]), ...(q.openings||[]).filter(o=>o.top===top)]) {
     const u=L.x-q.x,v=L.z-q.z;
     regions=regions.flatMap(([l,f,r,b])=>{
       const x0=Math.max(l,u-L.a), x1=Math.min(r,u+L.a);

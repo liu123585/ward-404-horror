@@ -1,4 +1,5 @@
 import { T, canvas, group, box, sign, cyl, bake, instances, tile } from './kit.js';
+import { station } from './venues.js';
 import { bell } from './sound.js';
 const metal = 0x344956,
   pale = 0xe7e4db,
@@ -122,6 +123,46 @@ function updateLane(d,p,vehicle,dt,notify) {
   });
 }
 
+// Fictional views of the running scene. No camera device, URL or recording.
+// Refresh just one small target per tick and only while a player is seated.
+export function watchCampus(w,renderer,p,camera,time) {
+  const seat=p.seat;
+  if(seat?.kind!=='monitor') return;
+  const feeds=w.feeds??= {
+    viewpoints:[[0,7,16,0,0,75],[-46,11,24,-102,2,87],[0,10,706,0,3,w.dingZ]],
+    lens:new T.PerspectiveCamera(57,1.64,.3,275),
+    buffers:w.displays.map(()=>new T.WebGLRenderTarget(400,244)),
+    last:-1,count:0,
+  };
+  const {lens,viewpoints,buffers}=feeds;
+  if(time-feeds.last>.16||feeds.count<3) {
+    const i=feeds.count++%3,[x,y,z,tx,ty,tz]=viewpoints[i];
+    const old=renderer.getRenderTarget(), flags=w.chunks.map(([m])=>m.visible);
+    const auto=renderer.shadowMap.autoUpdate;
+    try {
+      lens.position.set(x,y,z); lens.lookAt(tx,ty,tz);
+      renderer.shadowMap.autoUpdate=false;
+      for(const m of w.displays) m.visible=false;
+      for(const [g,u,v,r] of w.chunks)
+        g.visible=g.userData.floor==null && Math.abs(u-x)<r && Math.abs(v-z)<r;
+      renderer.setRenderTarget(buffers[i]);
+      renderer.render(w.scene,lens);
+      w.displays[i].map=buffers[i].texture;
+      feeds.last=time;
+    } finally {
+      renderer.setRenderTarget(old);
+      renderer.shadowMap.autoUpdate=auto;
+      w.chunks.forEach(([m],j)=>m.visible=flags[j]);
+      for(const m of w.displays) m.visible=true;
+    }
+  }
+  const c=Math.cos(seat.yaw),s=Math.sin(seat.yaw);
+  const offset=p.channel===0 ? 0 : (2-p.channel)*.86;
+  const near=p.channel===0?0.28:0.94;
+  camera.position.set(p.x+c*offset+s*near,seat.y+1.46,p.z-s*offset+c*near);
+  camera.rotation.set(-.025,seat.yaw+Math.PI,0,'YXZ');
+}
+
 export function district(w) {
   const monitor = canvas(512, 256, (ctx, W, H) => {
     ctx.fillStyle = '#a5cde1';
@@ -150,7 +191,8 @@ export function district(w) {
     ctx.font = 'bold 25px monospace';
     ctx.fillText('开元北门   ·   校园画面', 14, 34);
   });
-  const lcd = new T.MeshBasicMaterial({ map: monitor });
+  const displays=w.displays=Array.from({length:3},()=>new T.MeshBasicMaterial({map:monitor}));
+  w.booths=[];
 
   for (const gate of w.gates) {
     const [x,z,a,name] = gate;
@@ -186,6 +228,12 @@ export function district(w) {
       box(g, glass, u, 1.5, -1, 3.2, 3, 0.08);
       block(u, -1, 3.2, 0.1);
       box(g, 0x996a46, u, 0.91, 0.29, 2.85, 0.12, 0.93);
+      block(u,.29,2.85,.93);
+      const [cx,cz]=loc(u,1.7), [tx,tz]=loc(u,2.52), [gx,gz]=loc(u+.99,3.52);
+      const booth=station(w,tx,y,tz,name+' · 坐下查看校园画面','monitor',
+        {site:name,chairX:cx,chairZ:cz,yaw:a+Math.PI,radius:1.35,gx,gz});
+      w.booths.push(booth);
+      if(s>0) w.routes.push({name:name+' · 门卫室',x:tx,y,z:tz,yaw:booth.yaw});
       for (let j of [-1, 1]) {
         box(g, metal, u + j * 1.25, 0.48, 0.28, 0.08, 0.96, 0.74);
         box(g, metal, u + j * 1.1, 2.96, 2.8, 0.06, 0.2, 0.06);
@@ -201,7 +249,7 @@ export function district(w) {
       box(g, 0xd34833, u - 0.8, 1, 0.62, 0.17, 0.1, 0.18);
       for (let j = -1; j <= 1; j++) {
         box(g, metal, u + j * 0.86, 1.43, 0.2, 0.81, 0.56, 0.12);
-        box(g, lcd, u + j * 0.86, 1.43, 0.27, 0.74, 0.45, 0.02);
+        box(g, displays[j+1], u + j * 0.86, 1.43, 0.27, 0.74, 0.45, 0.02);
       }
       sign(g, '来访登记   ·   值班制度', u, 2.42, -0.9, 2.7, 0.45, '#27537a', '#ecf1e5', 0);
       lanes(w,g,y,s,block,loc,gate);

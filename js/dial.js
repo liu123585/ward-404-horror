@@ -26,21 +26,23 @@ export function gauge(v, speed, t) {
   const km = Math.abs(speed) * 3.6,
     bike = v.kind === 'cycle',
     ev = v.kind === 'ev',
-    low = ev && v.energy < 20,
-    charging = ev && v.charging;
+    battery = ev || v.electricCar,
+    low = battery && v.energy < 20,
+    charging = battery && v.charging,
+    ticks = v.electricCar ? 50 : 40;
   const key = [
-    v.name,
+    v.name, v.passenger,
     km.toFixed(1),
     Math.floor(v.energy),
     charging,
-    charging ? Math.floor(t * 45) : 0,
+    charging && v.energy < 100 ? Math.floor(t * 30) : 0,
     speed < 0,
   ].join();
   if (key === last) return;
   last = key;
   const accent = '#71e4ff',
     power = low ? '#ff5e55' : '#5ff5a4',
-    n = Math.min(1, km / 80);
+    n = Math.min(1, km / (ticks * 2));
   c.save();
   c.clearRect(0, 0, 512, 512);
   c.translate(256, 256);
@@ -56,8 +58,8 @@ export function gauge(v, speed, t) {
   arc(228, 1, 4, '#66909b');
   arc(215, 1, 12, '#294957');
   if (n) arc(215, n, 12, accent);
-  for (let i = 0; i <= 40; i++) {
-    let a = start + (i * span) / 40;
+  for (let i = 0; i <= ticks; i++) {
+    let a = start + (i * span) / ticks;
     let x = Math.cos(a),
       y = Math.sin(a);
     c.strokeStyle = i % 5 ? '#7694a0' : '#fff';
@@ -85,20 +87,20 @@ export function gauge(v, speed, t) {
   text(speed < -0.05 ? 'R  倒车' : v.name, -66, 23, '#d5eef1');
   text(Math.round(km), 28, 102, 'white');
   text('km/h', 64, 25, accent);
-  if (ev) {
+  if (battery) {
     arc(126, 1, 8, '#40505b');
     if (v.energy > 0) {
       c.shadowBlur = 13;
       c.shadowColor = power;
       arc(126, v.energy / 100, 8, power);
-      if (charging) {
+      if (charging && v.energy < 100) {
         let a = ((t % 1) * v.energy) / 100;
         arc(126, Math.min(a + 0.09, v.energy / 100), 8, 'white', a);
       }
       c.shadowBlur = 0;
     }
     text(
-      (charging ? '充电中' : '电量') +
+      (charging ? v.energy >= 100 ? '已充满' : '充电中' : '电量') +
         ' ' +
         Math.floor(v.energy) +
         '%',
@@ -107,8 +109,10 @@ export function gauge(v, speed, t) {
       power,
     );
   }
-  text(bike ? '自由骑行' : ev ? '校园电驴' : '自由驾驶', 181, 22, accent);
-  limit.textContent = low ? '低电量 · 请回宿舍充电棚' : '';
+  text(v.passenger ? '副驾驶' : bike ? '自由骑行' : ev ? '校园电驴' : '自由驾驶', 181, 22, accent);
+  limit.textContent = low && !charging
+    ? (ev ? '低电量 · 请回宿舍充电棚' : '低电量 · 请到致远楼充电')
+    : '';
   limit.style.opacity = 1;
   c.restore();
 }

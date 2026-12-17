@@ -1,4 +1,5 @@
 import { T, box, group, bake, sign, put, canvas, cyl, surface } from './kit.js';
+import { frontageWalls, escalator } from './portals.js';
 import { cabin } from './lifts.js';
 import { station, stairs } from './venues.js';
 
@@ -212,7 +213,7 @@ function tables(g, q, i, spec, add, block) {
         const angle = j * Math.PI / 4, x = s * 21 + Math.sin(angle) * 3.48, z = b - 6 + Math.cos(angle) * 3.48;
         cyl(g, spec.color, x, 0.48, z, 0.4, 0.12, 8);
         cyl(g, steel, x, 0.23, z, 0.12, 0.46, 8);
-        add(x, z, '接待餐区 · 就座用餐', 'seat', { lights, radius: 1.65 });
+        add(x,z,'接待餐区 · 就座用餐','seat',{lights,radius:1.65,chairX:q.x+x,chairZ:q.z+z,yaw:angle+Math.PI});
       }
       cyl(g, lights, s * 21, 3.38, b - 6, 0.87, 0.21);
     }
@@ -220,7 +221,8 @@ function tables(g, q, i, spec, add, block) {
   for (let row = 0, v = -b + (jing ? 24 : 19); v < b - 13; row++, v += jia ? 6.6 : 7.2) {
     for (let col = 0; col < (jing ? 3 : 4); col++) for (const s of [-1, 1]) {
       const u = s * (6.7 + col * (jia ? 9.1 : 7.8) + (row % 2 && !jia ? 1 : 0));
-      if (Math.abs(u) > a - 4) continue;
+      if (Math.abs(u) > a - 4 || (jia && u>a-15 && v>-4 && v<16) ||
+          (jing && u>a-12 && Math.abs(v)<4)) continue;
       const lounge = n === '乾园餐厅' && (i === 2 || col % 2);
       if (lounge) cyl(g, spec.accent, u, 0.79, v, 1.21, 0.13);
       else box(g, spec.accent, u, 0.79, v, wide, 0.13, 1.48);
@@ -233,7 +235,17 @@ function tables(g, q, i, spec, add, block) {
           box(g, steel, u + dx, 0.24, p, 0.16, 0.48, 0.18);
           box(g, gallery ? timber : spec.color, u + dx, 0.82, p + side * 0.28, 0.67, 0.6, 0.09);
         }
-        add(u, v + 1.78 * side, '餐桌 · 就座用餐', 'seat', { lights, radius: 2.65 });
+        const share=col===0 && side<0 && row===0;
+        const chairX=u+(long?0:-.59),chairZ=v+side*1.33;
+        const seat=add(chairX,v+1.78*side,share?'拼桌 · 和同学吃饭聊天':'餐桌 · 就座用餐',
+          'seat',{lights,radius:2.65,share,chairX:q.x+chairX,chairZ:q.z+chairZ,yaw:side<0?0:Math.PI});
+        if(share) {
+          seat.friend={x:seat.chairX,y:q.y+4*i,z:q.z+v+1.33};
+          (q.shared??=[]).push(seat);
+          sign(g,'欢迎拼桌',u,1.09,v,1.03,.34,'#fffde4','#235e57');
+          cyl(g,cream,chairX,.91,v+.45,.2,.08);
+          cyl(g,0xdca759,chairX,.96,v+.45,.17,.05);
+        }
       }
       cyl(g, steel, u, 3.59, v, 0.035, 0.82, 5);
       if (gallery) {
@@ -300,13 +312,23 @@ export function dining(w, b, entrance) {
   const jing = n === '菁园餐厅', jia = n === '嘉园餐厅';
   b.h = 12;
   w.zones.push(q);
-  w.routes.push({ name: n, x, z: f - 4 });
   const facade = group(w.scene, x, y, z);
-  entrance(w, facade, 0, -h, n);
+  frontageWalls(w,facade,q,entrance,(u,v,A,B)=>{
+    const side=A===.2;
+    box(facade,spec.color,u,.49,v,side?.35:A,1,side?B:.36);
+    box(facade,glass,u,2.23,v,side?.13:A,2.54,side?B:.11);
+  });
   q.tile = new T.MeshPhongMaterial({ map: surface('#eee9e1', 64, 64, 4), shininess: 68, specular: 0x71716a });
-  if (n==='乾园餐厅') cabin(w,q,-a+13,-h+9,[y,y+4,y+8]);
-  stairs(w, q, 3, 4, -a + 4, -h + 6, 8);
-  w.routes.push({ name: n + ' · 楼梯', x: x - a + 5.35, z: f + 4.4 });
+  const stairU=jia?a-7.2:-a+3.6, stairV=jia?3:-h+6;
+  if (!jing && !jia) {
+    cabin(w,q,-a+22,-h+9,[y,y+4,y+8]);
+    escalator(w,q,'西北门',-a+14.8,-h+5.2,1);
+    escalator(w,q,'室内',-a+18,-h+13.2,-1,1);
+  }
+  if(jia) escalator(w,q,'东门',a-11,3,1);
+  else escalator(w,q,'南门',0,h-7.4,-1);
+  stairs(w,q,3,4,stairU,stairV,8);
+  w.routes.push({name:n+' · 步行楼梯',x:x+stairU,y,z:z+stairV-1.6});
   // High and low bounds avoid invisible upstairs furniture downstairs.
   const match = (prefix, point) => {
     const poi = w.pois.find(p => !p.front && p.name.startsWith(prefix) &&
@@ -315,13 +337,7 @@ export function dining(w, b, entrance) {
     poi.front = true;
     w.stops.push({ name: poi.name, x: point.x, y: point.y, z: point.z, poi, service: point });
   };
-  for (const side of [-1, 1]) {
-    w.block(x + side * a, z, 0.22, h * 2);
-    w.block(x + side * (a + 3) / 2, f, a - 3, 0.22);
-    w.block(x + 5 * side, f + 2, 3, 0.24);
-  }
-  w.block(x, d, a * 2, 0.22);
-  w.block(x, f, 6, 0.22, y + 12, y + 3.5);
+
   box(facade, spec.color, 0, 12.13, 0, 2 * a + 0.7, 0.26, 2 * h + 0.7);
   box(facade, 0x9a958d, 0, -0.63, 0, 2 * a, 0.86, h * 2);
   for (let i = 0; i < 3; i++) {
@@ -331,19 +347,16 @@ export function dining(w, b, entrance) {
       station(w, x + u, level, z + v, name, kind, { site: n, floor: i + 1, ...data });
     const block = (u, v, A, B) => w.block(x + u, z + v, A, B, level + 3.5, level - 0.43);
     for (const s of [-1, 1]) {
-      for (const side of [-1, 1]) {
-        const gap = !i && s < 0 ? 3 : 0, c = (a + gap) * side / 2;
-        box(facade, spec.color, c, 4 * i + 0.49, s * h, a - gap, 1, 0.36);
-        box(facade, glass, c, 4 * i + 2.24, s * h, a - gap, 2.5, 0.11);
+      if(i) {
+        box(facade,spec.color,0,4*i+.49,s*h,a*2,1,.36);
+        box(facade,glass,0,4*i+2.24,s*h,a*2,2.5,.11);
+        box(facade,spec.color,s*a,4*i+.48,0,.35,1,h*2);
+        box(facade,glass,s*a,4*i+2.23,0,.13,2.54,h*2);
+        for(let j=-a;j<=a;j+=4.4) box(facade,cream,j,4*i+2,s*h,.35,4,.44);
+        for(let j=-h;j<=h;j+=5.3) box(facade,cream,s*a,4*i+2,j,.43,4,.31);
       }
-      box(facade, cream, 0, 4 * i + 3.73, s * h, 2 * a, 0.56, 0.51);
-      box(facade, spec.color, s * a, 4 * i + 0.48, 0, 0.35, 1, h * 2);
-      box(facade, glass, s * a, 4 * i + 2.23, 0, 0.13, 2.54, h * 2);
-      box(facade, cream, s * a, 4 * i + 3.73, 0, 0.44, 0.55, h * 2);
-      for (let j = -a; j <= a; j += 4.4)
-        if (Math.abs(j) > 3.2) box(facade, cream, j, 4 * i + 2, s * h, 0.35, 4, 0.44);
-      for (let j = -h; j <= h; j += 5.3)
-        box(facade, cream, s * a, 4 * i + 2, j, 0.43, 4, 0.31);
+      box(facade,cream,0,4*i+3.73,s*h,2*a,.56,.51);
+      box(facade,cream,s*a,4*i+3.73,0,.44,.55,h*2);
       box(g, spec.color, s * 2.8, 0.022, 0, 0.12, 0.024, 2 * h);
     }
     const stores = spec.levels[i];
@@ -352,11 +365,12 @@ export function dining(w, b, entrance) {
     sign(g, stores === photoRow ? '按实拍清单还原 · 灰牌配色、顺序与实际位置待核实' :
       '餐区布局示意 · 档口现况与位置待核实', 0, 2.76, -h + 12.25, 10.4, 0.43, '#ffeecf', '#374247');
     const width = Math.min(8, (2 * a - 1.2) / stores.length);
-    // One continuous wall run, leaving a cross aisle between queues and seats.
-    const center = !jing && !jia && i === 0 ? -a + stores.length * width / 2 + 1 :
-      jing && i === 0 ? a - stores.length * width / 2 - 1 : 0;
+    // Keep a true ground-level aisle through the southern counter wall.
+    // The photographed upstairs run remains continuous, in its original order.
     for (const [j, store] of stores.entries()) {
-      const u = center + ((stores.length - 1) / 2 - j) * width;
+      const split=Math.ceil(stores.length/2);
+      const u=i ? ((stores.length-1)/2-j)*width :
+        j<split ? 4+(split-j-.5)*width : -4-(j-split+.5)*width;
       const v = h - 2.76;
       counter(group(g, u, 0, v), spec, store, width);
       block(u, v + 0.98, width, 3.14);

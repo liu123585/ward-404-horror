@@ -125,8 +125,13 @@ export function person(parent, model, height = 1.76, look = model.userData.stude
     for (const l of limbs) {
       let s = l.side,
         k = moving ? Math.cos(t - 0.17) * s * stride : 0;
-      if (vehicle && !vehicle.open) {
-        l.reach(l.arm, l.elbow, s * 0.21, 1.18 + s * vehicle.steer * 0.19, 0.46, body.position.y - bindY);
+      if(act.seat) {
+        body.position.y=bindY-.36;
+        l.pedal(l.thigh,l.knee,s*.13,.087,.44,-.36);
+        l.reach(l.arm,l.elbow,s*.2,act.seat.kind==='monitor'?.96:.85,.44,-.36);
+      } else if (vehicle && !vehicle.open) {
+        if(act.passenger||b?.passenger) l.reach(l.arm,l.elbow,s*.16,.78,.35,body.position.y-bindY);
+        else l.reach(l.arm, l.elbow, s * 0.21, 1.18 + s * vehicle.steer * 0.19, 0.46, body.position.y - bindY);
         l.pedal(l.thigh, l.knee, s * 0.14, 0.39, 0.46, body.position.y - bindY);
       } else if (vehicle) {
         const a = vehicle.steer,
@@ -182,19 +187,19 @@ export function person(parent, model, height = 1.76, look = model.userData.stude
           }
         } else if (b.door > 0.03) {
           const grab = b.door;
-          if (s > 0) {
+          if (s === (b.passenger?-1:1)) {
             const reach = Math.sin(grab * 1.56);
             l.reach(
               l.arm,
               l.elbow,
-              0.28 + 0.09 * reach,
+              (.28+.09*reach)*s,
               1.06 + 0.14 * grab,
               0.41 + 0.11 * reach,
               body.position.y - bindY,
             );
           }
           // Lead with the inside foot and keep the outside leg planted longer.
-          const step = s < 0 ? Math.min(1, b.seat * 1.55) : Math.max(0, (b.seat - 0.32) / 0.68);
+          const step = (b.passenger?s>0:s<0) ? Math.min(1, b.seat * 1.55) : Math.max(0, (b.seat - 0.32) / 0.68);
           const lift = 0.118 + 0.272 * step + 0.16 * Math.sin(Math.PI * step);
           l.pedal(l.thigh, l.knee, s * 0.14, lift, -0.046 + 0.506 * step, body.position.y - bindY);
         }
@@ -253,7 +258,7 @@ export function person(parent, model, height = 1.76, look = model.userData.stude
         }
       }
       if (!ride && !b && !act.swim && !act.punch && !act.air && !act.climb &&
-          (act.mealPose || act.hoopPose || act.racketPose)) {
+          !act.seat && (act.mealPose || act.hoopPose || act.racketPose)) {
         const offset = body.position.y - bindY;
         if (act.hoopPose?.release > 0) {
           l.reach(l.arm, l.elbow, 0.13 * s, 1.44 + 0.37 * act.hoopPose.release, 0.42, offset);

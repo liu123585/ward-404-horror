@@ -56,6 +56,10 @@ export function terrain(w, raw) {
   add(0, w.flag.z, 50, 50, 0);
   add(0, w.dingZ, 43, 40, 1);
   add(544, 920, 65, 20);
+  add(-164,970,6,6); // Pavilion: align the post bases with the local ground.
+  // Leave an aisle to the surveyed east roadway, outside the building pad.
+  const office=w.buildings.find(b=>b.name==='致远楼');
+  if(office) add(office.rect[2]+9,office.c[1],10,18,office.level);
   add(0, 268, 21, 33, 0);
   add(-388, 684, 20, 5, 0);
   add(169, 520, 23, 5, 0);

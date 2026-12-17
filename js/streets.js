@@ -1,4 +1,5 @@
-import { T, box, cyl, put, rod, group, bake, sign, clamp } from './kit.js';
+import { threshold } from './portals.js';
+import { T, instances, box, cyl, put, rod, group, bake, sign, clamp } from './kit.js';
 
 const iron = 0x374d57, light = 0xe6e1d5, gold = 0xf2cb69;
 
@@ -50,16 +51,7 @@ function frontage(w,q,g,roof) {
     box(g,0xa5aaa8,u,y+roof+0.84,z,2.49,0.69,1.46);
     for (const dir of [-1,1]) cyl(g,iron,u+dir*0.6,y+roof+1.22,z,0.46,0.09,8);
   }
-  // Two shallow treads flank a step-free ramp; no collision rectangle across
-  // the opening. Both sides reach the level landing at the same height.
-  if (a<5 || w.lake(x,f-1.5)!=null || Math.abs(w.land(x,f-1.6)-y)>0.09) return;
-  for (let j=0; j<2; j++) {
-    const h=0.07*(j+1);
-    box(g,0xb9b2a1,x-0.9,y+h/2-0.04,f-1.35+j*0.9,3.9,h+0.08,0.9);
-    box(g,gold,x-0.9,y+h+0.007,f-1.72+j*0.9,3.85,0.014,0.07);
-  }
-  box(g,0x8a9594,x+1.9,y+0.012,f-0.9,1.7,0.116,Math.hypot(1.8,0.14)).rotation.x=-Math.atan(0.14/1.8);
-  w.aprons.push({x,f,y,n});
+  for(const d of q.entries||[]) threshold(w,d,y,n,g);
 }
 
 function roads(w,chunk) {
@@ -123,27 +115,66 @@ function shore(w) {
 }
 
 function peonies(w) {
-  // School references support a garden by Qin Lake, not surveyed bed positions.
-  const x=-163, z=944, bud=new T.IcosahedronGeometry(1,0), g=group(w.scene);
-  for (const dx of [-18,-9,9,18]) for (const dz of [-6,0,6]) {
-    const u=x+dx, v=z+dz;
-    if (w.onRoad(u,v,4) || w.lake(u,v)!=null || w.solid(u,v,4)) continue;
-    for (let j=0;j<28;j++) {
-      const a=u+(j%7-3)*0.84, b=v+(Math.floor(j/7)-1.5)*0.73, y=w.land(a,b);
-      put(g,bud,0x57854b,a,y+0.19,b,0.58,0.44,0.5);
-      for (let k=0;k<5;k++)
-        put(g,bud,[0xd34b66,0xf2a5ad,0xffede9,0xb55284][(j+Math.abs(dx))%4],
-          a+0.116*Math.cos(k*1.257),y+0.63,b+0.116*Math.sin(k*1.257),0.13,0.12,0.13);
-      put(g,bud,gold,a,y+0.71,b,0.083,0.081,0.083);
+  // The brief gives the total area only. The outline by the lake, paths and
+  // cultivar placement illustrate a walkable garden, not a surveyed planting map.
+  const x=-164,z=970,a=80,b=17912/(4*a),g=group(w.scene),path=group(w.scene);
+  const garden=w.garden={x,z,a,b,area:4*a*b,beds:0,blooms:0};
+  const bud=new T.IcosahedronGeometry(1,0), beds=group(w.scene);
+  const names=['姚黄','赵粉','白雪塔','魏紫'], colors=[0xf2d57b,0xed8c98,0xfff4e8,0xaa5387];
+  const sites=names.map(()=>[]);
+  for(let dx=-70;dx<=70;dx+=14) for(let dz=-42;dz<=42;dz+=12) {
+    if(!dx||!dz) continue;
+    const u=x+dx,v=z+dz;
+    if(w.onRoad(u,v,6)||w.lake(u,v)!=null) continue;
+    const index=(dx>0?1:0)+(dz>0?2:0);
+    garden.beds++;
+    for(let j=-3;j<=3;j++) for(let k=-2;k<=2;k++) {
+      const X=u+j*1.17,Z=v+k*1.12;
+      if(w.onRoad(X,Z,.7)||w.lake(X,Z)!=null) continue;
+      const n=sites[index].length;
+      sites[index].push([X,Z,2.39*n,.86+.21*Math.abs(Math.cos(n)),w.land(X,Z)]);
+      garden.blooms++;
     }
   }
-  const y=w.land(x+4,z-8);
-  box(g,iron,x+4,y+0.95,z-8,0.14,2.11,0.13);
-  box(g,0x345640,x+4,y+1.8,z-8,4.8,0.88,0.13);
-  sign(g,'牡丹园 · 位置待核实',x+4,y+1.8,z-8.075,4.68,0.79,'#fff3d5','#345640');
-  w.block(x+4,z-8,0.14,0.14);
-  w.routes.push({x,z:z-10,name:'牡丹园 · 位置待核实'});
-  w.chunks.push([bake(g),x,z,198]);
+  colors.forEach((color,i)=>{
+    const flower=new T.Group();
+    put(flower,bud,0x477f42,0,.23,0,.65,.4,.56);
+    for(let j=0;j<7;j++) {
+      const r=j*2*Math.PI/7;
+      put(flower,bud,color,.134*Math.cos(r),.63,.134*Math.sin(r),.144,.104,.123);
+    }
+    put(flower,bud,gold,0,.71,0,.092,.084,.092);
+    instances(beds,bake(flower),sites[i]);
+  });
+  function marker(X,Z,title,width=3.8) {
+    const y=w.land(X,Z);
+    box(g,iron,X,y+.77,Z,.13,1.6,.13);
+    box(g,0x325445,X,y+1.46,Z,width,.82,.15);
+    for(const s of [-1,1]) sign(g,title,X,y+1.46,Z+s*.084,width,.74,'#fff1c4','#325445',s>0?0:Math.PI);
+    w.block(X,Z,.13,.13);
+  }
+  marker(x+4,z-45,'牡丹园 · 知行路  /  园路示意',6.3);
+  for(const [i,name] of names.entries()) marker(x+(i%2?5:-5),z+(i<2?-18:18),name+' · 示意品种');
+  for(let k=-25;k<=25;k++) {
+    const v=z+2*k;
+    if(w.lake(x,v)==null && !w.onRoad(x,v,1)) {
+      box(path,0xb9a28b,x,-.028,v,4.8,.11,2.01);
+      for(const s of [-1,1]) box(path,0xe3d5b4,x+2.4*s,.01,v,.12,.096,2.01);
+    }
+  }
+  w.drape(bake(path));
+  const y=w.land(x,z);
+  // Open pavilion with a clear walk-through aisle; only visible posts collide.
+  for(let i=0;i<6;i++) {
+    const r=i*Math.PI/3+Math.PI/6,X=x+3.88*Math.sin(r),Z=z+3.88*Math.cos(r);
+    box(g,0x8d4538,X,y+1.65,Z,.27,3.85,.27);
+    w.block(X,Z,.27,.27);
+    rod(g,0x80553c,[X,y+3.51,Z],[x,y+5.42,z],.14);
+  }
+  for(let j=0;j<3;j++) cyl(g,j===0?0x244f4d:0x36716a,x,y+3.64+j*.49,z,5.33-j*1.47,.3,6);
+  cyl(g,gold,x,y+5.35,z,.21,.77,6);
+  w.routes.push({x,z:z-46,name:'牡丹园 · 知行路（园址示意）'},{x,z:z-7,name:'牡丹园 · 凉亭拍照'});
+  w.chunks.push([bake(g),x,z,240],[beds,x,z,178],[path,x,z,230]);
 }
 
 export function streets(w) {
@@ -162,9 +193,9 @@ export function streets(w) {
   const grade=w.bridgeHeight;
   w.bridgeHeight=(x,z,y)=>{
     for (const p of w.aprons) {
-      const d=p.f-z, u=x-p.x;
-      if (d>0&&d<=1.8&&u>=-2.85&&u<=2.75)
-        return p.y+(u>1.05 ? 0.14*(1-d/1.8) : d>0.9?0.07:0.14);
+      const dx=x-p.x,dz=z-p.z,d=dx*p.dx+dz*p.dz,u=p.dx*dz-p.dz*dx;
+      if (d>0&&d<=1.8&&Math.abs(u)<p.half)
+        return p.y+(u>p.half-p.ramp ? .14*(1-d/1.8) : d>.9?.07:.14);
     }
     return grade(x,z,y);
   };

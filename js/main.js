@@ -1,3 +1,5 @@
+import { takeEscalator } from './portals.js';
+import { watchCampus } from './district.js';
 import { nearbyLift } from './lifts.js';
 import { boardingPose } from './boarding.js';
 import { treesReady } from './landscape.js';
@@ -179,7 +181,7 @@ function option(s, fn, parent = $('options')) {
 }
 function pause() {
   if (mode !== 'play') return;
-  openPanel('pause', '开元风云 · 体力 ' + Math.round(P.stamina) + '%');
+  openPanel('pause','开元风云');
   wardrobe.menu($('options'), (actor) => {
     self = actor;
     if (P.board) boardingPose(self, P, P.board, time);
@@ -207,6 +209,11 @@ function pause() {
   if (tasks.active) link('退出当前任务', () => { tasks.cancel(); play(); });
 }
 function jump(s) {
+  facilities?.stand();
+  P.escalator=null;
+  const b=world.boyuan;
+  const blocked=b&&!world.visitPass&&Math.abs(s.x-b.x)<b.a&&Math.abs(s.z-b.z)<b.b;
+  if(blocked) s=b.gate;
   flight.stop();
   if (tasks.timed) tasks.cancel();
   near = null;
@@ -227,6 +234,7 @@ function jump(s) {
   play();
   $('toast').hidden = true;
   until = 0;
+  if(blocked) notify('保安：同学，请在门口按 E 登记。');
 }
 function safe(x, z, r = 0.7, y) {
   for (let i = 0; i < 48; i++)
@@ -327,7 +335,10 @@ function mount() {
   latest = 0;
 }
 function interact() {
-  if (P.board || P.braking) return;
+  if(P.board||P.braking||P.escalator) return;
+  if(P.seat) return facilities.nearby().enter();
+  const vehicleAction=traffic.extra?.();
+  if(vehicleAction) return vehicleAction.enter();
   const L=nearbyLift(world,P);
   if (L) {
     if (P.air || L.target!==L.y) return;
@@ -513,6 +524,13 @@ function action(k) {
     return;
   }
   if (mode !== 'play') return;
+  if(P.escalator) return;
+  if(P.seat) {
+    if(k==='KeyF'||k==='Space') facilities.stand();
+    else if(k==='KeyE') interact();
+    else if(k==='KeyM') showMap();
+    return;
+  }
   if (k === 'Enter' || k === 'NumpadEnter') return commandPanel();
   if (P.flying && k !== 'KeyM' && k !== 'KeyV') return;
   if (k === 'KeyK') game.punch(time, true);
@@ -594,7 +612,7 @@ canvas.oncontextmenu = e => { if (mode === 'play') e.preventDefault(); };
 canvas.onpointerdown = (e) => {
   if (mode !== 'play') return;
   if (!mobile) {
-    if ((e.button === 0 || e.button === 2) && document.pointerLockElement === canvas && !P.flying)
+    if ((e.button === 0 || e.button === 2) && document.pointerLockElement === canvas && !P.flying && !P.seat && !P.escalator)
       game.punch(time, e.button === 2);
     lock();
     return;
@@ -631,6 +649,7 @@ function move(dt, draw = true) {
     view += Math.atan2(Math.sin(delta), Math.cos(delta)) * (1 - Math.exp(-dt * 8));
     pitch = T.MathUtils.damp(pitch, b.exit ? -0.071 : -0.15, 9, dt);
     if (draw) {
+      self.root.visible=true;
       boardingPose(self, P, b, time);
       follow(P.y, b.seat, b.v);
     }
@@ -648,6 +667,17 @@ function move(dt, draw = true) {
       self.root.rotation.set(0,P.yaw,0,'YXZ');
       self.pose(step, false, false, P, time);
       follow(P.y,0,null);
+    }
+    return;
+  }
+  if(P.seat || takeEscalator(world,P,dt,Math.cos(view)*forward+Math.sin(view)*turn)) {
+    if(draw) {
+      self.root.visible=true;
+      self.root.position.set(P.x,P.y+.057,P.z);
+      self.root.rotation.set(0,P.yaw,0,'YXZ');
+      self.pose(step,false,false,P,time);
+      follow(P.y,0,null);
+      sound.travel(false,false,0,0);
     }
     return;
   }
@@ -693,7 +723,7 @@ function move(dt, draw = true) {
         P.speed = 0;
         break;
       }
-      if (game.contact(traffic.active, x, z, P.yaw, P.speed, time)) P.speed *= .76;
+      if (game.contact(traffic.active, x, z, P.yaw, P.speed, time)) P.speed *= .94;
       P.x = x;
       P.z = z;
       continue;
@@ -727,6 +757,7 @@ function move(dt, draw = true) {
 }
 function follow(ground, blend, v) {
   finiteView();
+  if(traffic?.passengerView?.(camera,view,pitch,self)) return;
   if (P.flying) return flight.follow(view,pitch);
   if (!Number.isFinite(ground)) ground = P.y;
   blend = Number.isFinite(blend) ? clamp(blend,0,1) : 0;
@@ -788,7 +819,7 @@ function ui(castNow) {
       candidate = q;
     }
   }
-  near = facilities.nearby();
+  near = traffic.extra?.() || facilities.nearby();
   if (near) near.facility = true;
   else near = candidate;
   $('prompt').textContent = near
@@ -825,7 +856,7 @@ function ui(castNow) {
       : L.index(P.y)===floor-1 ? '门已开 · 走进轿厢选层' : (mobile?'互动':'[E]')+' 呼叫电梯';
     $('prompt').textContent='电梯 '+floor+' F  ·  '+hint;
   }
-  $('ride').textContent = P.ride ? '下车' : '上车';
+  $('ride').textContent = P.seat?'起身':P.ride?'下车':'上车';
   if (mobile) {
     document.querySelector('[data-code="Space"]').textContent = P.ride ? '刹车' : P.swim ? '上岸' : '跳跃';
   }
@@ -835,6 +866,9 @@ function ui(castNow) {
       '　　空格　刹车　　F　下车　 H 鸣笛　　V　拍照　　M　地图'
     : 'WASD 移动　Shift 加速　空格 跳跃　左键 连招　K / 右键 踢　E 互动　V 拍照　M 地图';
   if (!P.ride && !mobile) $('tips').textContent += '　Esc 换装 / 暂停';
+  if(P.passenger) $('tips').textContent='副驾驶　鼠标环顾　F 下车';
+  if(P.seat) $('tips').textContent=P.seat.kind==='monitor'?'游戏内画面　E 切换镜头　F 起身':'E 互动　F 起身';
+  if(P.escalator) $('prompt').textContent=P.escalator.s.title+' · 自动上行';
   if (P.flying) {
     flight.display();
     $('tips').textContent = 'WASD 巡航　空格 上升　C 下降　Shift 加速　鼠标 转向 / 俯视　M 地图';
@@ -879,6 +913,7 @@ function frame(now) {
     if (!P.flying && Number.isFinite(shake)) camera.position.y += shake;
     if (P.swim && mode === 'play') camera.position.y = Math.max(camera.position.y, P.y + 1.04);
     for (let m of marks) m.model.rotation.y = time * 0.72;
+    if(mode==='play' && P.seat?.kind==='monitor') watchCampus(world,renderer,P,camera,time);
     camera.updateMatrixWorld();
     if (mode === 'play') {
       tasks.tick(dt, time);
@@ -955,6 +990,7 @@ async function init() {
   staff = campusLife(world, P, models, notify);
   facilities = services(world, P, staff, {
     play, notify, jump, openPanel, option, view: () => view, balance: () => cash,
+    face(yaw) {view=yaw; pitch=-.16;},
     pay(cost) {
       if (cost > cash) { notify('余额不足'); return false; }
       cash -= cost;
@@ -962,9 +998,10 @@ async function init() {
       return true;
     },
   });
-  for (const hall of world.zones.filter(q => q.counters)) {
-    const spot = spots.find(s => s.name === hall.n);
-    if (spot) Object.assign(spot, { x: hall.x, z: hall.z - hall.b - 4 });
+  for(const hall of world.zones.filter(q=>q.counters||q.office)) {
+    const spot=spots.find(s=>s.name===hall.n);
+    const entry=world.routes.find(s=>s.name===hall.n);
+    if(spot && entry) Object.assign(spot,entry);
   }
   spots.push(...staff.places, ...facilities.places);
   tasks = missions(world, P, models, traffic, hud, notify, (amount) => {

@@ -2,6 +2,8 @@ import { T, box, cyl, group, sign, bake, clamp, canvas, put, tile, surface } fro
 import { register, slab, upperLevels } from './lifts.js';
 import { librarySpec } from './landmarks.js';
 import { conference } from './civic.js';
+import { frontageWalls } from './portals.js';
+import { addOffices } from './offices.js';
 import { dining } from './dining.js';
 const stone = 0xe1dbc9,
   iron = 0x35485c,
@@ -194,11 +196,13 @@ function detail(w, x, y, z, type, yaw = 0) {
   g.userData.range = type === '报告厅' ? 9 : 3.8;
   w.chunks.push([g, x, z, type === '报告厅' ? 88 : 54]);
 }
-function entrance(w, g, x, z, n, dorm = false) {
+function entrance(w, g, x, z, n, dorm = false, entry = null) {
+  const ratio=(entry?.half??3)/3;
   // Keep sliding leaves out of the static batches so their travel is independent.
   const yaw = g.rotation.y, c = Math.cos(yaw), s = Math.sin(yaw);
   const cx = g.position.x + c * x + s * z, cz = g.position.z - s * x + c * z;
   const doors = group(w.scene, cx - s * 0.18, g.position.y, cz - c * 0.18, yaw);
+  doors.scale.x=ratio;
   const leaves = [-1, 1].map((s) => {
     const leaf = group(doors, s * 1.43, 0, 0);
     box(leaf, glass, 0, 1.51, 0, 2.85, 2.98, 0.065);
@@ -222,17 +226,28 @@ function entrance(w, g, x, z, n, dorm = false) {
       open = 0;
       return;
     }
-    const near = Math.abs(c * (px - cx) - s * (pz - cz)) < 4.6 &&
+    const near = (n!=='博园' || w.visitPass) && Math.abs(c * (px - cx) - s * (pz - cz)) < 4.6 &&
       Math.abs(s * (px - cx) + c * (pz - cz)) < 5.4 && Math.abs(w.eye - g.position.y) < 2.5;
     open = clamp(open + dt * (near ? 3.6 : -1.65), 0, 1);
     const travel = 1.43 + 2.83 * open * open * (3 - 2 * open);
     leaves[0].position.x = -travel;
     leaves[1].position.x = travel;
   });
-  sign(g, n, x, 3.27, z - 0.43, Math.min(14, n.length * 1.35), 0.91, '#fff5cc', '#78392e');
-  box(g, stone, x, 3.9, z - 1, 10, 0.22, 3.8);
+  const label=entry ? n+' · '+entry.name : n;
+  sign(g,label,x,3.27,z-.43,Math.min(9*ratio,label.length*1.04),.84,'#fff5cc','#78392e');
+  box(g,stone,x,3.9,z-1,10*ratio,.22,3.8);
   for (let s of [-1, 1]) {
-    box(g, iron, x + 3 * s, 1.65, z, 0.22, 3.3, 0.36);
+    box(g,iron,x+3*ratio*s,1.65,z,.22,3.3,.36);
+    if(entry) {
+      if(entry.half>=3) {
+        const help = n==='嘉园餐厅'&&entry.face==='E' ? '先入一楼 · 步梯／扶梯在南侧' :
+          entry.name==='西北门' ? '西侧步梯至 3F · 东侧扶梯至 2F' :
+          n.endsWith('餐厅') && entry.face==='S' && n!=='嘉园餐厅' ? '上行扶梯 ↑ 2F' :
+          n.startsWith('文科') ? '楼内导览 · 直梯' : '一楼大厅';
+        sign(g,help,x+s*4.7,1.9,z-.21,3,.56);
+      }
+      continue;
+    }
     box(g, stone, x + s * 5, 1.4, z + 2, 3, 2.8, 0.23);
     sign(
       g,
@@ -275,32 +290,17 @@ export function buildHall(w, b) {
   const g = group(w.scene, x, y, z);
   const q={ x, z, a, b: h, y, n };
   w.zones.push(q);
-  w.routes.push({ x, z: f - 5, name: n });
+  q.office=n==='博园'||n==='致远楼';
   const block = (u, v, A, B) => w.block(x + u, z + v, A, B);
   const partition = (u, v, A, B) => w.block(x + u, z + v, A, B, y + 3.65);
   tile(g, flooring, 0, 0.023, 0, 2 * a, 2 * h, 4.6);
   box(g, 0xddd8cd, 0, -0.48, 0, a * 2, 0.99, h * 2);
-  for (let s of [-1, 1]) {
-    for (let side of [-1, 1]) {
-      const width = a - 3,
-        c = (side * (a + 3)) / 2;
-      if (s === -1) {
-        pane(g, c, 1.96, -h, width, 0.1);
-        block(c, -h, width, 0.2);
-      }
-    }
-    if (s === 1) {
-      pane(g, 0, 1.96, h, a * 2, 0.1);
-      block(0, h, 2 * a, 0.2);
-    }
-    pane(g, a * s, 1.96, 0, 0.1, h * 2);
-    block(a * s, 0, 0.2, h * 2);
-    for (let i = -a; i <= a; i += 4) {
-      if (Math.abs(i) < 3.5 || (teach && w.linkGap(x + i, z + s * h))) continue;
-      box(g, stone, i, b.h / 2, h * s, 0.42, b.h, 0.59);
-    }
+  frontageWalls(w,g,q,entrance,(u,v,A,B)=>pane(g,u,1.96,v,A,B),dorm);
+  for(let s of [-1,1]) for(let i=-a;i<=a;i+=4) {
+    if(q.entries.some(d=>!d.side&&d.dz===s&&Math.abs(i-d.at)<d.half+.6) ||
+       (teach && w.linkGap(x+i,z+s*h))) continue;
+    box(g,stone,i,b.h/2,h*s,.42,b.h,.59);
   }
-  entrance(w, g, 0, -h, n, dorm);
   // A continuous central aisle leads from the entrance to the lift lobby.
   {
     for (let side of [-1, 1]) {
@@ -327,7 +327,8 @@ export function buildHall(w, b) {
   if (!teach) {
     sign(g, '直梯    ←     →    直梯',0,2.76,h-.15,5.9,.64);
   }
-  if (dorm) {
+  if(q.office) addOffices(w,q,g);
+  else if (dorm) {
     detail(w, x - 11, y, z, '寝室');
     for (let s of [-1, 1]) {
       box(g, 0xe4dcc7, -11 + s * 4.45, 2, 0, 0.14, 4, 8.7);

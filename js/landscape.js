@@ -172,6 +172,9 @@ export function roads(w) {
     return chunks.get(key);
   };
   const canPlant = (x, z) => {
+    const garden=w.garden;
+    if((garden&&Math.abs(x-garden.x)<garden.a&&Math.abs(z-garden.z)<garden.b) ||
+      w.chargeBays?.some(p=>Math.abs(x-p.x)<5&&Math.abs(z-p.z)<13)) return false;
     if (
       (Math.abs(x) < 21 && z < 310) ||
       (z < 17 && Math.abs(x) < 68) ||
@@ -183,7 +186,7 @@ export function roads(w) {
       (z < 100 && Math.abs(x + 525 - 0.403 * (z - 64)) < 25) ||
       w.linkGap(x, z) || w.conference.floor(x, z) != null || w.bridgeClearance(x,z) ||
       w.lake(x, z) != null ||
-      w.zones.some((q) => Math.abs(x - q.x) < q.a + 3 && Math.abs(z - q.z) < q.b + 6) ||
+      w.zones.some((q) => Math.abs(x - q.x) < q.a + 7 && Math.abs(z - q.z) < q.b + 8) ||
       w.garages.some(([u, v]) => Math.abs(x - u) < 23 && Math.abs(z - v - 30) < 39) ||
       w.gates.some(([u, v]) => Math.abs(x - u) < 19 && Math.abs(z - v) < 23) ||
       (Math.abs(x + 525) < 28 && z < 170) ||
@@ -240,7 +243,8 @@ export function roads(w) {
         const px = ax + (k * dx) / L, pz = az + (k * dz) / L;
         if (!w.inApproach(px,pz)) marks.push([px,pz,angle]);
       }
-      for (let k = next; k < L; k += 8.7) {
+      const spacing=13.5;
+      for (let k = next; k < L; k += spacing) {
         dist++;
         for (let s of [-1, 1]) {
           let d = s * (width / 2 + 2.1),
@@ -261,7 +265,7 @@ export function roads(w) {
           }
         }
       }
-      next = (next - (L % 8.7) + 8.7) % 8.7;
+      next = (next - (L % spacing) + spacing) % spacing;
     }
   }
   // Entrance and the planted median along the twin north drives.
@@ -313,7 +317,8 @@ export function roads(w) {
       if (canPlant(x, z) && !w.onRoad(x, z, 2)) trees.push([x, z]);
     }
   }
-  for (let i = 0; i < 1800; i++) {
+  w.streetTrees=trees.length;
+  for (let i = 0; i < 345; i++) {
     const x = rnd() * 1580 - 790,
       z = rnd() * 1410 + 58;
     if (
@@ -326,7 +331,7 @@ export function roads(w) {
     if (canPlant(x, z)) trees.push([x, z]);
   }
   for (let water of w.waters)
-    for (let [x, z] of water.pts) {
+    for (let [x, z] of water.pts.filter((_,i)=>i%3===0)) {
       let a = x + rnd() * 13 - 6,
         b = z + rnd() * 13 - 6;
       if (!w.onRoad(a, b, 2) && canPlant(a, b)) trees.push([a, b]);
@@ -344,5 +349,6 @@ export function roads(w) {
   const stripe = new T.Group();
   box(stripe, 0xf0eee3, 0, 0.053, 0, 0.4, 0.01, 3.4).castShadow = false;
   instances(w.scene, stripe, stripes);
+  w.treeCount=trees.length;
   foliage(w, trees, lights);
 }

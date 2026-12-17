@@ -116,7 +116,7 @@ export function reactionPose(w,a,P,t,dt) {
         if(!r.connected && phase>=.095 && distance(P,r)<1.75 &&
            !w.solid((P.x+r.x)/2,(P.z+r.z)/2,.08,false,P.y+1)) {
           r.connected=true;
-          P.stamina=Math.max(0,P.stamina-4);
+
           P.shove={x:Math.sin(dir)*3.6,z:Math.cos(dir)*3.6,until:t+.16};
           cue('impact');
           tone(142,68,0,.13,.13);

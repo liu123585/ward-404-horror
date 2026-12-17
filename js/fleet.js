@@ -1,7 +1,8 @@
-import { startBoarding, advanceBoarding } from './boarding.js';
+import { passengerSide, startBoarding, advanceBoarding } from './boarding.js';
 import { T, clamp, box, sign, group, bake } from './kit.js';
 import { vehicle, animate, seated, specs } from './vehicles.js';
 import { person } from './people.js';
+import { reactionPose } from './reactions.js';
 import { tone, speak, bell } from './sound.js';
 import { gauge } from './dial.js';
 // Some cached or game-supplied vehicle records predate the steering/energy fields.
@@ -23,13 +24,93 @@ const colors = [0xf4f4f0, 0x232f40, 0xbac5cb, 0x2862a2],
   cycleColors = [0x128aff, 0xffc119, 0x18cfb3];
 const pick = (items) => items[Math.floor(Math.random() * items.length)];
 export function fleet(w, P, models, notify) {
-  const list = [],
+  const list = [], riders = [],
     scene = w.scene;
   let current = null,
-    actors = [],
+    actors = [], lastContact, lastTick = 0,
     lastHorn = -2;
   const dry = (x, z) => !w.solid(x, z, 0.38) && (w.lake(x, z) == null || w.deck(x, z) != null);
-  const nearShed = (x, z) => w.sheds.some(([a, b]) => Math.abs(x - a) < 6.45 && Math.abs(z - b) < 2.55);
+  // EV sheds have one pair of sockets per two metres. Only local player actions
+  // can disconnect one; an unplugged bystander's scooter stays unplugged.
+  const occupied = new Map();
+  function socket(v) {
+    const q = v.root.position;
+    if (v.electricCar) {
+      if (Math.abs(Math.cos(v.root.rotation.y)) < .94) return;
+      const bay = w.chargeBays?.find(b =>
+        Math.abs(q.x - b.x) <= 1.1 && Math.abs(q.z - b.z) <= 1.85 && Math.abs(q.y - b.y) <= 1.5);
+      if (bay) return { id: bay, x: bay.x, y: bay.y + 1.08, z: bay.z + (bay.poleZ ?? 2.6) };
+    } else if (v.kind === 'ev') {
+      for (const [x, z, , , y = w.land(x,z)] of w.sheds) {
+        if (Math.abs(q.x - x) > 6.45 || Math.abs(q.z - z) > 2.55 || Math.abs(q.y - y) > 1.2) continue;
+        const dx = q.x - x, post = Math.round(dx / 2) * 2;
+        const u = x + post + (dx >= post ? .1 : -.1);
+        return { id: u + ':' + z, x: u, y: y + 1.21, z: z + 1.5 };
+      }
+    }
+  }
+  function disconnect(v) {
+    if (v.socket) occupied.delete(v.socket.id);
+    v.socket = null;
+    v.charging = false;
+    if (v.lead) v.lead.visible = false;
+  }
+  function connect(v, outlet) {
+    if (!outlet || occupied.has(outlet.id)) return false;
+    occupied.set(outlet.id, v);
+    v.charging = true;
+    v.socket = outlet;
+    outlet.parkedAt = v.root.position.clone();
+    // A reusable lead hangs from the actual charger to the side of the vehicle.
+    const g = v.lead ??= group(scene);
+    const car = v.electricCar, q = v.root.position, a = v.root.rotation.y;
+    const side = (outlet.x - q.x) * Math.cos(a) - (outlet.z - q.z) * Math.sin(a) > 0 ? 1 : -1;
+    const along = (outlet.z - q.z) * Math.cos(a) + (outlet.x - q.x) * Math.sin(a);
+    const port = new T.Vector3(side * (car ? .935 : .22), car ? .74 : .56,
+      car ? Math.sign(along) * 1.85 : -.5).applyQuaternion(v.root.quaternion).add(q);
+    const hook = new T.Vector3(outlet.x, outlet.y, outlet.z);
+    const bend = hook.clone().lerp(port,.51);
+    bend.y = Math.min(port.y,hook.y) - .31;
+    bend.x += side * (car ? .57 : .14) * Math.cos(a);
+    bend.z -= side * (car ? .57 : .14) * Math.sin(a);
+    const curve = new T.QuadraticBezierCurve3(hook, bend, port);
+    for (let i = 0; i < 6; i++) {
+      const p = curve.getPoint(i/6), next = curve.getPoint((i+1)/6);
+      const link = g.children[i] || box(g,0x242e38,0,0,0,.038,.038,1);
+      link.position.copy(p).lerp(next,.5);
+      link.scale.z = p.distanceTo(next) + .007;
+      link.lookAt(next);
+    }
+    const plug = g.children[6] || box(g,0x40efac,0,0,0,.1,.09,.14);
+    plug.position.copy(port);
+    plug.rotation.y = a;
+    g.visible = true;
+    return true;
+  }
+  function park(v) {
+    if (!v.charging && !v.traffic && !P.passenger && (v.kind === 'ev' || v.electricCar) && connect(v, socket(v)))
+      notify(v.electricCar ? '停车就位 · 已接入汽车充电桩' : '已接入车棚充电器');
+  }
+  function extra() {
+    const v = nearest();
+    if (v?.kind !== 'ev' || v.traffic) return;
+    const q = v.root.position;
+    if (Math.hypot(P.x - q.x,P.z - q.z) > 2.35) return;
+    const outlet = v.socket || socket(v);
+    if (!outlet) return;
+    return {
+      name: (v.charging ? '拔下' : '接上') + (v.personal ? '自己的' : '他人的') + '电动车充电器 · ' +
+        Math.floor(v.energy) + '%',
+      enter() {
+        if (nearest() !== v) return;
+        if (v.charging) {
+          disconnect(v);
+          notify('已拔下充电器 · 充电停止');
+        } else notify(connect(v, outlet) ? '已连接充电器' : '这个插座正在使用');
+        bell(v.charging);
+      },
+    };
+  }
   let serial = 0;
   function add(kind, x, z, yaw = 0, color = colors[list.length % 4], levelOffset = 0) {
     const id = kind === 'ev' ? serial++ : 0;
@@ -70,7 +151,10 @@ export function fleet(w, P, models, notify) {
     for (let j = -2; j <= 2; j++) if (dry(x + j, z)) add('cycle', x + j, z, -0.36, cycleColors[(j + 2) % 3]);
   }
   for (let [x, z] of w.sheds)
-    for (let side of [-1, 1]) add('ev', x + side * 2.5, z, Math.PI, side > 0 ? 0x812d42 : 0x37546b);
+    for (let side of [-1, 1]) {
+      const v = add('ev', x + side * 2.5, z, Math.PI);
+      connect(v, socket(v));
+    }
   for (let [x, z] of w.garages)
     for (let i = -4; i <= 4; i++)
       for (let s of [-1, 1]) {
@@ -128,6 +212,11 @@ export function fleet(w, P, models, notify) {
       speed: kind === 'truck' ? 3.1 : kind === 'cycle' ? 4.6 : 6.3,
     };
     v.owner = person(scene, models[i % 4]);
+    if (kind === 'ev') {
+      v.owner.riding = v;
+      v.owner.owner = { name:'骑车同学', k:i };
+      riders.push(v.owner);
+    }
   }
   const notice = group(scene, -13.8, 0, -39);
   for (let s of [-1, 1]) box(notice, 0x667684, s * 1.55, 1.14, 0, 0.081, 2.28, 0.09);
@@ -156,14 +245,15 @@ export function fleet(w, P, models, notify) {
     return best;
   }
   function leave(water = false) {
-    if (P.board?.v.door) P.board.v.door.rotation.y = 0;
+    if (P.board?.hinge) P.board.hinge.rotation.y = 0;
     if (P.board?.takeover && !P.board.released) P.board.v.owner.root.visible = false;
     P.board = null;
-    P.braking = false;
+    P.braking = P.passenger = false;
     if (!current) return;
     const v = current;
-    v.charging = false;
+    v.passenger = false;
     if (water) {
+      disconnect(v);
       v.root.position.copy(v.bank || v.spawn);
       v.root.rotation.set(0, v.bankYaw ?? v.homeYaw, 0, 'YXZ');
     } else if (v.narrow) v.root.rotation.z = 0; // Only right the bike; P.yaw is now the pedestrian heading.
@@ -176,23 +266,35 @@ export function fleet(w, P, models, notify) {
   }
   function toggle() {
     if (P.board || P.braking || P.air || P.swim || P.windup > 0) return false;
-    if (current && Math.abs(P.speed) > 0.05) {
+    if (current && !P.passenger && Math.abs(P.speed) > 0.05) {
       P.braking = true;
       return true;
     }
     const v = current || nearest();
     if (!v) return false;
+    if (!current && v.kind === 'ev') {
+      if (v.traffic) {
+        notify('车上还有骑手，不能直接上车');
+        return false;
+      }
+      if (v.charging && !v.personal) {
+        notify('请先靠近按 E 拔下电动车充电器');
+        return false;
+      }
+    }
     driveDefaults(v);
     if (current) sync(0, true); // Commit the final braking substep before the driver turns to leave.
     const b = startBoarding(P, v, !!current, w);
     if (!b) {
-      notify('驾驶位旁没有站立空间');
+      notify('车门旁没有站立空间');
       return false;
     }
+    if (current) park(v); // F can brake and start exiting in the very same substep.
     P.board = b;
     P.vx = P.vz = P.speed = 0;
     P.punch = 0;
-    if (v.traffic) {
+    if (v.traffic && b.passenger) v.traffic.pace = 0;
+    if (v.traffic && !b.passenger) {
       v.traffic = null;
       b.takeover = true;
       v.owner.root.visible = true;
@@ -220,13 +322,25 @@ export function fleet(w, P, models, notify) {
     if (!done) return;
     if (b.exit) {
       leave();
-      P.yaw = b.yaw - (v.open ? 0.24 : 1.27);
+      P.yaw = b.yaw - b.side * (v.open ? 0.24 : 1.27);
     } else {
       current = v;
       P.ride = true;
+      if (v.kind === 'ev') v.personal = true;
+      P.passenger = v.passenger = b.passenger;
+      if (b.passenger) notify('副驾驶 · 环顾车内，按 F 下车');
       P.yaw = b.yaw;
       P.board = null;
     }
+  }
+  function passengerView(camera, view, pitch, player) {
+    if (!P.passenger || P.board || !current) return false;
+    const q = current.root, truck = current.kind === 'truck';
+    player.root.visible = false;
+    camera.position.set(-.385, truck ? 2.08 : current.kind === 'suv' ? 1.47 : 1.28, truck ? 2.07 : .16)
+      .applyQuaternion(q.quaternion).add(q.position);
+    camera.rotation.set(pitch - q.rotation.x, Math.PI + view, 0, 'YXZ');
+    return true;
   }
   function drive(dt, forward = 0, turn = 0, fast = false, stop = false) {
     if (!current || !Number.isFinite(dt) || dt <= 0) return 0;
@@ -234,6 +348,20 @@ export function fleet(w, P, models, notify) {
     if (!Number.isFinite(P.speed)) P.speed = 0;
     if (!Number.isFinite(forward)) forward = 0;
     if (!Number.isFinite(turn)) turn = 0;
+    if (P.passenger) {
+      // The driver owns the route, not the passenger's WASD. Advance the car in the
+      // same fixed substep as the camera, never again in the ambient traffic loop.
+      P.speed = 0;
+      if (!current.traffic) return 0;
+      const d = advanceTraffic(current, dt, lastTick, lastContact);
+      const root = current.root;
+      current.cruise = d / dt;
+      P.x = root.position.x;
+      P.y = root.position.y - .055;
+      P.z = root.position.z;
+      const angle = root.rotation.y - P.yaw;
+      return Math.atan2(Math.sin(angle), Math.cos(angle));
+    }
     if (P.braking) {
       stop = true;
       turn = 0;
@@ -241,11 +369,11 @@ export function fleet(w, P, models, notify) {
     const v = current,
       bike = v.kind === 'cycle',
       ev = v.kind === 'ev';
-    v.charging = ev && nearShed(P.x, P.z);
-    if (v.charging) v.energy = Math.min(100, v.energy + dt * 24);
+    if (v.charging && (Math.abs(P.speed) > .05 || (forward && !stop))) disconnect(v);
     let speed = fast || bike ? v.max : v.normal;
-    if (ev && v.energy <= 0) speed = 1.35;
-    let target = stop ? 0 : forward * (forward < 0 ? Math.min(3, speed) : speed);
+    if ((ev || v.electricCar) && v.energy <= 0) speed = 1.35;
+    const reverse = v.electricCar ? 8 : 3;
+    const target = stop ? 0 : forward * (forward < 0 ? Math.min(reverse, speed) : speed);
     const rate = P.braking
       ? 36
       : stop
@@ -268,23 +396,25 @@ export function fleet(w, P, models, notify) {
     }
     v.steer = T.MathUtils.damp(
       v.steer,
-      -turn * Math.min(0.56, Math.atan((1.85 * v.base) / (Math.abs(P.speed) || 0.01))),
-      v.response,
+      -turn * Math.min(bike ? .39 : .56, Math.atan(((bike ? 1.16 : 1.85) * v.base) / (Math.abs(P.speed) || .01))),
+      bike ? 6.7 : v.response,
       dt,
     );
     const omega = (P.speed * Math.tan(v.steer)) / v.base;
     v.lean = T.MathUtils.damp(
       v.lean,
-      v.narrow ? -clamp(Math.atan((P.speed * omega) / 9.81), -0.42, 0.42) : 0,
-      7,
+      bike ? -clamp(Math.atan((P.speed * omega) / 9.81) * .15, -.105, .105)
+        : v.narrow ? -clamp(Math.atan((P.speed * omega) / 9.81), -.42, .42) : 0,
+      bike ? (turn ? 5.4 : 8.2) : 7,
       dt,
     );
     return Number.isFinite(omega) ? omega * dt : 0;
   }
   function sync(d, draw) {
     let v = current;
-    if (!v) return;
-    if (v.kind === 'ev' && !v.charging) v.energy = Math.max(0, v.energy - Math.abs(d) * 0.044);
+    if (!v || P.passenger) return;
+    if ((v.kind === 'ev' || v.electricCar) && !v.charging)
+      v.energy = Math.max(0, v.energy - Math.abs(d) * (v.electricCar ? .008 : .044));
     animate(v, d);
     if (draw) {
       const sx = Math.sin(P.yaw) * v.base * 0.5,
@@ -301,7 +431,7 @@ export function fleet(w, P, models, notify) {
     }
   }
   function horn(t) {
-    if (!current || t - lastHorn < 0.48) return;
+    if (!current || P.passenger || t - lastHorn < 0.48) return;
     lastHorn = t;
     let k = current.kind;
     if (k === 'cycle') {
@@ -343,63 +473,75 @@ export function fleet(w, P, models, notify) {
       speak(msg);
     }
   }
+  function advanceTraffic(v, dt, t, contact) {
+    const q = v.root.position;
+    v.traffic.pace = Math.min(1, v.traffic.pace + dt * .55);
+    const { dir } = v.traffic, speed = v.traffic.speed * v.traffic.pace;
+    let d = speed * dt;
+    const lane = v.traffic.lane;
+    if (contact && v.root.visible)
+      for (let n = 0; n <= d; n += 0.16) {
+        if (
+          contact(
+            v,
+            q.x + Math.sin(v.root.rotation.y) * n,
+            q.z + Math.cos(v.root.rotation.y) * n,
+            v.root.rotation.y,
+            speed,
+            t,
+          )
+        ) {
+          v.traffic.pace *= .94;
+          d *= .94;
+          break;
+        }
+      }
+    const dx = P.x - q.x,
+      dz = P.z - q.z;
+    if (
+      v !== current && Math.hypot(dx, dz) < 3.4 &&
+      dx * Math.sin(v.root.rotation.y) + dz * Math.cos(v.root.rotation.y) > 0
+    )
+      d = 0;
+    // Cross to the opposite carriageway beyond the median, without teleporting or reversing in place.
+    if (v.traffic.curve != null) {
+      const a = Math.min(Math.PI, v.traffic.curve + d / lane);
+      v.traffic.curve = a;
+      v.steer = Math.atan(v.base / lane);
+      q.x = -dir * lane * Math.cos(a);
+      q.z = (dir > 0 ? 425 : 18) + dir * lane * Math.sin(a);
+      v.root.rotation.y = (dir > 0 ? 0 : Math.PI) + a;
+      if (a >= Math.PI) {
+        v.traffic.dir = -dir;
+        v.traffic.curve = null;
+        v.steer = 0;
+      }
+    } else {
+      q.z += dir * d;
+      if (q.z > 425 || q.z < 18) v.traffic.curve = 0;
+    }
+    q.y = w.bridgeHeight(q.x, q.z) + 0.055;
+    animate(v, d);
+    return d;
+  }
   function update(dt, t, cast, contact) {
     actors = cast;
+    lastContact = contact;
+    lastTick = t;
     for (let v of list) {
       let q = v.root.position;
-      if (v.traffic) {
-        v.traffic.pace = Math.min(1, v.traffic.pace + dt * .55);
-        const { dir } = v.traffic, speed = v.traffic.speed * v.traffic.pace;
-        let d = speed * dt;
-        const lane = v.traffic.lane;
-        if (contact && v.root.visible)
-          for (let n = 0; n <= d; n += 0.16) {
-            if (
-              contact(
-                v,
-                q.x + Math.sin(v.root.rotation.y) * n,
-                q.z + Math.cos(v.root.rotation.y) * n,
-                v.root.rotation.y,
-                speed,
-                t,
-              )
-            ) {
-              v.traffic.pace = Math.max(.55, v.traffic.pace * .76);
-              d *= .76;
-              break;
-            }
-          }
-        const dx = P.x - q.x,
-          dz = P.z - q.z;
-        if (
-          Math.hypot(dx, dz) < 3.4 &&
-          dx * Math.sin(v.root.rotation.y) + dz * Math.cos(v.root.rotation.y) > 0
-        )
-          d = 0;
-        // Cross to the opposite carriageway beyond the median, without teleporting or reversing in place.
-        if (v.traffic.curve != null) {
-          const a = Math.min(Math.PI, v.traffic.curve + d / lane);
-          v.traffic.curve = a;
-          v.steer = Math.atan(v.base / lane);
-          q.x = -dir * lane * Math.cos(a);
-          q.z = (dir > 0 ? 425 : 18) + dir * lane * Math.sin(a);
-          v.root.rotation.y = (dir > 0 ? 0 : Math.PI) + a;
-          if (a >= Math.PI) {
-            v.traffic.dir = -dir;
-            v.traffic.curve = null;
-            v.steer = 0;
-          }
-        } else {
-          q.z += dir * d;
-          if (q.z > 425 || q.z < 18) v.traffic.curve = 0;
-        }
-        q.y = w.bridgeHeight(q.x, q.z) + 0.055;
-        animate(v, d);
-      }
+      if (v.traffic && v !== current && P.board?.v !== v) advanceTraffic(v, dt, t, contact);
       const dist = Math.hypot(P.x - q.x, P.z - q.z);
       v.root.visible = v === current || dist < 145;
-      if (v.kind === 'ev' && v !== current && v.energy < 100 && nearShed(q.x, q.z))
-        v.energy = Math.min(100, v.energy + dt * 24);
+      if (v.charging) {
+        // A mission may reset its electric scooter to a starting point.
+        if (q.distanceToSquared(v.socket.parkedAt) > .04) disconnect(v);
+      } else if (v === current && !P.board && P.speed === 0) park(v);
+      if (v.charging) {
+        v.lead.visible = dist < 55;
+        v.energy = Math.min(100, v.energy + dt * (v.electricCar ? 8 : 24));
+      }
+      if (v.owner?.owner?.reaction && !reactionPose(w,v.owner,P,t,dt)) v.owner.root.visible = false;
       if (v.traffic && v.owner) {
         if (dist < 52) seated(v.owner, v, t);
         else v.owner.root.visible = false;
@@ -425,12 +567,17 @@ export function fleet(w, P, models, notify) {
     }
     const n = nearest(),
       el = document.getElementById('board');
-    let msg = n ? '按 F ' + (n.narrow ? '骑行' : '上车') + ' · ' + n.name : '';
+    let msg = '';
+    if (n) {
+      if (n.kind === 'ev' && n.traffic) msg = '骑手在车上 · 左键 / K 互动';
+      else if (n.kind === 'ev' && !n.personal && n.charging) msg = '靠近并按 E 拔下充电器';
+      else msg = '按 F ' + (n.passengerDoor ? passengerSide(P,n) ? '坐副驾驶' : '坐主驾驶' : '骑行') + ' · ' + n.name;
+    }
     if (el.textContent !== msg) el.textContent = msg;
-    gauge(current, P.speed, t);
+    gauge(current, P.passenger && current?.traffic && !P.board ? current.cruise || 0 : P.speed, t);
   }
   return {
-    list,
+    list, riders, extra, passengerView,
     nearest,
     toggle,
     transition,

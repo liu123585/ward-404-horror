@@ -114,6 +114,9 @@ export function dressingRoom(scene, models, renderer) {
 }
 
 const jobs = {
+  secretary:['秘书',true,'你好，接待台可以查办事指引。','今天的会议材料已经送到了。'],
+  leader:['校级领导',false,'同学，对校园还有什么建议吗？','你的意见我们记下了。'],
+  diner:['拼桌同学',true,'这边空着，坐吧！','你也喜欢这家？下次一起去试试别的窗口。'],
   guard: ['校园保安', false, '同学，步行走窄闸，骑车走旁边的宽闸。', '机动车请走抬杆通道，注意让行。'],
   teacher: ['大学老师', true, '后排那位，别低头了，点到你啦！', '没听懂的先别走，咱再过一遍。'],
   professor: ['教授', false, '这题不难。别急，我还没说完，难的是下一题。', '坐前排吧，黑板上这一步最关键。'],
@@ -129,16 +132,22 @@ const jobs = {
 // Bind stations to the same surveyed building/entrance anchors as the interior builders.
 export function campusLife(w, P, models, notify) {
   const stations = [], pool = [], places = [];
-  P.stamina = 100;
+
   function place(role, site, x, z, y = w.bridgeHeight(x, z), yaw = Math.PI) {
     const [name] = jobs[role];
     stations.push({ role, site, x, y, z, yaw, name, dialog: true, line: 0 });
   }
-  // Gameplay station by the existing north booth, not an asserted surveyed position.
-  place('guard', '开元北门', 11.8, -2.28);
+  for(const b of w.booths) place('guard',b.site,b.gx,b.gz,b.y,b.yaw+Math.PI);
   for (const q of w.zones) {
     const { x, y, z, n, b } = q, front = z - b;
-    if (n.startsWith('公教')) {
+    if(q.office) {
+      if(w.boyuan===q) {
+        place('guard',n,x-2.1,front-2.83,y);
+        place('president',n,q.rooms[0].x+1.7,q.rooms[0].z+3.6,y);
+        place('leader',n,q.rooms[1].x+1.7,q.rooms[1].z+3.6,y);
+      }
+      place('secretary',n,q.reception.x,q.reception.z+2.6,y);
+    } else if (n.startsWith('公教')) {
       const u = w.buildings.find((a) => a.name === n)?.classroomOffset ?? 18;
       for (let i = 0; i < 3; i++)
         place(i === 1 ? 'professor' : 'teacher', n, x + u, z + 3.85, y + i * 4);
@@ -146,6 +155,11 @@ export function campusLife(w, P, models, notify) {
       place('warden', n, x - 5, front + 0.77, y);
     } else if (q.counters) {
       for (const c of q.counters) place('cook', n, c.x, c.z, c.y);
+      for(const seat of q.shared||[]) {
+        const {x,y,z}=seat.friend;
+        place('diner',n,x,z,y);
+        stations.at(-1).seat=seat;
+      }
       const first = q.counters[0].point;
       places.push({ name: n + ' · 打饭窗口', x: first.x, y: first.y, z: first.z });
     } else if (n.endsWith('餐厅')) {
@@ -156,7 +170,7 @@ export function campusLife(w, P, models, notify) {
     } else if (n === '图书馆') {
       place('president', '图书馆广场', -161, front - 10);
       places.push({ name: '图书馆广场 · 校长合影', x: -161, z: front - 12 });
-    } else if (/教学楼|工科\d|文科|学院|致远楼|工程试验/.test(n) && b >= 7) {
+    } else if (/教学楼|工科\d|文科|学院|工程试验/.test(n) && b >= 7) {
       place('professor', n, x + Math.min(q.a - 10, 13), z + Math.min(0, 10 - b) + 3.85, y);
     }
   }
@@ -182,8 +196,7 @@ export function campusLife(w, P, models, notify) {
   }
   let next = -1, live = [], lastX = Infinity, lastZ = Infinity;
   function update(dt, time) {
-    const exertion = P.swim || (!P.ride && P.gait > 4);
-    P.stamina = T.MathUtils.clamp(P.stamina + dt * (exertion ? -1.1 : 0.45), 0, 100);
+
     if (time >= next || Math.hypot(P.x - lastX, P.z - lastZ) > 5) {
       next = time + 0.22;
       lastX = P.x;
@@ -228,9 +241,7 @@ export function campusLife(w, P, models, notify) {
     p.line++;
     p.talkStart = time;
     p.talk = time + 3;
-    const medical = p.role === 'doctor' || p.role === 'nurse';
-    if (medical) P.stamina = 100;
-    notify(p.name + '：' + line + (medical ? '　免费恢复 · 体力 100%' : ''), 4);
+    notify(p.name+'：'+line,4);
     speak(line, p.line);
   }
   return { places, stations, update, talk };
