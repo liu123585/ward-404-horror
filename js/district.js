@@ -5,6 +5,7 @@ import { jingCharging } from './jing-charging.js';
 import { T, canvas, group, box, sign, cyl, bake, instances, tile } from './kit.js';
 import { station } from './venues.js';
 import { cue } from './sound.js';
+import { vehicleParts, rolledBody } from './vehicle-shape.js';
 const metal = 0x344956,
   pale = 0xe7e4db,
   orange = 0xf8b632,
@@ -102,6 +103,7 @@ function northLaneFurniture(g,block) {
     const near=caseList.find(q=>Math.abs(q.x-x)<.16 && Math.abs(q.z-z)<.03);
     if(near)return;
     caseList.push({x,z});
+    block(x,z,width+.025,L+.027);
     box(g,0x899497,x,.065,z,width+.03,.099,L+.027);
     box(g,nickel,x,h*.49,z,width,h-.077,L);
     box(g,steel,x,h*.49,z-L/2,width*.89,h-.104,.035);
@@ -224,30 +226,70 @@ function lanes(w, g, y, side, block, loc, gate) {
 function requiredLane(p, vehicle) {
   return !p.ride ? 'walk' : vehicle?.narrow && vehicle.kind!=='moto' ? 'cycle' : 'car';
 }
-// Project the footprint in the local frame of the approached gate.
+// Narrow gates use the same wheel/frame/handlebar footprint as road vehicles.
+const walkParts=[[0,0,.30,.30,0]];
+function gateParts(p,vehicle,x,z,cx,cz,angle) {
+  const co=Math.cos(angle),si=Math.sin(angle);
+  const u=(x-cx)*co-(z-cz)*si,v=(x-cx)*si+(z-cz)*co;
+  const yaw=p.ride?p.yaw-angle:0,c=Math.cos(yaw),s=Math.sin(yaw);
+  const parts=p.ride&&vehicle?vehicleParts(vehicle):walkParts;
+  return parts.map(([a,b,w,l,t])=>[u+a*c+b*s,v-a*s+b*c,w,l,yaw+t]);
+}
+function gateGap(a,b) {
+  const [x,z,w,l,t]=a,[X,Z,W,L,T]=b,dx=x-X,dz=z-Z;
+  const u=Math.abs(Math.cos(t-T)),v=Math.abs(Math.sin(t-T));
+  return Math.max(
+    Math.abs(dx*Math.cos(T)-dz*Math.sin(T))-W-w*u-l*v,
+    Math.abs(dx*Math.sin(T)+dz*Math.cos(T))-L-w*v-l*u,
+    Math.abs(dx*Math.cos(t)-dz*Math.sin(t))-w-W*u-L*v,
+    Math.abs(dx*Math.sin(t)+dz*Math.cos(t))-l-W*v-L*u);
+}
+function gateLeaves(d,p,vehicle) {
+  const w=d.width,ground=d.arm.position.y;
+  if(d.car){
+    const leaf=d.leaves[0],t=leaf.rotation.z,up=Math.abs(Math.sin(t));
+    const height=p.ride&&vehicle?Math.max(vehicle.narrow?1.77:0,rolledBody(vehicle,0).height):1.76;
+    const span=up>.001?Math.min(w,(p.y-ground+height-1.03+.072)/up):w;
+    if(span<=0)return [];
+    const reach=Math.cos(t)*span;
+    return [[leaf.position.x+d.s*reach/2,0,reach/2+.025,.062,0]];
+  }
+  if(p.y>=ground+1.04)return [];
+  const reach=w/2-(d.dir?(d.kind==='walk'?.022:.027):.025);
+  return d.leaves.map((leaf,i)=>{
+    const span=reach*leaf.scale.x,yaw=leaf.rotation.y,offset=(i?-.5:.5)*span;
+    return [leaf.position.x+offset*Math.cos(yaw),leaf.position.z-offset*Math.sin(yaw),span/2+.014,.047,yaw];
+  });
+}
+function blocksGate(parts,old,bar) {
+  return parts.some((part,i)=>{
+    const gap=gateGap(part,bar);
+    // If a door has closed on an already overlapping bike, let it retreat.
+    return gap<-.003&&gap<=gateGap(old[i],bar)+.0002;
+  });
+}
 export function gatePassage(w,p,x,z,vehicle) {
-  for (const gate of w.gates) {
-    const [u,v,angle]=gate,closed=isSouthGate(gate);
-    if(closed&&(p.flying||p.y>(w.southClosedGate?.y??w.land(u,v))+2.82)) continue;
-    if(Math.abs(x-u)>21 || Math.abs(z-v)>21) continue;
-    const co=Math.cos(angle),si=Math.sin(angle);
-    const dx=(x-u)*co-(z-v)*si;
-    const plane=closed?0:u===0&&v===0?(dx<=-northSplit?northFastZ:northInnerZ):northZ;
-    const dz=(x-u)*si+(z-v)*co-plane;
-    if(Math.abs(dx)>(u===0?20.2:14.1) || Math.abs(dz)>4.5) continue;
-    const lane=requiredLane(p,vehicle);
-    const [a,b]=lane==='walk' ? [.3,.3] : vehicle?.kind==='skate' ? [.3,.55] : lane==='cycle' ? [.39,1.06] :
-      vehicle?.kind==='moto' ? [.5,1.23] : vehicle?.kind==='truck' ? [1.15,3.1] : vehicle?.kind==='parcel' ? [.68,1.36] : [1,2.35];
-    const s=Math.abs(Math.sin(p.yaw-angle)),c=Math.abs(Math.cos(p.yaw-angle));
-    const breadth=p.ride ? a*c+b*s : a, length=p.ride ? a*s+b*c : b;
-    if(Math.abs(dz)>=length+.16) return true;
-    const old=(p.x-u)*si+(p.z-v)*co-plane;
-    if(Math.abs(dz)>Math.abs(old) && dz*old>=0) return true;
-    // Use the parked iron-leaf plane and the same vehicle footprint as the
-    // live gates; otherwise a long hood could overlap the visible closed frame.
-    if(closed)return false;
-    return w.doors.some(d=>d.gate===gate && Math.abs((d.cx-u)*si+(d.cz-v)*co-plane)<.04 && d.kind===lane && d.open>.94 && (!d.dir || (dz-old)*d.dir>0) &&
-      Math.abs((x-d.cx)*co-(z-d.cz)*si)+breadth < d.width*.5-.045);
+  const lane=requiredLane(p,vehicle);
+  for(const d of w.doors) {
+    if(Math.abs(x-d.cx)>d.width/2+4||Math.abs(z-d.cz)>d.width/2+4||
+       p.y<d.arm.position.y-1.8||p.y>d.arm.position.y+2.85) continue;
+    const a=d.gate[2],parts=gateParts(p,vehicle,x,z,d.cx,d.cz,a);
+    const old=gateParts(p,vehicle,p.x,p.z,d.cx,d.cz,a);
+    const v=(x-d.cx)*d.si+(z-d.cz)*d.co,prev=(p.x-d.cx)*d.si+(p.z-d.cz)*d.co;
+    const against=d.dir&&(v-prev)*d.dir<-.0001&&prev*d.dir>=-.002;
+    // Only the aperture enforces access. Lane dividers, railings and posts
+    // are solid where each is drawn, not along a continuous imaginary plane.
+    if((d.kind!==lane||against)&&blocksGate(parts,old,[0,0,d.width/2,.049,0])) return false;
+    if(gateLeaves(d,p,vehicle).some(leaf=>blocksGate(parts,old,leaf)))return false;
+  }
+  const shut=w.southClosedGate;
+  if(shut&&!p.flying&&p.y<shut.y+2.82&&Math.hypot(x-shut.x,z-shut.z)<19){
+    const parts=gateParts(p,vehicle,x,z,shut.x,shut.z,shut.yaw);
+    const old=gateParts(p,vehicle,p.x,p.z,shut.x,shut.z,shut.yaw);
+    for(const u of [-1,0,1]){
+      const bar=u?[u*11,0,3,.245,0]:[0,0,7.31,.13,0];
+      if(blocksGate(parts,old,bar))return false;
+    }
   }
   return true;
 }
@@ -258,7 +300,8 @@ function updateLane(d,p,vehicle,dt,notify) {
   if(!d.arm.visible && d.open===0) return;
   const aligned=dx<d.width*.5, wanted=requiredLane(p,vehicle);
   const going= !d.dir || along*d.dir<.04 || (d.open>.06 && along*d.dir<({walk:.9,cycle:2.15,car:4.05})[d.kind]);
-  const near=aligned && going && wanted===d.kind && dz<({walk:3,cycle:6,car:11})[d.kind];
+  const approach=Math.max(({walk:3,cycle:6,car:11})[d.kind],Math.abs(p.speed||0)*.37+2.7);
+  const near=aligned && going && wanted===d.kind && dz<approach;
   const wrong=aligned && (!going || wanted!==d.kind) && dz<(p.ride?5:2.5);
   if (wrong && !d.warned) notify(!going ? (along>0?'出校请走东侧':'入校请走西侧') : '请走'+laneName[wanted],1.6);
   d.warned=wrong;

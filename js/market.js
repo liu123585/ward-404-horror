@@ -299,19 +299,22 @@ export function marketLayout(w) {
   const canteen=w.buildings.find(b=>b.name==='乾园餐厅');
   const eastWall=canteen.rect[2];
   const dx=Math.round(eastWall)-610, X=x=>x+dx, shifted=([x,z])=>[X(x),z];
-  const tea={cx:eastWall-12.04,z:911.25};
+  // The marked west-side pair shares a wall: rear face of the tea shop
+  // meets the north face of the above-ground stair parapet without a gap.
+  const southX=527,southBackZ=923,teaDepth=6.35;
+  const tea={cx:X(southX),z:southBackZ-.175/2-.16/2-teaDepth,depth:teaDepth};
   const y=w.marketY=w.land(tea.cx,925);
   const floor=y-4.32;
   const rooms=[
     [513,918,594,932], // east-west arcade beneath the lawn
-    [585,918,614.7,924], // east end feeds two separate stairways
+    [585,918,614.7,924], // east end feeds the eastern stair
     [572,912,578,919], // north spur turns west for the original stair
     [550,912,558,918], // recessed eyewear shop
     ...eastBays.map(({x,w,side})=>[x-w/2,side<0?913.15:932,x+w/2,side<0?918:936.85]),
   ].map(([l,f,r,d])=>[X(l),f,X(r),d]);
   const flights=[
-    // South: right behind the tea shop. East: inside the circled lawn corner.
-    {id:'南门',half:4.5,bottom:[598,924],top:[598,931],mouth:[598,931],outside:[598,933.65],yaw:Math.PI},
+    // South: west end, directly joined to the tea shop. East: the other lawn corner.
+    {id:'南门',half:4.5,bottom:[southX,southBackZ],top:[southX,931],mouth:[southX,931],outside:[southX,933.65],yaw:Math.PI},
     {id:'东侧门',half:3.5,bottom:[610.5,924],top:[610.5,932],mouth:[610.5,932],outside:[610.5,934.3],yaw:Math.PI},
     {id:'北门',bottom:[572,915],top:[560,915],mouth:[557.5,912],outside:[557.5,909.65],yaw:0},
   ];
@@ -332,7 +335,7 @@ export function marketLayout(w) {
   w.market={y,floor,rooms,flights,all,blocks,inside,occupied,stair,dx,X,tea,parcels:[],eastShops:[],sourcePin:new Map(),
     paths:[
       [[514,922],[610.5,922],[610.5,932]],
-      [[598,931],[598,922]],
+      [[southX,931],[southX,922]],
       [[575,922],[575,915],[557.5,915],[557.5,912]],
     ].map(path=>path.map(shifted))};
   w.entry=(x,z)=>!!stair(x,z);
@@ -433,8 +436,8 @@ function teaFront(w) {
   if(!p) return;
   // The east-west frontage still faces north, with a clear footpath between
   // the frontage and the road. The southern stair is directly behind it.
-  const {cx,z}=w.market.tea,y=w.land(cx,z),doorU=-2.1,x=cx+doorU;
-  const shop=group(w.scene,cx,y,z),a=8.8,b=6.35;
+  const {cx,z,depth}=w.market.tea,y=w.land(cx,z),doorU=-2.1,x=cx+doorU;
+  const shop=group(w.scene,cx,y,z),a=8.8,b=depth;
   const col=0x35685d;
   const wall=(u,v,A,B,H=3.45)=>{
     box(shop,cream,u,H*.5,v,A,H,B);
@@ -621,12 +624,15 @@ function passage(w) {
     for(const s of [-1,1]) if(!crossesFlight(X(x),925+s*2.15,5.54,.07))
       box(g,0xdcc692,X(x),base+.012,925+s*2.15,5.54,.018,.07);
   }
-  for(const [x,z] of [[598,921.5],[575,914],[610.5,921.5]]) box(g,glow,X(x),roof-.045,z,2.8,.085,.37);
+  for(const d of flights) {
+    const [x,z]=d.bottom;
+    box(g,glow,x-d.dx*1.2,roof-.045,z-d.dz*1.2,2.8,.085,.37);
+  }
   const board=(s,x,z,yaw,width=5.2)=>
     sign(g,s,X(x),roof-.55,z,width,.62,'#e8ffdc','#285856',yaw);
-  board('北门 ←     南门 / 东侧门 →',575,922,Math.PI,9.4);
+  board('← 南门     北门 ↑     东侧门 →',575,922,Math.PI,9.4);
   board('北门 ↑  ·  楼梯转角',575,914.2,0);
-  board('南门 ↑',598,922.35,0);
+  board('南门 ↓',flights[0].bottom[0]-w.market.dx,921.35,Math.PI);
   board('东侧门 ↑',610.5,922.35,0);
   board('B1  乾园地下街 · 东西通道',540,926.6,Math.PI,8);
   board('入口按现场说明 · 位置与尺度为游戏估算',540,926.8,0,8);

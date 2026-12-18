@@ -339,5 +339,22 @@ export function localStreetNetwork(w,envelopes) {
     return [...near(x,z,r)].flatMap(id=>routePair(id).flatMap(route=>
       route.starts.filter(p=>Math.abs(p.x-x)<r&&Math.abs(p.z-z)<r).map(p=>({route,p}))));
   }
-  return {candidates,ahead,safe,link,paved};
+  return {candidates,ahead,safe,link,paved,clear};
+}
+
+// Smooth lateral yielding follows the original road station. No lane
+// teleports: the offset and its slope are zero at both ends of the pass.
+export function trafficOffsetPose(route,s,pass){
+  const p=route.sample(s,{}),u=s-pass.start,down=pass.length-u;
+  const smooth=t=>t*t*(3-2*t);
+  const t=Math.max(0,Math.min(1,Math.min(u,down)/pass.ramp));
+  const offset=pass.side*smooth(t), slope=pass.side*(u<down?1:-1)*6*t*(1-t)/pass.ramp;
+  return {...p,x:p.x+Math.cos(p.yaw)*offset,z:p.z-Math.sin(p.yaw)*offset,
+    yaw:p.yaw+Math.atan(slope),sideSlope:slope};
+}
+// Per-driver timing and preference vary without drawing random values every frame.
+export function jamTiming(seed,episode){
+  const n=((Math.imul((seed|0)+13,1103515245)^Math.imul(episode+7,1597334677))>>>0)%997;
+  return {horn:1.2+(n%17)*.096,act:4.35+(n%24)*.12,
+    repeat:4.95+(n%26)*.16,preferYield:n%4===0,side:n%2?1:-1};
 }

@@ -6,9 +6,9 @@ import { T, clamp, box, sign, group, bake } from './kit.js';
 import { vehicle, animate, seated, specs } from './vehicles.js';
 import { person } from './people.js';
 import { reactionPose } from './reactions.js';
-import { tone, speak, bell, nearEngine, vehicleCrash, brakeSound, hornSound } from './sound.js';
-import { followLimit, districtRoadLanes, roadsideParking, localStreetNetwork } from './traffic-flow.js';
-import { findFootCar, separateFoot, carBlockedByFoot, steerPedestrian, rolledBody, carTopAt, carryCarTop, carRoofJump } from './vehicle-shape.js';
+import { tone, speak, bell, nearEngine, vehicleCrash, brakeSound, hornSound, cue } from './sound.js';
+import { followLimit, districtRoadLanes, roadsideParking, localStreetNetwork, trafficOffsetPose, jamTiming } from './traffic-flow.js';
+import { findFootCar, separateFoot, carBlockedByFoot, steerPedestrian, rolledBody, carTopAt, carryCarTop, carRoofJump, vehicleHulls as hulls, vehiclePose, footprintGap } from './vehicle-shape.js';
 import { gauge } from './dial.js';
 // Some cached or game-supplied vehicle records predate the steering/energy fields.
 function driveDefaults(v) {
@@ -27,10 +27,6 @@ function driveDefaults(v) {
 }
 const acceleration = { cycle:3.6, moto:5.75, skate:3.7, sedan:6.8, suv:6.55, truck:4.65, parcel:5 };
 const reverseLimit = { cycle:3.3, moto:2.2, skate:2.2, ev:5, sedan:8, suv:8, truck:7, parcel:6 };
-const hulls = {
-  cycle:[.35,1.11,1], ev:[.41,1.16,1.2], moto:[.49,1.21,2.3], skate:[.29,.48,.32], parcel:[.65,1.42,3],
-  sedan:[1.065,2.32,12], suv:[1.065,2.39,14], truck:[1.19,2.92,22],
-};
 // Signed clearance between oriented game footprints, positive when separated.
 // Bounding tests in the caller eliminate the many mounts outside this tile.
 function clearance(x,z,c,s,shape,q,k,t,other) {
@@ -584,12 +580,27 @@ export function fleet(w, P, models, notify) {
     const body = explicitRoll!=null || v.tip || v.fallen ? rolledBody(v,explicitRoll) : null;
     const active=body?[Math.max(.18,body.width),shape[1]]:shape;
     const shift=body?.shift||0;
+    let candidate, previous;
     for (const other of list) {
       if(other===v || other===skip || other.flying) continue;
       const q=other.root.position, dy=Math.abs(q.y-y);
       if(dy>(other.kind==='truck'||v.kind==='truck'?1.75:1.3) || Math.abs(q.x-x)>6.5 || Math.abs(q.z-z)>6.5) continue;
       const angle=other.root.rotation.y, k=Math.cos(angle), t=Math.sin(angle), target=hulls[other.kind]||hulls.cycle;
       const down=other.tip||other.fallen?rolledBody(other):null;
+      const precise=!body&&!down&&(v.narrow||other.narrow);
+      if(precise) {
+        // The handlebar is not the full width of a bike at its wheel or tail.
+        // Use the same component outline whichever vehicle initiated the move.
+        const obstacles=vehiclePose(other,q.x,q.z,angle);
+        candidate??=vehiclePose(v,x,z,yaw);
+        const gap=footprintGap(candidate,obstacles);
+        if(gap>=.008) continue;
+        if(fromYaw!=null){
+          previous??=vehiclePose(v,fromX,fromZ,fromYaw);
+          if(gap>footprintGap(previous,obstacles)+.0001)continue;
+        }
+        return other;
+      }
       const collider=down?[down.width,target[1]]:target;
       const center=down?{x:q.x+k*down.shift,z:q.z-t*down.shift}:q;
       const gap=clearance(x+c*shift,z-s*shift,c,s,active,center,k,t,collider);
@@ -982,19 +993,134 @@ export function fleet(w, P, models, notify) {
     }
   }
   const point={}, gateDriver={ride:true,x:0,y:0,z:0,yaw:0};
+  let lastNpcHorn=-Infinity;
+  function clearJam(state) {
+    if(state.jam){state.episodes=(state.episodes??0)+1;state.jam=null;}
+  }
+  function obstruction(v,a,y,pedestrians,nearGate,strict=false) {
+    const q=v.root.position;
+    if(nearGate&&!gatePassage(w,Object.assign(gateDriver,{x:q.x,y:q.y,z:q.z,yaw:a.yaw}),a.x,a.z,v))
+      return {kind:'wall'};
+    if(v!==current&&P.carTop?.v!==v&&!P.ride&&!P.flying&&!P.board&&!P.swim&&
+       carBlockedByFoot(v,a.x,a.z,y+.055,a.yaw,P))return {kind:'player'};
+    const others=separation(v,a.x,a.z,y+.055,a.yaw,null,...(strict?[]:[q.x,q.z,v.root.rotation.y]));
+    if(others)return {kind:'vehicle',object:others};
+    const foot=pedestrians.find(p=>carBlockedByFoot(v,a.x,a.z,y+.055,a.yaw,p.root.position));
+    return foot?{kind:'foot',object:foot}:null;
+  }
+  function chooseBypass(v,state,sides,pedestrians,block){
+    const {route,s}=state, shape=hulls[v.kind];
+    if(!route.local||state.plan)return;
+    const threat=block.object?.root?.position;
+    const origin=route.sample(s,{});
+    const ahead=threat?(threat.x-origin.x)*Math.sin(origin.yaw)+(threat.z-origin.z)*Math.cos(origin.yaw):0;
+    const obstacle=hulls[block.object?.kind];
+    const ramp=Math.max(4.2,shape[1]*1.78);
+    const length=Math.max(ramp*2+2.5,ahead+shape[1]+(obstacle?.[1]??.36)+ramp+1.1);
+    if(length>22||s+length>route.length-.9)return;
+    for(const side of sides)for(const spare of [.32,.62]){
+      const pass={start:s,side:side*(shape[0]+(obstacle?.[0]??.36)+spare),length,ramp};
+      let ok=true;
+      for(let u=.36;u<=length+.2;u+=.40){
+        const a=trafficOffsetPose(route,s+Math.min(length,u),pass),y=w.bridgeHeight(a.x,a.z);
+        if(a.turning||w.gates.some(([x,z])=>Math.hypot(x-a.x,z-a.z)<22)||!streets.clear(a,v.kind)||
+          obstruction(v,a,y,pedestrians,false,true)){ok=false;break;}
+      }
+      if(ok)return pass;
+    }
+  }
+  function urgeYield(v,p,t){
+    const owner=p?.owner;
+    if(!owner||owner.role||owner.reaction||owner.down>t||owner.dodge>t)return false;
+    const q=p.root.position,c=Math.cos(v.root.rotation.y),s=Math.sin(v.root.rotation.y);
+    const side=(q.x-v.root.position.x)*c-(q.z-v.root.position.z)*s<0?-1:1;
+    for(const f of [side,-side]){
+      const tx=q.x+c*f*1.85,tz=q.z-s*f*1.85;
+      if(!dry(tx,tz)||Math.abs(w.bridgeHeight(tx,tz,q.y)-q.y)>.39||
+        findFootCar(list,tx,tz,q.y,.34)||w.gates.some(([x,z])=>Math.hypot(x-tx,z-tz)<22))continue;
+      Object.assign(owner,{dodge:t+2.1,tx,tz,fx:q.x,fz:q.z,dx:0,dz:0});
+      return true;
+    }
+    return false;
+  }
+  // Low-speed courtesy shove is purely lateral and only on a checked,
+  // walkable side. The vehicle still stops short of the avatar.
+  function moveStandingPlayerAside(v,t){
+    if(P.ride||P.flying||P.board||P.swim||P.air||P.seat||P.climb||P.shove?.until>t||
+      Math.hypot(P.vx??0,P.vz??0)>.24)return false;
+    const q=v.root.position,y=P.y,c=Math.cos(v.root.rotation.y),s=Math.sin(v.root.rotation.y);
+    const dx=P.x-q.x,dz=P.z-q.z,front=dx*s+dz*c,lateral=dx*c-dz*s;
+    const [width,end]=hulls[v.kind];
+    if(front<end+.29||front>end+.73||Math.abs(lateral)>width+.32||Math.abs(q.y-y)>.36)return false;
+    const preferred=lateral<0?-1:1;
+    for(const direction of [preferred,-preferred]){
+      const a=direction*c,b=-direction*s,distance=width+direction*-lateral+.64;
+      let safe=true;
+      for(let i=1;i<=9;i++){
+        const d=distance*i/9,x=P.x+a*d,z=P.z+b*d,h=w.bridgeHeight(x,z,y);
+        if(Math.abs(h-y)>.27||w.solid(x,z,.34,false,y)||w.ramp(x,z,y)||
+          (w.lake(x,z)!=null&&w.deck(x,z,h)==null)||findFootCar(list,x,z,y,.32,v)){
+          safe=false;break;
+        }
+      }
+      if(!safe)continue;
+      const seconds=.62;
+      P.shove={x:a*distance/seconds,z:b*distance/seconds,until:t+seconds};
+      return true;
+    }
+    return false;
+  }
+  function waitInTraffic(v,state,block,dt,t,pedestrians,nearGate){
+    if(!block||!['vehicle','foot','player'].includes(block.kind)){clearJam(state);return;}
+    const key=block.object??block.kind;
+    if(state.jam?.key!==key){
+      clearJam(state);
+      state.jam={key,age:0,attempt:0,hornAt:0,behavior:jamTiming((state.variant??0)*41+(v.driverIndex??0),state.episodes??0)};
+    }
+    const jam=state.jam,b=jam.behavior;
+    jam.age+=dt;
+    const q=v.root.position, distance=Math.hypot(P.x-q.x,P.z-q.z);
+    if(jam.age>=b.horn&&t>=jam.hornAt&&t-lastNpcHorn>=.65&&distance<31&&Math.abs(P.y-q.y)<4){
+      const sound=v.kind==='cycle'?'hornBike':v.kind==='ev'||v.kind==='parcel'?'hornEv':v.kind==='truck'?'hornTruck':'hornCar';
+      cue(sound,Math.max(.18,.53*(1-distance/36)));
+      lastNpcHorn=t;
+      jam.hornAt=t+b.repeat;
+    }
+    if(jam.age<b.act||t<jam.attempt||nearGate||state.bypass)return;
+    jam.attempt=t+3.4+(state.variant??0)*.19;
+    const request=()=>{
+      if(block.kind==='foot')return urgeYield(v,block.object,t);
+      return block.kind==='player'&&!P.ride&&!P.air&&!P.board&&!P.seat&&Math.hypot(P.vx??0,P.vz??0)<.24;
+    };
+    if(b.preferYield&&request()){
+      state.yieldUntil=t+(block.kind==='player'?10.4:2.4);state.yieldKind=block.kind;
+      return;
+    }
+    const pass=chooseBypass(v,state,[b.side,-b.side],pedestrians,block);
+    if(pass){
+      state.bypass=pass;state.yieldUntil=0;
+      clearJam(state);return;
+    }
+    if(request())state.yieldUntil=t+(block.kind==='player'?10.4:2.4);state.yieldKind=block.kind;
+  }
   function advanceTraffic(v, dt, t, contact) {
     const q=v.root.position, state=v.traffic, {route}=state, shape=hulls[v.kind];
     const turn=route.sample(state.s,point).turning;
-    let cap=Infinity, desired=state.speed*(turn ? .70 : 1);
-    for(const other of route.vehicles){
+    const pass=state.bypass;
+    let cap=Infinity, desired=state.speed*(turn ? .70 : 1), queued=null;
+    if(pass)desired=Math.min(desired,2.15);
+
+    for(const other of pass?[]:route.vehicles){
       if(other===v||other.traffic?.route!==route) continue;
       const delta=other.traffic.s-state.s;
       if(delta<0||delta>45)continue;
+      if(other.traffic.bypass)continue;
       const limit=followLimit(delta-shape[1]-hulls[other.kind][1],other.traffic.now,desired);
+      if(limit.step<cap&&other.traffic.now<.2)queued={kind:'vehicle',object:other};
       cap=Math.min(cap,limit.step);
       desired=limit.speed;
     }
-    if(state.plan==null&&t>=state.scan){
+    if(!pass&&state.plan==null&&t>=state.scan){
       state.scan=t+.32;
       const d=streets.ahead(route,state.s,v.kind);
       if(d<7.5){
@@ -1019,41 +1145,50 @@ export function fleet(w, P, models, notify) {
     // Separate the player from the autonomous lane even when the player is on foot.
     const co=Math.cos(v.root.rotation.y),si=Math.sin(v.root.rotation.y);
     const dx=P.x-q.x,dz=P.z-q.z, ahead=dx*si+dz*co, side=Math.abs(dx*co-dz*si);
-    if(v!==current && P.carTop?.v!==v && !P.ride && !P.flying && Math.abs(P.y-q.y)<1.45&&ahead>0&&side<shape[0]+.42){
-      const limit=followLimit(ahead-shape[1]-1,0,desired);
-      cap=Math.min(cap,limit.step);
-      desired=limit.speed;
+    const playerInLane=v!==current&&P.carTop?.v!==v&&!P.ride&&!P.flying&&Math.abs(P.y-q.y)<1.45&&ahead>0&&side<shape[0]+.42;
+    if(state.yieldKind==='player'&&!playerInLane){state.yieldUntil=0;state.yieldKind=null;}
+    if(state.yieldUntil>t)desired=Math.min(desired,.78);
+    if(!pass&&playerInLane){
+      if(ahead-shape[1]-1<=4.35)queued={kind:'player'};
+      const gateAhead=w.gates.some(([x,z])=>Math.hypot(q.x-x,q.z-z)<22);
+      const creep=state.yieldUntil>t&&!gateAhead;
+      if(creep){
+        const space=Math.max(0,ahead-shape[1]-.59);
+        cap=Math.min(cap,space);
+        desired=Math.min(desired,space*1.8,.78);
+        if(space<.115&&moveStandingPlayerAside(v,t))state.yieldUntil=Math.max(state.yieldUntil,t+1);
+      }else{
+        const limit=followLimit(ahead-shape[1]-1,0,desired);
+        cap=Math.min(cap,limit.step);
+        desired=limit.speed;
+      }
     }
     // Controlled braking gives the traffic a readable gap; swept OBB checks also
     // cover a manually parked car, a cross-lane player, lag, and the U-turn arc.
     state.now+=clamp(desired-state.now,-5.5*dt,2.25*dt);
     let d=Math.min(cap,state.now*dt);
-    if(contact&&v.root.visible&&d>0&&contact(v,q.x,q.z,v.root.rotation.y,state.now,t)) d*=.94;
+    if(contact&&!pass&&!state.jam&&!(state.yieldUntil>t)&&v.root.visible&&d>0&&contact(v,q.x,q.z,v.root.rotation.y,state.now,t)) d*=.94;
     const steps=Math.max(1,Math.ceil(d/.155));
     let traveled=0;
-    const onFoot=v!==current&&P.carTop?.v!==v&&!P.ride&&!P.flying&&!P.board&&!P.swim;
     const atGate=w.gates.some(([x,z])=>Math.abs(q.x-x)<24&&Math.abs(q.z-z)<24);
     const pedestrians=actors.filter(p=>p.owner&&p.root.visible&&!p.riding&&
-      Math.abs(p.root.position.x-q.x)<6.8&&Math.abs(p.root.position.z-q.z)<6.8);
+      Math.abs(p.root.position.x-q.x)<(pass?10:22)&&Math.abs(p.root.position.z-q.z)<(pass?10:22));
+    let blocked=queued;
     for(let i=0;i<steps&&d>0;i++){
-      const segment=d/steps,a=route.sample(state.s+traveled+segment,point);
+      const segment=d/steps,s=state.s+traveled+segment,a=pass?trafficOffsetPose(route,s,pass):route.sample(s,point);
       const y=w.bridgeHeight(a.x,a.z);
-      if(!streets.safe(route,state.s+traveled+segment,v.kind)||
-          (atGate&&!gatePassage(w,Object.assign(gateDriver,{x:q.x,y:q.y,z:q.z,yaw:a.yaw}),a.x,a.z,v))||
-          (onFoot&&carBlockedByFoot(v,a.x,a.z,y+.055,a.yaw,P))||
-          pedestrians.some(p=>carBlockedByFoot(v,a.x,a.z,y+.055,a.yaw,p.root.position))||
-          separation(v,a.x,a.z,y+.055,a.yaw,null,q.x,q.z,v.root.rotation.y)){
-        state.now=0;break;
-      }
+      const problem=!(pass?streets.clear(a,v.kind):streets.safe(route,s,v.kind))?{kind:'wall'}:obstruction(v,a,y,pedestrians,atGate);
+      if(problem){blocked=problem;state.now=0;break;}
       if(!state.turning&&a.turning) state.turns++;
       state.turning=a.turning;
-      v.steer=a.turning?(a.steerDir||1)*Math.atan(v.base/route.radius):0;
+      v.steer=pass?clamp(Math.atan(a.sideSlope)*.64,-.35,.35):a.turning?(a.steerDir||1)*Math.atan(v.base/route.radius):0;
       q.set(a.x,y+.055,a.z);
       v.root.rotation.y=a.yaw;
       traveled+=segment;
     }
     state.s=route.wrap(state.s+traveled);
-    if(state.plan&&state.s>=state.plan.at-.001){
+    if(pass&&state.s>=pass.start+pass.length){state.bypass=null;clearJam(state);}
+    if(!state.bypass&&state.plan&&state.s>=state.plan.at-.001){
       const next=state.plan;
       unlink(v,route);state.route=next.route;state.s=next.s;
       state.plan=null;state.scan=0;state.end=undefined;
@@ -1062,6 +1197,8 @@ export function fleet(w, P, models, notify) {
     state.distance+=traveled;
     state.now=traveled>0?traveled/dt:0;
     state.stopped=traveled>dt*.12?0:state.stopped+dt;
+    if(traveled<=dt*.12)waitInTraffic(v,state,blocked,dt,t,pedestrians,atGate);
+    else if(!state.bypass)clearJam(state);
     animate(v,traveled);
     return traveled;
   }

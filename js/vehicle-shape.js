@@ -1,3 +1,81 @@
+// Pose part rectangles once per candidate move. Positive SAT clearance
+// means actual part outlines are apart, even when their full AABBs overlap.
+export function vehiclePose(v,x,z,yaw) {
+  const c=Math.cos(yaw),s=Math.sin(yaw);
+  return vehicleParts(v).map(([u,f,a,b,t])=>[x+c*u+s*f,z-s*u+c*f,a,b,
+    t?Math.cos(yaw+t):c,t?Math.sin(yaw+t):s]);
+}
+export function footprintGap(first,second) {
+  let gap=Infinity;
+  for(const [x,z,a,b,c,s] of first)for(const [qx,qz,u,v,k,t] of second){
+    const dx=qx-x,dz=qz-z,parallel=Math.abs(c*k+s*t),cross=Math.abs(c*t-s*k);
+    const d=Math.max(
+      Math.abs(dx*c-dz*s)-(a+u*parallel+v*cross),
+      Math.abs(dx*s+dz*c)-(b+u*cross+v*parallel),
+      Math.abs(dx*k-dz*t)-(u+a*parallel+b*cross),
+      Math.abs(dx*t+dz*k)-(v+a*cross+b*parallel),
+    );
+    gap=Math.min(gap,d);
+  }
+  return gap;
+}
+
+// Shared vehicle-body footprints for traffic and gate movement. Each part is
+// [side offset, forward offset, half width, half length, steering angle].
+// Keep wheels/handlebars distinct: empty corners are not a solid rectangle.
+export const vehicleHulls = {
+  cycle:[.35,1.11,1], ev:[.41,1.16,1.2], moto:[.49,1.21,2.3], skate:[.29,.48,.32],
+  parcel:[.65,1.42,3], sedan:[1.065,2.32,12], suv:[1.065,2.39,14], truck:[1.19,2.92,22],
+};
+const partCache=new WeakMap();
+export function vehicleParts(v) {
+  const kind=v.kind, steer=v.steer||0, turn=Math.max(-.56,Math.min(.56,steer));
+  const base=v.base||(kind==='ev'?1.23:kind==='moto'?1.51:1.14);
+  const radius=v.r||(kind==='cycle'?.342:kind==='moto'?.337:.276);
+  const cached=partCache.get(v);
+  if(cached&&cached.kind===kind&&cached.turn===turn&&cached.base===base&&cached.radius===radius)return cached.parts;
+  const h=vehicleHulls[kind]||vehicleHulls.cycle,parts=[];
+  const center=base/2;
+  const put=(u,f,a,b,yaw=0)=>parts.push([u,f,a,b,yaw]);
+  const front=(u,f,a,b)=>put(u*Math.cos(turn)+f*Math.sin(turn),center+f*Math.cos(turn)-u*Math.sin(turn),a,b,turn);
+  const run=(a,from,to)=>put(0,(from+to)/2,a,(to-from)/2);
+  if(kind==='cycle'){
+    run(.066,-center,-.20);
+    run(.211,-.30,.09); // pedal sweep and central frame
+    run(.075,.09,center);
+    put(0,-center,.051,radius);
+    front(0,0,.051,radius);
+    front(0,-.26,.388,.031); // grips
+    front(0,.06,.201,.181); // basket
+  }else if(kind==='ev'){
+    const classic=Math.abs(base-1.23)<.005, basket=Math.abs(base-1.19)<.005;
+    run(classic?.295:.218,-.97,-.31); // rear housing and seat
+    run(.225,-.31,.48); // footboard
+    put(0,-center,.093,radius);
+    front(0,0,.093,radius);
+    front(0,-.17,classic?.270:basket?.334:.250,.25);
+    front(0,-.26,.388,.031);
+    for(const side of [-1,1])front(side*.37,-.10,.086,.029); // mirrors, not the whole front
+    if(basket)front(0,.10,.252,.19);
+    if(Math.abs(base-1.24)<.005)run(.29,-1.116,-.58); // delivery box
+    if(Math.abs(base-1.34)<.005)run(.31,-.63,-.39); // rear footrests
+  }else if(kind==='moto'){
+    run(.292,-1.03,.63); // engine and pipes; rear wing is narrower than grips
+    put(0,-center,.108,radius);
+    front(0,0,.108,radius);
+    front(0,-.29,.376,.084);
+    front(0,-.09,.153,.12);
+  }else if(kind==='skate'){
+    // Deck and wheels; avoid the painted ground shadow.
+    put(0,0,.117,.433);
+    for(const end of [-1,1])put(0,end*.266,.165,.073);
+  }else{
+    put(0,0,h[0],h[1]);
+  }
+  partCache.set(v,{kind,base,radius,turn,parts});
+  return parts;
+}
+
 // Model-space walking half extents and height. Do not turn a car's diagonal
 // into a circular air wall (or count the space beside the mirror as a chassis).
 const bodies={

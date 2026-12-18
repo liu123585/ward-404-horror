@@ -26,6 +26,10 @@ const uniforms = {
   owner: [0xe5bb72, 0xe5bb72, 0x354151, 0x6e352a],
 };
 const patterns = new Map();
+export function playerHandPalette({role,outfit=0,female=false}={}) {
+  const [,sleeve,,accent]=uniforms[role]??styles[outfit]??styles[0];
+  return {skin:female?0xffd2b6:0xf3ba98,sleeve,accent:role?sleeve:accent};
+}
 
 // A sewn profile: height, half-width, half-depth and fore/aft centre for each section.
 function cut(g, color, rows, pleats = false) {

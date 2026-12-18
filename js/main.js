@@ -6,6 +6,7 @@ import { boardingPose } from './boarding.js';
 import { treesReady } from './landscape.js';
 import { fleet } from './fleet.js';
 import { seated } from './vehicles.js';
+import { firstPersonHands } from './first-person.js';
 import { T, group, sky, clamp, orb, sign, box, bake, isIOS, asset } from './kit.js';
 import { Campus } from './world.js';
 import { cast, walkers } from './people.js';
@@ -43,6 +44,7 @@ renderer.shadowMap.type = T.PCFSoftShadowMap;
 const scene = new T.Scene(),
   camera = new T.PerspectiveCamera(59, 1, 0.08, isIOS ? 650 : 900);
 camera.rotation.order = 'YXZ';
+const viewHands=firstPersonHands(scene,camera);
 const sun = sky(scene, mobile),
   P = { y: 0, vy: 0, x: -8.5, z: -49, yaw: 0, speed: 0, ride: false },
   keys = new Set();
@@ -254,6 +256,7 @@ function pause() {
     if (P.board) boardingPose(self, P, P.board, time);
     else if (P.ride) seated(self, traffic.active, time);
     else self.pose(step, false, P.gait > .01, P, time);
+    if(firstPerson)follow(P.y,P.ride?1:0,traffic.active);
     renderer.render(scene, camera);
   });
   const links = document.createElement('nav');
@@ -554,8 +557,10 @@ function snap(portrait = true, guest = null) {
   const playerPos = self.root.position.clone(), playerRot = self.root.quaternion.clone();
   const camPos = camera.position.clone(), camRot = camera.quaternion.clone();
   const guestRot = guest?.root.quaternion.clone();
+  const handsVisible=viewHands.root.visible, actorVisible=self.root.visible;
   try {
     if (guest) {
+      viewHands.hide();self.root.visible=true;
       const q = guest.root.position;
       guest.root.rotation.set(0, Math.PI, 0);
       self.root.position.set(q.x + 0.86, q.y, q.z);
@@ -614,6 +619,7 @@ function snap(portrait = true, guest = null) {
       guest.root.quaternion.copy(guestRot);
       self.root.position.copy(playerPos);
       self.root.quaternion.copy(playerRot);
+      viewHands.root.visible=handsVisible;self.root.visible=actorVisible;
     }
     renderer.setPixelRatio(ratio);
     renderer.setSize(oldSize.x, oldSize.y, false);
@@ -1005,16 +1011,20 @@ function follow(ground, blend, v) {
     self.root.visible=false;
     if(P.ride&&v){
       const q=v.root,truck=v.kind==='truck',suv=v.kind==='suv';
-      if(v.open)camera.position.set(0,v.kind==='skate'?1.59:1.55,.03);
-      else camera.position.set(P.passenger?-.385:.385,truck?2.08:suv?1.47:1.28,truck?2.07:.16);
+      const skate=v.kind==='skate';
+      if(v.open)camera.position.set(0,skate?1.59:1.485,skate?.03:-.215);
+      else camera.position.set(P.passenger?-.385:.385,truck?1.98:suv?1.395:1.285,truck?1.62:-.04);
       camera.position.applyQuaternion(q.quaternion).add(q.position);
-      camera.rotation.set(pitch-clamp(q.rotation.x,-.27,.27),Math.PI+view,0,'YXZ');
+      camera.rotation.set(pitch-(skate?0:v.open?.17:.127)-clamp(q.rotation.x,-.27,.27),Math.PI+view,0,'YXZ');
     }else{
       camera.position.set(P.x,ground+(seatedView?1.18:1.62),P.z);
       camera.rotation.set(pitch,Math.PI+view,0,'YXZ');
     }
+    if(P.flying||stunts.active)viewHands.hide();
+    else viewHands.paint(P,self,v,step,time);
     return;
   }
+  viewHands.hide();
   if (P.flying) return flight.follow(view,pitch);
   blend = Number.isFinite(blend) ? clamp(blend,0,1) : 0;
   const lenCam = nearbyLift(world,P)?.inside(P)
@@ -1174,6 +1184,7 @@ function frame(now) {
   if (mode === 'play' || mode === 'home') {
     if (mode === 'home') time += dt;
     if (mode === 'home') {
+      viewHands.hide();
       camera.position.set(3, 3.35, -(camera.aspect < 1.1 ? Math.max(68, 70 / camera.aspect) : 47));
       camera.rotation.set(camera.aspect < 1.1 ? 0.038 : 0.094, Math.PI - 0.065, 0, 'YXZ');
     } else advance(dt);
@@ -1190,6 +1201,7 @@ function frame(now) {
     if(carry){
       self.root.position.x+=carry.x;self.root.position.y+=carry.y;self.root.position.z+=carry.z;
       camera.position.x+=carry.x;camera.position.y+=carry.y;camera.position.z+=carry.z;
+      if(viewHands.root.visible)viewHands.paint(P,self,traffic.active,step,time);
     }
     const shake = game.tick(castNow, dt, time, traffic);
     if (!P.flying && Number.isFinite(shake)) camera.position.y += shake;
