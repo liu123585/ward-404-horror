@@ -1,4 +1,5 @@
 import { auditorium } from './auditorium.js';
+import { westCourtLayout, westCourt } from './conference-crescent.js';
 import { T, box, cyl, sign, bake, group, clamp, glaze, canvas, put } from './kit.js';
 
 // The source is an almost circular ring (B43). Positions use the guide's
@@ -19,10 +20,13 @@ export function forecourt(b, tilt) {
   const [px, pz] = outside(0, (lip + bottom) / 2);
   const plazaBounds = (a, b) => Math.abs(a - px) < 24 && Math.abs(b - pz) < 24;
   const shellBounds = (a, b) => Math.abs(a - x) < radius + 2 && Math.abs(b - z) < radius + 2;
+  const crescent=westCourtLayout(x,z);
   return {
     x, z, radius, cut, door, yaw, at, local, outside, drop, px, pz, depth, bottom, lip, stairs, half, stepsHalf,
+    crescent,
     get grade() { return b.level; },
     cutout(a, b, margin = 0.65) {
+      if(crescent.cutout(a,b))return true;
       const plaza = plazaBounds(a, b), shell = shellBounds(a, b);
       if (!plaza && !shell) return false;
       const [u, v] = local(a, b), t = -v - door;
@@ -31,9 +35,9 @@ export function forecourt(b, tilt) {
         (plaza && Math.abs(u) < half + margin && t > -0.2 && t <= lip + margin);
     },
     floor(a, h) {
-      if (!plazaBounds(a, h)) return null;
+      if (!plazaBounds(a, h)) return crescent.floor(a,h);
       const [u, v] = local(a, h), t = -v - door;
-      return Math.abs(u) <= half && t >= -1e-8 && t <= lip ? b.level - drop(u, t) : null;
+      return Math.abs(u) <= half && t >= -1e-8 && t <= lip ? b.level - drop(u, t) : crescent.floor(a,h);
     },
   };
 }
@@ -200,6 +204,7 @@ export function conference(w, b, entrance) {
   w.routes.push({ name: n, x: gx, z: gz, yaw });
   w.routes.push({ name:'会议中心 · B1 地下主入口', x:dx, z:dz, yaw });
   court(w, g, site);
+  westCourt(w,site.crescent);
   bake(g); bake(lower);
   w.chunks.push([g, x, z, 430],[lower, x, z, 145],[theater.guest,x,z,124]);
 }

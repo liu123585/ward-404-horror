@@ -259,7 +259,9 @@ function washrooms(g, q, add, block) {
     box(g, 0xb8e3e9, x + 3.1, 1.86, z + 4.76, 0.07, 1.16, 2.63);
     for (const s of [-1, 1]) box(g, steel, x + 2.89, 1.16, z + 4.76 + s * 0.65, 0.42, 0.15, 0.09);
     block(x + 2.74, z + 4.76, 0.95, 2.8);
-    add(x + 1.45, z + 4.76, name + '卫生间 · 洗手台与镜子', 'wash', { radius: 1.78 });
+    add(x + 1.45, z + 4.76, name + '卫生间 · 洗手台与镜子', 'wash', {radius:1.78,wash:{
+      standX:q.x+x+1.927,standZ:q.z+z+4.11,x:q.x+x+2.65,z:q.z+z+4.11,
+      spoutH:1.185,basinH:1.017,yaw:Math.PI/2}});
   }
 }
 
@@ -359,9 +361,13 @@ function services(w, q, i, g, add, block, match) {
   };
   utility(6, '餐盘回收', 'return', 1.26, steel);
   for (let j = 0; j < 4; j++) box(g, cream, 6, 1.29 + 0.062 * j, v, 0.7, 0.045, 0.48);
-  utility(10, '洗手池', 'wash', 0.92, cream);
+  const basin=utility(10, '洗手池', 'wash', 0.92, cream);
+  basin.wash={standX:q.x+9.37,standZ:q.z+v-.921,x:q.x+9.37,z:q.z+v-.185,
+    spoutH:1.175,basinH:.968,yaw:0};
   box(g, 0x83acbe, 10, 0.94, v, 2.2, 0.05, 0.8);
   for (const s of [-1, 1]) box(g, steel, 10 + 0.63 * s, 1.1, v + 0.13, 0.12, 0.31, 0.28);
+  box(g,steel,9.37,1.20,v-.053,.075,.057,.285);
+  box(g,steel,9.37,1.188,v-.185,.075,.057,.064);
   utility(-6, '直饮水', 'drink', 1.85, cream);
   box(g, steel, -6, 1.09, v - 0.59, 1.9, 0.71, 0.07);
   for (const s of [-1, 1]) box(g, s === 1 ? 0xdb7053 : 0x3d83b5, -6 + s * 0.52, 1.34, v - 0.69, 0.15, 0.18, 0.25);

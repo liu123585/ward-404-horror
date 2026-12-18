@@ -98,9 +98,8 @@ function classroom(w,q,short,roomU,roomV,width,depth,face,floor,order){
     code:String(floor+1)+String(order+1).padStart(2,'0'),roomU,roomV};
   // Each room is independently culled/baked. Signs are deliberately compact.
   const g=group(w.scene,x,y,z,yaw);
-  const info=lessons(q.n), items=info.list, lesson=(order%items.length===0)?items[0]:items[order%items.length];
-  r.subject=lesson[0];
-  r.syllabus={...info,list:[lesson,...items.filter(a=>a!==lesson)]};
+  const info=lessons(q.n,{floor:floor+1,order}), lesson=info.featured;
+  r.subject=lesson[0]; r.syllabus=info;
   tile(g,palette[short%palette.length],0,.017,0,width-.18,depth-.2,2.5);
   roomDoors(w,g,r,palette[(short+1)%palette.length]);
   const zfront=-depth/2;
@@ -110,7 +109,7 @@ function classroom(w,q,short,roomU,roomV,width,depth,face,floor,order){
       box(g,iron,s*width*.32,1.71,zfront-.12,Math.min(2.1,width*.29),1.33,.16);
       const dir=r.yaw?-1:1;
       w.block(r.x+dir*s*width*.32,r.z+dir*(zfront-.12),Math.min(2.1,width*.29),.16,r.y+2.38,r.y-.18);
-      sign(g,'模拟课表',s*width*.32,2.14,zfront-.216,1.53,.37,'#fff4cd','#406570');
+      sign(g,'推荐模拟课',s*width*.32,2.14,zfront-.216,1.53,.37,'#fff4cd','#406570');
       sign(g,lesson[0],s*width*.32,1.67,zfront-.216,Math.min(1.95,width*.27),.40,'#fff','#536c6d');
       sign(g,guideBoard,s*width*.32,1.26,zfront-.216,Math.min(1.92,width*.27),.22,'#f7ecd6','#536c6d');
     }

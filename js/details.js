@@ -97,6 +97,7 @@ export function details(w) {
       ]);
   }
   instances(w.scene, bench(), rests);
+  w.ambientBenches=rests;
   bake(frame);
   w.drape(frame);
 }

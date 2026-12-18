@@ -206,7 +206,7 @@ export function prepareRoadClearance(w) {
     } else add(boxPts(q.x-q.a-roadGap,q.z-q.b-roadGap,q.x+q.a+roadGap,q.z+q.b+roadGap),q.n);
   }
   for(const b of w.buildings){
-    if(names.has(b.name))continue;
+    if(names.has(b.name)&&!b.entryHall)continue; // 工科2 north hall is only part of its footprint
     if(b.name.includes('第一附属医院')) add(boxPts(554-roadGap,1063-roadGap,696+roadGap,1097+roadGap),b.name);
     else footprint(b.pts,b.name||'未命名建筑');
   }
@@ -331,7 +331,7 @@ export function roads(w) {
       w.linkGap(x, z) || w.conference.floor(x, z) != null || w.bridgeClearance(x,z) ||
       w.lake(x, z) != null ||
       w.zones.some((q) => Math.abs(x - q.x) < q.a + 7 && Math.abs(z - q.z) < q.b + 8) ||
-      w.garages.some(([u, v]) => Math.abs(x - u) < 23 && Math.abs(z - v - 30) < 39) ||
+      w.garageVerge(x,z,9) ||
       w.gates.some(([u, v]) => Math.abs(x - u) < 19 && Math.abs(z - v) < 23) ||
       (Math.abs(x + 525) < 28 && z < 170) ||
       (Math.abs(x+525)<12 && z>=170 && z<240) ||

@@ -27,9 +27,11 @@ export function doorPlan(q) {
       {...make('东侧中北开放门框','E',-b*.39,2.32),open:true},
       {...make('西侧中北开放门框','W',-b*.39,2.32),open:true},
       make('最北东门','E',-b+4.15,2.03)],
+    博园:[{...south,name:'南主门',label:'博园 · 南主门'}],
     菁园餐厅:[south,east,north], 嘉园餐厅:[east,south],
     乾园餐厅:[make('西北门','N',-a+10),{...make('南门','S',qianSouthOffset(a)),
       label:'乾园餐厅 · 西南角南门',labelWidth:6.2},north],
+    工科2号楼:[make('西侧入口（游戏示意）','W',0,3.2)],
     文科一号楼:[make('东主门','E',0,4.35),make('西门','W',0,3.15),make('北小门（游戏）','N',-a*.59,1.72)],
     文科二号楼:[make('南门东','S',a*.49,4.2),make('南门西','S',-a*.49,4.2),make('北侧小门','N',0,1.85),make('西小门（游戏）','W',0,1.65)],
   };
@@ -81,7 +83,7 @@ export function frontageWalls(w,g,q,entrance,material,dorm=false) {
       entrance(w,frame,0,0,n,false,d);
       w.chunks.push([bake(frame),d.x,d.z,125]);
     } else entrance(w,g,0,-b,n,dorm);
-    const run=high?d.z-high.start+.44:d.stair?4.7:3.5;
+    const run=high?d.z-high.start+.44:d.stair?4.7:n==='博园'?1.34:3.5;
     const pos={x:d.x+dx*run,z:d.z+dz*run,yaw};
     if(!i) w.routes.push({...pos,name:n});
     if(q.confirmed) w.routes.push({...pos,name:n+' · '+d.name});

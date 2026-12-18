@@ -1,3 +1,4 @@
+import { isSouthGate, southClosure } from './south-closure.js';
 import { parking } from './parking.js';
 import { qianCharging } from './qian-charging.js';
 import { jingCharging } from './jing-charging.js';
@@ -226,11 +227,12 @@ function requiredLane(p, vehicle) {
 // Project the footprint in the local frame of the approached gate.
 export function gatePassage(w,p,x,z,vehicle) {
   for (const gate of w.gates) {
-    const [u,v,angle]=gate;
+    const [u,v,angle]=gate,closed=isSouthGate(gate);
+    if(closed&&(p.flying||p.y>(w.southClosedGate?.y??w.land(u,v))+2.82)) continue;
     if(Math.abs(x-u)>21 || Math.abs(z-v)>21) continue;
     const co=Math.cos(angle),si=Math.sin(angle);
     const dx=(x-u)*co-(z-v)*si;
-    const plane=u===0&&v===0?(dx<=-northSplit?northFastZ:northInnerZ):northZ;
+    const plane=closed?0:u===0&&v===0?(dx<=-northSplit?northFastZ:northInnerZ):northZ;
     const dz=(x-u)*si+(z-v)*co-plane;
     if(Math.abs(dx)>(u===0?20.2:14.1) || Math.abs(dz)>4.5) continue;
     const lane=requiredLane(p,vehicle);
@@ -241,6 +243,9 @@ export function gatePassage(w,p,x,z,vehicle) {
     if(Math.abs(dz)>=length+.16) return true;
     const old=(p.x-u)*si+(p.z-v)*co-plane;
     if(Math.abs(dz)>Math.abs(old) && dz*old>=0) return true;
+    // Use the parked iron-leaf plane and the same vehicle footprint as the
+    // live gates; otherwise a long hood could overlap the visible closed frame.
+    if(closed)return false;
     return w.doors.some(d=>d.gate===gate && Math.abs((d.cx-u)*si+(d.cz-v)*co-plane)<.04 && d.kind===lane && d.open>.94 && (!d.dir || (dz-old)*d.dir>0) &&
       Math.abs((x-d.cx)*co-(z-d.cz)*si)+breadth < d.width*.5-.045);
   }
@@ -350,6 +355,7 @@ export function district(w) {
   w.booths=[];
 
   for (const gate of w.gates) {
+    if(isSouthGate(gate)){southClosure(w,gate);continue;}
     const [x,z,a,name] = gate;
     const y = w.land(x, z),
       g = group(w.scene, x, y, z, a),

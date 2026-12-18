@@ -33,7 +33,7 @@ function locationBook(w) {
     ['qian','乾园餐厅',entry('乾园餐厅','南门')],['tea','美子的茶',[tea?.x-1.7,tea?.z-4.8]],
     ['underground','乾园地下街北门',w.market.flights.find(f=>f.id==='北门')?.outside],
     ['post','乾园地下街南排快递',w.parcelPoints.find(s=>s.z>932)],
-    ['peony','牡丹园凉亭',[g.x,g.z-10]],['bridge','亲水木桥',[148,520]],
+    ['peony','牡丹广场（牡丹园）',[g.x,g.z-10]],['bridge','亲水木桥',[148,520]],
     ['longxiang','龙翔商业街',[-524,68]],['small','小北门',[-525,137]],
     ['west','西门',[-969,935]],['south','南门',[-140,1482]],
   ];

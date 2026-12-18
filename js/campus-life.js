@@ -142,11 +142,14 @@ export function campusLife(w, P, models, notify) {
     const { x, y, z, n, b } = q, front = z - b;
     if(q.office) {
       if(w.boyuan===q) {
-        place('guard',n,x-2.1,front-2.83,y);
+        const g=q.guardPost;
+        place('guard','博园南门',g.x,g.z,g.y,g.yaw);
+        stations.at(-1).name='博园南门保安';
+        stations.at(-1).lines=['同学，博园从南门进，请按 E 登记。','离开记得走南门，再来需要重新登记。'];
         place('president',n,q.rooms[0].x+1.7,q.rooms[0].z+3.6,y);
         place('leader',n,q.rooms[1].x+1.7,q.rooms[1].z+3.6,y);
       }
-      place('secretary',n,q.reception.x,q.reception.z+2.6,y);
+      place('secretary',n,q.reception.x,q.reception.z+(w.boyuan===q?-2.6:2.6),y,w.boyuan===q?0:Math.PI);
     } else if (n.startsWith('公教')) {
       const u = w.buildings.find((a) => a.name === n)?.classroomOffset ?? 18;
       for (let i = 0; i < 3; i++)
@@ -245,7 +248,7 @@ export function campusLife(w, P, models, notify) {
   function talk(actor, time) {
     const p = actor.owner;
     if (!p?.role || p.reaction) return;
-    const i=(p.line++ + (p.role==='professor'?1:0))%2, line=jobs[p.role][2+i];
+    const i=(p.line++ + (p.role==='professor'?1:0))%2, line=p.lines?.[i]??jobs[p.role][2+i];
     p.talkStart=time;
     p.talk=time+Math.min(5,Math.max(2.3,line.length*.19+.4));
     const caption=p.name+'：'+line;

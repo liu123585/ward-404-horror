@@ -407,7 +407,16 @@ function ceremonyDais(w,q,g) {
     }
     for(const o of [-1,1]){
       const zR=z+1.66*o;
-      rod(podium,railing,[-46.64,.88,zR],[-49.69,top+.88,zR],.035);
+      const x0=-46.64,x1=-49.69;
+      rod(podium,railing,[x0,.88,zR],[x1,top+.88,zR],.035);
+      // Keep the whole handrail solid between its visible posts, but
+      // only at the corresponding stair height (not an invisible wall).
+      const railBays=8;
+      for(let i=0;i<railBays;i++){
+        const a=i/railBays,b=(i+1)/railBays;
+        w.block(q.x+x0+(x1-x0)*(a+b)/2,q.z+zR,
+          (x0-x1)/railBays+.012,.083,q.y+top*b+.924,q.y+top*a-.11);
+      }
       for(const [X,Y] of [[-46.69,0],[-48.0,.72],[-49.63,top]]) {
         cyl(podium,railing,X,Y+.44,zR,.035,.88);
         w.block(q.x+X,q.z+zR,.077,.077,q.y+Y+.92,q.y-.2);

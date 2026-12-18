@@ -1,11 +1,13 @@
+import { garageChargeBay } from './parking.js';
 import { passengerSide, startBoarding, advanceBoarding } from './boarding.js';
+import { gatePassage } from './district.js';
 import { chargerEnds, startCharger, stepCharger } from './charging-action.js';
 import { T, clamp, box, sign, group, bake } from './kit.js';
 import { vehicle, animate, seated, specs } from './vehicles.js';
 import { person } from './people.js';
 import { reactionPose } from './reactions.js';
 import { tone, speak, bell, nearEngine, vehicleCrash, brakeSound, hornSound } from './sound.js';
-import { laneLoop, followLimit, districtRoadLanes, roadsideParking } from './traffic-flow.js';
+import { followLimit, districtRoadLanes, roadsideParking, localStreetNetwork } from './traffic-flow.js';
 import { findFootCar, separateFoot, carBlockedByFoot, steerPedestrian, rolledBody } from './vehicle-shape.js';
 import { gauge } from './dial.js';
 // Some cached or game-supplied vehicle records predate the steering/energy fields.
@@ -62,12 +64,15 @@ export function fleet(w, P, models, notify) {
   function socket(v) {
     const q = v.root.position;
     if (v.electricCar) {
-      if (Math.abs(Math.cos(v.root.rotation.y)) < .94) return;
-      const basement = w.parkingAt?.(q.x,q.z,q.y);
-      const bay = (basement ? w.garagePorts : w.chargeBays)?.find(b =>
-        Math.abs(q.x - b.x) <= (basement ? .78 : 1.1) &&
-        Math.abs(q.z - b.z) <= (basement ? 1.1 : 1.85) && Math.abs(q.y - b.y) <= 1.5);
-      if (bay) return { id: bay, x: bay.x, y: bay.y + 1.08, z: bay.z + (bay.poleZ ?? 2.6) };
+      const basement=w.parkingAt?.(q.x,q.z,q.y);
+      if(basement){
+        const bay=garageChargeBay(basement,q.x,q.y,q.z,v.root.rotation.y);
+        if(bay)return {id:bay,x:bay.portX,y:bay.y+1.08,z:bay.portZ};
+        return;
+      }
+      if(Math.abs(Math.cos(v.root.rotation.y))<.94)return;
+      const bay=w.chargeBays?.find(b=>Math.abs(q.x-b.x)<=1.1&&Math.abs(q.z-b.z)<=1.85&&Math.abs(q.y-b.y)<=1.5);
+      if(bay)return {id:bay,x:bay.x,y:bay.y+1.08,z:bay.z+(bay.poleZ??2.6)};
     } else if (v.kind === 'ev') {
       for (const [x, z, , , y = w.land(x,z), row] of w.sheds) {
         if(row?.findBay){
@@ -311,12 +316,6 @@ export function fleet(w, P, models, notify) {
       Math.abs(v.root.position.y-y)<1.65);
   };
   const districts=districtRoadLanes(w,nearParked);
-  const streams=[
-    [laneLoop(11.1),['sedan','truck','suv','parcel','sedan','truck','sedan','suv','sedan','suv','sedan','sedan'],'北门主干道'],
-    [laneLoop(16.4),['moto','ev','cycle','moto','ev','moto','cycle','ev','moto'],'北门外侧车道'],
-    ...districts.map(({lane,count,label},j)=>[lane,
-      Array.from({length:count},(_,k)=>(k+j)%3===0?'suv':'sedan'),label]),
-  ];
   const parkingSpots=roadsideParking(w,(x,z,r)=>nearParked(x,z,r)||
     districts.some(o=>o.points.some(q=>Math.hypot(q.x-x,q.z-z)<3.3)));
   for(const [i,p] of parkingSpots.entries()){
@@ -324,24 +323,131 @@ export function fleet(w, P, models, notify) {
     car.roadside=p.label;
     w.routes.push({name:'路边车辆 · '+p.label,x:p.px,y:p.py,z:p.pz,yaw:p.yaw});
   }
-  for(const [i,[route,kinds,label]] of streams.entries()){
-    route.label=label;
-    route.vehicles=[];
-    trafficLanes.push(route);
-    for(const [j,kind] of kinds.entries()){
-      const s=route.length*(j+.19+i*(i<2?.27:.18))/kinds.length, point=route.sample(s);
-      const colorset=kind==='moto'?[0xde4038,0x246f88,0xffb630]:kind==='cycle'?cycleColors:colors;
-      const v=add(kind,point.x,point.z,point.yaw,colorset[j%colorset.length]);
-      const limit={truck:5.7,parcel:6.2,cycle:4.9,ev:6.1,moto:7.6};
-      v.traffic={route,s,speed:limit[kind]??6.7,now:0,distance:0,turns:0,turning:point.turning};
-      route.vehicles.push(v);
-      v.driverIndex=(i*3+j)%4;
-      if(kind==='cycle') driver(v);
-      if(kind==='ev'||kind==='moto'){
-        driver(v).riding=v;
-        v.owner.owner={name:kind==='moto'?'摩托车骑手':'骑车同学',k:i*10+j};
-        riders.push(v.owner);
-      }
+  const streets=localStreetNetwork(w,hulls), flowing=new Set(), pool=new Map();
+  const carMix=[
+    ['sedan',31,6.2,9.6],['suv',20,5.8,9.3],['moto',15,5.4,8.6],
+    ['ev',13,4.6,7.1],['cycle',8,3.7,5.6],['parcel',8,4.8,6.8],['truck',5,4.5,6.7],
+  ];
+  const activeLimit=20, viewVector=new T.Vector3();
+  let scanAt=0, spawnAt=0, lastTrafficTime=0, spawnSerial=0;
+  const unlink=(v,r)=>{
+    const k=r.vehicles.indexOf(v);
+    if(k>=0)r.vehicles.splice(k,1);
+    const i=trafficLanes.indexOf(r);
+    if(i>=0&&!r.vehicles.length)trafficLanes.splice(i,1);
+  };
+  const attach=(v,r)=>{
+    if(!r.vehicles.length)trafficLanes.push(r);
+    r.vehicles.push(v);
+  };
+  function recycle(v){
+    const state=v.traffic??v.recoverTip?.route;
+    if(state)unlink(v,state.route);
+    flowing.delete(v);v.traffic=null;v.recoverTip=null;v.localState=null;
+    v.root.visible=false;v.root.removeFromParent();
+    if(v.owner){
+      const i=riders.indexOf(v.owner);
+      if(i>=0)riders.splice(i,1);
+      v.owner.root.visible=false;v.owner.root.removeFromParent();
+    }
+    list.splice(list.indexOf(v),1);
+    if(!pool.has(v.kind))pool.set(v.kind,[]);
+    // Each template is shared by vehicles.js; cap the number of detached rigs.
+    if(pool.get(v.kind).length<4)pool.get(v.kind).push(v);
+  }
+  function escapeAmbient(v){
+    // Once a player has taken the controls this is a normal parked/owned
+    // record. It must never be recycled behind the player's back.
+    const state=v.traffic??v.recoverTip?.route??v.localState;
+    if(state)unlink(v,state.route);
+    flowing.delete(v);v.localState=null;
+  }
+  function spawnLocal(route,s,p,y,kind,low,high,t){
+    const palette=kind==='moto'?[0xde4038,0x246f88,0xffb630]:kind==='cycle'?cycleColors:colors;
+    let v=pool.get(kind)?.pop();
+    if(v){
+      list.push(v);scene.add(v.root);
+      if(v.owner)scene.add(v.owner.root);
+    } else v=add(kind,p.x,p.z,p.yaw,pick(palette));
+    v.root.position.set(p.x,y+.055,p.z);
+    v.root.rotation.set(0,p.yaw,0,'YXZ');
+    v.root.visible=Math.hypot(P.x-p.x,P.z-p.z)<145;
+    v.spawn.copy(v.root.position);v.homeYaw=p.yaw;v.bank=null;v.bankYaw=null;
+    v.tip=null;v.fallen=false;v.bodyBounce=0;v.stumble=0;
+    v.steer=v.lean=v.angle=v.cruise=0;
+    v.driverIndex=spawnSerial++%models.length;
+    if(v.owner){
+      v.owner.root.visible=false;if(v.owner.star)v.owner.star.visible=false;
+    }
+    if(kind==='ev'||kind==='moto'||kind==='cycle'){
+      const a=driver(v);
+      a.riding=v;
+      a.owner={name:kind==='moto'?'摩托车骑手':'骑车同学',k:spawnSerial};
+      if(kind!=='cycle')riders.push(a);
+    }
+    const speed=low+Math.random()*(high-low);
+    v.localState=v.traffic={route,s,speed,now:speed*.65,distance:0,turns:0,turning:p.turning,
+      since:t,stopped:0,scan:0,plan:null,variant:Math.floor(Math.random()*7),
+      branchAt:19+Math.random()*58};
+    attach(v,route);flowing.add(v);
+  }
+  function refreshTraffic(t,camera,allow){
+    if(t<lastTrafficTime){
+      scanAt=spawnAt=t; // reset on entering a saved game
+      for(const v of flowing)if(v.traffic)v.traffic.scan=0;
+    }
+    lastTrafficTime=t;
+    if(t<scanAt)return;
+    scanAt=t+.29;
+    const n=camera?.position??P;
+    if(camera)camera.getWorldDirection(viewVector);
+    else viewVector.set(Math.sin(P.yaw),0,Math.cos(P.yaw));
+    const viewLen=Math.hypot(viewVector.x,viewVector.z);
+    const hidden=(x,z,d)=>d>=151||(viewLen>.09&&
+      (x-n.x)*viewVector.x+(z-n.z)*viewVector.z < -13*viewLen);
+    let local=0;
+    const counts=new Map(), cars=[];
+    for(const v of flowing){
+      if(!v.traffic&&!v.recoverTip){escapeAmbient(v);continue;}
+      const q=v.root.position, d=Math.hypot(P.x-q.x,P.z-q.z);
+      const state=v.traffic??v.recoverTip.route;
+      if(v!==current&&P.board?.v!==v&&(d>206||
+        (d>51&&state.stopped>5&&hidden(q.x,q.z,d)))){recycle(v);continue;}
+      if(d<171)local++;
+      counts.set(state.route.id,(counts.get(state.route.id)??0)+1);
+      cars.push(q);
+    }
+    if(!allow||P.flying||P.swim||w.below?.(P)||w.parkingAt?.(P.x,P.z,P.y)||
+       t<spawnAt||flowing.size>=activeLimit||local>=18)return;
+    // One independent event, never a wave. Short failed searches retry
+    // separately; a success schedules the next randomized arrival.
+    spawnAt=t+.62+Math.random()*.38;
+    const choose=streets.candidates(P.x,P.z,184).flatMap(({route,p})=>{
+      const dx=p.x-P.x,dz=p.z-P.z,d=Math.hypot(dx,dz);
+      if(d<49||d>184||(d<151&&!hidden(p.x,p.z,d))||(counts.get(route.id)??0)>=3)return [];
+      const gap=11+Math.random()*10;
+      if(cars.some(q=>Math.abs(q.x-p.x)<gap&&Math.abs(q.z-p.z)<gap))return [];
+      const toward=(dx*Math.sin(p.yaw)+dz*Math.cos(p.yaw))/d;
+      // More variety on little side streets; favor cars which subsequently
+      // approach play, not those leaving the streaming band immediately.
+      return [{route,p,rank:(d>=151?12:23)-Math.abs(d-(d>=151?158:66))*.27
+        -toward*13-(counts.get(route.id)??0)*11+Math.random()*32}];
+    }).sort((a,b)=>b.rank-a.rank);
+    for(const {route,p} of choose.slice(0,24)){
+      const s=p.s+(Math.random()-.5)*6.8, at=route.sample(s), d=Math.hypot(at.x-P.x,at.z-P.z);
+      if(d<49||d>184||!hidden(at.x,at.z,d))continue;
+      const choices=route.width>=9.7?carMix:carMix.slice(0,-1);
+      let roll=Math.random()*choices.reduce((sum,k)=>sum+k[1],0);
+      const [kind,,low,high]=choices.find(k=>(roll-=k[1])<0)??choices.at(-1);
+      const y=w.bridgeHeight(at.x,at.z), headway=11+Math.random()*7;
+      if(Math.abs(y-P.y)>12||cars.some(q=>Math.hypot(q.x-at.x,q.z-at.z)<headway)||
+         separation({kind},at.x,at.z,y+.055,at.yaw)||!streets.safe(route,s-2,kind)||
+         actors.some(a=>a.root.visible&&Math.abs(a.root.position.y-y)<1.5&&
+           Math.hypot(a.root.position.x-at.x,a.root.position.z-at.z)<4.3)||
+         streets.ahead(route,s,kind,18)<18)continue;
+      spawnLocal(route,s,at,y,kind,low,high,t);
+      spawnAt=t+1.15+Math.random()*2.05;
+      return;
     }
   }
   const notice = group(scene, -13.8, 0, -39);
@@ -421,6 +527,7 @@ export function fleet(w, P, models, notify) {
       notify(v.open?'旁边空间不足，请绕到车头或车尾':'车门旁没有站立空间，请换一侧');
       return false;
     }
+    if(!current && !v.traffic && v.localState){escapeAmbient(v);v.recoverTip=null;}
     if (current) park(v); // F can brake and start exiting in the very same substep.
     P.board = b;
     P.vx = P.vz = P.speed = 0;
@@ -429,6 +536,7 @@ export function fleet(w, P, models, notify) {
     if (v.traffic && !b.passenger) {
       const owner=driver(v);
       seated(owner,v,lastTick);
+      if(v.localState)escapeAmbient(v);
       v.traffic = null;
       b.takeover = true;
       owner.root.visible = true;
@@ -569,6 +677,7 @@ export function fleet(w, P, models, notify) {
       a.visible=!v.traffic&&Math.hypot(P.x-a.position.x,P.z-a.position.z)<48;
     }
     if(!v.fallen||v===current||P.board?.v===v||pending.wait>0)return;
+    if(v.localState&&Math.hypot(P.x-v.root.position.x,P.z-v.root.position.z)<145)return;
     const p=pending.route.route.sample(pending.route.s),y=w.bridgeHeight(p.x,p.z)+.055;
     if(Math.hypot(p.x-P.x,p.z-P.z)<4.2||w.solid(p.x,p.z,.52,false,y)||
        separation(v,p.x,p.z,y,p.yaw,null,null,null,null,0)){
@@ -835,18 +944,40 @@ export function fleet(w, P, models, notify) {
       speak(msg);
     }
   }
-  const point={};
+  const point={}, gateDriver={ride:true,x:0,y:0,z:0,yaw:0};
   function advanceTraffic(v, dt, t, contact) {
     const q=v.root.position, state=v.traffic, {route}=state, shape=hulls[v.kind];
     const turn=route.sample(state.s,point).turning;
     let cap=Infinity, desired=state.speed*(turn ? .70 : 1);
     for(const other of route.vehicles){
       if(other===v||other.traffic?.route!==route) continue;
-      const delta=route.wrap(other.traffic.s-state.s);
-      if(delta>45) continue;
+      const delta=other.traffic.s-state.s;
+      if(delta<0||delta>45)continue;
       const limit=followLimit(delta-shape[1]-hulls[other.kind][1],other.traffic.now,desired);
       cap=Math.min(cap,limit.step);
       desired=limit.speed;
+    }
+    if(state.plan==null&&t>=state.scan){
+      state.scan=t+.32;
+      const d=streets.ahead(route,state.s,v.kind);
+      if(d<7.5){
+        if(route.into && d>=route.length-state.s-.52)
+          state.plan={at:route.length,...route.into};
+        else if(d>1.1)
+          state.plan=streets.link(route,state.s+Math.min(3.2,d-.4),v.kind,state.variant)??null;
+      } else if(!route.into&&state.distance>=state.branchAt){
+        // Seek an alternate street at some intersections, not only at the
+        // end of the source line. Each car independently tries other turns.
+        state.branchAt=state.distance+11+Math.random()*45;
+        const turn=streets.link(route,state.s+3.2,v.kind,state.variant);
+        if(turn&&turn.route.id!==route.id)state.plan=turn;
+      }
+      state.end=state.s+d;
+    }
+    const end=Math.max(0,(state.plan?.at??state.end??route.length)-state.s);
+    if(end<5.4){
+      cap=Math.min(cap,end);
+      if(!state.plan)desired=Math.min(desired,Math.sqrt(end*5.3));
     }
     // Separate the player from the autonomous lane even when the player is on foot.
     const co=Math.cos(v.root.rotation.y),si=Math.sin(v.root.rotation.y);
@@ -864,16 +995,17 @@ export function fleet(w, P, models, notify) {
     const steps=Math.max(1,Math.ceil(d/.155));
     let traveled=0;
     const onFoot=v!==current&&!P.ride&&!P.flying&&!P.board&&!P.swim;
+    const atGate=w.gates.some(([x,z])=>Math.abs(q.x-x)<24&&Math.abs(q.z-z)<24);
     const pedestrians=actors.filter(p=>p.owner&&p.root.visible&&!p.riding&&
       Math.abs(p.root.position.x-q.x)<6.8&&Math.abs(p.root.position.z-q.z)<6.8);
     for(let i=0;i<steps&&d>0;i++){
       const segment=d/steps,a=route.sample(state.s+traveled+segment,point);
       const y=w.bridgeHeight(a.x,a.z);
-      if((w.lake(a.x,a.z)!=null&&w.deck(a.x,a.z)==null)||
-          w.solid(a.x,a.z,shape[0],false,y)||
+      if(!streets.safe(route,state.s+traveled+segment,v.kind)||
+          (atGate&&!gatePassage(w,Object.assign(gateDriver,{x:q.x,y:q.y,z:q.z,yaw:a.yaw}),a.x,a.z,v))||
           (onFoot&&carBlockedByFoot(v,a.x,a.z,y+.055,a.yaw,P))||
           pedestrians.some(p=>carBlockedByFoot(v,a.x,a.z,y+.055,a.yaw,p.root.position))||
-          blockVehicleMove(v,a.x,a.z,a.yaw,state.now)){
+          separation(v,a.x,a.z,y+.055,a.yaw,null,q.x,q.z,v.root.rotation.y)){
         state.now=0;break;
       }
       if(!state.turning&&a.turning) state.turns++;
@@ -884,16 +1016,24 @@ export function fleet(w, P, models, notify) {
       traveled+=segment;
     }
     state.s=route.wrap(state.s+traveled);
+    if(state.plan&&state.s>=state.plan.at-.001){
+      const next=state.plan;
+      unlink(v,route);state.route=next.route;state.s=next.s;
+      state.plan=null;state.scan=0;state.end=undefined;
+      attach(v,next.route);
+    }
     state.distance+=traveled;
     state.now=traveled>0?traveled/dt:0;
+    state.stopped=traveled>dt*.12?0:state.stopped+dt;
     animate(v,traveled);
     return traveled;
   }
-  function update(dt, t, cast, contact) {
+  function update(dt, t, cast, contact, camera, allow=true) {
     actors = cast;
     lastContact = contact;
     lastTick = t;
     stepImpacts(dt);
+    refreshTraffic(t,camera,allow);
     let motorDistance=48,motorSpeed=0;
     for (let v of list) {
       const q = v.root.position;

@@ -153,3 +153,191 @@ export function roadsideParking(w,nearCar,limit=12) {
   }
   return out;
 }
+
+// Ambient lanes follow the same >=7 m asphalt selection as landscape.js.
+// The source contains hundreds of rendered pedestrian paths; do not turn
+// those into streets merely because a car's center would fit on them.
+const streetBin=64, minAsphalt=7, samplePitch=.5, openLook=8;
+const streetKey=(x,z)=>Math.floor(x/streetBin)+':'+Math.floor(z/streetBin);
+const angleDelta=(from,to)=>Math.atan2(Math.sin(to-from),Math.cos(to-from));
+function openPath(nodes, id, label, radius=4.3) {
+  let length=0;
+  const spans=[];
+  for(let i=1;i<nodes.length;i++){
+    const [x,z]=nodes[i-1], [u,v]=nodes[i], l=Math.hypot(u-x,v-z);
+    if(l<.015)continue;
+    spans.push({x,z,u,v,l,s:length,a:Math.atan2(u-x,v-z)});length+=l;
+  }
+  if(!spans.length)return null;
+  const wrap=s=>Math.max(0,Math.min(length,s));
+  function sample(s,out={}){
+    s=wrap(s);
+    let l=0,r=spans.length;
+    while(l+1<r){const m=(l+r)>>1;if(spans[m].s<=s)l=m;else r=m;}
+    const a=spans[l], b=spans[l+1];
+    const t=(s-a.s)/a.l, bend=b?angleDelta(a.a,b.a):0;
+    const before=l?angleDelta(spans[l-1].a,a.a):0;
+    const steer=bend+before;
+    return Object.assign(out,{x:mix(a.x,a.u,t),z:mix(a.z,a.v,t),
+      yaw:a.a+(.5*t)*bend-(.5*(1-t))*before,turning:+(Math.abs(steer)>.12),steerDir:Math.sign(steer)||1});
+  }
+  return {id,label,length,radius,wrap,sample,local:true,vehicles:[],checked:new Map(),starts:[]};
+}
+function offsetPath(raw,offset){
+  const pts=raw.filter(([x,z],i)=>!i||Math.hypot(x-raw[i-1][0],z-raw[i-1][1])>.035);
+  if(pts.length<2)return [];
+  const yaw=pts.slice(1).map(([x,z],i)=>Math.atan2(x-pts[i][0],z-pts[i][1]));
+  const centers=pts.map(([x,z],i)=>{
+    const a=yaw[Math.max(0,i-1)], b=yaw[Math.min(i,yaw.length-1)];
+    const turn=angleDelta(a,b),d=offset/Math.max(.72,Math.cos(turn*.5)),c=a+turn*.5;
+    return [x-d*Math.cos(c),z+d*Math.sin(c)];
+  });
+  const result=[centers[0]];
+  for(let i=1;i<centers.length-1;i++){
+    const [x,z]=centers[i], [a,b]=centers[i-1], [u,v]=centers[i+1];
+    const p=Math.hypot(x-a,z-b),q=Math.hypot(u-x,v-z),cut=Math.min(5.6,.36*p,.36*q);
+    if(cut<.16){result.push([x,z]);continue;}
+    for(let j=0;j<=6;j++){
+      const t=j/6, m=1-t;
+      result.push([x+cut*(m*m*(a-x)/p+t*t*(u-x)/q),z+cut*(m*m*(b-z)/p+t*t*(v-z)/q)]);
+    }
+  }
+  result.push(centers[centers.length-1]);
+  return result;
+}
+export function localStreetNetwork(w,envelopes) {
+  const bins=new Map(), built=new Map();
+  const roads=w.roads??[];
+  const endpointAttempts=new WeakMap();
+  for(let id=0;id<roads.length;id++){
+    const {w:width,pts,guideOnly,flagLoop}=roads[id];
+    if(width<minAsphalt||guideOnly||id===81)continue; // 81 is the stepped footbridge
+    const special=flagLoop||id===78||id===79; // rendered separately (ring and twin vehicle bridge)
+    const half=width*.5-.06;
+    for(let i=1;i<pts.length;i++){
+      const [x,z]=pts[i-1],[u,v]=pts[i],dx=u-x,dz=v-z,d=dx*dx+dz*dz;
+      const mx=(x+u)*.5,mz=(z+v)*.5;
+      if(d<.0144||(!special&&(Math.abs(mx)>1060||mz>1770||mz< -200||
+         (mz<76&&Math.abs(mx+525-.403*(mz-64))<19))))continue;
+      const box=[Math.min(x,u)-half*1.23,Math.min(z,v)-half*1.23,Math.max(x,u)+half*1.23,Math.max(z,v)+half*1.23];
+      const len=Math.sqrt(d),extra=.65*half;
+      const edge={id,x,z,ux:dx/len,uz:dz/len,len,half,extra,box};
+      for(let a=Math.floor(box[0]/streetBin);a<=Math.floor(box[2]/streetBin);a++)
+        for(let b=Math.floor(box[1]/streetBin);b<=Math.floor(box[3]/streetBin);b++){
+          const k=a+':'+b;
+          if(!bins.has(k))bins.set(k,[]);
+          bins.get(k).push(edge);
+        }
+    }
+  }
+  const near=(x,z,r)=>{
+    const ids=new Set();
+    for(let a=Math.floor((x-r)/streetBin);a<=Math.floor((x+r)/streetBin);a++)
+      for(let b=Math.floor((z-r)/streetBin);b<=Math.floor((z+r)/streetBin);b++)
+        for(const e of bins.get(a+':'+b)??[]) if(!ids.has(e.id)&&e.box[0]<x+r&&e.box[1]<z+r&&e.box[2]>x-r&&e.box[3]>z-r)ids.add(e.id);
+    return ids;
+  };
+  function paved(x,z){
+    if(w.roadClearanceAt?.(x,z))return false;
+    return (bins.get(streetKey(x,z))??[]).some(({x:u,z:v,ux,uz,len,half,extra,box})=>{
+      if(x<box[0]||z<box[1]||x>box[2]||z>box[3])return false;
+      const dx=x-u,dz=z-v,along=dx*ux+dz*uz;
+      return along> -extra&&along<len+extra&&Math.abs(dx*uz-dz*ux)<half;
+    });
+  }
+  function routePair(id){
+    if(built.has(id))return built.get(id);
+    const {name,w:width,pts}=roads[id];
+    const offset=Math.min(2.12,width*.25);
+    const result=[openPath(offsetPath(pts,offset),id,name),openPath(offsetPath(pts.slice().reverse(),offset),id,name)].filter(Boolean);
+    for(const route of result){
+      route.width=width;
+      route.closed=pts.length>3&&Math.hypot(pts[0][0]-pts.at(-1)[0],pts[0][1]-pts.at(-1)[1])<.04;
+      for(let s=5;s<route.length-4;s+=7){
+        const p=route.sample(s); p.s=s;
+        route.starts.push(p);
+      }
+    }
+    built.set(id,result);
+    return result;
+  }
+  function clear(p,kind){
+    const {x,z,yaw}=p,c=Math.cos(yaw),s=Math.sin(yaw),y=w.bridgeHeight(x,z);
+    if(!Number.isFinite(y)||w.parkingAt?.(x,z,y))return false;
+    // Sample the actual hull, including its middle and bumper edges.
+    // Short narrow hulls use fewer probes; the end of a truck is not a sedan.
+    const [side,end]=envelopes[kind], aN=side>.68?2:1, bN=Math.ceil(end/.60);
+    for(let i=0;i<=aN;i++)for(let j=0;j<=bN;j++){
+      const a=side*(2*i/aN-1),b=end*(2*j/bN-1);
+      const u=x+c*a+s*b,v=z-s*a+c*b,h=w.bridgeHeight(u,v,y);
+      if(!paved(u,v)||Math.abs(h-y)>.48||w.ramp(u,v,h)||
+         (w.lake(u,v)!=null&&w.deck(u,v,h)==null)||w.solid(u,v,.62,false,h))return false;
+    }
+    return true;
+  }
+  function safe(route,s,kind){
+    if(s<0||s>route.length)return false;
+    const i=Math.floor(s/samplePitch);
+    if(!route.checked.has(kind))route.checked.set(kind,new Map());
+    const checked=route.checked.get(kind);
+    // Adjacent samples bound the swept clearance: each longitudinal row
+    // is tested every half metre, with overlapping collision probes.
+    for(let j=i;j<=i+1;j++){
+      if(!checked.has(j))checked.set(j,clear(route.sample(j*samplePitch),kind));
+      if(!checked.get(j))return false;
+    }
+    return true;
+  }
+  function ahead(route,s,kind,max=openLook){
+    let d=0;
+    for(;d<=max+.001;d+=samplePitch) if(!safe(route,s+d,kind))break;
+    return d>=max?max:Math.max(0,d-samplePitch);
+  }
+  function curve(a,b,id,label){
+    const d=Math.hypot(a.x-b.x,a.z-b.z);
+    const l=Math.min(9,d*.48),ax=a.x+Math.sin(a.yaw)*l,az=a.z+Math.cos(a.yaw)*l,
+      bx=b.x-Math.sin(b.yaw)*l,bz=b.z-Math.cos(b.yaw)*l;
+    const pts=Array.from({length:15},(_,i)=>{
+      const t=i/14,m=1-t;
+      return [m**3*a.x+3*m*m*t*ax+3*m*t*t*bx+t**3*b.x,
+        m**3*a.z+3*m*m*t*az+3*m*t*t*bz+t**3*b.z];
+    });
+    return openPath(pts,id,label,4);
+  }
+  function link(route,s,kind,variant=0){
+    if(route.into)return;
+    let cache=endpointAttempts.get(route);
+    if(!cache)endpointAttempts.set(route,cache=new Map());
+    const key=kind+':'+variant+':'+Math.round(s/samplePitch);
+    if(cache.has(key)){const v=cache.get(key);return v?.at>=s-.001?v:null;}
+    const from=route.sample(s),fx=Math.sin(from.yaw),fz=Math.cos(from.yaw),choices=[];
+    for(const id of near(from.x,from.z,26))for(const dest of routePair(id)){
+      if((dest===route&&!route.closed)||(kind==='truck'&&dest.width<9.7))continue;
+      for(const p of dest.starts){
+        const dx=p.x-from.x,dz=p.z-from.z,d=Math.hypot(dx,dz);
+        if(d<4.5||d>24||dx*fx+dz*fz<d*.19||
+           dx*Math.sin(p.yaw)+dz*Math.cos(p.yaw)<d*.14||
+           Math.abs(angleDelta(from.yaw,p.yaw))>2.12)continue;
+        const random=(Math.imul(dest.id*73+Math.round(p.s),19349663)^Math.imul(variant,83492791))>>>0;
+        choices.push({dest,p,score:d+Math.abs(angleDelta(from.yaw,p.yaw))*3.5+(random%37)*.19});
+      }
+    }
+    choices.sort((a,b)=>a.score-b.score);
+    for(const {dest,p} of choices.slice(0,8)){
+      if(ahead(dest,p.s,kind,8)<8)continue;
+      const join=curve(from,p,dest.id,dest.label);
+      if(!join||ahead(join,0,kind,Math.ceil(join.length*2)*.5-.5)<join.length-.56||
+         !safe(join,join.length,kind))continue;
+      join.into={route:dest,s:p.s};
+      const result={at:s,route:join,s:0};
+      cache.set(key,result);
+      return result;
+    }
+    cache.set(key,null);
+  }
+  function candidates(x,z,r){
+    return [...near(x,z,r)].flatMap(id=>routePair(id).flatMap(route=>
+      route.starts.filter(p=>Math.abs(p.x-x)<r&&Math.abs(p.z-z)<r).map(p=>({route,p}))));
+  }
+  return {candidates,ahead,safe,link,paved};
+}

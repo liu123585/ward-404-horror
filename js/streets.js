@@ -1,5 +1,5 @@
 import { threshold } from './portals.js';
-import { T, instances, box, cyl, put, rod, group, bake, sign, clamp } from './kit.js';
+import { T, instances, box, cyl, put, rod, tile, group, bake, sign, clamp } from './kit.js';
 
 const iron = 0x374d57, light = 0xe6e1d5, gold = 0xf2cb69;
 
@@ -63,7 +63,7 @@ function roads(w,chunk) {
       const yaw=Math.atan2(u-x,v-z), c=Math.cos(yaw), s=Math.sin(yaw);
       const center=Math.min(l*0.5,17), cx=x+s*center, cz=z+c*center;
       if (cz<15 || w.bridgeClearance(cx,cz) || w.solid(cx,cz,5) ||
-        w.garages.some(([a,b])=>Math.abs(cx-a)<26&&Math.abs(cz-b-30)<42) ||
+        w.garageVerge(cx,cz,22) ||
         w.zones.some(q=>Math.abs(cx-q.x)<q.a+5&&Math.abs(cz-q.z)<q.b+7)) continue;
       const g=group(chunk(cx,cz),cx,0,cz,yaw);
       for (let i=-4; i<=4;i++)
@@ -115,24 +115,40 @@ function shore(w) {
 }
 
 function peonies(w) {
-  // School reporting confirms area and cultivars. The outline by the lake, paths and
-  // cultivar placement illustrate a walkable garden, not a surveyed planting map.
-  const x=-164,z=970,a=80,b=17912/(4*a),g=group(w.scene),path=group(w.scene);
-  const garden=w.garden={x,z,a,b,area:4*a*b,beds:0,blooms:0};
+  // Owner field reference: 牡丹园 and 牡丹广场 are one place, east of
+  // 大鼎 across road 58 and north of 博园 across road 56. The exact planting
+  // outline is not surveyed; the school-reported real area is not our footprint.
+  const x=91,z=w.dingZ+7,a=16,b=12,g=group(w.scene),path=group(w.scene);
+  const name='牡丹广场（牡丹园）';
+  const west={x:x-a+1,z}, south={x,z:z+b-1};
+  const garden=w.garden=w.peonySquare={x,z,a,b,name,west,south,
+    estimated:true,reportedArea:17912,beds:0,blooms:0};
+  g.name=name;
+  const safe=(u,v,r=.25)=>!(w.onRoad(u,v,r)||w.lake(u,v)!=null||w.solid(u,v,r,false,w.land(u,v)));
+  tile(path,0xd7c8b7,x,.047,z,2*a,2*b);
+  for(const i of [-1,1]) {
+    // Border mosaic leaves the cross-shaped walking aisles unobstructed.
+    for(const j of [-1,1]) {
+      tile(path,0xaf9380,x+i*(a-.57),.065,z+j*(b+2)/2,.24,b-2);
+      tile(path,0xaf9380,x+i*(a+2)/2,.065,z+j*(b-.55),a-2,.24);
+    }
+  }
+  tile(path,0xf4e2c9,x,.071,z,2*a,4);
+  tile(path,0xf4e2c9,x,.072,z,4,2*b);
   const bud=new T.IcosahedronGeometry(1,0), beds=group(w.scene);
   const names=['洛阳红','梨花粉','玉板白','黄翠羽'], colors=[0xb53059,0xf0a5b3,0xfff4e8,0xf4e292];
   const sites=names.map(()=>[]);
-  for(let dx=-70;dx<=70;dx+=14) for(let dz=-42;dz<=42;dz+=12) {
-    if(!dx||!dz) continue;
+  for(const dx of [-10.7,-5.6,5.6,10.7]) for(const dz of [-7.8,7.8]) {
     const u=x+dx,v=z+dz;
-    if(w.onRoad(u,v,6)||w.lake(u,v)!=null) continue;
-    const index=(dx>0?1:0)+(dz>0?2:0);
+    if(![-2.18,0,2.18].every(i=>[-1.53,0,1.53].every(j=>safe(u+i,v+j))))continue;
+    const index=(dx>0?1:0)+(dz>0?2:0), y=w.land(u,v);
+    box(g,0xa99687,u,y+.078,v,4.36,.21,3.06);
+    box(g,0x5e5944,u,y+.169,v,4.15,.19,2.82);
+    w.block(u,v,4.36,3.06,y+.275,y-.16);
     garden.beds++;
     for(let j=-3;j<=3;j++) for(let k=-2;k<=2;k++) {
-      const X=u+j*1.17,Z=v+k*1.12;
-      if(w.onRoad(X,Z,.7)||w.lake(X,Z)!=null) continue;
-      const n=sites[index].length;
-      sites[index].push([X,Z,2.39*n,.86+.21*Math.abs(Math.cos(n)),w.land(X,Z)]);
+      const X=u+j*.53,Z=v+k*.49,n=sites[index].length;
+      sites[index].push([X,Z,2.39*n,.60+.2*Math.abs(Math.cos(n)),y+.23]);
       garden.blooms++;
     }
   }
@@ -153,27 +169,24 @@ function peonies(w) {
     for(const s of [-1,1]) sign(g,title,X,y+1.46,Z+s*.084,width,.74,'#fff1c4','#325445',s>0?0:Math.PI);
     w.block(X,Z,.13,.13);
   }
-  marker(x+4,z-45,'牡丹园 · 琴湖畔 · 校方报道 17,912 m²',8.0);
-  for(const [i,name] of names.entries()) marker(x+(i%2?5:-5),z+(i<2?-18:18),name+' · 报道品种 / 花床示意');
-  for(let k=-25;k<=25;k++) {
-    const v=z+2*k;
-    if(w.lake(x,v)==null && !w.onRoad(x,v,1)) {
-      box(path,0xb9a28b,x,-.028,v,4.8,.11,2.01);
-      for(const s of [-1,1]) box(path,0xe3d5b4,x+2.4*s,.01,v,.12,.096,2.01);
-    }
+  marker(x+9.8,z-b+1.3,name,6.4);
+  for(const [i,label] of names.entries()) {
+    const X=x+(i%2?13.5:-13.5),Z=z+(i<2?-7.8:7.8);
+    if(safe(X,Z))marker(X,Z,label+' · 校方报道品种',3.55);
   }
   w.drape(bake(path));
   const y=w.land(x,z);
   // Open pavilion with a clear walk-through aisle; only visible posts collide.
   for(let i=0;i<6;i++) {
-    const r=i*Math.PI/3+Math.PI/6,X=x+3.88*Math.sin(r),Z=z+3.88*Math.cos(r);
-    box(g,0x8d4538,X,y+1.65,Z,.27,3.85,.27);
-    w.block(X,Z,.27,.27);
+    const r=i*Math.PI/3+Math.PI/4,X=x+3.88*Math.sin(r),Z=z+3.88*Math.cos(r);
+    const ground=w.land(X,Z),top=y+3.575;
+    box(g,0x8d4538,X,(ground+top)/2-.045,Z,.27,top-ground+.09,.27);
+    w.block(X,Z,.27,.27,top,ground-.10);
     rod(g,0x80553c,[X,y+3.51,Z],[x,y+5.42,z],.14);
   }
-  for(let j=0;j<3;j++) cyl(g,j===0?0x244f4d:0x36716a,x,y+3.64+j*.49,z,5.33-j*1.47,.3,6);
+  for(let j=0;j<3;j++) cyl(g,j===0?0x244f4d:0x36716a,x,y+3.64+j*.49,z,5.33-j*1.47,.3,6).rotation.y=Math.PI/4;
   cyl(g,gold,x,y+5.35,z,.21,.77,6);
-  w.routes.push({x,z:z-46,name:'牡丹园 · 知行路（游戏示意）'},{x,z:z-7,name:'牡丹园 · 凉亭拍照'});
+  w.routes.push({name,...west,y:w.bridgeHeight(west.x,west.z),yaw:Math.PI/2});
   w.chunks.push([bake(g),x,z,240],[beds,x,z,178],[path,x,z,230]);
 }
 
@@ -246,7 +259,7 @@ export function wayfinding(w) {
   }
   for(const b of w.buildings) {
     if (b.photoDorm || b.farmId) continue; // photo-driven gold wall numbers are already rendered
-    const [l,f,r,d]=b.rect;
+    const [l,f,r,d]=b.entryHall??b.rect;
     if(r<-1030 || l>900 || d< -303 || f>1680) continue;
     if(b.name.includes('医院')) {
       board('第一附属医院（开元院区）',625,1080,w.land(625,1080)+56,22.8,16.9);

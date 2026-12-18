@@ -419,3 +419,33 @@ export function stuntSound(def,applause=false){
   node.start();
   return ()=>{if(ended)return;node.stop();dispose();};
 }
+
+let washBuffer;
+// Separate, cancellable flowing water, started only after game audio is enabled.
+export function washWater(){
+  if(ctx?.state!=='running')return null;
+  const sr=ctx.sampleRate;
+  if(!washBuffer||washBuffer.sampleRate!==sr){
+    washBuffer=ctx.createBuffer(1,Math.floor(sr*.914),sr);
+    const data=washBuffer.getChannelData(0);
+    let slow=0,fast=0,seed=218331317;
+    for(let i=0;i<data.length;i++){
+      seed=(Math.imul(seed,1664525)+1013904223)>>>0;
+      const white=seed/2147483648-1;
+      slow+=(white-slow)*.029;fast+=(white-fast)*.28;
+      data[i]=(.81*(fast-slow)+.084*(white-fast))*(.91+.09*Math.sin(i/sr*tau*11));
+    }
+  }
+  const audio=ctx,t=audio.currentTime,src=audio.createBufferSource(),gain=audio.createGain(),filter=audio.createBiquadFilter();
+  src.buffer=washBuffer;src.loop=true;
+  filter.type='highpass';filter.frequency.value=530;
+  gain.gain.setValueAtTime(0,t);gain.gain.linearRampToValueAtTime(.29,t+.075);
+  src.connect(filter).connect(gain).connect(bus);
+  src.start(t);
+  src.onended=()=>{src.disconnect();filter.disconnect();gain.disconnect();};
+  return ()=>{
+    const at=audio.currentTime;
+    gain.gain.cancelScheduledValues(at);
+    gain.gain.setTargetAtTime(0,at,.028);src.stop(at+.14);
+  };
+}

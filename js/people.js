@@ -1,3 +1,4 @@
+import {actorServiceProps,serviceLocked,serviceMotion} from './service-action.js';
 import {cupPose} from './drinks.js';
 import { reactionPose } from './reactions.js';
 import { fitLook } from './wardrobe.js';
@@ -94,6 +95,8 @@ export function person(parent, model, height = 1.76, look = model.userData.stude
     neck = head?.quaternion.clone(),
     hand = body.getObjectByName('RightHand');
   const mouth = new T.Vector3(), grip = new T.Vector3();
+  const wrists=[hand,body.getObjectByName('LeftHand')];
+  let serviceProps;
   function pose(t = 0, ride = false, moving = false, act = {}, now = 0) {
     const run = clamp(((act.gait || 0) - 3.25) / 3.35, 0, 1),
       stride = moving ? clamp((act.gait ?? 3) / 2.6, 0, 1) : 0;
@@ -101,6 +104,7 @@ export function person(parent, model, height = 1.76, look = model.userData.stude
       vehicle = act.vehicle,
       plugReach = act.chargeUse?.reach,
       plugWeight = plugReach?.weight || 0,
+      wash=act.washUse?.pose, washLean=wash?.body||0,
       dip = Math.max(act.crouch || 0, .93*plugWeight),
       swim = act.swimBlend || 0;
     const gesture =
@@ -111,7 +115,7 @@ export function person(parent, model, height = 1.76, look = model.userData.stude
       down = act.down > now,
       lean = b
         ? b.bend * (b.v.open ? 0.25 : 0.47)
-        : swim * 1.1 + run * 0.18 + dip * 0.18 + .24*plugWeight + (act.climb?.age ? 0.48 : 0);
+        : swim * 1.1 + run * 0.18 + dip * 0.18 + .24*plugWeight+.23*washLean + (act.climb?.age ? 0.48 : 0);
     const skater=vehicle?.kind==='skate';
     body.rotation.x = lean;
     body.rotation.y = skater ? .92*(b?.seat??1) : 0;
@@ -120,20 +124,22 @@ export function person(parent, model, height = 1.76, look = model.userData.stude
       bindY +
       0.88 * (1 - Math.cos(lean)) -
       (moving ? 0.036 * stride * Math.abs(Math.sin(t)) : -0.006 * Math.sin(now * 3)) -
-      0.16 * dip - .15*plugWeight -
+      0.16 * dip - .15*plugWeight - .045*washLean -
       0.108 * swim;
     if (vehicle) {
       if(skater) body.position.y-= (.067+(vehicle.trick?.age>0 ? .09 : 0))*(b?.seat??1);
       else body.position.y += (vehicle.kind === 'cycle' ? -0.047 : -0.128) * (b?.seat ?? 1);
     }
     const drink = !ride && !b && !act.punch && !act.air && !act.swim && !act.climb &&
-      !act.chargeUse && !act.mealPose && !act.hoopPose && !act.racketPose && !down &&
+      !act.chargeUse && !act.washUse && !act.mealPose && !act.hoopPose && !act.racketPose && !down &&
       !act.escalator && !act.flying && act.drinkPose;
     if (drink && act.seat) body.position.y=bindY-.36;
     let drinkTarget;
+    const service=act.serviceUse&&!ride&&!drink&&!down&&!serviceLocked(act) ?
+      serviceMotion(act.serviceUse,{seat:act.seat,yaw:root.rotation.y,crouch:dip}) : null;
     if (head) {
       head.quaternion.copy(neck);
-      head.rotateX(gesture * Math.sin(beat * 0.77) * 0.14);
+      head.rotateX(gesture * Math.sin(beat * 0.77) * 0.14 + (service?.head??0));
       if (drink && hand) {
         root.worldToLocal(head.getWorldPosition(mouth));
         mouth.y += .025;
@@ -308,11 +314,22 @@ export function person(parent, model, height = 1.76, look = model.userData.stude
         l.reach(l.arm, l.elbow, book ? -.075 : -.215, book ? 1.18 : 1.12 + .035 * Math.sin(beat),
           book ? .18 : .245, body.position.y - bindY);
       }
+      if(wash){
+        const i=s<0?0:1,k=wash.weights[i],h=wash.wrist[i],lerp=T.MathUtils.lerp;
+        l.reach(l.arm,l.elbow,lerp(s*.24,h[0],k),lerp(.765,h[1],k),lerp(.04,h[2],k),body.position.y-bindY);
+      }
       if(plugWeight>0&&s>0){
         const h=plugReach,k=plugWeight,mix=T.MathUtils.lerp;
         l.reach(l.arm,l.elbow,mix(.24,h.x-.075,k),mix(.74,h.y-.082,k),mix(.02,h.z+.085,k),body.position.y-bindY);
       }
       l.ankle(0, -0.43, 1);
+      const gestureTarget=s<0?service?.right:service?.left, wrist=wrists[s<0?0:1];
+      if(gestureTarget&&wrist&&service.weight>0) {
+        root.worldToLocal(wrist.getWorldPosition(grip));
+        const t=service.weight, mix=T.MathUtils.lerp;
+        l.reach(l.arm,l.elbow,mix(grip.x,gestureTarget[0],t),mix(grip.y,gestureTarget[1],t),
+          mix(grip.z,gestureTarget[2],t),body.position.y-bindY);
+      }
       if(drinkTarget&&s<0) l.reach(l.arm,l.elbow,...drinkTarget.slice(0,3),body.position.y-bindY);
     }
     if(drinkTarget&&drink.show) {
@@ -323,6 +340,8 @@ export function person(parent, model, height = 1.76, look = model.userData.stude
       cup.rotation.set(drinkTarget[3],0,0);
       cup.visible=true;
     } else if(drink?.cup?.parent===root) drink.cup.visible=false;
+    if(service?.prop) serviceProps??=actorServiceProps(root,...wrists);
+    serviceProps?.(service);
     carry?.(root);
     shade.visible = !ride && !act.swim && !act.air;
   }
@@ -360,8 +379,8 @@ export function walkers(w, models, low, vehicles = []) {
   add(26, -8, 9, 0, 1);
   for (let s of [-1, 1]) for (let i = 0; i < 17; i++) add(s * 17.75, 30 + i * 32, 0, 9);
   for (let i = 0; i < 8; i++) add(-57 - i * 12, 32, 5.4, 0);
-  for (let [x, z] of w.gates) {
-    if (x === 0 && z === 0) continue; // North booth has a dedicated uniformed guard.
+  for (let [x, z, , name] of w.gates) {
+    if (x === 0 && z === 0 || name==='南门') continue; // North has a booth; south is permanently shut.
     add(x + 5, z + 5, 0, 0);
     Object.assign(people.at(-1), { guard: true, name: '校园保安' });
   }

@@ -307,7 +307,14 @@ export function buildHall(w, b) {
     q.passageDoors=qianPassage(q,b.qianLink);
   }
   const clad=academicFacadeEnabled(q);
-  frontageWalls(w,g,q,entrance,(u,v,A,B)=>clad?academicGroundWall(w,g,q,u,v,A,B):pane(g,u,1.96,v,A,B),dorm);
+  frontageWalls(w,g,q,entrance,(u,v,A,B)=>{
+    if(n==='博园'&&v===-h){
+      // Fixed high windows and a stone sill: no false door on the north face.
+      box(g,0xcfc6b3,u,.82,v,A,1.66,B+.08);
+      glaze(g,u,2.73,v,A,2.05,B,{frame:iron,divisions:A/4.45});
+    } else if(clad) academicGroundWall(w,g,q,u,v,A,B);
+    else pane(g,u,1.96,v,A,B);
+  },dorm);
   if(teach) publicApproaches(w,g,q);
   if(b.layoutPending) sign(g,'楼名据校方 · 单栋位置和门面待核实',0,2.55,-h+1.7,5.9,.38);
   for(let s of [-1,1]) for(let i=-a;!clad&&i<=a;i+=4) {

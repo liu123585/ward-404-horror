@@ -38,6 +38,10 @@ export function guide(w, points) {
   poly(circle(flag.x,flag.z,flag.inner-0.35),'#d5d7ae');
   const zD=w.dingZ,aD=29;
   poly([[-aD,zD-aD],[aD,zD-aD],[aD,zD+aD],[-aD,zD+aD]], '#decebc');
+  if(w.garden) {
+    const {x,z,a,b}=w.garden;
+    poly([[x-a,z-b],[x+a,z-b],[x+a,z+b],[x-a,z+b]],'#d9bfbb');
+  }
   for (const chain of w.perimeter) poly(chain, '#59725a', 2.8);
   for(const path of w.market.paths) {
     poly(path,'#f2e0c9',8);
@@ -103,7 +107,12 @@ export function guide(w, points) {
     g.arc(X(place.x, place.z), Z(place.x, place.z), 3.2, 0, Math.PI * 2);
     g.fill();
   }
+  // Keep both sides of the avenue labeled before nearby lift/lab entries
+  // consume their slots. Offset only the text; the pins stay on the buildings.
+  const buildingPins=w.buildings.filter(b=>/^工科[12]号楼$/.test(b.name)).map(b=>
+    ({name:b.name,x:b.c[0],z:b.c[1],mark:true,labelRise:b.entryHall?.66:0}));
   const labels = [
+    ...buildingPins,
     ...points,
     ...w.waters.flatMap((water) => water.labels ?? []),
     ...w.stops,
@@ -147,7 +156,7 @@ export function guide(w, points) {
         p.beginPath();
         p.arc(x, y, 7, 0, 7);
         p.fill();
-        y -= fs;
+        y -= fs*(1+(zoomed?(q.labelRise??0):0));
       }
       if (!zoomed && Math.abs(x - r) < len / 2 + 20 && Math.abs(y - r) < fs + 10) y = r + fs * 1.42;
       if (!zoomed && Math.hypot(Math.abs(x - r) + len * 0.5, Math.abs(y - r) + fs * 0.51) > r - 3) continue;

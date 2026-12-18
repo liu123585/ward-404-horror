@@ -46,10 +46,10 @@ export function extraCourses(w, progress) {
       ],
     },
     {
-      id:'peony-frame',name:'牡丹园留影',prize:105,start:stop('牡丹园',g.x-5,g.z-45,2.55),
+      id:'peony-frame',name:'牡丹园留影',prize:105,start:stop(g.name,g.west.x,g.west.z,2.55),
       route:[
-        stop('沿知行路进园',g.x,g.z-38,4),
-        stop('凉亭前看牡丹',g.x,g.z-7.5,4),
+        stop('从西侧步道入园',g.x-9,g.z,3),
+        stop('沿广场中轴走到凉亭前',g.x,g.z-8,3),
         stop('靠近凉亭，按 V 保存一张校园照',g.x,g.z-4.25,5.35,undefined,()=>progress.gardenPhoto?'':'按 V 拍照后返回漫游'),
       ],
     },

@@ -1,7 +1,7 @@
 import { jingNewSuit } from './jing-dorm-new.js';
 import { planQianDormLinks } from './qian-dorm-links.js';
 import { librarySouthBounds, librarySouthCut } from './library-facade.js';
-import { parkingLevels } from './parking.js';
+import { garageSites, parkingLevels } from './parking.js';
 import { T, clamp, put, surface, box, group, bake } from './kit.js';
 import { forecourt } from './civic.js';
 import { fields } from './athletics.js';
@@ -71,7 +71,6 @@ export function terrain(w, raw) {
   add(w.flagRing.x,w.flagRing.z,49,49,0);
   add(0, w.dingZ, 43, 40, 1);
   add(544, 920, 65, 20);
-  add(-164,970,6,6); // Pavilion: align the post bases with the local ground.
   // Leave an aisle to the surveyed east roadway, outside the building pad.
   const office=w.buildings.find(b=>b.name==='致远楼');
   if(office) add(office.rect[2]+9,office.c[1],10,18,office.level);
@@ -79,16 +78,15 @@ export function terrain(w, raw) {
   add(-388, 684, 20, 5, 0);
   add(169, 520, 23, 5, 0);
   add(-171, 721, 141, 90, 1);
-  add(452, 788, 45, 13);
   add(-525, 90, 43, 69, 0);
   // Keep both oblique carriageways of the small gate junction coplanar.
   add(-513, 89, 104, 56, 0);
   for (let z = 64; z > -320; z -= 32) add(-525 + 0.403 * (z - 64), z, 33, 21, 0);
-  w.garages = [
-    [-40, 104],
-    [260, 800],
-  ];
-  for (let [x, z] of w.garages) add(x, z + 32, 23, 37);
+  // Level only the new mouth and its first stretch; the west lawn and
+  // existing road keep their natural grade over the sealed B1 roof.
+  const west=garageSites[0], eng=garageSites[1];
+  add(west.x-12,west.z,17,5.2,base(west.x,west.z));
+  add(eng.x,eng.z+32,23,37);
   w.gates = [
     [0, 0, 0, '开元北门'],
     [-525, 120, 0, '小北门'],
@@ -147,6 +145,13 @@ export function terrain(w, raw) {
   const waterLevel = (x, z) => z>840&&x<-465 ? x<-466&&z>924&&z<941?qinTailLevel(x):x>=-466&&z>924&&z<941?-1.65:1.6 : -1.65;
   w.lake = (x, z) => (wet(x, z) ? waterLevel(x, z) : null);
   const smooth = (t) => t * t * (3 - 2 * t);
+  // Blend both dry bridge mouths into their surrounding road grades. Match
+  // the exact deck datum at the seams instead of hard-cutting the old bank pad.
+  const bridgeDatum=taixue.height(taixue.start);
+  function bridgeApproach(x,z) {
+    return clamp(Math.min((25-Math.abs(x))/5, (z-taixue.start+14)/10,
+      (taixue.end+15-z)/10),0,1);
+  }
   w.land = (x, z) => {
     let h = base(x, z),
       blend = 0,
@@ -174,15 +179,16 @@ export function terrain(w, raw) {
     }
     if (Math.abs(z - 684.52) < 3 && Math.abs(x + 387.46) < 20) return 0;
     if (Math.abs(z - 520) < 3 && x >= 147 && x <= 191) return 0;
-    if (Math.abs(x) < 20 && z >= 232 && z <= 305) return 0;
-    if (blend === 1) return h;
-    if (z > 228 && z < 1050)
+    const approach=bridgeApproach(x,z);
+    if (approach===1) return bridgeDatum;
+    if (blend < 1 && z > 228 && z < 1050)
       for (let d of [2, 4, 7, 10])
         if (wet(x + d, z) || wet(x - d, z) || wet(x, z + d) || wet(x, z - d)) {
           let k = waterLevel(x, z);
-          return k + 0.12 + ((h - k - 0.12) * (d - 2)) / 9;
+          h = k + 0.12 + ((h - k - 0.12) * (d - 2)) / 9;
+          break;
         }
-    return h;
+    return approach>0 ? T.MathUtils.lerp(h,bridgeDatum,smooth(approach)) : h;
   };
   marketLayout(w);
   parkingLevels(w);
@@ -221,7 +227,7 @@ export function terrain(w, raw) {
       );
       const garage =
         w.market.flights.some(({rect:[l,f,r,d]})=>x<r&&x+128>l&&z<d&&z+128>f) ||
-        w.garages.some(([u, v]) => Math.abs(x + 64 - u) < 90 && Math.abs(z + 64 - v - 16) < 90);
+        w.parkingDecks.some(d=>{const [u,v]=d.local(x+64,z+64);return Math.abs(u)<71&&v>-67&&v<d.front+67;});
       const civic = (Math.abs(x+64-w.conference.px)<=92 && Math.abs(z+64-w.conference.pz)<=92) ||
         (Math.abs(x+64-w.conference.x)<=w.conference.radius+67 && Math.abs(z+64-w.conference.z)<=w.conference.radius+67);
       const plaza = civic || taixue.area(x+64,z+64,65);
@@ -243,7 +249,7 @@ export function terrain(w, raw) {
         for (let j = 0; j < src.length; j += 3) {
           const u = x + 64 + (a.getX(src[j]) + a.getX(src[j + 1]) + a.getX(src[j + 2])) / 3;
           const v = z + 64 + (a.getZ(src[j]) + a.getZ(src[j + 1]) + a.getZ(src[j + 2])) / 3;
-          if (!librarySouthCut(u,v) && (!civic || !w.conference.cutout(u,v)) && (!garage || (!w.entry(u, v) && !w.ramp(u, v))))
+          if (!librarySouthCut(u,v) && (!civic || !w.conference.cutout(u,v)) && (!garage || (!w.entry(u, v) && !w.garageCut(u,v))))
             indices.push(src[j], src[j + 1], src[j + 2]);
         }
         geo.setIndex(indices);

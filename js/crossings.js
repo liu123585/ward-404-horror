@@ -3,9 +3,12 @@ import { T, group, bake, box, cyl, sign, clamp, put, canvas } from './kit.js';
 // Taixue's game geometry, not survey dimensions. Separate decks and one shared
 // longitudinal profile; no slab or walkable collider across the central water.
 const start=236, end=300, center=12.3, width=13.6, inside=center-width/2;
-const rise=2.25, base=.045;
+// Measured against the previous game profile, not the real span: keep the
+// approaches and crest level, but climb five metres with a peak grade of ~24.5%.
+const rise=5.0, base=.045;
 const crown=z=>base+rise*Math.sin(Math.PI*clamp((z-start)/(end-start),0,1))**2;
-const dz=1;
+// Use the same half-metre chords for the rendered asphalt, rails and physics.
+const dz=.5;
 function height(z) {
   const k=Math.floor(z/dz)*dz;
   return T.MathUtils.lerp(crown(k),crown(k+dz),(z-k)/dz);
@@ -50,9 +53,9 @@ function taixueGeometry(w) {
       box(lane,0xddcfba,-s*(width/2-.08),mid+.068,z+dz/2,.145,.14,len+.013).rotation.x=slope;
       for(const rail of [outerRail,innerRail])for(const a of [.41,1.1])
         box(lane,0xd1c8bb,rail,mid+a,z+dz/2,.18,.14,len+.015).rotation.x=slope;
-      // The game collider follows the elevation of this railing, ending at
-      // the approaches and leaving the water underneath completely navigable.
-      w.block(x+innerRail,z+dz/2,.31,dz,Math.max(h,next)+1.39,Math.min(h,next)-.18);
+      // Keep both guardrails solid at deck level, not in the water below.
+      for(const rail of [outerRail,innerRail])
+        w.block(x+rail,z+dz/2,.31,dz,Math.max(h,next)+1.39,Math.min(h,next)-.18);
     }
     const postCount=Math.ceil((end-start)/2.67);
     for(let i=0;i<=postCount;i++){
@@ -67,7 +70,6 @@ function taixueGeometry(w) {
       if(top>ground) box(lane,0x8c857b,u,(top+ground)/2,z,1.22,top-ground,1.8);
     }
     sign(lane,'太学桥',outerRail-s*.13,height(268)+.73,268,3.15,.59,'#fff0c6','#867460',-s*Math.PI/2);
-    w.block(x+outerRail,(start+end)/2,.31,end-start);
     bake(lane);
   }
   w.chunks.push([g,0,(start+end)/2,520]);

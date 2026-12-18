@@ -1,5 +1,5 @@
 import { farmNorthStairFloor, planFarmNorthStair, renderFarmNorthStair } from './farm-entry-stairs.js';
-import { T, box, group, sign, rod, bake, tile, clamp, canvas, put, glaze } from './kit.js';
+import { T, cyl, box, group, sign, rod, bake, tile, clamp, canvas, put, glaze } from './kit.js';
 import { slab, upperLevels } from './lifts.js';
 import { frontageWalls } from './portals.js';
 import { station } from './venues.js';
@@ -427,14 +427,21 @@ function toilet(w,g,q,i,u,v,face,sex,wing='') {
     box(room,0x77949d,u,.5,1.79,.54,.057,.44);
     wall(u-.72,1.53,.068,1.54,1.92,0x557479);
   }
-  wall(-1.94,-.46,1.08,.55,1.04,0xc0cbcb);
-  box(room,0xe9eeea,-1.94,1.03,-.46,1.03,.085,.55);
+  wall(-1.94,-.46,1.08,.55,.979,0xc0cbcb);
+  for(const u of [-2.286,-1.458])box(room,0xe9eeea,u,1.028,-.46,.136,.092,.55);
+  for(const v of [-.683,-.236])box(room,0xe9eeea,-1.872,1.028,v,.695,.092,.105);
+  box(room,0xb5d0d0,-1.872,1.007,-.46,.705,.035,.35);
+  cyl(room,steel,-1.861,1.028,-.48,.05,.009,10);
   box(room,0x7f9fab,-2.43,1.62,-.47,.055,.87,.86);
-  box(room,steel,-2.28,1.09,-.41,.19,.12,.038);
-  const [outX,outZ]=pos(0,-D-1.12), [inX,inZ]=pos(0,-.82), [fx,fz]=pos(0,.67), [wx,wz]=pos(-1.46,-1.05);
+  box(room,steel,-2.28,1.108,-.41,.19,.16,.038);
+  rod(room,steel,[-2.28,1.287,-.41],[-1.64,1.287,-.41],.031);
+  rod(room,steel,[-1.64,1.287,-.41],[-1.64,1.226,-.41],.033);
+  const [outX,outZ]=pos(0,-D-1.12), [inX,inZ]=pos(0,-.82), [fx,fz]=pos(0,.67), [wx,wz]=pos(-.96,-.67);
   const meta={site:q.n,floor:i+1,radius:1.1};
   station(w,fx,y,fz,sex+'卫生间 · 冲水','flush',meta);
-  station(w,wx,y,wz,sex+'卫生间 · 洗手台','wash',meta);
+  const [standX,standZ]=pos(-1.045,-.41), [tapX,tapZ]=pos(-1.64,-.41);
+  station(w,wx,y,wz,sex+'卫生间 · 洗手台','wash',{...meta,wash:
+    {standX,standZ,x:tapX,z:tapZ,spoutH:1.226,basinH:1.025,yaw:yaw-Math.PI/2}});
   const name=q.n+' '+(i+1)+'F · '+wing+sex+'卫生间';
   w.routes.push({name,x:outX,y,z:outZ,yaw});
   (w.academicToilets??=[]).push({name,site:q.n,sex,face,wing,floor:i+1,x,z,y,outX,outZ,inX,inZ,wx,wz,fx,fz,yaw});
@@ -444,8 +451,8 @@ function toiletPlan(q){
   const n=publicNumber(q);
   const U=-q.a+4.55, V=Math.min(q.b-2.7,5.8);
   let layout=[[U,V,'E','男'],[U,-V,'E','女']];
-  if(n===1) layout=[[U,4.6,'E','男'],[U,-2.7,'E','女']];
-  if(n===2) layout=[[U+2.6,V,'E','男'],[U+2.6,-V,'E','女']];
+  // Match 1's western pair and inward doors to 2 relative to each footprint.
+  if(n===1||n===2) layout=[[U+2.6,V,'E','男'],[U+2.6,-V,'E','女']];
   if(n===4) layout=[[q.a-6.0,V,'W','男'],[q.a-6.0,-V,'W','女']];
   if(n===5) {
     layout=[

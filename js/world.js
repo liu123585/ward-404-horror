@@ -5,6 +5,7 @@ import { clinicWing } from './campus-detail.js';
 import { streets, exterior, wayfinding } from './streets.js';
 import { crossings, waterEdges } from './crossings.js';
 import { perimeter } from './perimeter.js';
+import { restBenches } from './rest-benches.js';
 import { shaftBlocked } from './lifts.js';
 import { terrain } from './terrain.js';
 import { courts } from './courts.js';
@@ -26,6 +27,7 @@ export function project([x, z]) {
   z += 324.07;
   return [scale * (co * x - si * z), scale * (si * x + co * z)];
 }
+const rectangle = ([l,f,r,d]) => [[l,f],[r,f],[r,d],[l,d]];
 const bounds = (pts) => [
   Math.min(...pts.map((p) => p[0])),
   Math.min(...pts.map((p) => p[1])),
@@ -108,7 +110,7 @@ function shell(g, b) {
   put(g, geo, walls[/[嘉乾菁]园/.test(b.name) ? 2 : b.style === 'brick' ? 1 : 0], 0, 0, 0);
   const roof = new T.ShapeGeometry(new T.Shape(pts.map(([x, z]) => new T.Vector2(x, -z))));
   roof.rotateX(-Math.PI / 2);
-  put(g, roof, 0x969997, 0, h, 0);
+  put(g, roof, b.roofColor??0x969997, 0, h, 0);
 }
 export class Campus {
   constructor(scene, d, pois) {
@@ -184,6 +186,26 @@ export class Campus {
     this.buildings = this.buildings.flatMap(b=>b.name==='农、林、动科学院' ? splitFarmGroup(b) : [b]);
     splitFarmRoad(this.roads,this.segments,this.buildings);
     this.buildings.push(...jingNewFootprints());
+    // School campus plan, attachment 5: 工科② is east across the avenue from ①,
+    // and north of ④. Two west-facing recesses separate its three wings.
+    // The missing contour is registered against roads 234/69/236 (scene units).
+    const l=522, r=598, n=619, s=700, spine=581, middle=546;
+    const entryHall=[l,n,r,642];
+    this.buildings.push({
+      name:'工科2号楼', c:[(l+r)/2,(n+642)/2], style:'stone', h:22.4, floors:6,
+      floorSource:'campusGuide', heightStatus:'estimate', layoutPending:true, estimated:true,
+      entryHall,
+      pts:[[l,n],[r,n],[r,s],[l,s],[l,680],[spine,680],[spine,667],
+        [middle,667],[middle,654],[spine,654],[spine,642],[l,642]],
+      closedWings:[[spine,642,r,680],[middle,654,spine,667],[l,680,r,s]],
+    });
+    // The small detached mass south of 工科6 is separately outlined on the
+    // plan. Its name, height and use are unverified; it is not 工科2.
+    const detached=[412,778,454,797];
+    this.buildings.push({
+      name:'', c:[433,787.5], pts:rectangle(detached), style:'stone', h:10.9,
+      heightStatus:'estimate', estimated:true, exteriorOnly:true,
+    });
     this.linkGap = linkGap;
     this.routes = [];
     this.props = [];
@@ -257,6 +279,7 @@ export class Campus {
           if (!this.cells.has(k)) this.cells.set(k, []);
           this.cells.get(k).push(b);
         }
+    restBenches(this);
   }
   block(x, z, w, d, top, bottom) {
     this.blocks.push([x - w / 2, z - d / 2, x + w / 2, z + d / 2, null, top, bottom]);
@@ -283,8 +306,9 @@ export class Campus {
   solid(x, z, r = 0.38, ignoreWater = false, y = -100) {
     const parking = this.parkingAt?.(x,z,y);
     if (parking) return this.parkingBlocked(parking,x,z,r);
-    if(this.boyuan && !this.visitPass && Math.abs(x-this.boyuan.x)<3.2+r &&
-        Math.abs(z-this.boyuan.z+this.boyuan.b)<.27+r) return true;
+    const boDoor=this.boyuan?.frontDoor;
+    if(boDoor && !this.visitPass && Math.abs(x-boDoor.x)<boDoor.half+.22+r &&
+        Math.abs(z-boDoor.z)<.27+r && y<this.boyuan.y+3.52) return true;
     if (shaftBlocked(this,x,z,r,y)) return true;
     if (this.classDoorBlocked?.(x,z,y,r)) return true;
     if (this.below?.({ x, z, y })) return this.marketBlocked(x,z,r);
@@ -360,6 +384,18 @@ export class Campus {
         farmShell(this,g,b);
         continue;
       }
+      if(b.entryHall) {
+        // Only the north bar contains the existing game labs and lifts.
+        // Do not flatten the rest of the E-plan into a playable rectangle.
+        for(const rect of b.closedWings) {
+          const pts=rectangle(rect);
+          shell(g,{...b,pts,roofColor:0xe1dbc9});
+          const [l,f,r,d]=rect;
+          this.block((l+r)/2,(f+d)/2,r-l,d-f,b.level+b.h,b.level-.65);
+        }
+        buildHall(this,{...b,rect:b.entryHall});
+        continue;
+      }
       if (b.name && !b.exteriorOnly && !/医院|茶水|热水房|浴池/.test(b.name)) buildHall(this, b);
       else {
         shell(g, b);
@@ -384,7 +420,6 @@ export class Campus {
       [-261, 720, '公教4号楼', 5, 43, -18], // west of courtyard
       [-90, 724, '公教3号楼', 5], // east of courtyard
       [-177, 793, '公教5号楼', 6, 53], // south, linked to both wings
-      [452, 788, '工科区（楼号待核实）'], // south of 6; the guide places 2 to its east
     ];
     sites.forEach(([x, z, name, floors, a = 43, classroomOffset = 18]) => {
       const pts = [

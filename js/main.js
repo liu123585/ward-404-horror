@@ -81,7 +81,7 @@ const actWheel = stuntWheel(hud,{
   rotated:()=>turned,
   begin(){
     if(mode!=='play')return false;
-    if(!safeStuntState(P,time)){notify('请先站稳，再打开动作轮盘');return false;}
+    if(P.washUse||!safeStuntState(P,time)){notify('请先站稳，再打开动作轮盘');return false;}
     stunts.stop();resetInputs();return true;
   },
   choose(def){
@@ -89,6 +89,7 @@ const actWheel = stuntWheel(hud,{
       notify('这里空间不够，请到平坦空地再试');return;
     }
     P.vx=P.vz=P.windup=0;
+    P.serviceUse=null;
     stunts.start(def);
     notify(def.title+(def.sub?' · '+def.sub:''),Math.min(2,def.seconds));
   },
@@ -99,7 +100,6 @@ const spots = [
   { name: '太学桥', x: -12, z: 246, yaw: 0 },
 
   { name: '公教楼群', x: -117, z: 602, yaw: 0.22 },
-  { name: '博园', x: 88, z: 800, yaw: 0 },
   { name: '工科楼群', x: 367, z: 613, yaw: 0 },
   { name: '嘉园餐厅', x: -668, z: 444, yaw: 0 },
   { name: '菁园餐厅', x: -680, z: 717, yaw: 0 },
@@ -109,7 +109,7 @@ const spots = [
 ];
 const marks = [
   ['龙门石窟', -6, -20],
-  ['洛阳牡丹', -59, 31],
+  ['洛阳牡丹', 0, 0], // positioned at the shared garden after campus assembly
   ['隋唐应天门', -9, 259],
   ['洛阳牛肉汤', -359, 1281],
 ].map(([name, x, z]) => ({ name, x, z, mark: true }));
@@ -239,6 +239,7 @@ function saveBalance(delta=0){
 function pause() {
   if (mode !== 'play') return;
   traffic.cancelChargeUse();
+  facilities?.wash?.cancel();
   openPanel('pause','开元风云');
   wardrobe.menu($('options'), (actor) => {
     self = actor;
@@ -269,6 +270,8 @@ function pause() {
   if (tasks.active) link('退出当前任务', () => { tasks.cancel(); play(); });
 }
 function jump(s) {
+  facilities?.wash?.cancel();
+  P.serviceUse=null;
   actWheel.close(false);
   stunts.stop();
   facilities?.stand();
@@ -419,7 +422,7 @@ function mount() {
   latest = 0;
 }
 function interact() {
-  if(P.board||P.chargeUse||P.braking||P.escalator) return;
+  if(P.board||P.chargeUse||P.washUse||P.braking||P.escalator) return;
   if(P.seat) return facilities.nearby().enter();
   const vehicleAction=traffic.extra?.();
   if(vehicleAction) return vehicleAction.enter();
@@ -429,6 +432,7 @@ function interact() {
     const i=L.index(P.y);
     if (!L.inside(P)) {
       L.request(i);
+      facilities.gesture('button',L);
       return notify(L.levels[i]===L.y ? '门已开，请走进轿厢再选层' : '已呼叫电梯 · '+(i+1)+' F');
     }
     if (L.open<.9) return;
@@ -442,6 +446,7 @@ function interact() {
           view=P.yaw=Math.PI;
           pitch=-.08;
           L.request(j);
+          facilities.gesture('button',L);
         }
         play();
       });
@@ -474,6 +479,7 @@ function interact() {
       return;
     }
     staff.talk(near.actor, time);
+    facilities.gesture('greet',near);
     if (near.role === 'president') owner.photoUntil = time + 8;
     latest = 0;
     return;
@@ -481,6 +487,7 @@ function interact() {
   if (near.dialog) {
     if (!near.actor.owner) return;
     game.talk(near.actor, time);
+    facilities.gesture('greet',near);
     return;
   }
   if (near.enter) {
@@ -492,6 +499,7 @@ function interact() {
     if (cash < near.price) return notify('余额不足');
     sound.bell();
     saveBalance(-near.price);
+    facilities.gesture(near.price?'swipe':'receive',near);
     notify(near.price ? '已购买' + near.shop + '　−¥' + near.price : '快递已取出，记得带回宿舍！');
   } else {
     sound.bell();
@@ -653,7 +661,7 @@ function action(k) {
   }
   if (mode !== 'play') return;
   if(stunts.active&&['Space','KeyK','Punch','KeyF','KeyE','KeyG','Enter','NumpadEnter'].includes(k))stunts.stop();
-  if(P.chargeUse && !['KeyV','KeyN'].includes(k)) return;
+  if((P.chargeUse||P.washUse) && !['KeyV','KeyN'].includes(k)) return;
   if(k==='KeyN')return nextLight();
   if(k==='KeyJ')return progress.show();
   if(P.escalator) return;
@@ -768,7 +776,7 @@ canvas.onpointerdown = (e) => {
   if(actWheel.visible){e.preventDefault();return;}
   if (mode !== 'play') return;
   if (!mobile) {
-    if ((e.button === 0 || e.button === 2) && document.pointerLockElement === canvas && !flight.landing && !P.seat && !P.escalator && !P.chargeUse)
+    if ((e.button === 0 || e.button === 2) && document.pointerLockElement === canvas && !flight.landing && !P.seat && !P.escalator && !P.chargeUse && !P.washUse)
       game.punch(time, e.button === 2);
     lock();
     return;
@@ -797,6 +805,24 @@ function finiteView() {
   good.pitch = pitch;
 }
 function move(dt, draw = true) {
+  if(P.washUse){
+    facilities.wash.tick(dt,time);
+    if(!orbit){
+      const side=P.yaw-.69-view;
+      view+=Math.atan2(Math.sin(side),Math.cos(side))*(1-Math.exp(-dt*6.2));
+      pitch=T.MathUtils.damp(pitch,-.235,7,dt);
+    }
+    step+=P.gait*dt*4.35;
+    if(draw){
+      self.root.visible=true;
+      self.root.position.set(P.x,P.y+.057,P.z);
+      self.root.rotation.set(0,P.yaw,0,'YXZ');
+      self.pose(step,false,P.gait>.01,P,time);
+      follow(P.y,0,null);
+      sound.travel(false,false,0,0);
+    }
+    return;
+  }
   if (!Number.isFinite(P.yaw + P.x + P.z + P.y + view + pitch)) finiteView();
   if(stunts.active&&(!safeStuntState(P,time)||keys.has('KeyW')||keys.has('KeyA')||
      keys.has('KeyS')||keys.has('KeyD')||Math.hypot(joyX,joyY)>.12))stunts.stop();
@@ -955,12 +981,7 @@ function move(dt, draw = true) {
 }
 function follow(ground, blend, v) {
   finiteView();
-  if(P.seat?.kind==='grandstand') {
-    self.root.visible=false;
-    camera.position.set(P.x+.14*Math.sin(view),ground+1.30,P.z+.14*Math.cos(view));
-    camera.rotation.set(pitch,Math.PI+view,0,'YXZ');
-    return;
-  }
+  const seatedView=!!P.seat&&P.seat.kind!=='monitor';
   if(traffic?.passengerView?.(camera,view,pitch,self)) return;
   if (P.flying) return flight.follow(view,pitch);
   if (!Number.isFinite(ground)) ground = P.y;
@@ -969,6 +990,10 @@ function follow(ground, blend, v) {
     ? 1.15
     : T.MathUtils.lerp(3.92, v?.narrow ? 5.05 : v?.kind === 'truck' ? 9 : 7.4, blend);
   const inGarage = world.ramp(P.x, P.z, P.y) < -3.7;
+  // Seated camera stays third-person. Test behind the player at lens height,
+  // not avatar feet, so chair backs and desks cannot force a close-up.
+  const eye=seatedView?1.19:1.34;
+  const cameraProbeY=distance=>seatedView?ground+Math.max(1.12,eye-distance*Math.sin(pitch)):P.y;
   let back = 0.42;
   while (
     back < lenCam &&
@@ -977,14 +1002,14 @@ function follow(ground, blend, v) {
     (!world.below(P) ||
       world.entry(P.x - Math.sin(view) * back, P.z - Math.cos(view) * back) ||
       world.arcade(P.x - Math.sin(view) * back, P.z - Math.cos(view) * back, 0.12)) &&
-    !world.solid(P.x - Math.sin(view) * back, P.z - Math.cos(view) * back, 0.12, true, P.y)
+    !world.solid(P.x - Math.sin(view) * back, P.z - Math.cos(view) * back, 0.12, true, cameraProbeY(back))
   )
     back += 0.18;
   camera.position.set(
     P.x - Math.sin(view) * back,
     Math.max(
       0.45,
-      T.MathUtils.lerp(1.34, v?.narrow ? 1.34 : v?.kind === 'truck' ? 2.8 : 1.92, blend) -
+      T.MathUtils.lerp(eye, v?.narrow ? 1.34 : v?.kind === 'truck' ? 2.8 : 1.92, blend) -
         back * Math.sin(pitch),
     ) + ground,
     P.z - Math.cos(view) * back,
@@ -1127,7 +1152,7 @@ function frame(now) {
     sun(camera.position, night);
     let castNow = crowd(mode === 'home' ? { x: 0, z: -30 } : P, time, dt);
     if (mode === 'play') castNow = castNow.concat(staff.update(dt, time));
-    traffic.update(dt, time, castNow, game.contact);
+    traffic.update(dt, time, castNow, game.contact, camera, mode === 'play');
     const shake = game.tick(castNow, dt, time, traffic);
     if (!P.flying && Number.isFinite(shake)) camera.position.y += shake;
     if (P.swim && mode === 'play') camera.position.y = Math.max(camera.position.y, P.y + 1.04);
@@ -1192,6 +1217,8 @@ async function init() {
   world.noteDoor=(x,y,z,opening)=>sound.doorSound(Math.hypot(P.x-x,P.z-z,2*(P.y-y)),opening);
   world.message = notify;
   await world.assemble(data, dem, stage);
+  const peonyRelic=marks.find(m=>m.name==='洛阳牡丹');
+  Object.assign(peonyRelic,{x:world.garden.x+6.4,z:world.garden.z});
   await stage(85, '正在就位多车种车队与 NPC…');
   traffic = fleet(world, P, models, notify);
   flight = inspection(world, traffic, P, camera, notify);
@@ -1205,11 +1232,9 @@ async function init() {
     { name: '小北门', x: -526.2, z: 132, yaw: Math.PI },
     { name: '龙翔街 · 龙翔商业街', x: -524, z: 70, yaw: Math.PI + 0.383 },
     { name: '西门', x: -1001, z: 935, yaw: 1.57 },
-    { name: '南门', x: -140, z: 1516, yaw: Math.PI },
+    { name: '南门（封闭，不通行）', x: -140, z: 1484, yaw: 0 },
     { name: '亲水木桥', x: 148, z: 520, yaw: 1.57 },
     { name: '图书馆电梯', x: -161, z: 71 },
-    { name: '图书馆车库', x: -40, z: 96 },
-    { name: '工科车库', x: 260, z: 792 },
     { name: '河南科技大学第一附属医院（开元院区）', x: 630, z: 1027 },
     ...world.routes.filter((q) => !spots.some((s) => s.name === q.name)),
   );
@@ -1218,7 +1243,7 @@ async function init() {
     play, notify, jump, openPanel, option, view: () => view, balance: () => cash,
     visitInvite:()=>tasks?.active===4,
     note:(k,v)=>progress?.note(k,v),
-    face(yaw) {view=yaw; pitch=-.16;},
+    face(yaw, keepView=false) {if(!keepView){view=yaw; pitch=-.16;}},
     pay(cost) {
       if (cost > cash) { notify('余额不足'); return false; }
       saveBalance(-cost);

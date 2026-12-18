@@ -156,7 +156,7 @@ export function libraryFeatures(w,lift) {
 }
 
 export function upperLearning(w,q) {
-  const lab=q.n==='工科区（楼号待核实）', court=q.n==='文科二号楼';
+  const lab=q.n==='工科2号楼', court=q.n==='文科二号楼';
   if(!lab&&!court) return;
   const y=q.lifts[0].levels[lab?5:2];
   if(!Number.isFinite(y)) return;
@@ -170,14 +170,14 @@ export function upperLearning(w,q) {
     {site:q.n,radius:1.62,...data});
   if(lab) {
     for(const [i,code] of ['604','623'].entries()){
-      const u=i*20-10, v=0, label=code+' · 物联网／移动互联网实验室';
+      const u=i*20-10, v=0, label=code+' · 物联网／移动互联网实验室'+(i?'二':'一');
       for(const side of [-1,1]){
         wall(u+side*7,v+.3,.18,11.4);
         wall(u+side*4.33,v-5.4,5.42,.17);
       }
       wall(u,v+6,14,.18);
       signLabel(u,v-5.52,label);
-      sign(g,'工科2实验室 · 该游戏入口布局待核实',u,1.83,v-5.53,8.85,.35);
+      sign(g,'工科2号楼 · 房号据校方，室内布局为游戏示意',u,1.83,v-5.53,8.85,.35);
       for(const side of [-1,1]){
         box(g,iron,u+side*3.3,1.3,v+2.65,3.2,2.6,.62);
         for(let row=0;row<3;row++) for(let j=0;j<5;j++)
@@ -194,7 +194,7 @@ export function upperLearning(w,q) {
       g.remove(light);
       const green=box(w.scene,0x58e493,q.x+u,y+1.67,q.z+v+3.56,.15,.14,.08);
       w.anim.push(()=>green.visible=hardware.lit && Math.abs(w.eye-y)<3.15);
-      w.routes.push({name:'工科2实验室示意 · '+code,x:p.x,y,z:q.z-6.65,yaw:0});
+      w.routes.push({name:'工科2号楼 · '+code+' 实验室（布局示意）',x:p.x,y,z:q.z-6.65,yaw:0});
     }
   } else {
     const width=28, mid=0;

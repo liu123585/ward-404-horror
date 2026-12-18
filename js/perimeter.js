@@ -17,22 +17,19 @@ export const hospitalQianFence = [
   [609.8,1031.4],[620,1027.2],[699,1019.2],[714,1024],
   [716,1045.4],[706.5,1055.6],[694.9,1063.23],
 ];
-function separateHospital(w) {
-  const unit=3.25, iron=0x3d4846, post=0x313c3c, steel=0x435554;
-  const frame=new T.Group();
-  box(frame,0xada89d,0,.025,0,unit+.03,.43,.32);
-  box(frame,0xcfcdc2,0,.223,0,unit+.035,.115,.39);
-  for(const h of [.51,1.65])box(frame,steel,0,h,0,unit+.03,.071,.072);
-  for(let i=0;i<17;i++){
-    const u=((i+.5)/17-.5)*unit;
-    box(frame,iron,u,1.06,0,.038,1.54,.039);
-    box(frame,iron,u,1.84,0,.055,.111,.047);
-  }
-  box(frame,post,-unit/2,.934,0,.12,1.88,.12);
-  box(frame,steel,-unit/2,1.93,0,.153,.075,.153);
-  const shape=bake(frame).children[0];
-  for(let i=1;i<hospitalQianFence.length;i++){
-    const [x,z]=hospitalQianFence[i-1],[a,b]=hospitalQianFence[i];
+// The hospital-side edge of the campus connector from Jingyuan to Qianyuan.
+// Join the existing Qianyuan/hospital rail in the east, then follow the verge
+// past the adjacent non-campus parcel on the main stadium side. The southern
+// return stops short of Guanlin Road. No new gate or property name is inferred.
+export const jingQianOuterFence = [
+  [303,1066.5],[290,1066.5],[178,1065.25],[69,1064.15],[57.1,1064.15],
+  [57.1,1105.3],[60.8,1118.8],[59.8,1145.5],[68.5,1163.2],[71.2,1178],
+  [70.9,1214],[69.7,1266],[69.1,1332],[70.8,1372],[71,1406.4],
+  [70.4,1418],[75,1419.3],
+];
+function buildIronBoundary(w,points,name,shape,unit) {
+  for(let i=1;i<points.length;i++){
+    const [x,z]=points[i-1],[a,b]=points[i];
     const length=Math.hypot(a-x,b-z), count=Math.ceil(length/unit), span=length/count;
     const yaw=Math.atan2(z-b,a-x), dx=(a-x)/count, dz=(b-z)/count;
     for(let start=0;start<count;start+=16){
@@ -49,7 +46,7 @@ function separateHospital(w) {
         w.oriented(u+dx/2,v+dz/2,yaw,span+.065,.392,
           Math.max(y,next)+1.974,Math.min(y,next)-.20);
       }
-      fence.name='乾园与一附院分界 · 铁栅栏';
+      fence.name=name;
       fence.castShadow=false;
       fence.receiveShadow=true;
       w.scene.add(fence);w.chunks.push([fence,x+dx*mid,z+dz*mid,345]);
@@ -57,10 +54,28 @@ function separateHospital(w) {
   }
 }
 
+function separateHospital(w) {
+  const unit=3.25, iron=0x3d4846, post=0x313c3c, steel=0x435554;
+  const frame=new T.Group();
+  box(frame,0xada89d,0,.025,0,unit+.03,.43,.32);
+  box(frame,0xcfcdc2,0,.223,0,unit+.035,.115,.39);
+  for(const h of [.51,1.65])box(frame,steel,0,h,0,unit+.03,.071,.072);
+  for(let i=0;i<17;i++){
+    const u=((i+.5)/17-.5)*unit;
+    box(frame,iron,u,1.06,0,.038,1.54,.039);
+    box(frame,iron,u,1.84,0,.055,.111,.047);
+  }
+  box(frame,post,-unit/2,.934,0,.12,1.88,.12);
+  box(frame,steel,-unit/2,1.93,0,.153,.075,.153);
+  const shape=bake(frame).children[0];
+  buildIronBoundary(w,hospitalQianFence,'乾园与一附院分界 · 铁栅栏',shape,unit);
+  buildIronBoundary(w,jingQianOuterFence,'菁园往乾园校内道路 · 校界铁栅栏',shape,unit);
+}
+
 // Keep all solids and the visual rails on the same polyline. A shared unit bay
 // is sheared to follow grade between two adjacent sampled foundations.
 export function perimeter(w) {
-  w.perimeter = [...chains,hospitalQianFence];
+  w.perimeter = [...chains,hospitalQianFence,jingQianOuterFence];
   separateHospital(w);
   const proto = new T.Group(), cap = 0xddd5bf, iron = 0x34494e;
   box(proto,0xb2a38b,0,.09,0,4.04,1.02,.37);
@@ -100,7 +115,7 @@ export function perimeter(w) {
   // sidewalk and street-entry overlays. All stripes are part of the texture.
   const aprons=[];
   for (const [x,z,angle,name] of w.gates) {
-    const small=x===-525, north=x===0;
+    const closed=name==='南门', small=x===-525, north=x===0;
     const width=small ? 72 : north ? 40 : 46;
     const front=small ? -55 : north ? -23 : -24, rear=north ? 16 : 24;
     const depth=rear-front, middle=(front+rear)/2;
@@ -114,7 +129,8 @@ export function perimeter(w) {
       fill('#bab5a9',-width/2,front,width,depth);
       for(let i=-width/2;i<width/2;i+=2) fill('#9b998f',i,front,.03,depth);
       for(let i=front;i<rear;i+=2) fill('#9b998f',-width/2,i,width,.03);
-      fill('#59616b',-10,front,20,depth);
+      fill(closed?'#716e66':'#59616b',-10,front,20,depth);
+      if(closed) return; // No painted lanes leading through a closed leaf.
       if(small) {
         // Carry the oblique street across one texture, not several intersecting planes.
         ctx.save();
@@ -152,5 +168,6 @@ export function perimeter(w) {
     pad.name=name+' · 整幅铺装';
     w.chunks.push([pad,x,z,350]);
   }
+  if(w.southClosedGate)w.perimeter.push(w.southClosedGate.boundary);
   w.inApproach=(x,z)=>aprons.some(inside=>inside(x,z));
 }
