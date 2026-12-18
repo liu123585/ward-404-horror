@@ -1,7 +1,6 @@
 import { T, group, box, cyl, sign, bake, tile, rod, clamp } from './kit.js';
 import { bell } from './sound.js';
 import { station } from './venues.js';
-import { qianSouthOffset } from './portals.js';
 const cream = 0xfff5d9,
   iron = 0x273c49,
   wood = 0xad7443;
@@ -294,28 +293,27 @@ const eastBays = [
   {name:'菜鸟驿站',label:'东间',x:589.85,w:6.48,side:1,kind:'parcelpoint',color:'#235982'},
 ];
 
-// Gameplay plan from 补充29, not a measured underground survey. World X goes
-// east and Z goes south. Land, stairs, collision and atlas share this plan.
+// Game layout from the marked screenshot: across the road due south of the
+// canteen. X goes east, Z goes south; the exact metre offsets are estimates.
 export function marketLayout(w) {
   const canteen=w.buildings.find(b=>b.name==='乾园餐厅');
-  const dx=qianSouthOffset((canteen.rect[2]-canteen.rect[0])/2);
-  // Authored coordinates are relative to the former centre door. Move the
-  // whole B1 plan with the southwestern door; leave raw survey POIs intact.
-  const X=x=>x+dx, shifted=([x,z])=>[X(x),z];
-  const y=w.marketY=w.land(X(518),925);
+  const eastWall=canteen.rect[2];
+  const dx=Math.round(eastWall)-610, X=x=>x+dx, shifted=([x,z])=>[X(x),z];
+  const tea={cx:eastWall-12.04,z:911.25};
+  const y=w.marketY=w.land(tea.cx,925);
   const floor=y-4.32;
   const rooms=[
-    [513,918,594,932], // east-west shopping aisle
-    [505.4,921.65,515.1,926], // widened southwest landing and turn
-    [593,922,602,926], // southeast turn
-    [572,911,578,919], // north spur turns left before the uphill flight
-    [550,912,558,918], // recessed eyewear shop, layout not surveyed
+    [513,918,594,932], // east-west arcade beneath the lawn
+    [585,918,614.7,924], // east end feeds two separate stairways
+    [572,912,578,919], // north spur turns west for the original stair
+    [550,912,558,918], // recessed eyewear shop
     ...eastBays.map(({x,w,side})=>[x-w/2,side<0?913.15:932,x+w/2,side<0?918:936.85]),
   ].map(([l,f,r,d])=>[X(l),f,X(r),d]);
   const flights=[
-    {id:'南门',half:4.6,bottom:[510,926],top:[510,931],mouth:[510,931],outside:[510,933.6],yaw:Math.PI},
-    {id:'东侧门',bottom:[599,926],top:[599,932],mouth:[599,932],outside:[599,934.6],yaw:Math.PI},
-    {id:'北门',bottom:[572,914],top:[560,914],mouth:[557.5,911],outside:[557.5,908.4],yaw:0},
+    // South: right behind the tea shop. East: inside the circled lawn corner.
+    {id:'南门',half:4.5,bottom:[598,924],top:[598,931],mouth:[598,931],outside:[598,933.65],yaw:Math.PI},
+    {id:'东侧门',half:3.5,bottom:[610.5,924],top:[610.5,932],mouth:[610.5,932],outside:[610.5,934.3],yaw:Math.PI},
+    {id:'北门',bottom:[572,915],top:[560,915],mouth:[557.5,912],outside:[557.5,909.65],yaw:0},
   ];
   for(const d of flights) {
     for(const key of ['bottom','top','mouth','outside']) d[key]=shifted(d[key]);
@@ -331,10 +329,11 @@ export function marketLayout(w) {
   const inside=([l,f,r,d],x,z)=>x>=l&&x<=r&&z>=f&&z<=d;
   const occupied=(x,z)=>all.some(r=>inside(r,x,z));
   const stair=(x,z)=>flights.find(d=>inside(d.rect,x,z));
-  w.market={y,floor,rooms,flights,all,blocks,inside,occupied,stair,dx,X,parcels:[],eastShops:[],sourcePin:new Map(),
+  w.market={y,floor,rooms,flights,all,blocks,inside,occupied,stair,dx,X,tea,parcels:[],eastShops:[],sourcePin:new Map(),
     paths:[
-      [[510,931],[510,925],[599,925],[599,932]],
-      [[575,925],[575,914],[557.5,914],[557.5,911]],
+      [[514,922],[610.5,922],[610.5,932]],
+      [[598,931],[598,922]],
+      [[575,922],[575,915],[557.5,915],[557.5,912]],
     ].map(path=>path.map(shifted))};
   w.entry=(x,z)=>!!stair(x,z);
   w.arcade=(x,z,r=0)=>occupied(x,z)&&(!r||(
@@ -432,10 +431,9 @@ function eastBay(w,g,d,poi) {
 function teaFront(w) {
   const p=w.tea;
   if(!p) return;
-  const canteen=w.zones.find(q=>q.n==='乾园餐厅'), south=canteen.entries.find(d=>d.name==='南门');
-  // Player confirms the long E–W storefront facing the restaurant south door.
-  // Keep clear of the B1 north landing behind its rail and of the surface road.
-  const cx=south.x,z=918.72,y=w.land(cx,z),doorU=-2.1,x=cx+doorU;
+  // The east-west frontage still faces north, with a clear footpath between
+  // the frontage and the road. The southern stair is directly behind it.
+  const {cx,z}=w.market.tea,y=w.land(cx,z),doorU=-2.1,x=cx+doorU;
   const shop=group(w.scene,cx,y,z),a=8.8,b=6.35;
   const col=0x35685d;
   const wall=(u,v,A,B,H=3.45)=>{
@@ -530,9 +528,12 @@ function passage(w) {
     box(g,0x525e59,x,base+.16,z,a+.02,.32,b+.02);
   }
   const rails=(x,z,a,b)=>{
-    box(g,0xaca99b,x,.35,z,a,.92,b);
-    box(g,rail,x,.88,z,a+.09,.17,b+.09);
-    w.block(x,z,a,b,y+1,y-.35);
+    const height=1.31;
+    box(g,0xaca99b,x,.565,z,a,1.23,b);
+    box(g,rail,x,height-.065,z,a+.08,.13,b+.08);
+    // Match the cap outline and keep the barrier present through a normal
+    // jump. A low wall used to admit the avatar into its own side on descent.
+    w.block(x,z,a+.08,b+.08,y+height+.04,y-.35);
   };
   for(const d of flights) {
     const {id,bottom,top,dx,dz,run,rect,mouth,outside,yaw,half}=d;
@@ -558,8 +559,8 @@ function passage(w) {
       rails((l+r)/2,f,r-l,.175);rails((l+r)/2,b,r-l,.175);
       rails(x,z,.175,half*2);
       // The top is a small fenced landing: climb west, then turn right north.
-      box(g,ground,X(557.5),-.057,914,5,.13,6);
-      rails(X(555),914,.175,6);rails(X(557.5),917,5,.175);
+      box(g,ground,mouth[0],-.057,tz,5,.13,6);
+      rails(mouth[0]-2.5,tz,.175,6);rails(mouth[0],tz+3,5,.175);
     } else {
       rails(l,(f+b)/2,.175,b-f);rails(r,(f+b)/2,.175,b-f);
       rails(x,z,half*2,.175);
@@ -577,8 +578,8 @@ function passage(w) {
     w.routes.push({name:'乾园地下商业街 · '+id,x:outside[0],y,z:outside[1],yaw});
     if(id==='南门') w.routes.push({name:'乾园地下商业街',x:outside[0],y,z:outside[1],yaw});
   }
-  // Keep the original underground POIs and services. The pin is unchanged;
-  // simulated storefront positions leave a gap for the central north spur.
+  // Move playable shopfronts, service positions and map destinations
+  // together. The raw survey point records stay unmodified.
   const list=w.pois.filter(p=>p.zone==='underground');
   const eye=list.find(p=>p.name==='淘宝眼镜城');
   if(eye) eyewear(w,g,eye);
@@ -612,17 +613,21 @@ function passage(w) {
       blocks.push([slot-width/2,z-(side<0 ? .78 : .43),slot+width/2,z+(side>0 ? .78 : .43)]);
     }
   }
+  const crossesFlight=(x,z,a,b)=>flights.some(({rect:[l,f,r,d]})=>
+    x+a/2>l&&x-a/2<r&&z+b/2>f&&z-b/2<d);
   for(let x=516;x<595;x+=5.6) {
-    box(g,glow,X(x),roof-.045,925,3.45,.085,.27);
-    for(const s of [-1,1]) box(g,0xdcc692,X(x),base+.012,925+s*2.15,5.54,.018,.07);
+    if(!crossesFlight(X(x),925,3.45,.27))
+      box(g,glow,X(x),roof-.045,925,3.45,.085,.27);
+    for(const s of [-1,1]) if(!crossesFlight(X(x),925+s*2.15,5.54,.07))
+      box(g,0xdcc692,X(x),base+.012,925+s*2.15,5.54,.018,.07);
   }
-  for(const [x,z] of [[510,923],[575,913],[599,924]]) box(g,glow,X(x),roof-.045,z,2.8,.085,.37);
+  for(const [x,z] of [[598,921.5],[575,914],[610.5,921.5]]) box(g,glow,X(x),roof-.045,z,2.8,.085,.37);
   const board=(s,x,z,yaw,width=5.2)=>
     sign(g,s,X(x),roof-.55,z,width,.62,'#e8ffdc','#285856',yaw);
-  board('南门 ↑  /  商业街 →',509.2,923.0,0);
-  board('← 南门     北门 ↑     东侧门 →',575,922,Math.PI,9.4);
-  board('北门 ↑  ·  楼梯转角',575,912.2,0);
-  board('东侧门 ↑',598.7,925.55,Math.PI);
+  board('北门 ←     南门 / 东侧门 →',575,922,Math.PI,9.4);
+  board('北门 ↑  ·  楼梯转角',575,914.2,0);
+  board('南门 ↑',598,922.35,0);
+  board('东侧门 ↑',610.5,922.35,0);
   board('B1  乾园地下街 · 东西通道',540,926.6,Math.PI,8);
   board('入口按现场说明 · 位置与尺度为游戏估算',540,926.8,0,8);
   bake(g);

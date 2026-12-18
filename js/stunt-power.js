@@ -53,29 +53,29 @@ function standard(p){
 const swipeBody=[
   // pitch, roll, rotation, long-axis twist, hip drop, lateral, fore-aft
   [0,0,0,0,0,0,0,0],
-  [.12,.24,-.13,-.24,0,.18,-.11,.07],
-  [.23,-1.43,-.31,-.26,0,.55,-.11,.10],
-  [.32,-1.40,-.32,-.13,.17,.46,-.05,.03],
-  [.43,-1.04,-.09,.91,.77,.29,.06,-.035],
-  [.53,-1.05,.16,2.35,1.75,.25,.15,.025],
-  [.61,-.98,.13,3.28,2.40,.19,.12,.07],
-  [.70,-.99,.07,4.50,1.62,.23,.06,.055],
-  [.79,-.78,-.10,5.76,.43,.31,-.04,.045],
-  [.88,.17,.02,TAU,0,.30,-.015,.045],
+  [.12,.17,-.14,-.19,0,.19,-.08,.085],
+  [.22,-1.15,-.29,-.29,.02,.47,-.09,.045],
+  [.31,-1.38,-.26,-.08,.27,.46,-.05,.018],
+  [.415,-1.17,-.16,.75,.51,.31,.045,-.02],
+  [.515,-1.19,.13,2.35,.97,.215,.10,.03],
+  [.61,-1.10,.15,3.45,.86,.20,.09,.068],
+  [.70,-.99,.06,4.55,.65,.25,.035,.061],
+  [.79,-.62,-.09,5.76,.22,.35,-.04,.082],
+  [.89,.14,.018,TAU,0,.32,-.035,.052],
   [1,0,0,TAU,0,0,0,0],
 ];
 function swipe(p,m){
   [m.pitch,m.roll,m.yaw,m.axial,m.drop,m.sway,m.shiftZ]=keys(swipeBody,p);
   m.handPins=s=>s<0?contact(p,[
-    [-.37,-.31,.15,.24,.366,.435],[-.36,.02,.59,.67,.794,.856],
+    [-.39,-.25,.12,.225,.355,.426],[-.32,.075,.595,.676,.777,.841],
   ]):contact(p,[
-    [.30,-.30,.23,.30,.355,.402],[.39,.20,.38,.477,.691,.774],
+    [.28,-.29,.205,.28,.348,.416],[.40,.19,.349,.445,.704,.783],
   ]);
   m.joints=pack(s=>arm(s,1-(m.handPins(s)?.[2]??0)));
   m.armDirs=s=>[v(s*.17,-1,-.11),v(s*.08,-1,-.065),m.handPins(s)?.[2]??0];
-  const [phase,up,fanning]=keys([[0,-.42,0,.52],[.30,-.42,0,.48],[.402,.30,.15,.57],[.52,1.55,.56,.66],
-    [.63,3.29,.33,.70],[.75,5.35,-.19,.48],[.86,TAU,-.38,.32],[1,TAU,-.40,.24]],p);
-  const kick=gate(p,.30,.405,.738,.84);
+  const [phase,up,fanning]=keys([[0,-.42,0,.52],[.30,-.42,0,.48],[.385,.32,.28,.58],[.52,1.68,.72,.58],
+    [.63,3.19,.51,.54],[.75,5.38,.025,.46],[.86,TAU,-.38,.32],[1,TAU,-.40,.24]],p);
+  const kick=gate(p,.274,.376,.765,.872);
   m.legDirs=s=>{
     const a=phase+s*fanning, height=up + s*(Math.sin(phase+.32)*.37) + (s>0?.14:0);
     return [circ(a,height),circ(a+s*.095,height-(p>.7?.30:.055)),kick];
@@ -84,7 +84,8 @@ function swipe(p,m){
     const ready=keys([[0,.18,0],[.14,.23,.06],[.27,.32,.41],[.60,.32,.41],[.82,.23,.40],[.90,.22,.24],[1,.183,0]],p);
     return [s*ready[0],s>0 ? .15*gate(p,.26,.35,.40,.50):0,ready[1]+s*.032*gate(p,.08,.22,.90,.99)];
   };
-  m.feetWeight=Math.max(1-ramp(p,.322,.433),ramp(p,.74,.845));
+  m.feetWeight=Math.max(1-ramp(p,.272,.397),ramp(p,.755,.889));
+  m.shoeTurn=s=>s*.15-.22*gate(p,.10,.21,.30,.49)+.36*gate(p,.69,.825,.875,.995);
   return m;
 }
 const airBody=[
@@ -120,7 +121,8 @@ function air(p,m){
   m.feet=s=>[s*(.183+.11*gate(p,.03,.12,.84,.98)),s>0?.27*gate(p,.12,.22,.26,.34):0,.06*s*gate(p,.04,.12,.87,1)];
   m.feetWeight=Math.max(1-ramp(p,.132,.245),ramp(p,.753,.955));
   // Actual throw gap: a very short left-palm release before the right catches.
-  m.clearance=.040*gate(p,.455,.468,.477,.502);
+  m.clearance=.031*gate(p,.451,.472,.486,.506);
+  m.shoeTurn=s=>s*.13-.29*gate(p,.037,.145,.189,.267)+.23*gate(p,.78,.875,.915,.993);
   return m;
 }
 function windmill(p,m){
@@ -130,9 +132,9 @@ function windmill(p,m){
   const side=Math.sin(k),back=Math.cos(k);
   // Entry curls chest-down to its freeze, then rolls shoulder/back/front.
   const setup=gate(p,.04,.12,.18,.29);
-  m.pitch=-1.37*low+.16*side*low+.92*setup;
-  m.roll=(.20*side+.12*Math.sin(k*2))*low+.20*setup;
-  m.yaw=-k;
+  m.pitch=-1.48*low+.12*side*low+.74*setup;
+  m.roll=(.19*side+.07*Math.sin(k*2))*low+.18*setup;
+  m.yaw=-k+.19*side*low;
   m.axial=-k;
   m.drop=.36*low+.15*setup;
   m.sway=.14*side*low-.10*setup;
@@ -144,10 +146,10 @@ function windmill(p,m){
     const w=catchOn*ease((-back-.42)/.50)*(s<0 ? ease(.70+side):ease(.44-side));
     return w>.005?[s*.34,.13,w]:null;
   };
-  m.joints=pack(s=>[v(s*.47,-.40,.76),v(-s*.33,.43,.79)]);
+  m.joints=pack(s=>[v(s*.38,-.25,.78),v(-s*.47,.53,.76)]);
   const legs=gate(p,.113,.274,.812,.93);
   m.legDirs=s=>{
-    const a=m.yaw+s*.89+.37, up=.57+s*.36*Math.sin(k+.51);
+    const a=m.yaw+s*1.00+.40, up=.48+s*.29*Math.sin(k+.51);
     return [circ(a,up,.88),circ(a+s*.055,up-.075,.89),legs];
   };
   m.feet=s=>[s*mix(.24,.183,ramp(p,.9,1)),0,.06*s*gate(p,0,.13,.94,1)];
@@ -155,20 +157,21 @@ function windmill(p,m){
   return m;
 }
 function flare(p,m){
-  const low=gate(p,.032,.211,.836,.987);
+  const low=gate(p,.005,.211,.836,.987);
+  const load=gate(p,.055,.146,.187,.269);
   const k=keys([[0,-.21],[.17,-.21],[.265,1.48],[.356,3.23],[.455,4.99],[.52,TAU],
     [.602,7.75],[.704,9.53],[.80,11.60],[.867,TAU*2],[1,TAU*2]],p)[0];
   const side=Math.sin(k),fore=Math.cos(k), scoop=Math.sin(k*2-.52);
   // Two broad split leg circles; the shoulders stay broadly pointed at
   // the audience while the weight crosses from one locked palm to the other.
-  m.pitch=(-.025-.86*fore)*low;
+  m.pitch=(-.025-.86*fore)*low+.28*load;
   m.roll=(-.89*side-.04*scoop)*low;
   m.yaw=(.27*side+.06*scoop)*low;
   m.axial=(.20*side)*low;
-  m.drop=(.17+.064*fore)*low;
+  m.drop=(.17+.064*fore)*low+.30*load;
   m.sway=.17*side*low;
   m.shiftZ=(.22*fore+.057*scoop)*low;
-  const hands=gate(p,.108,.195,.836,.93);
+  const hands=gate(p,.083,.225,.836,.93);
   m.handPins=s=>{
     const weight=hands*ease((.56+s*side)/.36);
     return weight>.002?[s*.43,-.038,weight]:null;
@@ -179,15 +182,16 @@ function flare(p,m){
       v(s*.32,-.88+1.1*release,.22+.40*release)];
   });
   m.armDirs=s=>[v(s*.20,-1,-.095),v(s*.12,-1,-.09),m.handPins(s)?.[2]??0];
-  const legs=gate(p,.13,.23,.786,.945);
+  const legs=gate(p,.12,.249,.786,.945);
   m.legDirs=s=>{
     const a=k+s*1.04-.25;
-    const up=.42+.43*Math.cos(a+.93)+.10*s*side;
+    const up=.55+.34*Math.cos(a+.93)+.07*s*side;
     return [circ(a,up),circ(a+s*.105,up-.11),legs];
   };
   m.feet=s=>[s*mix(.26,.183,ramp(p,.87,1)),s>0?.13*gate(p,.075,.151,.193,.259):0,
     .095*s*gate(p,.035,.20,.94,1)];
   m.feetWeight=Math.max(1-ramp(p,.125,.240),ramp(p,.782,.965));
+  m.shoeTurn=s=>s*.12-.20*gate(p,.035,.151,.185,.3)+.21*gate(p,.80,.88,.91,.995);
   return m;
 }
 export function powerPose(id,p){

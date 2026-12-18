@@ -40,7 +40,7 @@ export function extraCourses(w, progress) {
       id:'market-three',name:'乾园地下街 · 三门走法',prize:135,
       start:S('南门入口',south.outside,2.35),
       route:[
-        B('从南门下楼右转进街',[sx,sz-1.3],2.1),B('一直向东走到转角',[ex,ez-.7],2.3),
+        B('从南门下楼进入通道',[sx,sz-1.3],2.1),B('沿通道向东，到东侧门楼梯下',[ex,ez-.7],2.3),
         S('向南上行，从东侧门出地面',east.outside,2.25),B('从东侧门回地下街',[ex,ez-.8],2.25),
         B('中段北行进岔道',[nx+3,nz],2.2),S('向西上楼、右转，北门出地面',north.outside,2.3),
       ],

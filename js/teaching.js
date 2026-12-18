@@ -524,9 +524,13 @@ function gradedWalk(w,g,l,h,len,rise) {
     for(let a=-len/2+.12;a<len/2;a+=.71)
       box(g,steel,...point(a,rail,.67),.049,1.01,.049);
     const sections=Math.ceil(len/.8),run=len/sections;
+    // A standing hop rises 1.26 m. Keep the guard solid through its apex:
+    // otherwise a player can enter the thin rail from above and get trapped
+    // inside it on landing. The extra clearance applies only at the edge.
+    const guardTop=1.43;
     for(let i=0;i<sections;i++){
       const a=-len/2+(i+.5)*run,[u,y,v]=point(a,rail,0),edgeRise=Math.abs(slope)*run/2;
-      w.block(x+u,z+v,alongX?run+.008:.12,alongX?.12:run+.008,base+y+edgeRise+1.19,base+y-edgeRise-.15);
+      w.block(x+u,z+v,alongX?run+.008:.12,alongX?.12:run+.008,base+y+edgeRise+guardTop,base+y-edgeRise-.15);
     }
     if(!l.ground&&l.levels.includes(h+4)){
       const n=Math.max(3,Math.round(len/9));

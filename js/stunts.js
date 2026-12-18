@@ -322,8 +322,15 @@ export function paintStunt(actor,height,yaw,def,p){
   stageHeading.setFromAxisAngle(upVector,yaw);
   footHeading.setFromAxisAngle(upVector,yaw+footYaw);
   if(m.feet&&m.feetWeight>.001){
-    footTurn.setFromAxisAngle(upVector,footYaw);
-    for(const {pairs,shoe} of rig.sides)pairs[4][0].getWorldQuaternion(shoe).premultiply(footTurn);
+    for(const {pairs,shoe,sign} of rig.sides){
+      pairs[4][0].getWorldQuaternion(shoe);
+      const roll=m.shoeRoll?.(sign)??0;
+      if(roll){
+        goal.set(1,0,0).applyQuaternion(stageHeading);
+        shoe.premultiply(footTurn.setFromAxisAngle(goal,roll*m.w));
+      }
+      shoe.premultiply(footTurn.setFromAxisAngle(upVector,footYaw+(m.shoeTurn?.(sign)??0)*m.w));
+    }
   }
   const hips=body.getObjectByName('Hips');
   if(!hips)return;
@@ -338,7 +345,10 @@ export function paintStunt(actor,height,yaw,def,p){
   body.position.z+=m.shiftZ;
   body.position.y-=m.drop;
   body.quaternion.copy(tilt).multiply(baseQ);
-  if(rig.head&&def.id==='mill')rig.head.rotateX(.24*m.w*Math.sin(Math.PI*p));
+  // Let the chest counter the pelvis and the gaze lead the arm, instead
+  // of twisting every rigid section of the character by the same amount.
+  if(m.head)rig.head?.rotateY(m.head*m.w);
+  if(rig.head&&def.id==='mill')rig.head.rotateX(.31*m.w*Math.sin(Math.PI*p));
   body.updateWorldMatrix(false,true);
   body.getWorldQuaternion(orient);
   let anyPin=false;
@@ -346,7 +356,10 @@ export function paintStunt(actor,height,yaw,def,p){
   for(const r of rig.sides){
     const {side,sign,pairs}=r, dirs=m.joints(sign);
     for(let i=0;i<4;i++){
-      if(dirs[i])aim(...pairs[i],goal.fromArray(dirs[i]).normalize().applyQuaternion(orient),m.w);
+      if(!dirs[i])continue;
+      goal.fromArray(dirs[i]).normalize();
+      if(i<2&&m.chest)goal.applyAxisAngle(upVector,m.chest*m.w);
+      aim(...pairs[i],goal.applyQuaternion(orient),m.w);
     }
     const arms=m.armDirs?.(sign);
     if(arms){

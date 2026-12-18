@@ -30,7 +30,7 @@ function locationBook(w) {
     ['arts1','文科一号楼',entry('文科一号楼','东门')],['arts2','文科二号楼',entry('文科二号楼','南门西')],
     ['boyuan','博园',zone('博园')?.gate],['zhiyuan','致远楼',entry('致远楼')],
     ['jia','嘉园餐厅',((p)=>[p[0]+2.8,p[1]-8.8])(entry('嘉园餐厅','东门'))],['jing','菁园餐厅',entry('菁园餐厅','南门')],
-    ['qian','乾园餐厅',entry('乾园餐厅','南门')],['tea','美子的茶',[tea?.x-1.7,tea?.z-4.8]],
+    ['qian','乾园餐厅',entry('乾园餐厅','南门')],['tea','美子的茶',[tea?.x-1.7,tea?.z-1.8]],
     ['underground','乾园地下街北门',w.market.flights.find(f=>f.id==='北门')?.outside],
     ['post','乾园地下街南排快递',w.parcelPoints.find(s=>s.z>932)],
     ['peony','牡丹广场（牡丹园）',[g.x,g.z-10]],['bridge','亲水木桥',[148,520]],

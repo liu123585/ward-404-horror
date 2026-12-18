@@ -38,6 +38,18 @@ function shoes(s,beat,plan){
   return [x,0,z];
 }
 
+// Work around the current stance point: a shoe follows a heel/toe arc
+// during transfers, instead of turning both foot targets around the body.
+function shoeRoll(beat, plan, accent=1){
+  for(const [start,end] of plan){
+    if(beat>=start-.10&&beat<end+.09){
+      const t=clamp((beat-start+.10)/(end-start+.19));
+      return Math.sin(Math.PI*t)**2*Math.cos(Math.PI*t)*accent;
+    }
+  }
+  return 0;
+}
+
 const bounceShoes=[
   [[.27,.99,-.342,-.038,.083],[3.50,3.97,-.178,-.019,.079],
    [4.42,4.94,-.271,.123,.073],[7.22,7.66,-.166,-.018,.068]],
@@ -61,8 +73,14 @@ const groove=[
 ];
 function bounce(beat){
   const [sway,shiftZ,drop,roll,pitch,axial,hit]=at(groove,beat);
-  return {sway,shiftZ,drop,roll:radians(roll),pitch:radians(pitch),axial:radians(axial),
+  const pulse=Math.sin(beat*Math.PI)**2;
+  return {sway,shiftZ:shiftZ+.021*pulse,drop,
+    roll:radians(roll*.81),pitch:radians(pitch),axial:radians(axial*.57),
+    chest:radians(axial*.58+4*Math.sin(beat*Math.PI)*pulse),
+    head:radians(axial*-.16),
     feet:s=>shoes(s,beat,bounceShoes[s<0?0:1]),
+    shoeRoll:s=>shoeRoll(beat,bounceShoes[s<0?0:1],.57),
+    shoeTurn:s=>s*.13,
     joints:s=>{
       const bias=clamp((1+s*hit)*.5);
       const accent=Math.abs(hit);
@@ -98,14 +116,19 @@ const rock=[
 ];
 function shuffle(beat){
   const [sway,shiftZ,drop,roll,pitch,axial,open]=at(rock,beat);
-  const facing=sway<0?-1:1;
-  return {sway,shiftZ,drop,roll:radians(roll),pitch:radians(pitch),axial:radians(axial),
+  const side=Math.sin(beat*Math.PI*.5), twist=axial*.8;
+  return {sway:sway*.86,shiftZ,drop,roll:radians(roll),pitch:radians(pitch),axial:radians(twist),
+    chest:radians(axial*.43),head:radians(-twist*.34+side*6*open),
     feet:s=>shoes(s,beat,crossShoes[s<0?0:1]),
+    shoeRoll:s=>shoeRoll(beat,crossShoes[s<0?0:1],.64),
+    shoeTurn:s=>s*.16+side*.29*open,
     joints:s=>{
-      const lead=s===facing?1:.80;
+      const lead=lerp(.77,1,clamp((1+s*side)*.5));
+      const reach=open*(.73+.27*lead);
+      const counter=(1-open)*Math.sin(beat*Math.PI)*.20;
       return [
-        vec(s*lerp(.36,.98,open),lerp(-.81,-.13,open),lerp(.43,.14*lead,open)),
-        vec(s*lerp(-.80,.92,open),lerp(.19,.32*lead,open),lerp(.62,.15,open)),
+        vec(s*lerp(.36,.98,reach),lerp(-.81,.08,open*lead),lerp(.43,.14*lead,open)+s*counter),
+        vec(s*lerp(-.80,.92,open),lerp(.19,.45*lead,open),lerp(.62,.15,open)+s*counter),
       ];
     }};
 }
@@ -116,7 +139,7 @@ function shuffle(beat){
 const bell=(b,c,r)=>{const t=Math.abs((b-c)/r);return t<1?.5+.5*Math.cos(Math.PI*t):0;};
 function wave(beat){
   const stage=smooth((beat-.05)/.78)*smooth((7.96-beat)/.88);
-  const phrase=[[.97,1],[4.09,-1]];
+  const phrase=[[.87,1],[4.22,-1]];
   const component=(s,j)=>phrase.reduce((v,[start,dir])=>{
     const inOrder=s===dir?j:5-j;
     return v+bell(beat,start+inOrder*.355,.53);
@@ -128,7 +151,9 @@ function wave(beat){
     sway:(leftShoulder-rightShoulder)*.053,
     shiftZ:peak*-.021, drop:.035*stage+.042*peak,
     roll:radians(11)*(leftShoulder-rightShoulder),
-    pitch:radians(3+6*peak)*stage, axial:radians(9)*chest,
+    pitch:radians(3+6*peak)*stage, axial:radians(4)*chest,
+    chest:radians(8)*chest,head:radians(-9)*chest,
+    shoeTurn:s=>s*.14,
     feet:s=>shoes(s,beat,s<0?[[.24,.70,-.265,-.071,.059],[7.33,7.91,-.166,-.018,.062]]:
       [[.72,1.04,.232,.043,.042],[7.00,7.29,.166,.018,.046]]),
     joints:s=>{

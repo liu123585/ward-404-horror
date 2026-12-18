@@ -1266,7 +1266,7 @@ async function init() {
     { name: '世纪广场 · 大鼎', x: 0, z: world.dingZ - 27, yaw: 0 },
     { name: '乾园 · 私人电动车停车区', x: 488, z: 937, yaw: 0 },
 
-    {name:'美子的茶 · 美子の茶',x:world.teaFront.x,y:world.teaFront.y,z:world.teaFront.z-3.15,yaw:0},
+    {name:'美子的茶 · 美子の茶',x:world.teaFront.x,y:world.teaFront.y,z:world.teaFront.z-1.8,yaw:0},
     { name: '小北门', x: -526.2, z: 132, yaw: Math.PI },
     { name: '龙翔街 · 龙翔商业街', x: -524, z: 70, yaw: Math.PI + 0.383 },
     { name: '西门', x: -1001, z: 935, yaw: 1.57 },
