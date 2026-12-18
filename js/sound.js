@@ -3,6 +3,8 @@ import { asset } from './kit.js';
 let ctx,
   bus,
   output,
+  danceBus,
+  playingDance,
   wind,
   windGain,
   motor,
@@ -31,6 +33,11 @@ export function enable() {
   }
   ceiling.curve=curve;
   bus.connect(output).connect(ceiling).connect(ctx.destination);
+  danceBus = ctx.createGain();
+  // The legacy shared shaper scales its linear range, so calibrate this send
+  // against the final output and leave the established campus mix untouched.
+  danceBus.gain.value = .23;
+  danceBus.connect(ceiling);
   const buf = ctx.createBuffer(1, ctx.sampleRate, ctx.sampleRate),
     a = buf.getChannelData(0);
   for (let i = 0; i < a.length; i++) a[i] = Math.random() * 2 - 1;
@@ -376,65 +383,133 @@ export function wallBump(speed) {
 
 // Local original rhythm and applause clips for the player's action wheel.
 // No timer or queued audio survives a canceled animation or a new choice.
-const moveAudio=new Map(), moveTempo={bounce:109,shuffle:125,wave:99,flare:117,airflare:131,mill:114,spin:126};
+const moveAudio=new Map(), moveTempo={bounce:120,shuffle:120,wave:120,flare:117,airflare:131,mill:114,spin:126};
+const moveKick={bounce:[0,3,7,10],shuffle:[0,4,8,12],wave:[0,6,10],flare:[0,7,10,14],
+  airflare:[0,4,7,11,14],mill:[0,7,8,13],spin:[0,6,10,13,15]};
 const moveNotes={bounce:[48,55,58,55],shuffle:[45,52,57,55],wave:[50,57,60,57],
   flare:[43,50,53,55],airflare:[47,54,59,62],mill:[41,48,51,48],spin:[52,55,59,64]};
 const moveClap={bounce:[0,.21,.47],shuffle:[0,.13,.28,.48],wave:[.05,.29,.54],
   flare:[0,.036,.16,.23,.35,.54],airflare:[0,.084,.17,.49,.57,.67],
   mill:[0,.12,.24,.36,.48,.60,.75],spin:[.04,.14,.24,.32]};
 function actionBuffer(def,applause){
-  const key=def.id+':'+Number(applause);
+  const key=def.id+':'+def.seconds+':'+Number(applause);
   if(moveAudio.has(key))return moveAudio.get(key);
-  const rate=ctx.sampleRate, cadence=moveClap[def.id], pattern=moveNotes[def.id], bpm=moveTempo[def.id];
+  const rate=ctx.sampleRate, cadence=moveClap[def.id]??moveClap.bounce;
+  const pattern=moveNotes[def.id]??moveNotes.bounce, bpm=moveTempo[def.id]??120;
   const seconds=applause?cadence.at(-1)+.20:def.seconds;
   const b=ctx.createBuffer(1,Math.ceil(rate*seconds),rate), d=b.getChannelData(0);
   let seed=113981+pattern[0]*19231, low=0,mid=0;
-  const strong=['flare','airflare','mill','spin'].includes(def.id);
+  const kicks=moveKick[def.id]??moveKick.bounce;
   const wave=(f,t)=>Math.sin(Math.PI*2*f*t);
-  for(let i=0;i<d.length;i++){
-    const t=i/rate;
-    seed=(Math.imul(seed,1664525)+1013904223)>>>0;
-    const noise=seed/2147483648-1;
-    low+=(noise-low)*.025;mid+=(noise-mid)*.25;
-    const band=mid-low, grit=noise-mid;
-    const decay=(x,f)=>x<0?0:Math.min(1,x*560)*Math.exp(-x*f);
-    let v=0;
-    if(applause){
+  const decay=(x,f)=>x<0?0:Math.min(1,x*560)*Math.exp(-x*f);
+  if(applause){
+    for(let i=0;i<d.length;i++){
+      const t=i/rate;
+      seed=(Math.imul(seed,1664525)+1013904223)>>>0;
+      const noise=seed/2147483648-1;
+      low+=(noise-low)*.025;mid+=(noise-mid)*.25;
+      const band=mid-low, grit=noise-mid;
+      let v=0;
       for(const [j,offset] of cadence.entries()){
         const a=t-offset;
         v+=(.46*band+.2*grit+.18*wave(724+j*31,a))*decay(a,42)+
           (.38*band+.12*grit)*decay(a-.017,37);
       }
-    } else {
-      const i=Math.floor(t*bpm/60*4), p=t-i*(15/bpm);
-      const bass=440*2**((pattern[Math.floor(i/4)%pattern.length]-69)/12);
-      v+=(i%4===0?.65:.26)*wave(bass,p)*decay(p,17);
-      if(i%4===0)v+=.49*wave(96-p*180,p)*decay(p,22);
-      if(i%4===2)v+=.25*band*decay(p,35);
-      v+=(i%2===0?.12:.08)*grit*decay(p,50);
-      if(i%4===1||i%4===3)v+=.22*(wave(bass*2,p)+.30*wave(bass*4,p))*decay(p,15);
-      const a=t-seconds*(def.id==='spin'?.70:.35);
-      v+=(.36*band+.2*grit)*decay(a,38);
-      if(strong){
-        const b=t-seconds*.68;
-        v+=(.40*band+.18*grit)*decay(b,42)+.35*band*decay(b-.061,43);
+      d[i]=Math.max(-.92,Math.min(.92,v*Math.min(1,t*94,(seconds-t)*24)));
+    }
+  } else {
+    // An eight-count backing loop with kick, snare, hats, a pitched bass and
+    // clipped chord/melody stabs. All notes are synthesised locally.
+    const eighth=30/bpm, sixteen=eighth/2;
+    const voice=(offset,span,fn)=>{
+      const n=Math.max(0,Math.round(offset*rate));
+      for(let j=0;j<Math.min(d.length-n,Math.ceil(span*rate));j++){
+        const u=j/rate;d[n+j]+=fn(u)*Math.min(1,u*340);
+      }
+    };
+    for(let i=0;i*sixteen<seconds;i++){
+      const at=i*sixteen,k=i%16;
+      const root=pattern[Math.floor(i/8)%pattern.length];
+      const bass=440*2**((root-69)/12);
+      if(kicks.includes(k)){
+        voice(at,.26,u=>.75*Math.sin(Math.PI*2*(49*u+2.6*(1-Math.exp(-u*58))))*Math.exp(-u*16));
+      }
+      if(k===4||k===12||(def.id==='shuffle'&&k===15)){
+        voice(at,.19,u=>{
+          seed=(Math.imul(seed,1664525)+1013904223)>>>0;
+          const raw=seed/2147483648-1;
+          mid+=(raw-mid)*.22;
+          return (.72*mid+.20*(raw-mid)+.26*wave(178,u))*Math.exp(-u*22);
+        });
+      }
+      if(k%2===0||k===3||k===15){
+        voice(at,k===6||k===14?.16:.079,u=>{
+          seed=(Math.imul(seed,1664525)+1013904223)>>>0;
+          const raw=seed/2147483648-1;
+          low+=(raw-low)*.39;
+          return (raw-low)*(k%4===2?.24:.15)*Math.exp(-u*(k===6||k===14?23:65));
+        });
+      }
+      if(k%4===0||k===6||k===11||k===14){
+        const f=bass*(k===6?1.5:k===14?2:1);
+        voice(at,eighth*.97,u=>(.51*wave(f,u)+.15*wave(f*2,u)+.07*wave(f*3,u))*Math.exp(-u*8));
+      }
+      if(k===2||k===6||k===9||k===14||(def.id==='wave'&&k===12)){
+        const melody=pattern[(Math.floor(i/2)+1)%pattern.length];
+        const f=440*2**((melody+(k===9?24:12)-69)/12);
+        const chord=def.id==='wave'||def.id==='bounce'?1.25992:1.18921;
+        voice(at,eighth*1.65,u=>{
+          const env=Math.exp(-u*(def.id==='wave'?8:13));
+          const vibrant=def.id==='shuffle'||def.id==='spin'||def.id==='airflare';
+          return (.22*wave(f,u)+.16*wave(f*chord,u)+.11*wave(f*1.4983,u)+
+            (vibrant?.083:.048)*wave(f*2,u)+.032*wave(f*3,u))*env;
+        });
       }
     }
-    d[i]=Math.max(-.92,Math.min(.92,v*Math.min(1,t*94,(seconds-t)*24)));
+    let energy=0;
+    for(let i=0;i<d.length;i++)energy+=d[i]*d[i];
+    const gain=Math.min(2.2,.24/Math.sqrt(energy/d.length));
+    for(let i=0;i<d.length;i++){
+      const t=i/rate;
+      d[i]=Math.tanh(d[i]*gain*1.04)*Math.min(1,t*125,(seconds-t)*30);
+    }
   }
   moveAudio.set(key,b);return b;
 }
+
 export function stuntSound(def,applause=false){
+  // Called from pointer-up / key-up, so suspended mobile contexts can recover.
+  enable();
   if(!ctx||ctx.state==='closed')return;
   const node=ctx.createBufferSource(), gain=ctx.createGain();
   node.buffer=actionBuffer(def,applause);
-  gain.gain.value=applause?.84:.39;
-  node.connect(gain).connect(bus);
-  let ended=false;
-  const dispose=()=>{if(ended)return;ended=true;node.disconnect();gain.disconnect();};
-  node.onended=dispose;
-  node.start();
-  return ()=>{if(ended)return;node.stop();dispose();};
+  gain.gain.value=applause?.26:.94;
+  node.connect(gain).connect(danceBus);
+  let ended=false, stopping=false;
+  const lift=()=>{
+    if(playingDance!==node)return;
+    playingDance=null;
+    bus.gain.setTargetAtTime(.44,ctx.currentTime,.13);
+  };
+  if(!applause){
+    playingDance=node;
+    bus.gain.setTargetAtTime(.23,ctx.currentTime,.05);
+  }
+  node.onended=()=>{
+    if(ended)return;
+    ended=true;lift();node.disconnect();gain.disconnect();
+  };
+  const started=ctx.currentTime+(applause?0:.016);
+  node.start(started);
+  const stop=()=>{
+    if(ended||stopping)return;
+    stopping=true;lift();
+    const t=ctx.currentTime;
+    gain.gain.setTargetAtTime(0,t,.006);
+    node.stop(t+.029);
+  };
+  if(!applause)stop.elapsed=()=>ctx.state==='running'?Math.max(0,ctx.currentTime-started):null;
+  return stop;
 }
 
 let localCrowdCheer;
@@ -476,8 +551,8 @@ export function stuntCheer(){
     }
   }
   const node=ctx.createBufferSource(),gain=ctx.createGain();
-  node.buffer=localCrowdCheer; gain.gain.value=.71;
-  node.connect(gain).connect(bus);
+  node.buffer=localCrowdCheer; gain.gain.value=.29;
+  node.connect(gain).connect(danceBus);
   let ended=false;
   const dispose=()=>{if(ended)return;ended=true;node.disconnect();gain.disconnect();};
   node.onended=dispose;node.start();

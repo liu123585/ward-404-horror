@@ -58,6 +58,46 @@ function pushToSpatialCells(w,b) {
     }
 }
 
+// Outdoor timber benches built by details.js used to be render-only.
+// Their back rests are on local +Z (opposite the newer park benches).
+function registerDetailSeats(w) {
+  const usable=[], blocked=(x,z,y,r=.32)=>w.lake(x,z)!=null||w.solid(x,z,r,false,y)||
+    w.steps.some(([a,b,wide,depth,h])=>h>.33&&Math.abs(x-a)<wide+r&&Math.abs(z-b)<depth+r);
+  const seen=new Set();
+  for(const [x,z,angle=0,scale=1,y=0] of w.ambientBenches??[]){
+    const key=x.toFixed(3)+':'+z.toFixed(3);
+    if(seen.has(key))continue;
+    seen.add(key);
+    const yaw=angle+Math.PI, s=Math.sin(yaw), c=Math.cos(yaw);
+    const at=(u,v)=>{
+      const xx=x+scale*(c*u+s*v),zz=z+scale*(-s*u+c*v);
+      return {x:xx,z:zz,y:w.land(xx,zz),yaw};
+    };
+    const seats=[];
+    for(const u of [-.65,0,.65]){
+      const chair=at(u,.01);
+      if(w.solid(chair.x,chair.z,.16,false,y+.19))continue;
+      const ends=u ? [at(Math.sign(u)*1.53,.27),at(Math.sign(u)*1.55,.81)] : [];
+      const candidates=[at(u,.85),at(u,1.17),...ends]
+        .filter(p=>Math.abs(p.y-y)<.25&&!blocked(p.x,p.z,p.y));
+      if(!candidates.length)continue;
+      const p=candidates[0];
+      seats.push(station(w,p.x,p.y,p.z,'木长椅 · 坐下休息','parkBench',{
+        poseY:y+.026,chairX:chair.x,chairZ:chair.z,yaw,site:'校园木长椅',
+        radius:1.30,detailBench:{x,z,c,s,scale},standOptions:candidates,
+      }));
+    }
+    if(!seats.length)continue;
+    // Backrest posts and seat share a single thin rectangle, not the wide
+    // interactive apron. The bench does not create an invisible wall on grass.
+    const rail=at(0,-.038);
+    w.oriented(rail.x,rail.z,yaw,2.18*scale,.632*scale,y+1.01*scale,y-.20);
+    pushToSpatialCells(w,w.blocks.at(-1));
+    usable.push({x,z,y,yaw,seats});
+  }
+  w.detailBenchSeats=usable;
+}
+
 // These are game furnishings along the already-built outdoor network, not a
 // claim about exact real-world furniture positions.
 export function restBenches(w) {
@@ -173,4 +213,5 @@ export function restBenches(w) {
     w.chunks.push([g,x,z,267]);
   }
   w.restBenches=benches;
+  registerDetailSeats(w);
 }

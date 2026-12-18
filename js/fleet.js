@@ -798,6 +798,7 @@ export function fleet(w, P, models, notify) {
   function resetTrick(v) {
     if(!v.rig) return;
     v.trick=null;
+    v.skateMotion=null;
     v.rig.position.y=0;
     v.rig.rotation.set(0,0,0);
   }
@@ -806,22 +807,55 @@ export function fleet(w, P, models, notify) {
     if(v?.kind!=='skate'||P.board||P.braking||P.air||P.swim||P.flying||
         v.trick||Math.abs(P.speed)<1.2) return false;
     if(w.ramp(P.x,P.z,P.y)||w.below?.(P)) return false;
-    v.trick={age:0,duration:flip ? .54 : .41,flip};
-    tone(325,126,0,.055,.105);
+    v.trick={age:0,duration:flip ? .76 : .68,flip};
     return true;
   }
-  function animateTrick(v,dt) {
-    if(!v.trick) return;
-    const q=v.trick,t=Math.min(1,(q.age+=dt)/q.duration);
-    v.rig.position.y=(q.flip ? .46 : .36)*Math.sin(Math.PI*t);
-    v.rig.rotation.x=-.26*Math.sin(t*Math.PI*2);
-    v.rig.rotation.z=q.flip?Math.PI*2*T.MathUtils.smoothstep(t,.13,.87):0;
-    if(t<1) return;
-    v.trickCount=(v.trickCount||0)+1;
-    notify(q.flip?'翻板 · 安全落地':'小跳 · 安全落地',.95);
-    tone(185,73,0,.083,.072);
-    resetTrick(v);
+  function animateSkate(v,dt,forward,stop){
+    if(!v.rig)return;
+    const m=v.skateMotion??={phase:0,push:0,carve:0,preload:0,tuck:0,land:0,clear:0};
+    m.carve=T.MathUtils.damp(m.carve,-v.steer*Math.min(1,Math.abs(P.speed)*.47),10,dt);
+    if(!v.trick){
+      // Finish a push before returning to the two-foot coast stance.
+      const push=forward>.3&&!stop&&P.speed>=-.2&&(P.speed<v.max-.22||m.phase>0);
+      if(m.phase>0||push){
+        m.phase+=dt*(1.28+.37*Math.min(1,Math.max(0,P.speed)/6));
+        if(m.phase>=1)m.phase=0;
+      }
+      const p=m.phase, rise=T.MathUtils.smoothstep(p,.03,.26), home=T.MathUtils.smoothstep(p,.68,.97);
+      m.push=rise*(1-home);
+      m.preload=m.land=m.tuck=m.clear=0;
+      v.rig.position.y=0;
+      v.rig.rotation.set(0,0,0);
+      return;
+    }
+    const q=v.trick,p=Math.min(1,(q.age+=dt)/q.duration);
+    const air=T.MathUtils.clamp((p-.22)/.57,0,1);
+    const bell=Math.sin(Math.PI*air);
+    m.push=T.MathUtils.damp(m.push,0,20,dt);m.phase=0;
+    m.preload=T.MathUtils.smoothstep(p,0,.19)*(1-T.MathUtils.smoothstep(p,.22,.36));
+    m.tuck=bell;
+    m.land=T.MathUtils.smoothstep(p,.74,.85)*(1-T.MathUtils.smoothstep(p,.85,1));
+    m.clear=q.flip ? bell*.16 : bell*.021;
+    const deckPitch=(-.27*Math.sin(T.MathUtils.clamp((p-.15)/.40,0,1)*Math.PI))+
+      .09*Math.sin(T.MathUtils.clamp((p-.57)/.22,0,1)*Math.PI);
+    v.rig.rotation.x=deckPitch;
+    v.rig.rotation.z=q.flip?Math.PI*2*T.MathUtils.smoothstep(air,.12,.88):0;
+    const tail=Math.max(0,Math.sin(-deckPitch)*.29-.04);
+    v.rig.position.y=Math.max((q.flip?.43:.34)*bell,tail);
+    if(!q.popped&&p>=.22){q.popped=true;tone(325,126,0,.055,.105);}
+    if(!q.landed&&p>=.79){
+      q.landed=true;
+      v.trickCount=(v.trickCount||0)+1;
+      notify(q.flip?'翻板 · 安全落地':'小跳 · 安全落地',.95);
+      tone(185,73,0,.083,.072);
+    }
+    if(p>=1){
+      v.trick=null;
+      v.rig.position.y=0;
+      v.rig.rotation.set(0,0,0);
+    }
   }
+
   function drive(dt, forward = 0, turn = 0, fast = false, stop = false) {
     if (!current || !Number.isFinite(dt) || dt <= 0) return 0;
     driveDefaults(current);
@@ -849,7 +883,7 @@ export function fleet(w, P, models, notify) {
     const v = current,
       bike = v.kind === 'cycle',
       ev = v.kind === 'ev', skate = v.kind==='skate', twoWheels = bike || ev || v.kind==='moto' || skate;
-    animateTrick(v,dt);
+
     const brakingNow=stop||forward*P.speed<-.8;
     if(brakingNow&&!v.brakeCue&&Math.abs(P.speed)>1.5) {
       brakeSound(v.kind,Math.abs(P.speed));
@@ -889,6 +923,7 @@ export function fleet(w, P, models, notify) {
       twoWheels ? (turn ? 5.4 : 10) : 7,
       dt,
     );
+    if(skate)animateSkate(v,dt,forward,stop);
     return Number.isFinite(omega) ? omega * dt : 0;
   }
   function sync(d, draw) {

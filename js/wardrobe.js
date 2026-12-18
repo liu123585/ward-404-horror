@@ -273,9 +273,22 @@ export function fitLook(body, height, look) {
       cut(g,sleeve,[[-.14,.056,.056],[.24,.068,.068],[.84,.055,.055],[1,.042,.042]]);
       cut(g,role ? sleeve : accent,[[.86,.057,.057],[.995,.047,.047]]);
       if(!role&&outfit===1)cut(g,cream,[[.9,.055,.055],[.935,.053,.053]]);
-      cut(g,skin,[[.99,.034,.034],[1.21,.043,.037],[1.42,.032,.029],[1.47,.012,.012]]);
-      orb(g,skin,0,1.19,.031,.021,.132,.024);
+      if(!look.hero){
+        cut(g,skin,[[.99,.034,.034],[1.21,.043,.037],[1.42,.032,.029],[1.47,.012,.012]]);
+        orb(g,skin,0,1.19,.031,.021,.132,.024);
+      }
     });
+    if(look.hero){
+      const wrist=at(side+'Hand');
+      const axis=wrist.clone().sub(at(side+'ForeArm'));
+      const length=axis.length()/scale;
+      const rotation=new T.Quaternion().setFromUnitVectors(new T.Vector3(0,1,0),axis.normalize());
+      const palm=attach('articulatedHand',side+'Hand',wrist,g=>{
+        cut(g,skin,[[-.035,.034,.034],[.21,.043,.037],[.42,.032,.029],[.47,.012,.012]]);
+        orb(g,skin,0,.19,.031,.021,.132,.024);
+      },rotation,length);
+      palm.name='dancePalm'+side;
+    }
     segment('UpLeg','Leg',g=>cut(g,look.skirt?skin:bottom,
       [[-.17,.072,.074],[.08,.084,.084],[.38,.078,.078],[.95,.059,.059],[1.09,.05,.05]]));
     segment('Leg','Foot',g=>{

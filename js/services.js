@@ -199,10 +199,12 @@ export function services(w, P, staff, api) {
       // Never restore the player in furniture or a door that has closed since
       // sitting. Use the marked aisle when the original point isn't clear.
       const base={x:s.x,y:s.y,z:s.z,yaw:s.yaw};
-      const candidates=s.kind==='parkBench'?[standing,base,...[-.42,.42,.68].map(v=>({
+      const candidates=s.kind==='parkBench'?[standing,...(s.standOptions??[]),base,...[-.42,.42,.68].map(v=>({
         ...base,x:base.x+Math.cos(s.yaw)*v,z:base.z-Math.sin(s.yaw)*v,
       }))]:[base,standing,...[-.30,.30,-.53,.53].map(v=>({...base,z:base.z+v}))];
-      const exit=candidates.find(p=>p&&!w.solid(p.x,p.z,.31,true,p.y));
+      const exit=candidates.find(p=>p&&!w.solid(p.x,p.z,.31,true,p.y)&&
+        (!s.detailBench||(w.lake(p.x,p.z)==null&&!w.steps.some(([x,z,a,b,h])=>h>.33&&
+          Math.abs(p.x-x)<a+.31&&Math.abs(p.z-z)<b+.31))));
       if(!exit) return notify('过道暂时被挡住，请稍后起身');
       Object.assign(P,exit,{seat:null,channel:0});
       api.face(exit.yaw,true);
@@ -547,6 +549,12 @@ export function services(w, P, staff, api) {
     let best = null, distance = Infinity;
     for (const s of w.services) {
       if (Math.abs(P.y - s.y) > (s.kind==='parkBench'?.68:1.7) || Math.abs(P.x - s.x) > s.radius || Math.abs(P.z - s.z) > s.radius) continue;
+      if(s.detailBench){
+        const t=s.detailBench, dx=P.x-t.x, dz=P.z-t.z;
+        const u=(t.c*dx-t.s*dz)/t.scale, v=(t.s*dx+t.c*dz)/t.scale;
+        // Front or clear end only; do not snap through the back boards.
+        if(v<.30&&(Math.abs(u)<1.11||v<-.27))continue;
+      }
       const d = (P.x - s.x) ** 2 + (P.z - s.z) ** 2;
       if (d < distance && d < s.radius ** 2) { best = s; distance = d; }
     }

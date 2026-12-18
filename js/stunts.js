@@ -1,12 +1,14 @@
 import * as T from '../vendor/three.module.min.js';
 import { floor } from './halls.js';
+import { powerPose } from './stunt-power.js';
+import { standingPose, STANDING_SECONDS } from './stunt-standing.js';
 
 // Original procedural stage moves. P and the collision body never leave
 // their actual ground position just because the presentation moves in the air.
 export const STUNTS = [
-  { id:'bounce', title:'节奏律动', seconds:3.42, room:'bounce' },
-  { id:'shuffle', title:'交叉步', seconds:3.65, room:'shuffle' },
-  { id:'wave', title:'手臂波浪', seconds:3.30, room:'wave' },
+  { id:'bounce', title:'节奏律动', seconds:STANDING_SECONDS, room:'bounce' },
+  { id:'shuffle', title:'交叉步', seconds:STANDING_SECONDS, room:'shuffle' },
+  { id:'wave', title:'手臂波浪', seconds:STANDING_SECONDS, room:'wave' },
   { id:'flare', title:'托马斯', seconds:3.62, room:'flare' },
   { id:'airflare', title:'A飞', sub:'Airflare', seconds:2.81, room:'airflare' },
   { id:'mill', title:'大风车', seconds:3.56, room:'mill' },
@@ -108,16 +110,16 @@ export function safeStuntState(p,now){
 // including their hands and shoes. Check the support surface separately:
 // a raised classroom floor, for example, is not the terrain below it.
 const clearance={
-  bounce:[-.52,.53,-.33,.53], shuffle:[-.62,.51,-.39,.57], wave:[-.93,.92,-.35,.45],
-  flare:[-1.08,1.03,-1.08,1.03], airflare:[-1.28,1.12,-1.02,1.15],
-  mill:[-1.04,1.04,-1.15,1.06], spin:[-1.08,1.25,-1.12,1.18],
+  bounce:[-.61,.61,-.36,.63], shuffle:[-.92,.93,-.36,.70], wave:[-.89,.89,-.36,.36],
+  flare:[-1.15,1.20,-1.23,1.16], airflare:[-1.32,1.01,-1.04,1.15],
+  mill:[-1.06,1.06,-1.08,1.09], spin:[-1.08,1.04,-.83,1.10],
 };
 export function stuntRoom(w,p,id){
   const range=clearance[id];if(!range||p.carTop)return false;
   const s=Math.sin(p.yaw),c=Math.cos(p.yaw);
   const spot=(x,z)=>[p.x+c*x+s*z,p.z-s*x+c*z];
   if(!Number.isFinite(p.y))return false;
-  const power=!feetTrack[id], support=power?.53:.30;
+  const power=!standingIds.has(id), support=power?.55:.32;
   // Check ground only where a hand, shoulder or foot could carry weight;
   // peripheral fingertips do not have to be on the same floor tile.
   const center=floor(w,p,p.x,p.z);
@@ -137,133 +139,13 @@ export function stuntRoom(w,p,id){
   }
   return true;
 }
-const unit=(x,y,z)=>[x,y,z];
 const mix=(a,b,t)=>a+(b-a)*t;
 const upVector=new T.Vector3(0,1,0);
 const tiltEuler=new T.Euler(0,0,0,'YXZ');
-// Timed beats rather than sinusoidal foot skating. A foot only changes
-// its horizontal location during its swing; holds preserve the plant.
-function keys(track,t){
-  if(t<=track[0][0])return track[0].slice(1);
-  for(let i=1;i<track.length;i++){
-    if(t>track[i][0])continue;
-    const a=track[i-1],b=track[i],f=sstep((t-a[0])/(b[0]-a[0]));
-    return a.slice(1).map((v,j)=>mix(v,b[j+1],f));
-  }
-  return track.at(-1).slice(1);
-}
-const feetTrack={
-  bounce:[
-    [[0,-.17,0,0],[.08,-.17,0,0],[.135,-.27,.065,.10],[.20,-.33,0,.16],[.48,-.33,0,.16],[.55,-.25,.063,.06],[.62,-.17,0,0],[1,-.17,0,0]],
-    [[0,.17,0,0],[.25,.17,0,0],[.31,.13,.08,-.12],[.37,.09,0,-.16],[.53,.09,0,-.16],[.60,.14,.06,-.07],[.67,.17,0,0],[1,.17,0,0]],
-  ],
-  shuffle:[
-    [[0,-.17,0,0],[.08,-.17,0,0],[.15,-.28,.12,.12],[.22,-.32,0,.24],[.49,-.32,0,.24],[.56,-.19,.13,.08],[.63,-.16,0,-.10],[.88,-.16,0,-.10],[.94,-.17,.065,-.05],[1,-.17,0,0]],
-    [[0,.17,0,0],[.25,.17,0,0],[.31,.035,.14,-.14],[.39,-.075,0,-.20],[.64,-.075,0,-.20],[.71,.085,.13,-.14],[.79,.23,0,.12],[.89,.23,0,.12],[.95,.20,.07,.07],[1,.17,0,0]],
-  ],
-  wave:[
-    [[0,-.17,0,0],[.18,-.17,0,0],[.26,-.25,.07,.07],[.33,-.28,0,.11],[.72,-.28,0,.11],[.80,-.23,.055,.045],[.88,-.17,0,0],[1,-.17,0,0]],
-    [[0,.17,0,0],[.34,.17,0,0],[.41,.22,.055,-.035],[.48,.23,0,-.07],[.72,.23,0,-.07],[.80,.20,.055,-.035],[.88,.17,0,0],[1,.17,0,0]],
-  ],
-};
-const swipeTorso=[
-  [0,0,0,0,0,0,0],[.14,-.38,-.16,-.28,.18,-.08,-.05],
-  [.27,-1.18,-.32,-.12,.30,-.12,-.12],[.39,-1.37,.08,.63,.23,-.03,-.14],
-  [.51,-1.36,.16,1.72,.23,.075,-.045],[.63,-1.28,.25,3.34,.24,.16,.06],
-  [.74,-.88,.28,4.96,.31,.09,.13],[.85,.20,.12,tau,.35,.03,.09],
-  [1,0,0,tau,0,0,0],
-];
-const airTorso=[
-  [0,0,0,0,0,0,0],[.14,.46,-.54,-.18,.20,-.13,.08],
-  [.26,.28,-2.12,.35,.12,-.235,.04],[.37,.05,-2.97,1.75,.02,-.15,-.05],
-  [.49,-.23,-3.31,3.12,.06,.22,-.045],[.59,-.10,-2.97,4.63,.05,.235,.065],
-  [.69,.19,-2.82,5.75,.055,-.16,.095],[.78,.28,-1.85,6.14,.16,-.155,.13],
-  [.90,.45,-.50,tau,.25,.02,.10],[1,0,0,tau,0,0,0],
-];
+const standingIds=new Set(['bounce','shuffle','wave']);
 export function stuntPose(id,p){
   p=minmax(p,0,1);
-  const power=!feetTrack[id], w=sstep(p*(power?9:11))*sstep((1-p)*(power?9:11));
-  const a=p*tau*3,pulse=Math.sin(a);
-  let pitch=0,roll=0,yaw=0,sway=0,shiftZ=0,drop=0,axial=0,joints,feet,brace,feetWeight=1;
-  if(!power){
-    const track=feetTrack[id];
-    feet=s=>keys(track[s<0?0:1],p);
-    if(id==='bounce'){
-      const [weight,lean,hit]=keys([[0,0,0,0],[.16,-.10,.16,1],[.33,-.11,-.16,-.75],[.49,-.06,.10,1],[.65,.09,-.18,-.85],[.81,.06,.13,.8],[1,0,0,0]],p);
-      sway=weight;pitch=.09+.06*Math.cos(a*2);roll=lean;
-      drop=(.055+.048*(.5+.5*Math.cos(a*2)))*w;
-      joints=s=>[unit(s*(.44+.29*Math.max(0,s*hit)),-.55+.27*s*hit,.32+s*hit*.25),
-        unit(-s*.30,.29+.43*s*hit,.79)];
-    } else if(id==='shuffle'){
-      const [weight,turn,lean]=keys([[0,0,0,0],[.23,-.15,-.34,-.16],[.41,-.19,-.23,.08],[.63,-.06,.23,-.12],[.79,.145,.36,.15],[1,0,0,0]],p);
-      sway=weight;roll=lean;pitch=.15+.06*Math.sin(a);drop=(.075+.045*Math.cos(a)**2)*w;
-      // Keep the planted shoes facing the stage; torso and hips counter-turn.
-      axial=turn;shiftZ=.044*Math.sin(a);
-      joints=s=>[unit(s*.43,-.70,-.68*s*pulse),unit(-s*.12,.34,.55+.37*s*pulse)];
-    } else {
-      const u=p*2, phase=s=>u*2.4-(s<0?.27:1.03);
-      const ripple=(f,delay)=>Math.sin(tau*(f-delay))*Math.exp(-((f-delay-.11)**2)*2.9);
-      sway=.085*Math.sin(p*tau);pitch=.045;drop=.05*w;
-      roll=.14*Math.sin(p*tau*2-.3);axial=.26*Math.sin(p*tau);
-      joints=s=>{
-        const f=phase(s)%1, shoulder=ripple(f,0),elbow=ripple(f,.17), wrist=ripple(f,.35);
-        return [unit(s*(.84-.2*Math.abs(shoulder)),shoulder*.55-.10,.19),
-          unit(s*(.78-.21*Math.abs(elbow)),elbow*.69,.21+wrist*.12),
-          undefined,undefined,unit(s*.89,wrist*.65,.14)];
-      };
-    }
-    pitch*=w;roll*=w;axial*=w;sway*=w;shiftZ*=w;
-  } else if(id==='spin'){
-    [pitch,roll,yaw,drop,sway,shiftZ]=keys(swipeTorso,p);
-    // A low crab entry, leading palm, then opposite palm as the split legs
-    // sweep across, followed by a compressed two-foot exit.
-    const [lead,catchHand,sweep,recover]=keys([[0,0,0,0,0],[.22,1,0,-.8,0],[.37,1,.18,-.3,0],
-       [.49,.68,1,.7,0],[.60,.18,1,1,0],[.70,0,.91,.45,.08],[.81,0,.14,-.15,1],[1,0,0,0,1]],p);
-    axial=keys([[0,0],[.31,-.10],[.44,.22],[.55,.52],[.65,.86],[.73,.55],[.89,0],[1,0]],p)[0];
-    brace=s=>s<0?lead:catchHand;
-    joints=s=>[unit(s*.64,-.40,.64),unit(s*.32,.14,.92),
-      unit(s*(.70-.35*recover),-.53+.22*s*sweep,.38+.58*s*sweep),
-      unit(s*(.48-.25*recover),-.65+.43*s*sweep,.48+.60*s*sweep)];
-    feet=s=>[s*.195,0,.03*s];
-    feetWeight=Math.max(1-sstep((p-.10)/.13),sstep((p-.75)/.15));
-  } else if(id==='airflare'){
-    [pitch,roll,yaw,drop,sway,shiftZ]=keys(airTorso,p);
-    // Almost inverted above each palm; the opposite arm reaches across in
-    // advance of the catch, while the high split scissors rather than staying fixed.
-    const [left,right,scissor]=keys([[0,0,0,0],[.16,1,0,-.25],[.32,1,0,1],[.41,.66,.91,.35],
-       [.51,.13,1,-1],[.60,.15,1,-.42],[.69,1,.65,.82],[.78,.68,.08,.72],[.91,0,0,0],[1,0,0,0]],p);
-    brace=s=>s<0?left:right;
-    joints=s=>[unit(s*.79,.43,.24+.33*s*scissor),unit(s*.63,.35,.29+.30*s*scissor),
-      unit(s*.76,-.61,.30+.59*s*scissor),unit(s*.65,-.70,.22+.51*s*scissor)];
-    feet=s=>[s*.22,0,.055*s];
-    feetWeight=Math.max(1-sstep((p-.07)/.14),sstep((p-.78)/.16));
-  } else if(id==='mill'){
-    const t=minmax((p-.13)/.75,0,1), cycle=t*tau*2, stroke=Math.sin(cycle);
-    const lower=sstep(p/.22)*sstep((1-p)/.19);
-    pitch=(-1.52+.105*stroke)*lower;
-    yaw=-cycle;axial=-cycle;
-    sway=.17*stroke*lower;shiftZ=.10*Math.cos(cycle)*lower;drop=.15*lower;
-    feet=s=>[s*mix(.28,.174,sstep((p-.87)/.13)),0,s*.10*sstep((1-p)/.10)];
-    feetWeight=Math.max(1-sstep((p-.07)/.13),sstep((p-.81)/.16));
-    // One shoulder leads into the broad upper back; hands catch the
-    // face-down quarter and push the torso over into the next rotation.
-    brace=s=>sstep((-.14-Math.cos(cycle))*1.75)*sstep(.50+.78*s*stroke)*lower;
-    joints=s=>[unit(s*.49,-.32,.72),unit(-s*.48,.36,.79),
-      unit(s*.78,-.22,.60+.26*s*stroke),unit(s*.83,-.12,.52+.22*s*stroke)];
-  } else {
-    const t=minmax((p-.13)/.73,0,1),cycle=t*tau*2,stroke=Math.sin(cycle),lead=Math.cos(cycle), low=sstep(p/.19)*sstep((1-p)/.17);
-    // The chest rocks front to back around nearly stationary hands. The
-    // leading leg cuts across while the trailing leg climbs through.
-    pitch=(-.66+1.18*lead)*low;roll=.40*stroke*low; yaw=.18*stroke;
-    sway=.22*stroke*low;shiftZ=.20*lead*low;drop=.24*low;
-    brace=s=>low*sstep(.66+.69*s*stroke);
-    joints=s=>[unit(s*.62,-.62,.20),unit(s*.48,-.86,.22),
-      unit(s*(.81-.16*s*stroke),-.22+.53*s*lead,.49+.65*s*stroke),
-      unit(s*(.85-.18*s*stroke),-.11+.53*s*lead,.46+.64*s*stroke)];
-  }
-  return {w,pitch,roll,yaw,axial,drop,sway,shiftZ,joints,feet,brace,feetWeight,mill:id==='mill',
-    swipeKick:id==='spin'?sstep((p-.23)/.16)*sstep((.79-p)/.13):0,
-    stroke:Math.sin(minmax((p-.13)/.75,0,1)*tau*2)};
+  return standingIds.has(id)?standingPose(id,p):powerPose(id,p);
 }
 const pointers=['Arm','ForeArm','UpLeg','Leg','Foot'];
 const tips=['ForeArm','Hand','Leg','Foot','ToeBase'];
@@ -271,7 +153,7 @@ const poses=new WeakMap(), points=new WeakMap();
 const pivot=new T.Vector3(), p0=new T.Vector3(),p1=new T.Vector3(),axis=new T.Vector3(),goal=new T.Vector3(),
   target=new T.Vector3(),first=new T.Vector3(),second=new T.Vector3(),mid=new T.Vector3(),
   shifted=new T.Vector3(),pole=new T.Vector3(),contact=new T.Vector3(),
-  q0=new T.Quaternion(),q1=new T.Quaternion(),q2=new T.Quaternion(),facing=new T.Quaternion(),
+  q0=new T.Quaternion(),q1=new T.Quaternion(),q2=new T.Quaternion(),
   tilt=new T.Quaternion(),twist=new T.Quaternion(),baseQ=new T.Quaternion(),orient=new T.Quaternion(),
   footTurn=new T.Quaternion(),shoeQ=new T.Quaternion();
 function vertices(geom){
@@ -295,8 +177,9 @@ function skeleton(body){
     if(n?.isBone)surfaces.push({mesh:o,points:vertices(o.geometry),name:n.name});
   });
   const q={sides:['Right','Left'].map((side,i)=>({
-    side,sign:i*2-1,shoe:new T.Quaternion(),pairs:pointers.map((b,j)=>[get(side+b),get(side+tips[j])])
-  })), surfaces};
+    side,sign:i*2-1,shoe:new T.Quaternion(),pairs:pointers.map((b,j)=>[get(side+b),get(side+tips[j])]),
+    palm:get('dancePalm'+side),palms:surfaces.filter(s=>s.name===side+'Hand'),soles:surfaces.filter(s=>s.name===side+'Foot')
+  })), surfaces,head:get('Head')};
   poses.set(body,q);return q;
 }
 function aim(bone,child,direction,weight){
@@ -316,11 +199,15 @@ function plant(chain,pair,desired,poleDir,weight){
   a.getWorldPosition(p0);b.getWorldPosition(p1);c.getWorldPosition(contact);
   const l=p0.distanceTo(p1),r=p1.distanceTo(contact);
   first.subVectors(desired,p0);
-  const length=minmax(first.length(),Math.abs(l-r)+.001,l+r-.002);
+  const distance=first.length();
+  const length=minmax(distance,Math.abs(l-r)+.001,l+r-.002);
+  if(distance<.0001)first.subVectors(contact,p0);
   first.normalize();
   const along=(length*length+l*l-r*r)/(2*length);
-  mid.copy(poleDir).addScaledVector(first,-poleDir.dot(first)).normalize();
-  if(mid.lengthSq()<.01)mid.set(1,0,0).addScaledVector(first,-first.x).normalize();
+  mid.copy(poleDir).addScaledVector(first,-poleDir.dot(first));
+  if(mid.lengthSq()<.001){mid.subVectors(p1,p0);mid.addScaledVector(first,-mid.dot(first));}
+  if(mid.lengthSq()<.0001){mid.set(Math.abs(first.x)<.75?1:0,0,Math.abs(first.x)<.75?0:1);mid.addScaledVector(first,-mid.dot(first));}
+  mid.normalize();
   mid.multiplyScalar(Math.sqrt(Math.max(0,l*l-along*along))).addScaledVector(first,along);
   second.copy(first).multiplyScalar(length).sub(mid).normalize();
   aim(a,b,mid.normalize(),weight);
@@ -337,15 +224,105 @@ function minimumY(surfaces,only){
   }
   return low;
 }
+// Support is solved against the measured palm/sole meshes. Stage points
+// stay fixed as the torso turns, rather than travelling with the shoulders.
+const stageHeading=new T.Quaternion(),footHeading=new T.Quaternion(),palmWorld=new T.Quaternion(),
+  palmBasis=new T.Matrix4(), palmForward=new T.Vector3(),palmAcross=new T.Vector3(),
+  fore=new T.Vector3(),anchor=new T.Vector3(),shoulderAt=new T.Vector3();
+function palmFlat(r,weight){
+  const {palm,pairs,sign}=r, wrist=pairs[1][1];
+  if(!palm||!wrist||weight<=0)return;
+  wrist.getWorldPosition(palmForward);
+  pairs[1][0].getWorldPosition(fore);
+  palmForward.sub(fore);palmForward.y=0;
+  if(palmForward.lengthSq()<.007)palmForward.set(sign*.65,0,.76).applyQuaternion(stageHeading);
+  palmForward.normalize();
+  palmAcross.crossVectors(palmForward,upVector).normalize();
+  palmBasis.makeBasis(palmAcross,palmForward,upVector);
+  palmWorld.setFromRotationMatrix(palmBasis);
+  palm.getWorldQuaternion(q0).invert();
+  wrist.getWorldQuaternion(q1);
+  wrist.parent.getWorldQuaternion(q2).invert();
+  wrist.quaternion.slerp(q2.multiply(palmWorld).multiply(q0).multiply(q1),weight);
+  wrist.updateWorldMatrix(false,true);
+}
+function flexWrist(r,amount){
+  const {palm,pairs}=r,wrist=pairs[1][1];
+  if(!palm||!wrist||Math.abs(amount)<.001)return;
+  palm.getWorldQuaternion(q0);
+  palmForward.set(0,1,0).applyQuaternion(q0);
+  palmAcross.crossVectors(palmForward,upVector);
+  if(palmAcross.lengthSq()<.001)return;
+  palmAcross.normalize();
+  palmWorld.setFromAxisAngle(palmAcross,amount);
+  wrist.getWorldQuaternion(q1);
+  wrist.parent.getWorldQuaternion(q2).invert();
+  wrist.quaternion.copy(q2.multiply(palmWorld).multiply(q1));
+  wrist.updateWorldMatrix(false,true);
+}
+function extendSupport(r,pin,root,weight){
+  const [x,z]=pin,[shoulder,elbow]=r.pairs[0],wrist=r.pairs[1][1];
+  shoulder.getWorldPosition(shoulderAt);elbow.getWorldPosition(p1);wrist.getWorldPosition(contact);
+  const span=shoulderAt.distanceTo(p1)+p1.distanceTo(contact);
+  anchor.set(x,0,z).applyQuaternion(stageHeading).add(root.position);
+  anchor.sub(shoulderAt);anchor.y=0;
+  anchor.clampLength(0,span*.34);
+  target.copy(shoulderAt).add(anchor);
+  target.y-=Math.sqrt(Math.max(.01,(span*.976)**2-anchor.lengthSq()));
+  pole.set(r.sign*.54,.05,-.83).applyQuaternion(stageHeading);
+  plant(r.pairs[0],r.pairs[1],target,pole,weight);
+  palmFlat(r,weight);
+}
+
+function solePlant(r,m,root,height,strength){
+  if(!m.feet||m.feetWeight<=.001)return;
+  const {side,sign,pairs,shoe}=r, [x,lift,z]=m.feet(sign), [foot]=pairs[4];
+  const w=strength*m.feetWeight;
+  if(!foot||w<=.001)return;
+  const level=()=>{
+    foot.parent.getWorldQuaternion(shoeQ).invert().multiply(shoe);
+    foot.quaternion.slerp(shoeQ,w);
+    foot.updateWorldMatrix(false,true);
+  };
+  level();
+  foot.getWorldPosition(contact);
+  const sole=minimumY(r.soles);
+  const offset=Number.isFinite(sole)?minmax(contact.y-sole,.04,.16):.095;
+  target.set(x,0,z).applyQuaternion(footHeading).add(root.position);
+  target.y=height+offset+lift*m.w;
+  pole.set(sign*.26,0,1).applyQuaternion(footHeading);
+  plant(pairs[2],pairs[3],target,pole,w);
+  level();
+}
+function handPlant(r,pin,root,height,blend,rough){
+  const {sign,pairs}=r,[x,z,weight]=pin, w=blend*minmax(weight,0,1);
+  if(w<=.002)return;
+  const [shoulder,elbow]=pairs[0], wrist=pairs[1][1];
+  if(!shoulder||!elbow||!wrist)return;
+  shoulder.getWorldPosition(shoulderAt);elbow.getWorldPosition(p1);wrist.getWorldPosition(contact);
+  const span=shoulderAt.distanceTo(p1)+p1.distanceTo(contact);
+  anchor.set(x,0,z).applyQuaternion(stageHeading).add(root.position);
+  // If not yet at floor level, pull towards a reachable shoulder-relative point.
+  // After ground alignment use the real palm-to-wrist offset and solve again.
+  const currentLow=rough?Infinity:minimumY(r.palms);
+  const wristOffset=Number.isFinite(currentLow)?minmax(contact.y-currentLow,.025,.105):.054;
+  anchor.y=rough?shoulderAt.y-span*.93:height+wristOffset;
+  target.copy(contact).lerp(anchor,rough?.84:.92);
+  pole.set(sign*.54,rough?-.04:.26,-.83).applyQuaternion(stageHeading);
+  plant(pairs[0],pairs[1],target,pole,w*(rough?.90:1));
+  palmFlat(r,w*(rough?.78:.96));
+}
 export function paintStunt(actor,height,yaw,def,p){
   if(!actor?.body||!actor.root)return;
-  const {root,body}=actor, rig=skeleton(body),m=stuntPose(def.id,p);
-  if(m.w<=0)return;
-  const blend=sstep(m.w*3);
+  const {root,body}=actor,rig=skeleton(body),m=stuntPose(def.id,p);
+  if(!m||m.w<=0)return;
+  const blend=sstep(m.w*3), footYaw=m.footYaw??m.yaw;
   root.updateWorldMatrix(true,true);
   const before=blend<1?minimumY(rig.surfaces):height+.003;
+  stageHeading.setFromAxisAngle(upVector,yaw);
+  footHeading.setFromAxisAngle(upVector,yaw+footYaw);
   if(m.feet&&m.feetWeight>.001){
-    footTurn.setFromAxisAngle(upVector,m.yaw);
+    footTurn.setFromAxisAngle(upVector,footYaw);
     for(const {pairs,shoe} of rig.sides)pairs[4][0].getWorldQuaternion(shoe).premultiply(footTurn);
   }
   const hips=body.getObjectByName('Hips');
@@ -361,72 +338,61 @@ export function paintStunt(actor,height,yaw,def,p){
   body.position.z+=m.shiftZ;
   body.position.y-=m.drop;
   body.quaternion.copy(tilt).multiply(baseQ);
+  if(rig.head&&def.id==='mill')rig.head.rotateX(.24*m.w*Math.sin(Math.PI*p));
   body.updateWorldMatrix(false,true);
   body.getWorldQuaternion(orient);
-  facing.setFromAxisAngle(upVector,yaw+m.yaw);
-  for(const {side,sign,pairs,shoe} of rig.sides){
-    const dirs=m.joints(sign);
-    dirs.slice(0,4).forEach((d,i)=>{if(d)aim(...pairs[i],goal.fromArray(d).normalize().applyQuaternion(orient),m.w);});
-    if(dirs[4]){
-      const [,hand]=pairs[1];
-      hand?.rotateX(dirs[4][1]*.62*m.w);
-      hand?.rotateZ(sign*dirs[4][1]*.25*m.w);
-      hand?.updateWorldMatrix(false,true);
+  let anyPin=false;
+  const pins=[];
+  for(const r of rig.sides){
+    const {side,sign,pairs}=r, dirs=m.joints(sign);
+    for(let i=0;i<4;i++){
+      if(dirs[i])aim(...pairs[i],goal.fromArray(dirs[i]).normalize().applyQuaternion(orient),m.w);
     }
-    if(m.swipeKick>0){
-      const lead=sign*Math.sin(m.yaw-.42);
-      aim(...pairs[2],goal.set(sign*.79,.23+.31*lead,.61+.25*lead).normalize().applyQuaternion(facing),m.swipeKick);
-      aim(...pairs[3],goal.set(sign*.79,.14+.28*lead,.63+.19*lead).normalize().applyQuaternion(facing),m.swipeKick);
+    const arms=m.armDirs?.(sign);
+    if(arms){
+      aim(...pairs[0],goal.fromArray(arms[0]).normalize().applyQuaternion(stageHeading),arms[2]);
+      aim(...pairs[1],goal.fromArray(arms[1]).normalize().applyQuaternion(stageHeading),arms[2]);
     }
-    if(m.mill){
-      const scissor=sign*m.stroke, rollLegs=m.w*sstep((p-.10)/.10)*(1-sstep((p-.80)/.14));
-      aim(...pairs[2],goal.set(sign*.75,.32+.22*scissor,.79-.19*scissor).normalize().applyQuaternion(facing),rollLegs);
-      aim(...pairs[3],goal.set(sign*.82,.30+.22*scissor,.63-.18*scissor).normalize().applyQuaternion(facing),rollLegs);
+    const legs=m.legDirs?.(sign);
+    if(legs){
+      aim(...pairs[2],goal.fromArray(legs[0]).normalize().applyQuaternion(stageHeading),legs[2]);
+      aim(...pairs[3],goal.fromArray(legs[1]).normalize().applyQuaternion(stageHeading),legs[2]);
     }
-    if(m.feet&&m.feetWeight>.001){
-      const footMix=blend*m.feetWeight;
-      const [x,lift,z]=m.feet(sign);
-      const [foot]=pairs[4];
-      const level=()=>{
-        foot.parent.getWorldQuaternion(shoeQ).invert().multiply(shoe);
-        foot.quaternion.slerp(shoeQ,footMix);
-        foot.updateWorldMatrix(false,true);
-      };
-      level();
-      foot.getWorldPosition(contact);
-      const sole=minimumY(rig.surfaces,side+'Foot');
-      const offset=Number.isFinite(sole)?contact.y-sole:.09;
-      target.set(x,0,z).applyQuaternion(facing).add(root.position);
-      target.y=height+offset+lift*m.w;
-      pole.set(sign*.18,0,1).applyQuaternion(facing);
-      plant(pairs[2],pairs[3],target,pole,footMix);
-      level();
-    }
-    if(m.brace){
-      const strength=m.brace(sign)*m.w;
-      if(def.id==='airflare'){
-        const release=m.w*(1-sstep(strength*1.65))*sstep((p-.17)/.10)*sstep((.81-p)/.12);
-        aim(...pairs[0],goal.set(sign*.85,.34,-.18).normalize().applyQuaternion(facing),release);
-        aim(...pairs[1],goal.set(sign*.28,.46,.80).normalize().applyQuaternion(facing),release);
-      }
-      if(strength>.001){
-        const [shoulder,elbow]=pairs[0];
-        shoulder.getWorldPosition(p0);elbow.getWorldPosition(p1);pairs[1][1].getWorldPosition(contact);
-        const span=p0.distanceTo(p1)+p1.distanceTo(contact);
-        const opening=def.id==='airflare'?.16:def.id==='spin'?.21:.11;
-        target.set(sign*opening,-span*.94,def.id==='spin'?-.07:.09).applyQuaternion(facing).add(p0);
-        pole.set(sign*.42,0,-1).applyQuaternion(facing);
-        plant(pairs[0],pairs[1],target,pole,strength);
-      }
-    }
+    if(dirs[4])flexWrist(r,dirs[4][1]*.86*m.w);
+    solePlant(r,m,root,height,blend);
+    const pin=m.handPins?.(sign);
+    if(pin&&pin[2]>.003){handPlant(r,pin,root,height,blend,true);pins.push([r,pin]);anyPin=true;}
   }
-  body.updateWorldMatrix(false,true);
-  const floor=minimumY(rig.surfaces);
-  if(Number.isFinite(floor)){
-    // Signed correction is important: always lower floating poses as well as
-    // lifting penetrations. Fade only the small normal idle-to-sole offset.
-    body.position.y+=mix(Math.max(height+.003,Number.isFinite(before)?before:height+.003),height+.003,blend)-floor;
+  const floorGoal=mix(Math.max(height+.003,Number.isFinite(before)?before:height+.003),
+    height+.003+minmax(m.clearance??0,0,.065),blend);
+  function settle(){
+    const low=minimumY(rig.surfaces);
+    if(!Number.isFinite(low))return;
+    body.position.y+=floorGoal-low;
     body.updateWorldMatrix(false,true);
+  }
+  settle();
+  // Refine wrist placement once the actual body height is known. A final
+  // mesh-based correction prevents clothing, shoes or palms piercing the floor.
+  if(anyPin){
+    for(const [r,pin] of pins)handPlant(r,pin,root,height,blend,false);
+    settle();
+    // A high, inverted catch must be carried by a palm, never by the head.
+    // Move the reaching wrist under its shoulder only at the limit of its reach.
+    const [r,pin]=pins.reduce((a,b)=>b[1][2]>a[1][2]?b:a);
+    const headGap=minimumY(rig.surfaces,'Head')-height;
+    const protect=def.id==='airflare'&&m.clearance<.028
+      ?sstep((.142-headGap)/.117)*sstep((pin[2]-.26)/.53)*blend:0;
+    if(protect>.002){extendSupport(r,pin,root,protect);settle();}
+    if(def.id==='flare'||def.id==='spin'){
+      const guards=pins.map(([arm,contact])=>{
+        const gap=minimumY(arm.palms)-height;
+        const phase=def.id==='flare'?1:sstep((p-.17)/.11)*sstep((.70-p)/.15)*.8;
+        return [arm,contact,phase*blend*sstep((gap-.021)/.13)*sstep((contact[2]-.29)/.49)];
+      });
+      for(const [arm,contact,w] of guards)if(w>.002)extendSupport(arm,contact,root,w);
+      settle();
+    }
   }
 }
 const stageColors=[0x6edaff,0xf8c66d,0xc6a2fd,0xffb16c,0x92e1ef,0xcfaaf1,0xffceb5];
@@ -526,8 +492,10 @@ export function playerStunts(audio,scene){
     },
     tick(dt){
       if(active){
-        elapsed+=dt;
-        if(elapsed>=active.seconds){
+        const beat=stopSound?.elapsed?.();
+        if(Number.isFinite(beat))elapsed=Math.max(elapsed,beat);
+        else elapsed+=dt;
+        if(elapsed+.0001>=active.seconds){
           const done=active;
           active=null;tail=0;fx?.hide();
           silence();stopSound=audio.finish(done);

@@ -58,12 +58,14 @@ export function person(parent, model, height = 1.76, look = model.userData.stude
   // Solve a two-bone chain in rider space against the actual moving grips/pedals.
   function chain(side, names, axis) {
     const [a, b, c] = names.map((n) => body.getObjectByName(side + n).getWorldPosition(new T.Vector3()));
+    const origin=new T.Vector3(),jointStart=body.getObjectByName(side+names[0]);
     const u = a.distanceTo(b),
       v = b.distanceTo(c),
       d = new T.Vector3(),
       mid = new T.Vector3();
-    return (first, second, x, y, z, offset) => {
-      d.set(x, y - offset, z).sub(a);
+    return (first, second, x, y, z, offset, live=false) => {
+      if(live)root.worldToLocal(jointStart.getWorldPosition(origin));
+      d.set(x, y - offset, z).sub(live?origin:a);
       const r = clamp(d.length(), Math.abs(u - v) + 0.001, u + v - 0.001);
       d.normalize();
       const along = (r * r + u * u - v * v) / (2 * r);
@@ -95,9 +97,10 @@ export function person(parent, model, height = 1.76, look = model.userData.stude
     neck = head?.quaternion.clone(),
     hand = body.getObjectByName('RightHand');
   const mouth = new T.Vector3(), grip = new T.Vector3();
-  const wrists=[hand,body.getObjectByName('LeftHand')];
+  const wrists=[hand,body.getObjectByName('LeftHand')], wristRest=look?.hero?wrists.map(w=>w?.quaternion.clone()):null;
   let serviceProps;
   function pose(t = 0, ride = false, moving = false, act = {}, now = 0) {
+    if(wristRest)wrists.forEach((w,i)=>{if(w&&wristRest[i])w.quaternion.copy(wristRest[i]);});
     const run = clamp(((act.gait || 0) - 3.25) / 3.35, 0, 1),
       stride = moving ? clamp((act.gait ?? 3) / 2.6, 0, 1) : 0;
     const b = act.boarding,
@@ -117,10 +120,11 @@ export function person(parent, model, height = 1.76, look = model.userData.stude
       lean = b
         ? b.bend * (b.v.open ? 0.25 : 0.47)
         : swim * 1.1 + run * 0.18 + dip * 0.18 + .24*plugWeight+.23*washLean + (act.climb?.age ? 0.48 : 0);
-    const skater=vehicle?.kind==='skate';
+    const skater=vehicle?.kind==='skate', sk=skater?(vehicle.skateMotion??{}):null;
+    const scoot=sk?.push??0, carve=sk?.carve??0, load=sk?.preload??0, air=sk?.tuck??0, land=sk?.land??0;
     body.rotation.x = lean;
     body.rotation.z = 0;
-    body.rotation.y = skater ? .92*(b?.seat??1) : 0;
+    body.rotation.y = skater ? (.91-.49*scoot+.29*carve)*(b?.seat??1) : 0;
     body.position.x = 0;
     body.position.z = -0.88 * Math.sin(lean);
     body.position.y =
@@ -130,7 +134,14 @@ export function person(parent, model, height = 1.76, look = model.userData.stude
       0.16 * dip - .15*plugWeight - .045*washLean -
       0.108 * swim;
     if (vehicle) {
-      if(skater) body.position.y-= (.067+(vehicle.trick?.age>0 ? .09 : 0))*(b?.seat??1);
+      if(skater){
+        const weight=b?.seat??1;
+        body.rotation.x+=(.11*scoot+.24*load-.12*air+.27*land)*weight;
+        body.rotation.z=(.62*carve-.10*scoot)*weight;
+        body.position.y-= (.018+.13*load+.127*air+.16*land+.044*scoot)*weight;
+        body.position.x=(.20*carve+.063*scoot)*weight;
+        body.position.z+=(.115*scoot-.055*load+.041*air)*weight;
+      }
       else body.position.y += (vehicle.kind === 'cycle' ? -0.047 : -0.128) * (b?.seat ?? 1);
     }
     const drink = !ride && !b && !act.punch && !act.air && !act.swim && !act.climb &&
@@ -170,9 +181,28 @@ export function person(parent, model, height = 1.76, look = model.userData.stude
         } else if(learning) l.reach(l.arm,l.elbow,s*.141,.68,.265,-.36);
         else l.reach(l.arm,l.elbow,s*.2,act.seat.kind==='monitor'?.96:.85,.44,-.36);
       } else if(skater) {
-        const tuck=vehicle.trick?.age>0 ? .16 : 0;
-        l.pedal(l.thigh,l.knee,s*.192,.16+tuck,-s*.142,body.position.y-bindY);
-        l.reach(l.arm,l.elbow,s*.47,1.17+tuck,.13+s*.08,body.position.y-bindY);
+        const rear=s<0, phase=sk.phase??0;
+        const deckPitch=vehicle.rig?.rotation.x??0, c=Math.cos(deckPitch),h=Math.sin(deckPitch);
+        const along=rear?-.232:.194;
+        const deck=.219;
+        let x=rear ? -.032 : .029, y=deck*c-along*h+(sk.clear??0), z=along*c+deck*h;
+        if(rear&&scoot>.001){
+          const push=clamp((phase-.29)/.33,0,1);
+          const recover=clamp((phase-.62)/.37,0,1);
+          const sweep=.135-.65*push+.33*recover;
+          const tap=.047+.09*(Math.sin(recover*Math.PI)**2);
+          x+=(-.287-x)*scoot;
+          y+=(tap-y)*scoot;
+          z+=(sweep-z)*scoot;
+        }else if(!rear){
+          z+=air*.052;
+          y+=air*.055;
+        }
+        body.updateWorldMatrix(false,true);
+        l.pedal(l.thigh,l.knee,x,y,z,0,true);
+        l.reach(l.arm,l.elbow,s*(.37+.17*air+.14*scoot)+carve*.25,
+          1.06+.27*air-.16*load-.20*land+.075*s*carve,
+          .09+s*.18-.18*s*scoot+.11*land,0,true);
       } else if (vehicle && !vehicle.open) {
         if(act.passenger||b?.passenger) l.reach(l.arm,l.elbow,s*.16,.78,.35,body.position.y-bindY);
         else l.reach(l.arm, l.elbow, s * 0.21, 1.18 + s * vehicle.steer * 0.19, 0.46, body.position.y - bindY);
@@ -342,7 +372,8 @@ export function person(parent, model, height = 1.76, look = model.userData.stude
           lift?(board?1.46+.11*Math.sin(now*5.2):1.03+.26*emphasis):.85,
           lift?.41:.18,body.position.y-bindY);
       }
-      l.ankle(0, -0.43, 1);
+      if(skater)l.ankle(.68*(1-(s<0?.84:.70)*scoot),-.42,.72+.24*scoot);
+      else l.ankle(0, -0.43, 1);
       const gestureTarget=s<0?service?.right:service?.left, wrist=wrists[s<0?0:1];
       if(gestureTarget&&wrist&&service.weight>0) {
         root.worldToLocal(wrist.getWorldPosition(grip));
