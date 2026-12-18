@@ -71,7 +71,8 @@ export function campusProgress(w,P,api) {
   const eggs=[
     ['pavilion','花开留声',[w.garden.x,w.garden.z+2]],
     ['reading','一张旧书签',[-180,71]],
-    ['tea-cup','空杯悄悄话',[w.teaFront.x-1.93,w.teaFront.z+2.31]],
+    // Separate the easter egg from the ordering counter's interaction radius.
+    ['tea-cup','空杯悄悄话',[w.teaFront.x+4.55,w.teaFront.z+2.31]],
   ].map(([id,name,[x,z]])=>({id,name,x,z,y:w.bridgeHeight(x,z)}));
   const names=['嘉园环道','菁园环道','乾园环道'];
   const earned=[

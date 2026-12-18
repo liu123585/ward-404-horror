@@ -1,3 +1,4 @@
+import { splitFarmGroup, splitFarmRoad, farmShell, farmPortal } from './farm-buildings.js';
 import { jingNewFootprints, renderJingNewDorm } from './jing-dorm-new.js';
 import { campusMonuments } from './campus-monuments.js';
 import { clinicWing } from './campus-detail.js';
@@ -175,10 +176,13 @@ export class Campus {
       name: (b.name === '肿瘤大楼' ? '河南科技大学第一附属医院（开元院区）' : b.name)
         .replace(/^河南科技大学开元会议中心$/, '会议中心')
         .replace(/^浴池$/, '乾园浴池')
+        .replace(/^茶水房$/, '菁园热水房')
         .replace(/^工科(\d)$/, '工科$1号楼')
         .replace(/^([菁乾]园\d+)$/, '$1号楼'),
       c: project([b.cx, b.cz]),
     }));
+    this.buildings = this.buildings.flatMap(b=>b.name==='农、林、动科学院' ? splitFarmGroup(b) : [b]);
+    splitFarmRoad(this.roads,this.segments,this.buildings);
     this.buildings.push(...jingNewFootprints());
     this.linkGap = linkGap;
     this.routes = [];
@@ -351,7 +355,12 @@ export class Campus {
         this.block(625, 1080, 142, 34);
         continue;
       }
-      if (b.name && !b.exteriorOnly && !/医院|茶水|浴池/.test(b.name)) buildHall(this, b);
+      if(b.farmId) {
+        this.blocks.push([...bounds(b.pts),b.pts]);
+        farmShell(this,g,b);
+        continue;
+      }
+      if (b.name && !b.exteriorOnly && !/医院|茶水|热水房|浴池/.test(b.name)) buildHall(this, b);
       else {
         shell(g, b);
         exterior(g, b);
@@ -363,6 +372,7 @@ export class Campus {
       bake(g);
       this.chunks.push([g, x * 190, z * 190, 445]);
     }
+    farmPortal(this);
     this.teaching();
   }
   teaching() {

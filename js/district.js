@@ -1,4 +1,6 @@
 import { parking } from './parking.js';
+import { qianCharging } from './qian-charging.js';
+import { jingCharging } from './jing-charging.js';
 import { T, canvas, group, box, sign, cyl, bake, instances, tile } from './kit.js';
 import { station } from './venues.js';
 import { cue } from './sound.js';
@@ -412,7 +414,7 @@ export function district(w) {
   }
   markets(w);
   const shed = new T.Group(),
-    sites = [];
+    sites = [], shortSites = [];
   box(shed, 0x9c9b93, 0, -0.12, 0, 13.2, 0.32, 4.65);
   for (let i = -6; i <= 6; i += 3) box(shed, metal, i, 2.49, 0, 0.075, 0.08, 4.65).rotation.x = 0.1;
   box(shed, 0x49738b, 0, 2.65, 0, 13, 0.16, 4.8).rotation.x = 0.1;
@@ -446,13 +448,29 @@ export function district(w) {
     box(shed, [0x416db9, 0x52886e, 0xa94536, metal][i], -9 + i * 0.69, 0.48, -0.5, 0.65, 0.96, 0.67);
   box(shed, metal, -8, 2.34, 0, 3.4, 0.12, 2);
   bake(shed);
-  for (let q of w.zones.filter((q) => /园\d/.test(q.n))) {
-    let x = q.x + q.a - 11,
-      z = q.z - q.b - 6;
-    sites.push([x, z, 0, 1, w.land(x, z)]);
+  for (const q of w.zones) {
+    if (!/园\d/.test(q.n)) continue;
+    // User confirmed the four Jingyuan e-bike sites, all on the north side.
+    // This same list controls the visible shed, parked EVs, and live outlets.
+    if (q.n.startsWith('菁园')) {
+      if (/^菁园(?:1|4|8|12)号楼$/.test(q.n)) {
+        const row=jingCharging(w,q);
+        if(row) sites.push(row);
+      }
+      continue;
+    }
+    if (q.n.startsWith('乾园')) {
+      const row=qianCharging(w,q);
+      if(row) sites.push(row);
+      continue;
+    }
+    const x = q.x + q.a - 11, z = q.z - q.b - 6;
+    const site=[x,z,0,1,w.land(x,z)];
+    sites.push(site);
+    shortSites.push(site);
   }
   w.sheds = sites;
-  instances(w.scene, shed, sites);
+  instances(w.scene, shed, shortSites);
   parking(w);
   const h = group(w.scene, 625, w.land(625, 1080), 1080);
   for (let i = -1; i <= 1; i++) {

@@ -211,6 +211,7 @@ function saveBalance(delta=0){
 }
 function pause() {
   if (mode !== 'play') return;
+  traffic.cancelChargeUse();
   openPanel('pause','开元风云');
   wardrobe.menu($('options'), (actor) => {
     self = actor;
@@ -389,7 +390,7 @@ function mount() {
   latest = 0;
 }
 function interact() {
-  if(P.board||P.braking||P.escalator) return;
+  if(P.board||P.chargeUse||P.braking||P.escalator) return;
   if(P.seat) return facilities.nearby().enter();
   const vehicleAction=traffic.extra?.();
   if(vehicleAction) return vehicleAction.enter();
@@ -458,6 +459,7 @@ function interact() {
     return;
   }
   if (near.shop) {
+    if (facilities.drinkShop(near,true)) return;
     if (cash < near.price) return notify('余额不足');
     sound.bell();
     saveBalance(-near.price);
@@ -617,9 +619,11 @@ function action(k) {
     return;
   }
   if (mode !== 'play') return;
+  if(P.chargeUse && !['KeyV','KeyN'].includes(k)) return;
   if(k==='KeyN')return nextLight();
   if(k==='KeyJ')return progress.show();
   if(P.escalator) return;
+  if(k==='KeyG') return facilities.drink.use();
   if(P.seat) {
     if(k==='KeyF'||k==='Space') facilities.stand();
     else if(k==='KeyE') interact();
@@ -668,6 +672,7 @@ document.addEventListener('pointerlockchange', () => {
 });
 $('start').onclick = play;
 $('pause').onclick = pause;
+$('drinkControl').onclick = ()=>action('KeyG');
 $('close').onclick = closePanel;
 document.querySelectorAll('[data-map]').forEach((el) => (el.onclick = showMap));
 document.querySelectorAll('[data-code]').forEach((el) => {
@@ -717,7 +722,7 @@ canvas.oncontextmenu = e => { if (mode === 'play') e.preventDefault(); };
 canvas.onpointerdown = (e) => {
   if (mode !== 'play') return;
   if (!mobile) {
-    if ((e.button === 0 || e.button === 2) && document.pointerLockElement === canvas && !flight.landing && !P.seat && !P.escalator)
+    if ((e.button === 0 || e.button === 2) && document.pointerLockElement === canvas && !flight.landing && !P.seat && !P.escalator && !P.chargeUse)
       game.punch(time, e.button === 2);
     lock();
     return;
@@ -747,6 +752,25 @@ function finiteView() {
 }
 function move(dt, draw = true) {
   if (!Number.isFinite(P.yaw + P.x + P.z + P.y + view + pitch)) finiteView();
+  if(P.chargeUse){
+    const b=P.chargeUse;
+    traffic.chargeTransition(dt);
+    if(!orbit&&b.phase>0){
+      const side=P.yaw-.57-view;
+      view+=Math.atan2(Math.sin(side),Math.cos(side))*(1-Math.exp(-dt*6.5));
+      pitch=T.MathUtils.damp(pitch,-.145,7,dt);
+    }
+    step+=P.gait*dt*4.3;
+    if(draw){
+      self.root.visible=true;
+      self.root.position.set(P.x,P.y+.057,P.z);
+      self.root.rotation.set(0,P.yaw,0,'YXZ');
+      self.pose(step,false,P.gait>.01,P,time);
+      follow(P.y,0,null);
+      sound.travel(false,false,0,0);
+    }
+    return;
+  }
   if (P.board) {
     const b = P.board;
     traffic.transition(dt);
@@ -955,7 +979,7 @@ function ui(castNow) {
   $('prompt').textContent = near
     ? (mobile ? '' : '[E] ') +
       (near.shop
-        ? near.shop + (near.price ? '　¥' + near.price : '')
+        ? facilities.drinkShop(near) ? near.name+' · 饮品菜单' : near.shop + (near.price ? '　¥' + near.price : '')
         : near.mark
           ? '收集 · ' + near.name
           : near.name)
@@ -994,6 +1018,11 @@ function ui(castNow) {
   if (mobile) {
     document.querySelector('[data-code="Space"]').textContent = P.ride ? '刹车' : P.swim ? '上岸' : '跳跃';
   }
+  const drinkLabel=facilities.drink.hint(), drinkControl=$('drinkControl');
+  drinkControl.hidden=!drinkLabel;
+  drinkControl.disabled=!facilities.drink.available();
+  const drinkText=drinkLabel ? (mobile?'':'[G] ')+drinkLabel : '';
+  if(drinkControl.textContent!==drinkText) drinkControl.textContent=drinkText;
   $('toast').hidden = time >= until;
   $('tips').textContent = P.ride
     ? (traffic.active?.kind==='cycle'?'WASD　骑行　　最高 '+Math.round((traffic.active.max||42/3.6)*3.6)+' km/h':'WASD　驾驶　　Shift　加速') +
@@ -1057,6 +1086,7 @@ function frame(now) {
     if (mode === 'play') {
       tasks.tick(dt, time);
       facilities.tick(dt,time);
+      facilities.drink.tick(dt);
       progress.tick(dt,time,traffic);
     }
     if (mode === 'play' && time > latest) {

@@ -1,8 +1,9 @@
 import { T, box, cyl, group, sign, bake, clamp, canvas, put, tile, surface, glaze } from './kit.js';
 import { dormProfile, dormWindows, furnishedDorm } from './dormitories.js';
+import { qianPassage, qianLinkFloor, renderQianDormLinks } from './qian-dorm-links.js';
 import { register, slab, upperLevels } from './lifts.js';
 import { librarySpec } from './landmarks.js';
-import { librarySouthGround } from './library-facade.js';
+import { librarySouthGround, libraryNorthGround, libraryNorthWell } from './library-facade.js';
 import { conference } from './civic.js';
 import { frontageWalls } from './portals.js';
 import { dormFront, libraryFeatures, libraryFloors, upperLearning } from './campus-detail.js';
@@ -75,17 +76,17 @@ function furniture(g, type) {
       ctx.font = '42px Microsoft YaHei';
       ctx.fillText('明 德 博 学    ·    日 新 笃 行', W / 2, 465);
     });
-    box(g, iron, 0, 4.2, 10.22, 15.4, 5.05, 0.37);
-    put(g, new T.PlaneGeometry(15, 4.69), new T.MeshBasicMaterial({ map: screen }), 0, 4.2, 10).rotation.y =
+    box(g, iron, 0, 2.22, 10.22, 15.4, 3.11, 0.37);
+    put(g, new T.PlaneGeometry(15, 2.84), new T.MeshBasicMaterial({ map: screen }), 0, 2.22, 10).rotation.y =
       Math.PI;
     for (let s of [-1, 1]) {
       for (let j = 0; j < 12; j++)
-        cyl(g, j % 2 ? 0x882028 : 0x651f26, s * (7.88 + j * 0.27), 3.96, 9.86, 0.2, 7.9, 8);
+        cyl(g, j % 2 ? 0x882028 : 0x651f26, s * (7.88 + j * 0.27), 1.9, 9.86, 0.2, 3.8, 8);
       for (let j = 0; j < 10; j++) {
-        box(g, 0x773328, s * 10.73, 3.98, 8 - j * 2.4, 0.26, 7.94, 2.38);
-        box(g, lamp, s * 10.56, 4.52, 8 - j * 2.4, 0.1, 2.1, 0.075);
+        box(g, 0x773328, s * 10.73, 1.92, 8 - j * 2.4, 0.26, 3.84, 2.38);
+        box(g, lamp, s * 10.56, 2.02, 8 - j * 2.4, 0.1, 1.35, 0.075);
       }
-      for (let j = 0; j < 7; j++) box(g, lamp, s * 4.6, 7.74, 7 - j * 3, 8, 0.12, 0.14);
+      for (let j = 0; j < 7; j++) box(g, lamp, s * 4.6, 3.79, 7 - j * 3, 8, 0.07, 0.14);
     }
     box(g, wood, 6, 1.22, 8.2, 1.22, 1.2, 0.68);
     prop(6,8.2,1.22,.68,1.82,.62);
@@ -234,8 +235,8 @@ function entrance(w, g, x, z, n, dorm = false, entry = null) {
       leaves[1].position.x = travel;
     }
   });
-  const label=entry ? n+' · '+entry.name : n;
-  sign(g,label,x,3.27,z-.43,Math.min(9*ratio,label.length*1.04),.84,'#fff5cc','#78392e');
+  const label=entry?.label ?? (entry ? n+' · '+entry.name : n);
+  sign(g,label,x,3.27,z-.43,entry?.labelWidth ?? Math.min(9*ratio,label.length*1.04),.84,'#fff5cc','#78392e');
   box(g,stone,x,3.9,z-1,10*ratio,.22,3.8);
   for (let s of [-1, 1]) {
     box(g,iron,x+3*ratio*s,1.65,z,.22,3.3,.36);
@@ -244,7 +245,7 @@ function entrance(w, g, x, z, n, dorm = false, entry = null) {
         const help = n==='嘉园餐厅'&&entry.face==='E' ? '先入一楼 · 步梯／扶梯在南侧' :
           entry.name==='西北门' ? '西侧步梯至 3F · 东侧扶梯至 2F' :
           n.endsWith('餐厅') && entry.face==='S' && n!=='嘉园餐厅' ? '上行扶梯 ↑ 2F' :
-          n.startsWith('文科') ? '楼内导览 · 直梯' : '一楼大厅';
+          n.startsWith('文科') ? '楼内导览 · 直梯' : n==='会议中心' ? '地下报告厅 · B1' : '一楼大厅';
         sign(g,help,x+s*4.7,1.9,z-.21,3,.56);
       }
       continue;
@@ -299,12 +300,16 @@ export function buildHall(w, b) {
   tile(g, flooring, 0, 0.023, 0, 2 * a, 2 * h, 4.6);
   box(g, 0xddd8cd, 0, -0.48, 0, a * 2, 0.99, h * 2);
   if(dorm){q.dormStyle=dormProfile(n);dormFront(w,q,g);}
+  if(b.qianLink){
+    q.qianLink=b.qianLink;
+    q.passageDoors=qianPassage(q,b.qianLink);
+  }
   const clad=academicFacadeEnabled(q);
   frontageWalls(w,g,q,entrance,(u,v,A,B)=>clad?academicGroundWall(w,g,q,u,v,A,B):pane(g,u,1.96,v,A,B),dorm);
   if(teach) publicApproaches(w,g,q);
   if(b.layoutPending) sign(g,'楼名据校方 · 单栋位置和门面待核实',0,2.55,-h+1.7,5.9,.38);
   for(let s of [-1,1]) for(let i=-a;!clad&&i<=a;i+=4) {
-    if([...q.entries,...(q.retailDoors||[])].some(d=>!d.side&&(d.dz??-1)===s&&Math.abs(i-d.at)<d.half+.6) ||
+    if([...q.entries,...(q.retailDoors||[]),...(q.passageDoors||[])].some(d=>!d.side&&(d.dz??-1)===s&&Math.abs(i-d.at)<d.half+.6) ||
        (teach && w.linkGap(x+i,z+s*h))) continue;
     box(g,stone,i,b.h/2,h*s,.42,b.h,.59);
   }
@@ -410,6 +415,10 @@ export function buildHall(w, b) {
 }
 export function vertical(w) {
   academicBridges(w);
+  renderQianDormLinks(w,entrance);
+  libraryInterior(w);
+}
+export function libraryInterior(w) {
   const { floors, step } = librarySpec;
   const g = group(w.scene),
     x = -161,
@@ -425,9 +434,14 @@ export function vertical(w) {
   const wallTo=(end)=>{
     const width=end-from;
     if(width>.01){
-      const u=x+(from+end)/2;
-      pane(g,u,1.98,53,width,.1);
-      w.block(u,53,width,.18,4.1,-.3);
+      // Preserve the sliding doors but remove the pane across the visible stair recess.
+      const a=x+from,b=x+end,r=libraryNorthWell;
+      for(const [l,h] of [[a,Math.min(b,r.l)],[Math.max(a,r.r),b]]){
+        if(h-l<=.01)continue;
+        const u=(l+h)/2;
+        pane(g,u,1.98,53,h-l,.1);
+        w.block(u,53,h-l,.18,4.1,-.3);
+      }
     }
   };
   for(const d of libDoors){
@@ -514,7 +528,13 @@ export function vertical(w) {
     for (let s of [-1, 1]) {
       const outer = s < 0 ? -205 : -78,
         inner = x + s * 2.5;
-      box(g, stone, (outer + inner) / 2, Y - 0.16, 113, Math.abs(outer - inner), 0.32, 119);
+      if(s>0&&i>0){
+        const r=libraryNorthWell, floorNorth=53.5, floorSouth=172.5;
+        for(const [a,b,z0,z1] of [[inner,r.l,floorNorth,floorSouth],[r.r,outer,floorNorth,floorSouth],
+          [r.l,r.r,r.s,floorSouth]]){
+          box(g,stone,(a+b)/2,Y-.16,(z0+z1)/2,b-a,.32,z1-z0);
+        }
+      }else box(g, stone, (outer + inner) / 2, Y - 0.16, 113, Math.abs(outer - inner), 0.32, 119);
       if (i === 0) pane(g, s < 0 ? -205 : -79, 1.97, 113, 0.09, 119);
       box(g, iron, x + s * 2.58, Y + step / 2, z, 0.12, step, 5.4);
       let door = box(w.scene, 0xb2bfc5, x + s * 1.25, Y + 2, z - 2.5, 2.5, 4, 0.15);
@@ -532,7 +552,7 @@ export function vertical(w) {
       }
     for (let u of [-185, -134])
       for (let v of [69, 95, 118]) {
-        detail(w, u, Y, v, '书库');
+        detail(w, u, Y, u===-134&&v===69?77:v, '书库');
         let chunk = w.chunks.at(-1);
         chunk[0].userData.floor = Y;
       }
@@ -559,10 +579,14 @@ export function vertical(w) {
 export function floor(w, p, x, z) {
   const parking = w.parkingAt?.(x,z,p.y);
   if (parking) return parking.floor;
+  const north=libraryNorthGround(p,x,z);
+  if(north!=null) return north;
   const south=librarySouthGround(p,x,z);
   if(south!=null) return south;
   const market=w.marketFloor(p,x,z);
   if(market!=null) return market;
+  const qian=qianLinkFloor(w,p,x,z);
+  if(qian!=null) return qian;
   const stairs=approachFloor(w,p,x,z);
   if(stairs!=null) return stairs;
   const q = w.zones.find((q) => q.contains ? q.contains(x, z) : Math.abs(x - q.x) < q.a && Math.abs(z - q.z) < q.b);

@@ -76,8 +76,8 @@ function taixueGeometry(w) {
 // Road indexes are zero-based in haust_real_map.json. A road/water
 // intersection is evidence for a crossing, not a survey of the bridge or name.
 // The named Qin Lake crossings are registered against the university planning
-// plan and checked against aerial imagery. The three unnamed shallow inlets
-// remain game approximations, not a survey.
+// plan and checked against aerial imagery. The two schematic crossings and
+// their local shore profiles remain game approximations, not a survey.
 const links = [
   // road, approach, landing, width, surface
   [73, [-403,377.45], [-371,376.8], 11, 'road'],
@@ -90,7 +90,7 @@ const links = [
   [145, [-699,957], [-703,995], 9, 'road'],
   [143, [-453,916], [-453.4,948], 20, 'road', false, '琴湖桥'],
   [157, [-223,893], [-224,913], 4.25, 'terrace', false, '望月桥'],
-  [155, [-115,893], [-115,911], 4.7, 'wood', true],
+  [155, [-115,894], [-115.6,915], 4.45, 'east-terrace', false, '琴湖东侧小桥 · 正式桥名待核实'],
   [61, [10,895], [10,934], 20, 'road', true],
   [65, [111,899], [123,935], 5, 'wood', true],
   [156, [-292.6,942.6], [-280.1,927.9], 4.25, 'arch', false, '闻韵桥'],
@@ -98,8 +98,9 @@ const links = [
 
 // Registered from attachment 5 on haust.goworkla.cn/module/newsdetail/id-152107;
 // peninsula, island and the south square also visible in the provincial 2025
-// aerial at 18–21s. Fit the western reach around the current playable campus:
-// the unverified eastern garden/courts stay dry. No shoreline survey implied.
+// aerial at 17–21s. The east footbridge (155) crosses the narrow neck adjoining
+// the eastern peninsula, not a separate pond. Only fit the local connection
+// around the playable campus; unverified eastern shoreline stays provisional.
 const qinLevel=-1.65, qinOutlet=-466, qinLevelTie=-620;
 export const qinTailLevel=x=>frontLevel(x,1.6,qinLevel+.58);
 function frontLevel(x,up,down){
@@ -117,7 +118,17 @@ function cropX(pts,x,west){
 const qinLake=[
   [-445,927],[-438,922],[-427,921],[-416,927],[-403,934],[-394,935],
   [-387,917],[-374,903],[-366,894],[-352,894],[-319,895],[-279,900],
-  [-244,902],[-230,899],[-219,899],[-201,906],[-183,915],[-181,936],
+  [-244,902],[-230,899],[-219,899],[-201,906],[-183,907],[-169,907],
+  [-154,905],[-138,905],[-129,903],[-116,899],[-106,895.8],[-98,894],
+  // User confirmed the water under schematic bridge 15 belongs to Qin Lake.
+  // Scene-fit shoreline, not a surveyed channel: follow the north of source
+  // footway 310 and retain both old road 61/64 bridge approaches. Make this
+  // one polygon, one water elevation/material, with no overlap seam.
+  [-91,891.7],[-80,890.6],[-65,891.4],[-50,890.7],[-36,891.5],[-23,893.8],[-13,898.1],
+  [-5,903],[30,900],[48,905],[48,917],[27,925],[-6,924],[-13,914],
+  [-18,909.3],[-27,903.9],[-37,898.8],[-50,897.9],[-67,899.3],[-82,898.9],[-96,898.6],
+  [-103,902],[-110,905],[-116,909],[-125,914],[-142,917],[-159,918],
+  [-175,918],[-182,918.6],[-184,925],[-181,936],
   [-187,953],[-187,980],[-185,1006],[-193,1015],[-198,1016],[-204,1011],
   [-214,1008],[-224,1009],[-234,1014],[-249,1007],[-256,1004],[-264,991],
   [-265,979],[-264,968],[-275,960],[-281,949],[-286,940],[-286,934],[-294,929],
@@ -161,8 +172,6 @@ export function waterEdges(w) {
   w.waters.push({pts:qinLake,holes:[qinIsland],level:qinLevel});
   // Covered west outlet: meets the source canal, not a separate invented lake.
   w.waters.push({pts:[[-466.06,926.8],[-444,925],[-443,941],[-462,939],[-466.06,939.02]],level:qinLevel});
-  inlet([[-140,899],[-105,898],[-98,902],[-118,911],[-136,909]]);
-  inlet([[-13,914],[-5,903],[30,900],[48,905],[48,917],[27,925],[-6,924]]);
   inlet([[90,914],[106,909],[124,910],[142,913],[139,923],[105,925]]);
 }
 
@@ -220,6 +229,80 @@ function qinFootbridge(w,{x,z,yaw,at,length,width,style,label,schematic,road,coo
   w.chunks.push([bake(g),cx,cz,320]);
   w.routes.push({name:label+' · 琴湖步行桥',x,z,yaw});
   return {a,b,width,road,at,coords,length,within,profile,schematic:!!schematic,label,footDeck:true};
+}
+
+function qinEastFootbridge(w,{x,z,yaw,at,length,width,label,road,coords,within,a,b}) {
+  // The photo/aerial support a short pale, raised flat span with open guard
+  // bays and stepped shoulders. Exact material and measured section are unknown.
+  const g=group(w.scene,x,0,z,yaw), half=width/2, rail=half-.14;
+  g.name='琴湖东侧小桥 · 三处湖内人行过水点';
+  const start=w.land(...a)+.035, end=w.land(...b)+.035;
+  const top=Math.max(start,end,qinLevel+.58)+.68;
+  const run=length*.28;
+  const profile=v=>v<run ? T.MathUtils.lerp(start,top,clamp(v/run,0,1)) : v>length-run ?
+    T.MathUtils.lerp(end,top,clamp((length-v)/run,0,1)) : top;
+  const concrete=0xbdbdb2, faded=0xcdccc0, base=0x93978f;
+  const granite=canvas(256,256,(ctx,W,H)=>{
+    ctx.fillStyle='#b9b7ac';ctx.fillRect(0,0,W,H);
+    for(let i=0;i<1800;i++){
+      const n=(i*137)%255;
+      ctx.fillStyle=`rgba(${n},${n},${n},.18)`;
+      ctx.fillRect((i*59+i*i*13)%W,(i*67+i*i*7)%H,1+i%2,1);
+    }
+    ctx.strokeStyle='#99988f';ctx.lineWidth=1.5;
+    for(let j=0;j<H;j+=64){
+      ctx.beginPath();ctx.moveTo(0,j+.5);ctx.lineTo(W,j+.5);ctx.stroke();
+      for(let i=(j/64%2)*32;i<W;i+=64){
+        ctx.beginPath();ctx.moveTo(i+.5,j);ctx.lineTo(i+.5,j+64);ctx.stroke();
+      }
+    }
+  });
+  const deckRun=(lo,hi,y,d,color)=>{
+    box(g,color,0,y-d/2,(lo+hi)/2,width,d,hi-lo);
+  };
+  // Keep visual treads close to a continuous movement profile, with a clean
+  // horizontal midsection and no collision plane across the swims below it.
+  deckRun(run,length-run,top,.33,granite);
+  for(const s of [-1,1]){
+    const foot=s<0?start:end;
+    const count=Math.ceil((top-foot)/.135), step=run/count;
+    for(let i=0;i<count;i++){
+      const lo=s<0?i*step:length-(i+1)*step;
+      const t=T.MathUtils.lerp(foot,top,(i+.5)/count);
+      deckRun(lo,lo+step,t,.22,i===0||i===count-1 ? granite : concrete);
+      box(g,faded,0,t-.042,s<0?lo:lo+step,width+.02,.079,.083);
+    }
+    // Dry abutments and two piles leave the central water opening visible.
+    const v=s<0?run*.50:length-run*.50, bed=Math.min(w.land(...at(0,v))-.18,profile(v)-.35);
+    box(g,base,0,(bed+profile(v)-.20)/2,v,width-.10,profile(v)-.20-bed,1.04);
+  }
+  for(const v of [run+.63,length-run-.63])for(const t of [-1,1]){
+    const u=t*(half-.55), bed=Math.min(w.land(...at(u,v))-.19,top-.49);
+    cyl(g,concrete,u,(bed+top-.30)/2,v,.27,top-.30-bed,14);
+  }
+  for(const s of [-1,1]){
+    const u=s*rail, knots=[0,run*.50,run,run+1.49,length/2,length-run-1.49,length-run,length-run*.50,length];
+    for(let i=0;i<knots.length;i++){
+      const v=knots[i],h=profile(v), wide=i===0||i===2||i===6||i===8;
+      box(g,wide?faded:concrete,u,h+.419,v,wide?.28:.18,.91,wide?.26:.16);
+      if(i===knots.length-1)continue;
+      const next=knots[i+1],len=next-v,diff=profile(next)-h;
+      const mid=(next+v)/2,y=(h+profile(next))/2;
+      for(const [height,thickness,depth,shade] of [[.08,.16,.24,base],[.84,.17,.27,faded]]){
+        const beam=box(g,shade,u,y+height,mid,depth,thickness,Math.hypot(len,diff));
+        beam.rotation.x=-Math.atan2(diff,len);
+      }
+      const split=Math.ceil(len/.65);
+      for(let j=0;j<split;j++){
+        const p=v+len*(j+.5)/split,y=profile(p);
+        w.oriented(...at(u,p),yaw,.27,len/split+.018,y+.98,y-.18);
+      }
+    }
+  }
+  const [cx,cz]=at(0,length/2);
+  w.chunks.push([bake(g),cx,cz,320]);
+  w.routes.push({name:label,x,z,yaw});
+  return {a,b,width,road,at,coords,length,within,profile,schematic:false,label,footDeck:true};
 }
 
 function qinRail(g,length,profile,rail) {
@@ -316,6 +399,9 @@ function span(w, [road, a, b, width, style, schematic, name], id) {
   const at = (u, v) => [x + c*u + s*v, z - s*u + c*v];
   const half = width / 2, rail = half - 0.16;
   const isRoad = style === 'road', wood = style === 'wood';
+  // Unlike the separate schematic bridge 16, bridge 15 now carries traffic
+  // over one connected body of water. Keep the foot and swim layers distinct.
+  const swimUnder = road===61 && id===15;
   const count = Math.ceil(length / (wood ? 0.56 : 1.1)), step = length / count;
   const heights = [];
   // Smooth envelope over both banks. The end samples are the actual ground
@@ -345,6 +431,8 @@ function span(w, [road, a, b, width, style, schematic, name], id) {
     return v>=-pad && v<=length+pad && Math.abs(u)<=half+pad;
   };
   const label = name || (schematic ? '示意桥 ' : '跨水点 ') + String(id).padStart(2,'0') + ' · 待核实';
+  if(style==='east-terrace')
+    return qinEastFootbridge(w,{x,z,yaw,at,length,width,label,road,coords,within,a,b});
   if(style==='arch'||style==='terrace')
     return qinFootbridge(w,{x,z,yaw,at,length,width,style,label,schematic,road,coords,within,a,b});
   const g = group(w.scene,x,0,z,yaw);
@@ -369,7 +457,12 @@ function span(w, [road, a, b, width, style, schematic, name], id) {
   }
   for (const side of [-1,1]) {
     const u = side * rail, n = Math.ceil(length/2.05);
-    w.oriented(...at(u,length/2),yaw,0.26,length);
+    if (swimUnder) {
+      for (let i=0;i<count;i++) {
+        const m=(i+.5)*step, lo=Math.min(heights[i],heights[i+1]), hi=Math.max(heights[i],heights[i+1]);
+        w.oriented(...at(u,m),yaw,.26,step+.015,hi+1.28,lo-.24);
+      }
+    } else w.oriented(...at(u,length/2),yaw,0.26,length);
     for (let i = 0; i <= n; i++) {
       const v = length*i/n, y = profile(v);
       if(!name){
@@ -399,7 +492,7 @@ function span(w, [road, a, b, width, style, schematic, name], id) {
   bake(g);
   w.chunks.push([g,cx,cz,340]);
   w.routes.push({name:label,x,z,yaw});
-  return {a,b,width,road,at,coords,length,within,profile,schematic:!!schematic,label};
+  return {a,b,width,road,at,coords,length,within,profile,schematic:!!schematic,label,swimUnder};
 }
 
 export function crossings(w) {
@@ -419,7 +512,7 @@ export function crossings(w) {
     for (const b of built) if (b.within(x,z)) {
       const h=b.profile(b.coords(x,z)[1]);
       const wet=w.lake(x,z);
-      if(!b.footDeck || wet==null || y==null || y>=wet+.25) return h;
+      if((!b.footDeck&&!b.swimUnder) || wet==null || y==null || y>=wet+.25) return h;
     }
     return null;
   };

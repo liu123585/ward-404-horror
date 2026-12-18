@@ -66,7 +66,12 @@ export function guide(w, points) {
   }
   for (const q of Object.values(w.courts)) {
     const {x, z, a, b} = q;
-    poly([[x-a, z-b], [x+a, z-b], [x+a, z+b], [x-a, z+b]], q === w.courts.hall ? '#527a8a' : '#bf6a45');
+    if(q.courtA!=null){
+      const c=Math.cos(q.yaw),s=Math.sin(q.yaw);
+      const point=(u,v)=>[x+c*u+s*v,z-s*u+c*v];
+      poly([point(-a,-b),point(a,-b),point(a,b),point(-a,b)],'#628577');
+      poly([point(-a,0),point(a,0)],'#fff8de',.95);
+    }else poly([[x-a, z-b], [x+a, z-b], [x+a, z+b], [x-a, z+b]], q === w.courts.hall ? '#527a8a' : '#bf6a45');
     if (q === w.courts.court) {
       poly([[x-a, z], [x+a, z]], '#fff8de', 1.35);
       poly(circle(x, z, 2.1), '#fff8de', 1.35);
@@ -89,11 +94,13 @@ export function guide(w, points) {
     '#687d84',
     11,
   );
-  // Dots retain the projected survey pins even where a facade has to move to a doorway.
+  // Underground gameplay pins follow the playable storefronts; the raw
+  // source coordinates remain intact and are not asserted as a location survey.
   for (const p of w.pois) {
+    const place=(p.zone==='underground'||p.zone==='tea') ? w.market.sourcePin.get(p)??w.stops.find(s=>s.poi===p)??p : p;
     g.fillStyle = p.zone === 'underground' ? '#60428e' : '#c46a30';
     g.beginPath();
-    g.arc(X(p.x, p.z), Z(p.x, p.z), 3.2, 0, Math.PI * 2);
+    g.arc(X(place.x, place.z), Z(place.x, place.z), 3.2, 0, Math.PI * 2);
     g.fill();
   }
   const labels = [

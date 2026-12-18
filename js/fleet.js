@@ -1,10 +1,11 @@
 import { passengerSide, startBoarding, advanceBoarding } from './boarding.js';
+import { chargerEnds, startCharger, stepCharger } from './charging-action.js';
 import { T, clamp, box, sign, group, bake } from './kit.js';
 import { vehicle, animate, seated, specs } from './vehicles.js';
 import { person } from './people.js';
 import { reactionPose } from './reactions.js';
 import { tone, speak, bell, nearEngine, vehicleCrash, brakeSound, hornSound } from './sound.js';
-import { laneLoop, followLimit } from './traffic-flow.js';
+import { laneLoop, followLimit, districtRoadLanes, roadsideParking } from './traffic-flow.js';
 import { findFootCar, separateFoot, carBlockedByFoot, steerPedestrian, rolledBody } from './vehicle-shape.js';
 import { gauge } from './dial.js';
 // Some cached or game-supplied vehicle records predate the steering/energy fields.
@@ -53,9 +54,11 @@ export function fleet(w, P, models, notify) {
   w.footTraffic=(...args)=>findFootCar(list,...args);
   w.separateFoot=(...args)=>separateFoot(list,...args);
   w.walkByTraffic=(...args)=>steerPedestrian(w,list,...args);
-  // EV sheds have one pair of sockets per two metres. Only local player actions
-  // can disconnect one; an unplugged bystander's scooter stays unplugged.
+  // Long Jingyuan rows match individual marked bays to physical outlets; the
+  // original short sheds elsewhere still use their paired outlets.
   const occupied = new Map();
+  const plugOn=new T.MeshLambertMaterial({color:0x39eca6,emissive:0x175f43});
+  const plugOff=new T.MeshLambertMaterial({color:0xe9aa55,emissive:0x553511});
   function socket(v) {
     const q = v.root.position;
     if (v.electricCar) {
@@ -66,7 +69,18 @@ export function fleet(w, P, models, notify) {
         Math.abs(q.z - b.z) <= (basement ? 1.1 : 1.85) && Math.abs(q.y - b.y) <= 1.5);
       if (bay) return { id: bay, x: bay.x, y: bay.y + 1.08, z: bay.z + (bay.poleZ ?? 2.6) };
     } else if (v.kind === 'ev') {
-      for (const [x, z, , , y = w.land(x,z)] of w.sheds) {
+      for (const [x, z, , , y = w.land(x,z), row] of w.sheds) {
+        if(row?.findBay){
+          const bay=row.findBay(q.x,q.z,q.y);
+          if(bay) return {id:bay,x:bay.x,y:bay.y,z:bay.z};
+          continue;
+        }
+        if (row) {
+          if (Math.abs(q.x-x)>row.length/2 || Math.abs(q.z-z)>1.01 || Math.abs(q.y-y)>1.2) continue;
+          const bay=row.bays[Math.floor((q.x-x+row.length/2)/row.pitch)];
+          if (bay) return {id:bay,x:bay.x,y:bay.y,z:bay.z};
+          continue;
+        }
         if (Math.abs(q.x - x) > 6.45 || Math.abs(q.z - z) > 2.55 || Math.abs(q.y - y) > 1.2) continue;
         const dx = q.x - x, post = Math.round(dx / 2) * 2;
         const u = x + post + (dx >= post ? .1 : -.1);
@@ -74,31 +88,24 @@ export function fleet(w, P, models, notify) {
       }
     }
   }
-  function disconnect(v) {
-    if (v.socket) occupied.delete(v.socket.id);
+  function disconnect(v,hang=false) {
+    const outlet=v.socket;
+    if (outlet) occupied.delete(outlet.id);
     v.socket = null;
     v.charging = false;
-    if (v.lead) v.lead.visible = false;
+    v.looseSocket=hang?outlet:null;
+    if (v.looseSocket) drawLead(v,outlet,chargerEnds(v,outlet).loose);
+    else if (v.lead) v.lead.visible = false;
   }
-  function connect(v, outlet) {
-    if (!outlet || occupied.has(outlet.id)) return false;
-    occupied.set(outlet.id, v);
-    v.charging = true;
-    v.socket = outlet;
-    outlet.parkedAt = v.root.position.clone();
-    // A reusable lead hangs from the actual charger to the side of the vehicle.
+  function drawLead(v,outlet,end,powered=false) {
     const g = v.lead ??= group(scene);
-    const car = v.electricCar, q = v.root.position, a = v.root.rotation.y;
-    const side = (outlet.x - q.x) * Math.cos(a) - (outlet.z - q.z) * Math.sin(a) > 0 ? 1 : -1;
-    const along = (outlet.z - q.z) * Math.cos(a) + (outlet.x - q.x) * Math.sin(a);
-    const port = new T.Vector3(side * (car ? .935 : .22), car ? .74 : .56,
-      car ? Math.sign(along) * 1.85 : -.5).applyQuaternion(v.root.quaternion).add(q);
+    const car=v.electricCar,a=v.root.rotation.y,{side,port}=chargerEnds(v,outlet);
     const hook = new T.Vector3(outlet.x, outlet.y, outlet.z);
-    const bend = hook.clone().lerp(port,.51);
-    bend.y = Math.min(port.y,hook.y) - .31;
-    bend.x += side * (car ? .57 : .14) * Math.cos(a);
-    bend.z -= side * (car ? .57 : .14) * Math.sin(a);
-    const curve = new T.QuadraticBezierCurve3(hook, bend, port);
+    const bend = hook.clone().lerp(end,.51);
+    bend.y = Math.min(end.y,hook.y) - .31;
+    bend.x += side * (car ? .57 : .45) * Math.cos(a);
+    bend.z -= side * (car ? .57 : .45) * Math.sin(a);
+    const curve = new T.QuadraticBezierCurve3(hook, bend, end);
     for (let i = 0; i < 6; i++) {
       const p = curve.getPoint(i/6), next = curve.getPoint((i+1)/6);
       const link = g.children[i] || box(g,0x242e38,0,0,0,.038,.038,1);
@@ -106,19 +113,41 @@ export function fleet(w, P, models, notify) {
       link.scale.z = p.distanceTo(next) + .007;
       link.lookAt(next);
     }
-    const plug = g.children[6] || box(g,0x40efac,0,0,0,.1,.09,.14);
-    plug.position.copy(port);
+    const plug = g.children[6] || box(g,plugOn,0,0,0,.1,.09,.14);
+    plug.material=powered?plugOn:plugOff;
+    plug.position.copy(end);
     plug.rotation.y = a;
+    const led=g.children[7]||box(g,plugOn,0,0,0,.12,.052,.067);
+    led.position.copy(hook).add(new T.Vector3(0,.108,-.023));
+    led.material=plug.material;
+    if(!car){
+      const dock=g.children[8]||box(g,0x28343a,0,0,0,.115,.116,.185);
+      dock.position.copy(port).addScaledVector(new T.Vector3(Math.sin(a),0,Math.cos(a)),-.084);
+      dock.rotation.y=a;
+    }
     g.visible = true;
+  }
+  function connect(v, outlet) {
+    if (!outlet || occupied.has(outlet.id)) return false;
+    occupied.set(outlet.id, v);
+    v.charging = true;
+    v.socket = outlet;
+    v.looseSocket = null;
+    outlet.parkedAt = v.root.position.clone();
+    outlet.parkedYaw = v.root.rotation.y;
+    drawLead(v,outlet,chargerEnds(v,outlet).port,true);
     return true;
   }
   function park(v) {
-    if (!v.charging && !v.traffic && !P.passenger && (v.kind === 'ev' || v.electricCar) && connect(v, socket(v)))
+    if(v.charging||v.traffic||P.passenger||(v.kind!=='ev'&&!v.electricCar))return;
+    const outlet=socket(v);
+    // Mounting a just-unplugged scooter must not reconnect it before it moves.
+    if (outlet && outlet.id!==v.looseSocket?.id && connect(v,outlet))
       notify(v.electricCar ? '停车就位 · 已接入汽车充电桩' : '已接入车棚充电器');
   }
   function extra() {
     const v = nearest();
-    if (v?.kind !== 'ev' || v.traffic) return;
+    if (v?.kind !== 'ev' || v.traffic || v.fallen || v.tip || P.seat || P.climb || P.escalator) return;
     const q = v.root.position;
     if (Math.hypot(P.x - q.x,P.z - q.z) > 2.35) return;
     const outlet = v.socket || socket(v);
@@ -127,14 +156,45 @@ export function fleet(w, P, models, notify) {
       name: (v.charging ? '拔下' : '接上') + (v.personal ? '自己的' : '他人的') + '电动车充电器 · ' +
         Math.floor(v.energy) + '%',
       enter() {
-        if (nearest() !== v) return;
-        if (v.charging) {
-          disconnect(v);
-          notify('已拔下充电器 · 充电停止');
-        } else notify(connect(v, outlet) ? '已连接充电器' : '这个插座正在使用');
-        bell(v.charging);
+        if (nearest() !== v || Math.hypot(P.x-q.x,P.z-q.z)>2.35) return;
+        const live=v.socket||socket(v);
+        if (!live || live.id!==outlet.id) return;
+        if (!v.charging && occupied.has(live.id)) return notify('这个插座正在使用');
+        const action=startCharger(w,P,v,live,v.charging);
+        if (!action) return notify('请绕到电动车前侧，再按 E');
+        P.chargeUse=action;
+        P.vx=P.vz=P.speed=0;
+        return true;
       },
     };
+  }
+  function cancelChargeUse() {
+    const b=P.chargeUse;
+    if (!b) return;
+    P.chargeUse=null;
+    const {v}=b;
+    if(v.socket)drawLead(v,v.socket,chargerEnds(v,v.socket).port,true);
+    else if (v.looseSocket)drawLead(v,v.looseSocket,chargerEnds(v,v.looseSocket).loose);
+    else if(v.lead)v.lead.visible=false;
+  }
+  function chargeTransition(dt) {
+    const b=P.chargeUse;
+    if(!b)return;
+    const {v,outlet}=b;
+    if(P.air||P.swim||P.climb||P.flying||P.down>lastTick||v.tip||v.fallen||
+       b.anchor.distanceToSquared(v.root.position)>.012||
+       Math.abs(Math.sin((v.root.rotation.y-b.vehicleYaw)/2))>.045||
+       (!b.commit && (b.unplug?v.socket?.id!==outlet.id:socket(v)?.id!==outlet.id||occupied.has(outlet.id)))||
+       !stepCharger(w,P,b,dt)) {cancelChargeUse();return;}
+    if(!b.commit&&b.phase>=(b.unplug?.47:.62)){
+      if(b.unplug)disconnect(v,true);
+      else if(!connect(v,outlet)){cancelChargeUse();return notify('这个插座正在使用');}
+      b.commit=true;
+      notify(b.unplug?'已拔下充电器 · 充电停止':'已连接充电器 · 正在充电');
+      bell(!b.unplug);
+    }
+    if(b.phase>0)drawLead(v,outlet,b.connector,v.charging);
+    if(b.phase>=1)cancelChargeUse();
   }
   let serial = 0;
   function add(kind, x, z, yaw = 0, color = colors[list.length % 4], levelOffset = 0) {
@@ -175,11 +235,13 @@ export function fleet(w, P, models, notify) {
   ]) {
     for (let j = -2; j <= 2; j++) if (dry(x + j, z)) add('cycle', x + j, z, -0.36, cycleColors[(j + 2) % 3]);
   }
-  for (let [x, z] of w.sheds)
-    for (let side of [-1, 1]) {
-      const v = add('ev', x + side * 2.5, z, Math.PI);
+  for (const [x,z,,,,row] of w.sheds) {
+    const spots=row?.spawnBays??(row ? [.14,.38,.62,.86].map(f=>row.bays[Math.floor(f*row.bays.length)]) : [{parkX:x-2.5},{parkX:x+2.5}]);
+    for (const spot of spots) {
+      const v = add('ev',spot.parkX,spot.parkZ??z,spot.parkYaw??Math.PI);
       connect(v, socket(v));
     }
+  }
   // Spawn on the level slab, not at the varying height of the grass overhead.
   // Keep a clear through lane and never occupy a charging bay at startup.
   for (const deck of w.parkingDecks) {
@@ -238,24 +300,45 @@ export function fleet(w, P, models, notify) {
       }
     }
   }
-  // The two loops share intersections visually but never merge lanes. Stable
-  // order and separate envelopes keep opposing and faster vehicles from locking.
+  // Extend traffic only on unobstructed, routable game corridors. Vehicle
+  // controls, charging rows, speed caps and occupancy checks are unchanged.
+  // Keep distant drivers virtual until they are within the existing render
+  // radius. Their routes and vehicle colliders still run at full fidelity.
+  const driver=v=>v.owner??=person(scene,models[v.driverIndex]);
+  const nearParked=(x,z,r)=>{
+    const y=w.bridgeHeight(x,z);
+    return list.some(v=>Math.abs(v.root.position.x-x)<r&&Math.abs(v.root.position.z-z)<r&&
+      Math.abs(v.root.position.y-y)<1.65);
+  };
+  const districts=districtRoadLanes(w,nearParked);
   const streams=[
-    [11.1,['sedan','truck','suv','parcel','sedan','truck','sedan','suv','sedan']],
-    [16.4,['moto','ev','cycle','moto','ev','moto','cycle','ev','moto']],
+    [laneLoop(11.1),['sedan','truck','suv','parcel','sedan','truck','sedan','suv','sedan','suv','sedan','sedan'],'北门主干道'],
+    [laneLoop(16.4),['moto','ev','cycle','moto','ev','moto','cycle','ev','moto'],'北门外侧车道'],
+    ...districts.map(({lane,count,label},j)=>[lane,
+      Array.from({length:count},(_,k)=>(k+j)%3===0?'suv':'sedan'),label]),
   ];
-  for(const [i,[radius,kinds]] of streams.entries()){
-    const route=laneLoop(radius);
+  const parkingSpots=roadsideParking(w,(x,z,r)=>nearParked(x,z,r)||
+    districts.some(o=>o.points.some(q=>Math.hypot(q.x-x,q.z-z)<3.3)));
+  for(const [i,p] of parkingSpots.entries()){
+    const car=add(i%3===1?'suv':'sedan',p.x,p.z,p.yaw,colors[i%colors.length]);
+    car.roadside=p.label;
+    w.routes.push({name:'路边车辆 · '+p.label,x:p.px,y:p.py,z:p.pz,yaw:p.yaw});
+  }
+  for(const [i,[route,kinds,label]] of streams.entries()){
+    route.label=label;
+    route.vehicles=[];
     trafficLanes.push(route);
     for(const [j,kind] of kinds.entries()){
-      const s=route.length*(j+.19+i*.27)/kinds.length, point=route.sample(s);
+      const s=route.length*(j+.19+i*(i<2?.27:.18))/kinds.length, point=route.sample(s);
       const colorset=kind==='moto'?[0xde4038,0x246f88,0xffb630]:kind==='cycle'?cycleColors:colors;
       const v=add(kind,point.x,point.z,point.yaw,colorset[j%colorset.length]);
       const limit={truck:5.7,parcel:6.2,cycle:4.9,ev:6.1,moto:7.6};
       v.traffic={route,s,speed:limit[kind]??6.7,now:0,distance:0,turns:0,turning:point.turning};
-      v.owner=person(scene,models[(i*3+j)%4]);
+      route.vehicles.push(v);
+      v.driverIndex=(i*3+j)%4;
+      if(kind==='cycle') driver(v);
       if(kind==='ev'||kind==='moto'){
-        v.owner.riding=v;
+        driver(v).riding=v;
         v.owner.owner={name:kind==='moto'?'摩托车骑手':'骑车同学',k:i*10+j};
         riders.push(v.owner);
       }
@@ -273,7 +356,7 @@ export function fleet(w, P, models, notify) {
   bake(notice);
   w.block(-13.8, -39, 4.55, 0.18);
   function nearest() {
-    if (P.flying || P.board || P.ride || P.swim || P.air || P.windup > 0) return null;
+    if (P.flying || P.board || P.ride || P.chargeUse || P.swim || P.air || P.windup > 0) return null;
     let best = null,
       r = 3.5;
     for (let v of list) {
@@ -288,6 +371,7 @@ export function fleet(w, P, models, notify) {
     return best;
   }
   function leave(water = false) {
+    cancelChargeUse();
     if (P.board?.hinge) P.board.hinge.rotation.y = 0;
     if (P.board?.takeover && !P.board.released) P.board.v.owner.root.visible = false;
     P.board = null;
@@ -309,7 +393,7 @@ export function fleet(w, P, models, notify) {
     gauge(null);
   }
   function toggle() {
-    if (P.board || P.braking || P.air || P.swim || P.windup > 0) return false;
+    if (P.board || P.chargeUse || P.braking || P.air || P.swim || P.windup > 0) return false;
     if (current && !P.passenger && Math.abs(P.speed) > 0.05) {
       P.braking = true;
       return true;
@@ -343,9 +427,11 @@ export function fleet(w, P, models, notify) {
     P.punch = 0;
     if (v.traffic && b.passenger) v.traffic.now = 0;
     if (v.traffic && !b.passenger) {
+      const owner=driver(v);
+      seated(owner,v,lastTick);
       v.traffic = null;
       b.takeover = true;
-      v.owner.root.visible = true;
+      owner.root.visible = true;
     }
     if(wasFallen) {
       if(v.recoverTip&&v.owner)v.owner.root.visible=false;
@@ -754,7 +840,7 @@ export function fleet(w, P, models, notify) {
     const q=v.root.position, state=v.traffic, {route}=state, shape=hulls[v.kind];
     const turn=route.sample(state.s,point).turning;
     let cap=Infinity, desired=state.speed*(turn ? .70 : 1);
-    for(const other of list){
+    for(const other of route.vehicles){
       if(other===v||other.traffic?.route!==route) continue;
       const delta=route.wrap(other.traffic.s-state.s);
       if(delta>45) continue;
@@ -792,7 +878,7 @@ export function fleet(w, P, models, notify) {
       }
       if(!state.turning&&a.turning) state.turns++;
       state.turning=a.turning;
-      v.steer=a.turning?Math.atan(v.base/route.radius):0;
+      v.steer=a.turning?(a.steerDir||1)*Math.atan(v.base/route.radius):0;
       q.set(a.x,y+.055,a.z);
       v.root.rotation.y=a.yaw;
       traveled+=segment;
@@ -820,14 +906,20 @@ export function fleet(w, P, models, notify) {
         // A mission may reset its electric scooter to a starting point.
         if (q.distanceToSquared(v.socket.parkedAt) > .04) disconnect(v);
       } else if (v === current && !P.board && P.speed === 0) park(v);
+      if(v.looseSocket&&P.chargeUse?.v!==v){
+        const o=v.looseSocket;
+        if(occupied.has(o.id)||q.distanceToSquared(o.parkedAt)>.04||
+          Math.abs(Math.sin((v.root.rotation.y-o.parkedYaw)/2))>.08)disconnect(v);
+        else v.lead.visible=dist<55;
+      }
       if (v.charging) {
         v.lead.visible = dist < 55;
         v.energy = Math.min(100, v.energy + dt * (v.electricCar ? 8 : 24));
       }
       if (v.owner?.owner?.reaction && !reactionPose(w,v.owner,P,t,dt)) v.owner.root.visible = false;
-      if (v.traffic && v.owner) {
-        if (dist < 52) seated(v.owner, v, t);
-        else v.owner.root.visible = false;
+      if (v.traffic) {
+        if (dist < 52) seated(driver(v), v, t);
+        else if (v.owner) v.owner.root.visible = false;
       }
       if (v.stumble > 0) {
         const a = v.owner,
@@ -866,6 +958,7 @@ export function fleet(w, P, models, notify) {
   }
   return {
     list, riders, trafficLanes, extra, passengerView, blockVehicleMove, trick,
+    chargeTransition, cancelChargeUse,
     nearest,
     toggle,
     transition,

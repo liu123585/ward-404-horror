@@ -6,18 +6,23 @@ import { station } from './venues.js';
 // The university map and field photographs support the location and west stand;
 // stage, courts, dimensions and exact offsets remain gameplay estimates.
 export const mainStadium = Object.freeze({ x:-43, z:1287, a:61.5, b:93, n:'开元主体育场', kind:'track', primary:true });
-export const annexBasketPads = [
-  {x:34,z:1240,a:9,b:15.8,n:'主体育场 · 篮球练习场 A',secureMesh:true},
-  {x:34,z:1276,a:9,b:15.8,n:'主体育场 · 篮球练习场 B',secureMesh:true},
-];
+// Owner-confirmed south row: one broad basketball ground, then four tennis
+// courts toward the west. Three adjoining regulation gameplay lanes share the
+// basketball slab, with one pair of hoops per lane. Positions are game offsets.
+export const annexBasketPads = [41.2,24.1,7].map((x,i)=>({
+  x,z:1415.5,a:8.55,b:15.8,n:'主体育场南侧篮球场 · '+(i+1)+' 号场',southStadium:true,
+}));
+export const southTennisPads = [-13,-32,-51,-70].map((x,i)=>({
+  x,z:1421.5,a:9,b:17.8,n:'主体育场南侧 · 网球 '+(i+1)+' 号场',kind:'tennis',secureMesh:true,
+}));
 export const fields = [
   { x:-903,z:476,a:55,b:96,n:'嘉园田径场',kind:'track' },
   { x:-791,z:556,a:10,b:18,n:'网球场',kind:'tennis' },
   { x:-767,z:556,a:9,b:15,n:'排球场',kind:'volley' },
   mainStadium,
-  {x:34,z:1313,a:9,b:17.8,n:'主体育场 · 网球练习场',kind:'tennis',secureMesh:true},
+  ...southTennisPads,
   {x:35,z:1346,a:5.8,b:11,n:'主体育场 · 羽毛球练习场',kind:'badminton'},
-  {x:-110,z:1324,a:5.8,b:7.4,n:'主体育场 · 单杠区',kind:'bars'},
+  {x:-96.4,z:1348.4,a:8.05,b:2.8,n:'主体育场 · 单杠区',kind:'bars'},
 ];
 const iron=0x344958, cream=0xf7f1dd, blue=0x246994;
 const radius=36.5, half=(400-2*Math.PI*(radius+.3))/4;
@@ -285,18 +290,19 @@ function exerciseBars(w,q,g){
   const base=0x31655e, metal=0xcdd4d1, dark=0x354549;
   tile(g,0x814c3b,0,.029,0,q.a*2,q.b*2);
   w.pullUpBars=[];
-  for(const [i,h] of [1.85,2.18,2.43].entries()){
-    const z=-4.30+i*3.45;
-    for(const s of [-1,1]){
-      box(g,dark,1.05*s,.06,z,.43,.12,.43);
-      cyl(g,base,1.05*s,(h+.12)/2,z,.076,h+.12);
-      w.block(q.x+1.05*s,q.z+z,.16,.16,q.y+h+.15,q.y-.12);
+  // Face south: the five stations run east to west, with two closely spaced mid heights.
+  for(const [i,h] of [1.6,1.87,1.97,2.17,2.45].entries()){
+    const x=6.4-i*3.20;
+    for(const side of [-1,1]){
+      const z=1.05*side;
+      box(g,dark,x,.06,z,.43,.12,.43);
+      cyl(g,base,x,(h+.12)/2,z,.076,h+.12);
+      w.block(q.x+x,q.z+z,.16,.16,q.y+h+.15,q.y-.12);
     }
-    rod(g,metal,[-1.05,h,z],[1.05,h,z],.035);
-    w.pullUpBars.push({x:q.x,y:q.y,z:q.z+z+.72,number:i+1,reps:0});
+    rod(g,metal,[x,h,-1.05],[x,h,1.05],.035);
+    w.pullUpBars.push({x:q.x+x+.72,y:q.y,z:q.z,number:i+1,height:h,reps:0});
   }
-  sign(g,'单杠练习 · 三档高度',0,1.92,-6.1,4.85,.65,'#fff3d3','#355e55');
-  w.routes.push({name:'主体育场 · 单杠区',x:q.x,z:q.z+4.8,y:q.y});
+  w.routes.push({name:'主体育场 · 南小门东南单杠区',x:q.x,z:q.z-2.48,y:q.y});
 }
 function stadium(w,q,g) {
   paint(g,q,c=>{
@@ -333,6 +339,7 @@ function stadium(w,q,g) {
     mainStandFacade(g);
     westStadium(w,q,g);
     ceremonyDais(w,q,g);
+    mainStadiumFence(w,q,g);
     // Apron surface follows the existing grade; no water or roadway changes.
     // Back façade is solid and cannot be mistaken for an accessible interior.
     w.block(q.x-54.12,q.z,.36,88,q.y+3.25,q.y-.18);
@@ -418,6 +425,100 @@ function meshStrip(g,x,y,z,W,H,angle) {
   const m=put(g,p,chainLink(),x,y,z);
   m.rotation.y=angle;m.castShadow=false;return m;
 }
+// The owner's photographs show a dark green diamond mesh at field level and
+// a gate at each end of the west stands. The precise lengths are gameplay estimates.
+function mainStadiumFence(w,q,g) {
+  const fence=group(g), steel=0x294f40, leafSteel=0x365a49, lowSteel=0x495c51;
+  const H=2.36, X=-64.02, Z=49.9, halfGate=2.12;
+  const grade=(x,z)=>w.land(q.x+x,q.z+z)-q.y;
+  const brick=(west,east,z)=>{
+    const width=east-west, depth=5.6;
+    const geo=new T.PlaneGeometry(width,depth,Math.ceil(width),8);
+    geo.rotateX(-Math.PI/2);
+    const a=geo.getAttribute('position'), uv=geo.getAttribute('uv');
+    for(let i=0;i<a.count;i++){
+      const x=(west+east)/2+a.getX(i), v=z+a.getZ(i);
+      a.setXYZ(i,x,grade(x,v)+.024,v);
+      uv.setXY(i,x/.58,v/.58);
+    }
+    geo.computeVertexNormals();
+    put(fence,geo,westMats.pavers,0,0,0).castShadow=false;
+  };
+  const post=(x,z,height=H+.055,width=.106)=>{
+    const y=grade(x,z);
+    box(fence,steel,x,y+height/2-.012,z,width,height+.024,width);
+    box(fence,0x45705a,x,y+height+.012,z,width+.019,.033,width+.019);
+    w.block(q.x+x,q.z+z,width,width,q.y+y+height+.029,q.y+y-.07);
+  };
+  const drawnPosts=new Set();
+  const section=(start,end)=>{
+    const dx=end[0]-start[0], dz=end[1]-start[1], length=Math.hypot(dx,dz);
+    const panels=Math.ceil(length/3.65), yaw=-Math.atan2(dz,dx);
+    const point=i=>{
+      const x=start[0]+dx*i/panels, z=start[1]+dz*i/panels;
+      return [x,grade(x,z),z];
+    };
+    for(let i=0;i<=panels;i++){
+      const [x,y,z]=point(i), key=[x.toFixed(3),z.toFixed(3)].join(',');
+      if(!drawnPosts.has(key)){post(x,z);drawnPosts.add(key);}
+      if(i===panels)continue;
+      const [u,v,j]=point(i+1), span=Math.hypot(u-x,j-z);
+      const geo=new T.BufferGeometry();
+      geo.setAttribute('position',new T.Float32BufferAttribute([
+        x,y+.035,z, u,v+.035,j, u,v+H,j, x,y+H,z,
+      ],3));
+      geo.setAttribute('uv',new T.Float32BufferAttribute([
+        0,0, span/.16,0, span/.16,H/.16, 0,H/.16,
+      ],2));
+      geo.setIndex([0,1,2,0,2,3]);geo.computeVertexNormals();
+      put(fence,geo,chainLink(),0,0,0).castShadow=false;
+      for(const ht of [.055,H])rod(fence,steel,[x,y+ht,z],[u,v+ht,j],.027);
+      // Include only visibly enclosed panels in collision. The west facade
+      // closes the center segment; the two omitted spans are the actual gates.
+      w.oriented(q.x+(x+u)/2,q.z+(z+j)/2,yaw,span,.094,
+        q.y+Math.max(y,v)+H+.027,q.y+Math.min(y,v)-.04);
+    }
+  };
+  const north=[X,-Z], south=[X,Z];
+  const round=[
+    [X,-Z-halfGate], [X,-66.4], [-45,-69.5], [-44,-81], [-33,-89.9],
+    [22,-89.9], [51,-64], [59.9,-54], [59.9,56], [51,67], [26,86], [18,89.8],
+    [-34,89.8], [-41.85,81], [-41.85,66], [X,63.9], [X,Z+halfGate],
+  ];
+  for(let i=1;i<round.length;i++)section(round[i-1],round[i]);
+  section([X,-Z+halfGate],[X,-42.65]);
+  section([X,42.65],[X,Z-halfGate]);
+
+  q.stadiumGates=[];
+  for(const [x,z] of [north,south]){
+    const name='开元主体育场 · '+(z<0?'北':'南')+'小门';
+    brick(-74,-58.7,z);
+    const hinge=zSide=>z+zSide*halfGate;
+    const y=grade(x,z);
+    for(const side of [-1,1]){
+      const end=hinge(side), datum=grade(x,end);
+      post(x,end,2.52,.166);
+      // Hold both leaves open alongside the walkway. The lower panels have
+      // vertical bars like the track-side gate in the photographs.
+      const leaf=group(fence,x+.08,datum,end);
+      const L=1.98, t=.074, W=.061, top=2.26;
+      for(const edge of [0,L])box(leaf,leafSteel,edge,top/2,0,t,top,W);
+      for(const h of [.085,1.01,top-.038])box(leaf,leafSteel,L/2,h,0,L,t,W);
+      for(let i=1;i<12;i++)box(leaf,lowSteel,L*i/12,.54,0,.021,.87,.025);
+      meshStrip(leaf,L/2,1.64,0,L-.1,1.16,0);
+      for(const ht of [.42,1.98])box(leaf,0x748176,.019,ht,0,.14,.11,.09);
+      box(leaf,0x809487,L-.09,1.04,0,.19,.075,.11);
+      w.block(q.x+x+.08+L/2,q.z+end,L+t,W+.047,q.y+datum+top,q.y+datum-.038);
+    }
+    rod(fence,leafSteel,[x,grade(x,hinge(-1))+2.48,hinge(-1)],
+      [x,grade(x,hinge(1))+2.48,hinge(1)],.043);
+    w.block(q.x+x,q.z+z,.098,2*halfGate,q.y+y+2.56,q.y+y+2.39);
+    const gate={x:q.x+x,z:q.z+z,y:q.y+y,width:2*halfGate};
+    q.stadiumGates.push(gate);
+    w.routes.push({name,x:gate.x-3.65,z:gate.z,y:w.land(gate.x-3.65,gate.z),yaw:Math.PI/2});
+  }
+}
+
 function miniShelter(w,q,g,s,z) {
   const x=s*(q.a-1.03), dark=0x204940, frame=0x8e9990;
   const shade=group(g,x,0,z,s*Math.PI/2);

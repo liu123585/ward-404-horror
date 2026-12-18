@@ -100,9 +100,10 @@ function roomTower(g,s,number){
       pod(f,0,entry+2.78,.53,3.45,.62,1.35);
       glassPane(f,0,entry+1.27,.118,2.66,2.54,2);
       box(f,charcoal,0,entry+2.96,.63,3.54,.105,1.49);
-      if(number===16)sign(f,'菁园⑯',3.55,H*.48,.103,2.76,.74,'#aa853e',null,0);
-      else sign(f,'菁园⑮',3.55,H*.48,.103,2.76,.74,'#aa853e',null,0);
     }
+    // Full-size numbers on each tower's own end walls, not on the shared
+    // west canopy or east wing. Keep the adjacent window stack clear.
+    sign(f,'菁园'+number+'号楼',4.60,8.85,.10,6.30,1.27,'#815c19',null,0);
   }
   box(body,roof,0,H-.28,0,2*L+.67,.39,2*D+.64);
   for(const side of [-1,1]){
@@ -273,6 +274,7 @@ export function renderJingNewDorm(w){
     ['菁园15–16号楼 · 西侧雨棚',-44,0,Math.PI/2],
     ['菁园15–16号楼 · 东侧矮翼',45,0,-Math.PI/2],
     ['菁园16号楼 · 西侧外观',-43,S,Math.PI/2],
+    ['菁园15号楼 · 西侧外观',-43,-S,Math.PI/2],
   ])w.routes.push({name,x:x+u,y:w.land(x+u,z+v),z:z+v,yaw});
   return {x,y,z,building15:{x,z:z-S},building16:{x,z:z+S}};
 }

@@ -245,7 +245,7 @@ export function wayfinding(w) {
     roof.rotation.x=-Math.PI/2;
   }
   for(const b of w.buildings) {
-    if (b.photoDorm) continue; // keep the as-photographed small gold wall numbers
+    if (b.photoDorm || b.farmId) continue; // photo-driven gold wall numbers are already rendered
     const [l,f,r,d]=b.rect;
     if(r<-1030 || l>900 || d< -303 || f>1680) continue;
     if(b.name.includes('医院')) {
@@ -253,7 +253,7 @@ export function wayfinding(w) {
       continue;
     }
     let x=(l+r)/2, z=(f+d)/2, a=(r-l)/2, depth=(d-f)/2, yaw=0;
-    if(!b.name || b.exteriorOnly || /茶水|浴池/.test(b.name)) {
+    if(!b.name || b.exteriorOnly || /茶水|热水房|浴池/.test(b.name)) {
       // Align the sign frame with the longest actual shell edge.
       let best=0;
       for(let j=1;j<b.pts.length;j++) {

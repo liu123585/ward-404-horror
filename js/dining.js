@@ -670,7 +670,7 @@ export function dining(w, b, entrance) {
     escalator(w,q,'室内',-a+18,-h+13.2,-1,1);
   }
   if(jia) escalator(w,q,'东门',a-11,3,1);
-  else escalator(w,q,'南门',0,h-7.4,-1);
+  else escalator(w,q,'南门',q.entries.find(d=>d.name==='南门').u,h-7.4,-1);
   stairs(w,q,3,4,stairU,stairV,8);
   w.routes.push({name:n+' · 步行楼梯',x:x+stairU,y,z:z+stairV-1.6});
   // High and low bounds avoid invisible upstairs furniture downstairs.

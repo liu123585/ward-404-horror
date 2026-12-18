@@ -1,4 +1,4 @@
-import { libraryFacade, librarySouth } from './library-facade.js';
+import { libraryFacade, librarySouth, libraryNorth } from './library-facade.js';
 import { canopy } from './landscape.js';
 import {
   T,
@@ -116,13 +116,23 @@ export function library(w) {
   g.name = '开元图书馆 · 外观实拍参考';
   libraryFacade(g, librarySpec);
   librarySouth(w,g,paving);
+  libraryNorth(w,paving);
   // Keep the existing playable footprint and lift/door model intact.
   w.block(-78, 129, 6, 88);
   w.block(-206, 113, 6, 122);
   w.block(-176.7, 173, 60.6, 6);
   w.block(-107.3, 173, 60.6, 6);
   w.block(-142, 173, 8.8, 6, 93, 3.42);
-  w.block(-90, 65, 26, 26);
+  // Tangent colliders follow the glass drum instead of occupying the empty
+  // four corners of its old 26m square blocker (notably the north-west path).
+  const radius=13.50, segments=64;
+  for(let i=0;i<segments;i++){
+    const a=2*Math.PI*i/segments,b=2*Math.PI*(i+1)/segments;
+    const ax=radius*Math.cos(a),az=radius*Math.sin(a);
+    const bx=radius*Math.cos(b),bz=radius*Math.sin(b);
+    w.oriented(-90+(ax+bx)/2,65+(az+bz)/2,-Math.atan2(bz-az,bx-ax),
+      Math.hypot(bx-ax,bz-az)+.10,.18,18.56,-.08);
+  }
   bake(g);
 }
 function flagSquare(w) {
@@ -219,8 +229,42 @@ function flagSquare(w) {
     geo.computeVertexNormals();
   });
 }
+// Owner ground reference: east of the Ding monument, across its eastern
+// north/south road, and north of Boyuan across the east/west road. This is
+// a separate paved square, not the Qin Lake peony garden and its missions.
+function peonySquare(w){
+  const x=91,z=w.dingZ+7,a=16,b=11,p=group(w.scene);
+  p.name='牡丹广场 · 大鼎东侧';
+  const pavingMesh=tile(p,paving,x,.045,z,2*a,2*b,2.7);
+  pavingMesh.castShadow=false;
+  for(const s of [-1,1]){
+    tile(p,0xb39d86,x+s*(a-.68),.054,z,.38,2*b-.88,3);
+    tile(p,0xb39d86,x,.054,z+s*(b-.62),2*a-.88,.38,3);
+    for(const t of [-1,1]){
+      const u=x+s*(a-1.65),v=z+t*(b-2.13);
+      if(w.onRoad(u,v,1.3)||w.lake(u,v)!=null)continue;
+      const y=w.land(u,v);
+      box(p,0xbdb7a7,u,y+.11,v,2.9,.25,2.3);
+      box(p,0x617447,u,y+.25,v,2.66,.12,2.08);
+      for(let j=0;j<7;j++)orb(p,j%2?0xbf506d:0xe0bdaf,u+(j%4-1.5)*.54,y+.4,v+(j>3?.42:-.39),.22,.25,.25);
+      w.block(u,v,2.88,2.3,y+.38,y-.10);
+    }
+  }
+  const grade=group(w.scene);
+  for(const mesh of p.children.filter(m=>m.geometry?.type==='PlaneGeometry')) grade.add(mesh);
+  w.drape(bake(grade));
+  const post=x+a-3, front=z-b+.9, h=w.land(post,front);
+  box(p,0x8c8e76,post,h+.7,front,.18,1.4,.18);
+  sign(p,'牡丹广场',post,h+1.54,front-.092,3.32,.72,'#fff0ce','#476357');
+  sign(p,'牡丹广场',post,h+1.54,front+.092,3.32,.72,'#fff0ce','#476357',0);
+  w.block(post,front,.18,.18,h+1.65,h-.15);
+  w.chunks.push([bake(p),x,z,210],[grade,x,z,245]);
+  w.peonySquare={x,z,a,b};
+  w.routes.push({name:'牡丹广场 · 大鼎东侧',x,y:w.land(x,z),z,yaw:0});
+}
 export function plaza(w) {
   flagSquare(w);
+  peonySquare(w);
   const z = w.dingZ,
     g = group(w.scene, 0, w.land(0, z), z);
   tile(g, paving, 0, .067, 0, 58, 58, 4);

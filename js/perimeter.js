@@ -9,10 +9,59 @@ const chains = [
   [[-126,1500],[45,1500],[191,1403],[540,1380],[773,1210],[774,211],[750,-68],[320,-68],[60.5,-12]],
 ];
 
+// Campus side of the southern Qianyuan lane; the parallel hospital access
+// remains open. End returns meet the modeled buildings, not the public road.
+export const hospitalQianFence = [
+  [307.26,1077.4],[303,1077.4],[303,1055.3],[405.9,1056.5],
+  [498.9,1057.1],[519.4,1057.3],[543.4,1050],[575.2,1041],
+  [609.8,1031.4],[620,1027.2],[699,1019.2],[714,1024],
+  [716,1045.4],[706.5,1055.6],[694.9,1063.23],
+];
+function separateHospital(w) {
+  const unit=3.25, iron=0x3d4846, post=0x313c3c, steel=0x435554;
+  const frame=new T.Group();
+  box(frame,0xada89d,0,.025,0,unit+.03,.43,.32);
+  box(frame,0xcfcdc2,0,.223,0,unit+.035,.115,.39);
+  for(const h of [.51,1.65])box(frame,steel,0,h,0,unit+.03,.071,.072);
+  for(let i=0;i<17;i++){
+    const u=((i+.5)/17-.5)*unit;
+    box(frame,iron,u,1.06,0,.038,1.54,.039);
+    box(frame,iron,u,1.84,0,.055,.111,.047);
+  }
+  box(frame,post,-unit/2,.934,0,.12,1.88,.12);
+  box(frame,steel,-unit/2,1.93,0,.153,.075,.153);
+  const shape=bake(frame).children[0];
+  for(let i=1;i<hospitalQianFence.length;i++){
+    const [x,z]=hospitalQianFence[i-1],[a,b]=hospitalQianFence[i];
+    const length=Math.hypot(a-x,b-z), count=Math.ceil(length/unit), span=length/count;
+    const yaw=Math.atan2(z-b,a-x), dx=(a-x)/count, dz=(b-z)/count;
+    for(let start=0;start<count;start+=16){
+      const n=Math.min(count-start,16), mid=start+n/2;
+      const fence=new T.InstancedMesh(shape.geometry,shape.material,n);
+      for(let k=0;k<n;k++){
+        const u=x+(start+k)*dx,v=z+(start+k)*dz;
+        const y=w.land(u,v), next=w.land(u+dx,v+dz);
+        const m=new T.Matrix4().makeRotationY(yaw);
+        m.scale(new T.Vector3(span/unit,1,1));
+        m.elements[1]=(next-y)/unit;  // Same sampled grade as its collision.
+        m.setPosition(u+dx/2,(y+next)/2,v+dz/2);
+        fence.setMatrixAt(k,m);
+        w.oriented(u+dx/2,v+dz/2,yaw,span+.065,.392,
+          Math.max(y,next)+1.974,Math.min(y,next)-.20);
+      }
+      fence.name='乾园与一附院分界 · 铁栅栏';
+      fence.castShadow=false;
+      fence.receiveShadow=true;
+      w.scene.add(fence);w.chunks.push([fence,x+dx*mid,z+dz*mid,345]);
+    }
+  }
+}
+
 // Keep all solids and the visual rails on the same polyline. A shared unit bay
 // is sheared to follow grade between two adjacent sampled foundations.
 export function perimeter(w) {
-  w.perimeter = chains;
+  w.perimeter = [...chains,hospitalQianFence];
+  separateHospital(w);
   const proto = new T.Group(), cap = 0xddd5bf, iron = 0x34494e;
   box(proto,0xb2a38b,0,.09,0,4.04,1.02,.37);
   box(proto,cap,0,.61,0,4.04,.12,.45);

@@ -1,4 +1,5 @@
 import { jingNewSuit } from './jing-dorm-new.js';
+import { planQianDormLinks } from './qian-dorm-links.js';
 import { librarySouthCut } from './library-facade.js';
 import { parkingLevels } from './parking.js';
 import { T, clamp, put, surface, box, group, bake } from './kit.js';
@@ -48,10 +49,16 @@ export function terrain(w, raw) {
       apron.b += 3.5;
     }
   }
+  w.qianDormLinks=planQianDormLinks(w);
+  for (const l of w.qianDormLinks) {
+    // Flatten just the footprint and east threshold; leave the west court open.
+    add(l.x+2,l.z,l.half+4,l.depth/2+.3,l.north.level);
+    pads.at(-1).connector=true;
+  }
   add(jingNewSuit.x-1,jingNewSuit.z,40.5,30.7); // continuous courtyard and approach grade
   const hall = w.buildings.find(b => b.name === '会议中心');
   w.conference = forecourt(hall, w.tilt);
-  add(w.conference.px, w.conference.pz, 23, 23, hall.level);
+  add(w.conference.px, w.conference.pz, 25, 25, hall.level);
   for (const p of [...courtPads,...fields]) add(p.x, p.z, p.a + 2, p.b + 2);
   const gym=w.buildings.find(b=>b.name==='体育馆');
   add(gym.c[0],gym.rect[1]-7,31,10,gym.level);
@@ -103,7 +110,7 @@ export function terrain(w, raw) {
         j = i;
       }
     }
-    const anchor = cluster.find(p => p.fixed) || cluster.find((p) => !p.building) || cluster.find((p) => p.building.name);
+    const anchor = cluster.find(p => p.fixed) || cluster.find((p) => !p.building&&!p.connector) || cluster.find((p) => p.building?.name);
     const y = anchor?.y ?? cluster.reduce((n, p) => n + p.y, 0) / cluster.length;
     for (const p of cluster) {
       p.y = y;
@@ -141,7 +148,6 @@ export function terrain(w, raw) {
   w.lake = (x, z) => (wet(x, z) ? waterLevel(x, z) : null);
   const smooth = (t) => t * t * (3 - 2 * t);
   w.land = (x, z) => {
-    if (w.conference.cutout(x, z)) return hall.level - 2.5;
     let h = base(x, z),
       blend = 0,
       weight = 0,
@@ -216,8 +222,9 @@ export function terrain(w, raw) {
       const garage =
         w.market.flights.some(({rect:[l,f,r,d]})=>x<r&&x+128>l&&z<d&&z+128>f) ||
         w.garages.some(([u, v]) => Math.abs(x + 64 - u) < 90 && Math.abs(z + 64 - v - 16) < 90);
-      const plaza = Math.abs(x + 64 - w.conference.px) <= 91 && Math.abs(z + 64 - w.conference.pz) <= 91
-      || taixue.area(x+64,z+64,65);
+      const civic = (Math.abs(x+64-w.conference.px)<=92 && Math.abs(z+64-w.conference.pz)<=92) ||
+        (Math.abs(x+64-w.conference.x)<=w.conference.radius+67 && Math.abs(z+64-w.conference.z)<=w.conference.radius+67);
+      const plaza = civic || taixue.area(x+64,z+64,65);
       const libraryCut = x<-132 && x+128>-152 && z<204 && z+128>173;
       let n = garage || plaza || libraryCut ? 128 : fine ? 64 : 32,
         geo = new T.PlaneGeometry(128, 128, n, n);
@@ -230,13 +237,13 @@ export function terrain(w, raw) {
         a.setY(i, w.land(u, v) - 0.09);
         uv.setXY(i, u / 6, v / 6);
       }
-      if (garage || libraryCut) {
+      if (garage || libraryCut || civic) {
         const indices = [],
           src = geo.index.array;
         for (let j = 0; j < src.length; j += 3) {
           const u = x + 64 + (a.getX(src[j]) + a.getX(src[j + 1]) + a.getX(src[j + 2])) / 3;
           const v = z + 64 + (a.getZ(src[j]) + a.getZ(src[j + 1]) + a.getZ(src[j + 2])) / 3;
-          if (!librarySouthCut(u,v) && (!garage || (!w.entry(u, v) && !w.ramp(u, v))))
+          if (!librarySouthCut(u,v) && (!civic || !w.conference.cutout(u,v)) && (!garage || (!w.entry(u, v) && !w.ramp(u, v))))
             indices.push(src[j], src[j + 1], src[j + 2]);
         }
         geo.setIndex(indices);

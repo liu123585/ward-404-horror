@@ -16,6 +16,7 @@ export function extraCourses(w, progress) {
   };
   const m=w.market,g=w.garden,L=w.lift;
   const [south,east,north]=m.flights;
+  const [sx,sz]=south.bottom, [ex,ez]=east.bottom, [nx,nz]=north.bottom;
   const B=(name,p,r)=>stop(name,...p,r,m.floor);
   const S=(name,p,r)=>stop(name,...p,r,m.y);
   const common=[
@@ -39,9 +40,9 @@ export function extraCourses(w, progress) {
       id:'market-three',name:'乾园地下街 · 三门走法',prize:135,
       start:S('南门入口',south.outside,2.35),
       route:[
-        B('从南门下楼右转进街',[510,924.7],2.1),B('一直向东走到转角',[599,925.3],2.3),
-        S('向南上行，从东侧门出地面',east.outside,2.25),B('从东侧门回地下街',[599,925.2],2.25),
-        B('中段北行进岔道',[575,914],2.2),S('向西上楼、右转，北门出地面',north.outside,2.3),
+        B('从南门下楼右转进街',[sx,sz-1.3],2.1),B('一直向东走到转角',[ex,ez-.7],2.3),
+        S('向南上行，从东侧门出地面',east.outside,2.25),B('从东侧门回地下街',[ex,ez-.8],2.25),
+        B('中段北行进岔道',[nx+3,nz],2.2),S('向西上楼、右转，北门出地面',north.outside,2.3),
       ],
     },
     {

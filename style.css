@@ -1138,3 +1138,24 @@ article h2 {
 .progress-entries p {margin:5px 0;color:#244458;font-size:14px}
 .race-chart {display:block;width:100%;height:auto;border-radius:9px}
 @media (max-width:480px){#albumCount{font-size:10px}#panel[data-kind="progress"] .progress-entries {grid-template-columns:1fr}}
+
+#drinkControl {
+  position: absolute;
+  left: 50%;
+  bottom: 57px;
+  transform: translateX(-50%);
+  max-width: min(76vw, 360px);
+  padding: 6px 13px;
+  border-radius: 18px;
+  border: 1px solid #d4e8f3;
+  background: rgba(18,50,70,.9);
+  color: white;
+  font-size: 12px;
+  pointer-events: none;
+}
+.mobile #drinkControl {
+  bottom: max(56px, calc(env(safe-area-inset-bottom) + 40px));
+  max-width: min(34vw, 240px);
+  pointer-events: auto;
+  touch-action: none;
+}

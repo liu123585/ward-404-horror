@@ -5,8 +5,8 @@
 // https://www.eduego.com/school280/tuji/1413.html
 // Known visual vocabulary: pale stone masses, broad projecting cornice, a curved
 // glass/relief pavilion, and a discrete courtyard curtain wall. Opening count,
-// hidden sides and exact panel artwork remain estimates; nothing here changes
-// game collision, indoors, signs used by navigation, or security systems.
+// hidden sides and exact panel artwork remain estimates. Separate exterior
+// approaches below own their own movement and do not change indoor access.
 import { T, box, canvas, glaze, group, put, sign, TAU, rod, tile, bake } from './kit.js';
 
 const reveal = 0x443e34;
@@ -285,7 +285,7 @@ export function libraryFacade(g,{ floors,height,step }) {
   box(g,F.glass,0,4.11,60.04,8.8,.96,.12);
   box(g,steel,0,3.67,60.2,8.8,.12,.22);
   for(let x=-3.3;x<=3.3;x+=2.2)box(g,bronze,x,4.12,60.2,.13,1.07,.22);
-  curtain(g,F,34,-54,0,20,step,main,{bottom:1});
+  curtain(g,F,36.24,-54,0,15.52,step,main,{bottom:1});
   pavilion(g,F,main,step);
 
   // The opaque and glazed lower elevations stop at the terrace/beam;
@@ -315,6 +315,82 @@ export function libraryFacade(g,{ floors,height,step }) {
 
   // A modest label above the public approach; route markers stay original.
   sign(g,'河南科技大学图书馆',-19,5.27,-60.63,18,.90,'#ded5c1',null,Math.PI);
+}
+
+// User's north-side photo places the flight BETWEEN the relief drum and the
+// north wing under the continuous roof, not on the open plaza. Scale is estimated.
+export const libraryNorthWell=Object.freeze({l:-133.8,r:-113.78,n:52.08,s:68.36,top:4.6,steps:24,landing:3.42});
+const northStair=libraryNorthWell;
+const northInside=(x,z)=>x>=northStair.l&&x<=northStair.r&&z>=northStair.n&&z<northStair.s;
+const northRun=(northStair.s-northStair.n)/northStair.steps;
+const northTread=z=>{
+  const i=Math.min(northStair.steps-1,Math.floor(Math.max(0,z-northStair.n)/northRun));
+  return (i+1-Number(i>=8)-Number(i>=16))*northStair.top/(northStair.steps-2);
+};
+export const libraryNorthGround=(p,x,z)=>{
+  if(northInside(x,z)&&p.y<7.9)return northTread(z);
+  if(p.y>3.75&&p.y<7.9&&x>=northStair.l&&x<=northStair.r
+    &&z>=northStair.s&&z<northStair.s+northStair.landing)return northStair.top;
+  return null;
+};
+export const libraryNorthFootOnly=(x,z)=>northInside(x,z);
+export function libraryNorth(w,paving){
+  const st=northStair, y=st.top;
+  const clear=group(w.scene);
+  clear.name='开元图书馆 · 北侧嵌入式大楼梯';
+  const pale=0xc3beb1, edge=0x9f9c91, trim=0xc9c5b9, side=0xadaba3, dark=0x677475;
+  const width=st.r-st.l,mid=(st.l+st.r)/2;
+  for(let i=0;i<st.steps;i++){
+    const z=st.n+(i+.5)*northRun,t=northTread(z);
+    box(clear,i%4===3?0xb9b5aa:pale,mid,t/2,z,width,t,northRun+.004);
+    if(i!==8&&i!==16)box(clear,edge,mid,t+.006,z-northRun*.44,width-.08,.014,.043);
+    // Low stone lanes echo the dividers in the photo without projecting down the plaza.
+    for(const x of [mid-width/6,mid+width/6]){
+      box(clear,trim,x,t+.105,z,.22,.21,northRun+.006);
+      w.block(x,z,.22,northRun+.006,t+.27,t-.11);
+    }
+  }
+  const zmid=(st.s+st.n)/2;
+  // The flank next to the drum begins farther back; keep the first steps
+  // visible obliquely from the plaza, like the reference photo.
+  for(const [edgeX,dir] of [[st.l,-1],[st.r,1]]){
+    const x=edgeX+dir*.30,start=st.n+(dir>0?5.14:0);
+    const depth=st.s-start, wallZ=(start+st.s)/2;
+    if(dir>0) for(let i=0;st.n+i*northRun<start;i++){
+      const z=st.n+(i+.5)*northRun,t=northTread(z);
+      box(clear,trim,edgeX,t+.13,z,.24,.26,northRun);
+      w.block(edgeX,z,.24,northRun+.01,t+.34,t-.12);
+    }
+    box(clear,side,x,2.6,wallZ,.6,5.2,depth);
+    for(let floor=1;floor<4;floor++){
+      const h=floor*4.6;
+      box(clear,trim,x,h+.1,wallZ,.62,.42,depth);
+      box(clear,dark,x,h+2.18,wallZ,.22,3.48,depth-.52);
+      for(let i=0;i<=5;i++)box(clear,trim,x,h+2.17,start+.25+i*(depth-.5)/5,.28,3.54,.105);
+    }
+    box(clear,trim,x,8.07,start+.24,.75,16.14,.52);
+    w.block(x,wallZ,.58,depth+.035,8.9,-.18);
+  }
+  box(clear,pale,mid,y-.16,st.s+st.landing/2,width,.32,st.landing);
+  tile(clear,paving,mid,y+.009,st.s+st.landing/2,width-.05,st.landing,3.35);
+  // Reference: 720yun public campus panorama, library north forecourt
+  // scene 3475095. The upper connecting bands sit deep behind the broad stair.
+  // Leave the entire existing 2F walking route below these bands unchanged.
+  const recessRibbon=st.s+2.15;
+  for(let k=2;k<=4;k++){
+    const band=k*4.6;
+    box(clear,0xbeb9ae,mid,band+.15,recessRibbon,width,.58,.86);
+    box(clear,0x9f9b92,mid,band-.19,recessRibbon-.12,width,.095,.81);
+    if(k===4)continue;
+    box(clear,0x394d50,mid,band+1.96,recessRibbon+.26,width-.62,2.32,.12);
+    for(let i=0;i<=6;i++)box(clear,trim,st.l+.25+(width-.5)*i/6,band+1.96,recessRibbon+.11,.126,2.34,.18);
+    box(clear,0xb9b4ab,mid,band+3.32,recessRibbon,width,.36,.67);
+    w.block(mid,recessRibbon,width,.21,band+3.41,band+.37);
+  }
+  // Rear of the recess joins the existing 2F floor; no new door name is asserted.
+  w.routes.push({name:'图书馆 · 北侧大楼梯',x:mid,z:st.n-2.3,y:0,yaw:0},
+    {name:'图书馆 · 北侧二楼平台',x:mid,z:st.s+1.78,y,yaw:Math.PI});
+  w.chunks.push([bake(clear),mid,zmid,328]);
 }
 
 // Source: user describes the exterior stair ascending west to an isolated 2F

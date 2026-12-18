@@ -1,3 +1,5 @@
+import {drinks} from './drinks.js';
+import {drinkMenu,drinkMenuNote} from './drink-menu.js';
 import { group, box, cyl, orb } from './kit.js';
 import { bell, tone } from './sound.js';
 import { station } from './venues.js';
@@ -118,23 +120,22 @@ function campus(w, staff, places) {
       if (pos) {
         const [kind, label] = /^德园/.test(n) ? ['dorm', '返寝休息'] :
           /病房|门急诊|医技/.test(n) ? ['clinic', '挂号'] :
-          /茶水/.test(n) ? ['drink', '接水'] : /浴池/.test(n) ? ['bath', '洗浴'] :
+          /茶水|热水房/.test(n) ? ['drink', '接水'] : /浴池/.test(n) ? ['bath', '洗浴'] :
           /食堂/.test(n) ? ['retail', '购买简餐'] : /办公/.test(n) ? ['checkin', '办事登记'] :
           ['stamp', '记录到访'];
         s = point(n, ...pos, n + ' · ' + label, kind, 2.65);
         if (b.name && b.labelPart !== false) places.push({ ...s, name: n + ' · ' + label });
       }
     }
-    access.push({ n, point: s, exterior: !b.name || b.exteriorOnly || /茶水|浴池|医院/.test(n) });
+    access.push({ n, point: s, exterior: !b.name || b.exteriorOnly || /茶水|热水房|浴池|医院/.test(n) });
   }
   const parcelNames=[
     ['嘉园快递站',/^河南科技大学开元校区嘉园快递站$/],
     ['嘉园十二号楼菜鸟',/^菜鸟驿站\(河科大嘉园十二号楼\)$/],
     ['菁园十一号楼菜鸟',/^菜鸟驿站\(关林路店\)$/],
     ['菁园快递站',/^菁园快递站$/],
-    ['乾园地下商业街菜鸟',/^菜鸟驿站\(开元校区河南科技大学店\)$/],
   ];
-  w.parcelPoints=[];
+  w.parcelPoints=[...w.market.parcels];
   for(const [name,pattern] of parcelNames){
     const s=w.stops.find(o=>o.poi&&pattern.test(o.poi.name));
     if(!s) continue;
@@ -169,6 +170,9 @@ export function services(w, P, staff, api) {
   orb(dish, 0xffbb55, 0, 0.13, 0, 0.128, 0.058, 0.12);
   tray.visible = false;
   let pending = null, serving = null, borrowed = null, studied = 0, registration = 0, clinic = null;
+  const drink = drinks(w,P,{notify,pay,occupied:()=>!!serving||!!pending,
+    floor:(x,z,y)=>floor(w,{...P,x,y,z},x,z),
+    sound:()=>tone(158,82,.08,.04,.12)});
   const completed = new Set(), parcels=new Set();
   let standing=null;
   function sit(s) {
@@ -221,20 +225,58 @@ export function services(w, P, staff, api) {
     for (const [text, act] of options) option(text, () => { play(); act(); });
     option('返回', play);
   }
+  const item=(name,cost,color,style='tea')=>({name,cost,color,style});
+  const water=item('饮用水',2,0xa7def8,'water'), soft=item('果味饮料',4,0xf5ad56,'water');
+  const labelOf=s=>s.label ?? s.site ?? s.name;
+  function drinkChoices(list) {
+    return list.map(o=>[o.name+'　¥'+o.cost,()=>{if(drink.buy(o)) bell();}]);
+  }
+  function drinkSource(label) {
+    const known = drinkMenu(label);
+    if (known.length) return known;
+    if (/瑞幸咖啡|幸运咖/.test(label)) return [
+      item('咖啡',7,0x563524,'coffee'),item('拿铁',9,0xb68b61,'coffee'),
+    ];
+    if (/神都常记冰粉/.test(label)) return [item('酸梅汤',5,0x803743,'water')];
+    return [];
+  }
+  function drinksAt(s, fallback='饮品店') {
+    const label=labelOf(s);
+    const known=drinkSource(label);
+    const list=known.length?known:drinkMenu(fallback);
+    return menu(label+' · '+drinkMenuNote(label)+' · 游戏价格',drinkChoices(list.length?list:[water,soft]));
+  }
+  function drinkShop(s, open=false) {
+    const label=s.poi?.name??s.name;
+    const isDrink=drinkSource(label).length||(/冰鲜柠檬水|美子[的の]茶/.test(s.shop??''));
+    if (isDrink&&open) drinksAt({label:label.replace('美子の茶','美子的茶')});
+    return !!isDrink;
+  }
   function order(s) {
+    const {store}=s;
+    const label=[store.name,store.poi,store.short,store.title].find(n=>n&&drinkSource(n).length);
+    if (label) {
+      const choices=drinkChoices(drinkSource(label));
+      store.dishes.forEach((name,i)=>{
+        if (/^(?:冰淇淋|冰粉|烤梨)$/.test(name)) choices.push(foodChoice(name,store.price+i*2,s));
+      });
+      return menu(store.title+' · '+drinkMenuNote(label)+' · 游戏价格',choices);
+    }
     if (pending) return notify('已点餐，请到「' + pending.pickup.store.title + '」取餐口按 E');
     if (serving) return notify(serving.empty ? '请先送回空餐盘' : '餐盘在手，找张餐桌按 E 用餐');
-    const { store } = s;
+    if (drink.holding()) return notify('请先喝完手里的饮料，再丢掉空杯');
     const title = store.unknown ? '模拟简餐 · 档口待核实' : store.title;
-    menu(title + ' · 游戏余额 ¥' + balance(), store.dishes.map((name, i) => {
-      const cost = store.price + i * 2;
-      return [name + '　¥' + cost, () => {
-        if (pending || serving || !pay(cost)) return;
-        pending = { name, empty: false, pickup: s.pickup };
-        bell();
-        notify('已刷卡 −¥' + cost + ' · 面对窗口，向右到取餐口按 E');
-      }];
-    }));
+    menu(title+' · 游戏余额 ¥'+balance(),store.dishes.map((name,i)=>foodChoice(name,store.price+i*2,s)));
+  }
+  function foodChoice(name,cost,s) {
+    return [name+'　¥'+cost,()=>{
+      if (pending||serving) return notify('请先取餐或归还餐盘');
+      if (drink.holding()) return notify('请先喝完手里的饮料，再丢掉空杯');
+      if (!pay(cost)) return;
+      pending={name,empty:false,pickup:s.pickup};
+      bell();
+      notify('已刷卡 −¥'+cost+' · 面对窗口，向右到取餐口按 E');
+    }];
   }
   function study() {
     studied += borrowed ? 2 : 1;
@@ -266,8 +308,9 @@ export function services(w, P, staff, api) {
         if(s.type==='parcel') return use({...s,kind:'parcelpoint',id:s});
         if(s.type==='phone') return menu(s.label,[['游戏咨询',()=>notify('店名来自地图，未连接运营商服务')]]);
         if(s.type==='hair') return menu(s.label,[['查询模拟发型',()=>notify('清爽短发 · 游戏样式，未预约')]]);
-        return menu(s.label+' · 游戏价格',[[s.type==='tea'?'柠檬水　¥4':'简餐样品　¥6',()=>{
-          if(pay(s.type==='tea'?4:6)) {bell(); notify('店内选购完成');}
+        if(s.type==='tea') return drinksAt(s);
+        return menu(s.label+' · 游戏价格',[['简餐样品　¥6',()=>{
+          if(pay(6)) {bell(); notify('店内选购完成');}
         }],['查看店铺标注',()=>notify('店名、地址据资料，货架与门面按游戏示意')]]);
       case 'libraryguide': return menu('图书馆 · 楼层功能',libraryFloors.map((o,i)=>[
         (i+1)+'F '+o.label,()=>notify('请走到直梯，进入轿厢后选 '+(i+1)+'F'),
@@ -289,13 +332,12 @@ export function services(w, P, staff, api) {
         return menu('S-301 · 教学模拟庭审',[['旁听教学庭审',()=>notify('法庭纪律：按序发言，保持安静。')],['查看教学席位',()=>notify('审判席／当事人席／旁听区（游戏示意）')]]);
       case 'optics': return menu('淘宝眼镜城 · 游戏试镜／店位待核实',
         s.lookNames.map(name=>[name,()=>{ P.framesPreference=name; bell(); notify('模拟试戴 '+name+' · 无验光数据'); }]));
-      case 'teashop': return menu('美子的茶 · 乾园地面店（游戏价格）',[
-        ['奶茶　¥6',()=>{if(pay(6)){bell();notify('美子的茶 · 已出杯');}}],
-        ['清茶　¥5',()=>{if(pay(5)){bell();notify('美子的茶 · 已出杯');}}],
-      ]);
-      case 'streetretail': return menu(s.label+' · 游戏价格',[[s.what+'样品　¥6',()=>{
-        if(pay(6)) {bell(); notify('已购买'+s.what+'样品');}
-      }],['查看店铺来源',()=>notify('店名来自项目地图；陈列、营业和具体门面以实地为准')]]);
+      case 'teashop': return drinksAt(s);
+      case 'streetretail':
+        if (drinkSource(labelOf(s)).length||/饮品|茶饮|咖啡/.test(s.what??'')) return drinksAt(s);
+        return menu(s.label+' · 游戏价格',[[s.what+'样品　¥6',()=>{
+          if(pay(6)) {bell(); notify('已购买'+s.what+'样品');}
+        }],['查看店铺来源',()=>notify('店名来自项目地图；陈列、营业和具体门面以实地为准')]]);
       case 'visitor': {
         if (w.visitPass) return notify(w.boyuan.registered ? '保安：本次来访已登记，请进。' : '保安：已收到游戏任务邀请，请进。');
         const register = reason => {
@@ -383,12 +425,9 @@ export function services(w, P, staff, api) {
         return menu(s.site + ' · 窗口导览', items);
       }
       case 'retail':
-        return menu(s.name + ' · 游戏余额 ¥' + balance(), (s.name === '饮料冰柜' ?
-          [['饮用水', 2, 8], ['饮料', 4, 12]] : [['饮用水', 2, 8], ['面包', 5, 15], ['简餐', 9, 25]])
-          .map(([name, cost]) => [name + '　¥' + cost, () => {
-            if (!pay(cost)) return;
-            bell(); notify('已购买' + name);
-          }]));
+        return menu(s.name+' · 游戏余额 ¥'+balance(), s.name==='饮料冰柜' ?
+          drinkChoices([water,soft]) : [...drinkChoices([water]),...([['面包',5],['简餐',9]].map(([name,cost])=>
+            [name+'　¥'+cost,()=>{ if(pay(cost)){bell();notify('已购买'+name);} }]))]);
       case 'book':
         if (borrowed) return menu('已借《' + borrowed + '》', [['归还', () => { borrowed = null; notify('还书成功'); }]]);
         const shelves=[
@@ -481,5 +520,5 @@ export function services(w, P, staff, api) {
     const reach=P.seat?.86:.48;
     tray.position.set(P.x+reach*Math.sin(P.yaw),P.y+(P.seat?.90:1.01),P.z+reach*Math.cos(P.yaw));
   }
-  return { places, nearby, tick, stand };
+  return { places, nearby, tick, stand, drink, drinkShop };
 }

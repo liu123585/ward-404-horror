@@ -1,6 +1,7 @@
 import { T, group, box, cyl, sign, bake, tile, rod, clamp } from './kit.js';
 import { bell } from './sound.js';
 import { station } from './venues.js';
+import { qianSouthOffset } from './portals.js';
 const cream = 0xfff5d9,
   iron = 0x273c49,
   wood = 0xad7443;
@@ -284,40 +285,57 @@ function street(w) {
   w.chunks.push([approach, -525, 95, 192]);
   w.roads.push({ guideOnly:true, w: 12, pts: [[-525, 120], [-525, 64], loc(0, -369)] });
 }
+// Player-confirmed relative arrangement, not measured entrances or surveyed interiors.
+const eastBays = [
+  {name:'沿途考研',x:580.47,w:4.5,side:-1,kind:'checkin',color:'#475e49'},
+  {name:'库迪咖啡',x:585.44,w:4.5,side:-1,kind:'streetretail',color:'#b13242'},
+  {name:'京东快递驿站',x:590.41,w:4.5,side:-1,kind:'parcelpoint',color:'#ad283a'},
+  {name:'菜鸟驿站',label:'西间',x:582.85,w:6.48,side:1,kind:'parcelpoint',color:'#235982'},
+  {name:'菜鸟驿站',label:'东间',x:589.85,w:6.48,side:1,kind:'parcelpoint',color:'#235982'},
+];
+
 // Gameplay plan from 补充29, not a measured underground survey. World X goes
 // east and Z goes south. Land, stairs, collision and atlas share this plan.
 export function marketLayout(w) {
-  const y=w.marketY=w.land(518,925);
+  const canteen=w.buildings.find(b=>b.name==='乾园餐厅');
+  const dx=qianSouthOffset((canteen.rect[2]-canteen.rect[0])/2);
+  // Authored coordinates are relative to the former centre door. Move the
+  // whole B1 plan with the southwestern door; leave raw survey POIs intact.
+  const X=x=>x+dx, shifted=([x,z])=>[X(x),z];
+  const y=w.marketY=w.land(X(518),925);
   const floor=y-4.32;
   const rooms=[
     [513,918,594,932], // east-west shopping aisle
-    [507,922,514,926], // southwest turn
+    [505.4,921.65,515.1,926], // widened southwest landing and turn
     [593,922,602,926], // southeast turn
     [572,911,578,919], // north spur turns left before the uphill flight
     [550,912,558,918], // recessed eyewear shop, layout not surveyed
-    [529,932,537,937], [557,932,565,937], // both parcel services on the south row
-  ];
+    ...eastBays.map(({x,w,side})=>[x-w/2,side<0?913.15:932,x+w/2,side<0?918:936.85]),
+  ].map(([l,f,r,d])=>[X(l),f,X(r),d]);
   const flights=[
-    {id:'南门',bottom:[510,926],top:[510,931],mouth:[510,931],outside:[510,933.6],yaw:Math.PI},
+    {id:'南门',half:4.6,bottom:[510,926],top:[510,931],mouth:[510,931],outside:[510,933.6],yaw:Math.PI},
     {id:'东侧门',bottom:[599,926],top:[599,932],mouth:[599,932],outside:[599,934.6],yaw:Math.PI},
     {id:'北门',bottom:[572,914],top:[560,914],mouth:[557.5,911],outside:[557.5,908.4],yaw:0},
   ];
   for(const d of flights) {
+    for(const key of ['bottom','top','mouth','outside']) d[key]=shifted(d[key]);
     const [x,z]=d.bottom,[a,b]=d.top;
     d.run=Math.hypot(a-x,b-z);
     d.dx=(a-x)/d.run; d.dz=(b-z)/d.run;
-    d.rect=[Math.min(x,a)-Math.abs(d.dz)*3, Math.min(z,b)-Math.abs(d.dx)*3,
-      Math.max(x,a)+Math.abs(d.dz)*3, Math.max(z,b)+Math.abs(d.dx)*3];
+    d.half??=3;
+    const wideX=Math.abs(d.dz)*d.half, wideZ=Math.abs(d.dx)*d.half;
+    d.rect=[Math.min(x,a)-wideX, Math.min(z,b)-wideZ,
+      Math.max(x,a)+wideX, Math.max(z,b)+wideZ];
   }
   const all=[...rooms,...flights.map(d=>d.rect)], blocks=[];
   const inside=([l,f,r,d],x,z)=>x>=l&&x<=r&&z>=f&&z<=d;
   const occupied=(x,z)=>all.some(r=>inside(r,x,z));
   const stair=(x,z)=>flights.find(d=>inside(d.rect,x,z));
-  w.market={y,floor,rooms,flights,all,blocks,inside,occupied,stair,
+  w.market={y,floor,rooms,flights,all,blocks,inside,occupied,stair,dx,X,parcels:[],eastShops:[],sourcePin:new Map(),
     paths:[
       [[510,931],[510,925],[599,925],[599,932]],
       [[575,925],[575,914],[557.5,914],[557.5,911]],
-    ]};
+    ].map(path=>path.map(shifted))};
   w.entry=(x,z)=>!!stair(x,z);
   w.arcade=(x,z,r=0)=>occupied(x,z)&&(!r||(
     occupied(x+r,z)&&occupied(x-r,z)&&occupied(x,z+r)&&occupied(x,z-r)&&
@@ -337,8 +355,8 @@ export function marketLayout(w) {
 }
 
 function eyewear(w,g,p) {
-  const {floor,y,blocks}=w.market;
-  const room=group(g,554,floor-y,918,Math.PI);
+  const {floor,y,blocks,X}=w.market;
+  const room=group(g,X(554),floor-y,918,Math.PI);
   const metal=0x315258, glass=0x90b4be;
   // Leave a centered route from the aisle to the counter; case fronts and
   // collision use matching dimensions. Here local +Z extends north.
@@ -353,92 +371,126 @@ function eyewear(w,g,p) {
         x+e*.073,Y,1.42,.11,.087,.034);
       box(room,0x8a7251,x,Y,1.42,.07,.032,.03);
     }
-    blocks.push([554-s*2.33-.9,915.1,554-s*2.33+.9,916.5]);
+    blocks.push([X(554-s*2.33-.9),915.1,X(554-s*2.33+.9),916.5]);
   }
   box(room,metal,0,.57,4.63,5.26,1.14,.88);
   box(room,0xcdae74,0,1.17,4.63,5.36,.12,.94);
-  blocks.push([551.32,912.91,556.68,913.84]);
+  blocks.push([X(551.32),912.91,X(556.68),913.84]);
   box(room,glow,0,3.52,3,4.51,.1,.23);
   const title='淘宝眼镜城';
   glassEntry(room,7.64,-.07,2.18);
-  for(const s of [-1,1]) blocks.push([554+s*2.44-1.32,917.93,554+s*2.44+1.32,918.11]);
+  for(const s of [-1,1]) blocks.push([X(554+s*2.44-1.32),917.93,X(554+s*2.44+1.32),918.11]);
   sign(room,title,0,2.99,-.17,6.15,.78,'#fff3d0','#235b60');
   sign(room,'施工单名称 · 店位和营业待核实',0,2.33,-.17,6.15,.38,'#fdedd0','#385451');
   sign(room,'试镜（模拟） · 不验光',0,2.3,5.7,4.6,.61);
-  const point=station(w,554,floor,914.82,title+' · 游戏试镜','optics',
+  const point=station(w,X(554),floor,914.82,title+' · 游戏试镜','optics',
     {site:'乾园地下商业街',radius:1.65});
   Object.assign(point,{lookNames:['圆框','方框','半框']});
-  stop(w,p,554,floor,914.82,Math.PI);
+  stop(w,p,X(554),floor,914.82,Math.PI);
   w.stops.at(-1).service=point;
   w.optics=point;
-  w.routes.push({name:'乾园地下街 · 淘宝眼镜城（待核实）',x:554,z:919.53,y:floor,yaw:Math.PI});
+  w.routes.push({name:'乾园地下街 · 淘宝眼镜城（待核实）',x:X(554),z:919.53,y:floor,yaw:Math.PI});
 }
 
-function parcelBay(w,g,p,x,i) {
-  const base=w.market.floor-w.market.y,z=932;
-  const unit=group(g,x,base,z);
-  glassEntry(unit,7.8,-.03,2.07);
-  box(unit,0xead9bc,0,.018,2.45,7.84,.034,4.89);
-  front(group(unit,0,0,3.31),p,6.95,i);
-  sign(unit,p.name.includes('菜鸟')?'菜鸟驿站':'乾园快递站',0,2.88,-.09,7.32,.59,'#fff3d5','#235580');
-  sign(unit,'南侧店铺 · 编号待核实',0,2.20,-.13,6.23,.35,'#fff2cf','#37544d');
-  for(let j=-2;j<=2;j++) box(unit,j%2?0xc6a775:0xb68c55,j*1.13,1.27,4.13,.64,.43,.35);
-  w.market.blocks.push([x-3.52,z+2.83,x+3.52,z+4.12],
-    [x-3.92,z-.1,x-1.035,z+.12],[x+1.035,z-.1,x+3.92,z+.12]);
-  stop(w,p,x,w.market.floor,z+1.87,0);
+function eastBay(w,g,d,poi) {
+  const {floor,y,blocks,parcels,eastShops,X}=w.market;
+  const x=X(d.x), z=d.side>0?932:918, yaw=d.side>0?0:Math.PI;
+  const {w:width,kind,name,color,side}=d;
+  const unit=group(g,x,floor-y,z,yaw);
+  const gap=glassEntry(unit,width-.07,-.02,kind==='parcelpoint'?1.98:1.78);
+  const wing=(width-gap)/2;
+  for(const s of [-1,1]) {
+    const u=x+s*(gap/2+wing/2);
+    blocks.push([u-wing/2,z-.103,u+wing/2,z+.103]);
+  }
+  box(unit,0xeadcc4,0,.016,2.43,width-.06,.032,4.84);
+  box(unit,0x415b59,0,1.02,3.34,width-.66,.08,.79);
+  box(unit,kind==='parcelpoint'?0x52697b:0x895e4c,0,.51,3.34,width-.82,.99,.72);
+  const cz=z+side*3.34;
+  blocks.push([x-(width-.62)/2,cz-.405,x+(width-.62)/2,cz+.405]);
+  box(unit,glow,0,3.54,2.38,width-.75,.068,.185);
+  sign(unit,name,0,2.94,-.14,width-.15,.69,'#fff4db',color);
+  sign(unit,d.label?d.label+' · 入口示意':'具体门面和室内待核实',0,2.23,-.12,width-.52,.34,'#fff6de','#45534c');
+  if(kind==='parcelpoint') for(let j=-1;j<=1;j++) box(unit,j%2?0xc6a775:0xb68c55,j*.79,1.21,3.34,.42,.34,.4);
+  const label=name+(d.label?' · '+d.label:'');
+  const point=station(w,x,floor,z+side*1.68,label,
+    kind,{site:'乾园地下商业街',radius:1.38,label,what:kind==='streetretail'?'咖啡':undefined});
+  const source=poi??{name:label,type:kind==='parcelpoint'?'070500':'070000',zone:'underground'};
+  stop(w,source,x,floor,point.z,yaw);
+  w.stops.at(-1).service=point;
+  if(kind==='parcelpoint') parcels.push(point);
+  const no=/乾园商业街\s*(\d+)号/.exec(poi?.address||'')?.[1];
+  if(no) {
+    w.stops.at(-1).number=no;
+    sign(unit,no+'号 · 来源地址',0,1.53,3.04,width-.65,.33,'#fff4d2','#3d5a56');
+  }
+  const door={x,z,y:floor,half:gap/2,yaw,label,point};
+  eastShops.push(door);
+  w.routes.push({name:'乾园地下街 · '+label,x,z:z-side*1.35,y:floor,yaw});
 }
 
 function teaFront(w) {
   const p=w.tea;
   if(!p) return;
   const canteen=w.zones.find(q=>q.n==='乾园餐厅'), south=canteen.entries.find(d=>d.name==='南门');
-  // The task order corrects the POI projection. Keep raw map data unchanged.
-  // Street-facing bay just west of the B1 north door, on the south side of
-  // the road from the canteen's south entry/stairway.
-  const x=south.x-3.57,z=911.35,y=w.land(x,z);
-  const shop=group(w.scene,x,y,z),a=3.12,b=8.34;
+  // Player confirms the long E–W storefront facing the restaurant south door.
+  // Keep clear of the B1 north landing behind its rail and of the surface road.
+  const cx=south.x,z=918.72,y=w.land(cx,z),doorU=-2.1,x=cx+doorU;
+  const shop=group(w.scene,cx,y,z),a=8.8,b=6.35;
   const col=0x35685d;
   const wall=(u,v,A,B,H=3.45)=>{
     box(shop,cream,u,H*.5,v,A,H,B);
-    w.block(x+u,z+v,A,B,y+H,y-.31);
+    w.block(cx+u,z+v,A,B,y+H,y-.31);
   };
   box(shop,0xd2c8b2,0,-.04,b/2,a*2,.16,b);
   box(shop,col,0,3.51,b/2,a*2+.31,.23,b+.14);
   for(const s of [-1,1]) {
     wall(s*a,b/2,.17,b);
-    box(shop,col,s*(a+.33),1.7,b/2,.45,3.41,b+.17);
+    box(shop,col,s*(a+.24),1.7,b/2,.40,3.41,b+.17);
   }
   wall(0,b,a*2,.16);
-  glassEntry(shop,a*2-.1,0,1.86);
-  const wing=(a*2-1.86)/2;
-  for(const s of [-1,1]) w.block(x+s*(.93+wing/2),z,wing,.11,y+2.79,y-.31);
-  sign(shop,'美子的茶',0,3.12,-.18,5.86,.74,'#fff4d0','#225d53');
-  sign(shop,'乾园地面店 · 朝向据施工单',0,2.3,-.12,4.98,.45,'#f9efc6','#294d4c');
-  box(shop,wood,0,.56,5.51,5.4,1.12,.87);
-  box(shop,cream,0,1.14,5.51,5.54,.12,1.05);
-  w.block(x,z+5.51,5.55,1.05,y+1.22,y-.31);
-  for(let j=-3;j<=3;j++) {
-    cyl(shop,j%2?cream:col,j*.53,1.28,5.54,.126,.27,8);
-    cyl(shop,0xd9c390,j*.53,1.43,5.54,.133,.028,8);
+  const facadeWidth=5.2, halfGap=1.13;
+  for(const [lo,hi] of [[-a,doorU-facadeWidth/2],[doorU+facadeWidth/2,a]]) {
+    const width=hi-lo,m=(lo+hi)/2;
+    box(shop,0xe3d7bc,m,.51,0,width,1.02,.23);
+    box(shop,storefrontGlass,m,1.97,.005,width-.1,1.89,.055);
+    box(shop,col,m,2.96,-.015,width,.14,.19);
+    for(let u=lo+.06;u<=hi;u+=Math.max(.95,width/Math.ceil(width/1.75)))
+      box(shop,col,u,1.94,-.03,.095,2.03,.116);
+    w.block(cx+m,z,width,.20,y+3.45,y-.31);
   }
-  for(const s of [-1,1]) {
-    box(shop,iron,s*1.91,3.27,4,.17,.075,5.3);
-    box(shop,glow,s*1.91,3.21,4,.15,.055,5.3);
+  glassEntry(group(shop,doorU,0,0),facadeWidth,0,2*halfGap);
+  const wing=(facadeWidth-2*halfGap)/2;
+  for(const s of [-1,1]) w.block(x+s*(halfGap+wing/2),z,wing,.13,y+2.79,y-.31);
+  box(shop,col,0,3.2,-.29,a*2+.3,.64,.4);
+  box(shop,0xe0c296,0,3.545,-.75,a*2+.43,.075,1.42);
+  sign(shop,'美 子 的 茶',0,3.2,-.51,8.8,.61,'#fff4d0','#225d53');
+  sign(shop,'北向入口 · 室内示意',doorU,2.51,-.13,4.75,.34,'#f9efc6','#294d4c');
+  box(shop,wood,doorU,.56,4.68,8.05,1.12,.87);
+  box(shop,cream,doorU,1.14,4.68,8.22,.12,1.05);
+  w.block(x,z+4.68,8.25,1.05,y+1.22,y-.31);
+  for(let j=-6;j<=6;j++) {
+    cyl(shop,j%2?cream:col,doorU+j*.52,1.28,4.69,.126,.27,8);
+    cyl(shop,0xd9c390,doorU+j*.52,1.43,4.69,.133,.028,8);
   }
-  box(shop,0x71827b,1.93,1.31,6.64,1.04,2.61,1.12);
-  sign(shop,'点单 / 取饮',0,2.36,5.34,3.7,.61,'#f7edc3','#285951');
-  const service=station(w,x,y,z+3.98,'美子的茶 · 地面柜台','teashop',
+  for(const u of [-5.35,4.5]) {
+    box(shop,iron,u,3.27,3.22,.17,.075,4.95);
+    box(shop,glow,u,3.21,3.22,.15,.055,4.95);
+  }
+  box(shop,0x71827b,4.8,1.31,5.18,1.04,2.61,1.12);
+  sign(shop,'点单 / 取饮',doorU,2.36,4.51,3.7,.61,'#f7edc3','#285951');
+  const service=station(w,x,y,z+3.15,'美子的茶 · 地面柜台','teashop',
     {site:'美子的茶',radius:1.73});
-  // The existing delivery task is vehicle-friendly and picks up from the curb.
-  stop(w,p,x,y,z-2.02,0);
+  // Keep the existing delivery pickup outside and the counter usable inside.
+  stop(w,p,x,y,z-1.48,0);
   w.stops.at(-1).service=service;
-  w.teaFront={x,y,z,service};
-  w.routes.push({name:'美子的茶 · 乾园地面店',x,y,z:z-2.3,yaw:0});
-  w.chunks.push([bake(shop),x,z,187]);
+  w.teaFront={x,y,z,cx,a,b,service};
+  w.routes.push({name:'美子的茶 · 乾园地面店',x,y,z:z-1.52,yaw:0});
+  w.chunks.push([bake(shop),cx,z,187]);
 }
 
 function passage(w) {
-  const {y,floor,flights,all,blocks,stair,inside}=w.market;
+  const {y,floor,flights,all,blocks,stair,inside,X}=w.market;
   const g=group(w.scene,0,y,0);
   const pad = group(w.scene, 488.45, y, 943);
   box(pad, 0x89938d, 0, -0.14, 0, 9, 0.24, 3.2);
@@ -483,18 +535,18 @@ function passage(w) {
     w.block(x,z,a,b,y+1,y-.35);
   };
   for(const d of flights) {
-    const {id,bottom,top,dx,dz,run,rect,mouth,outside,yaw}=d;
+    const {id,bottom,top,dx,dz,run,rect,mouth,outside,yaw,half}=d;
     const [l,f,r,b]=rect, [x,z]=bottom;
     const [tx,tz]=top;
     const length=run/24;
     for(let i=0;i<24;i++) {
       const h=.18*(i+1),u=x+dx*length*(i+.5),v=z+dz*length*(i+.5);
-      box(g,ground,u,base+h/2,v,dx?length+.004:6,h,dz?length+.004:6);
+      box(g,ground,u,base+h/2,v,dx?length+.004:half*2,h,dz?length+.004:half*2);
       const ex=x+dx*(i*length+.034),ez=z+dz*(i*length+.034);
-      box(g,0xa38355,ex,base+h+.008,ez,dx ? .062 : 5.86,.014,dz ? .062 : 5.86);
+      box(g,0xa38355,ex,base+h+.008,ez,dx ? .062 : half*2-.14,.014,dz ? .062 : half*2-.14);
     }
     for(const s of [-1,1]) {
-      const sx=s*dz*2.89,sz=-s*dx*2.89;
+      const sx=s*dz*(half-.11),sz=-s*dx*(half-.11);
       const [u,v]=[x+sx,z+sz];
       rod(g,rail,[u,base+.92,v],[tx+sx,.92,tz+sz],.055);
       for(let k=0;k<=5;k++) {
@@ -504,23 +556,24 @@ function passage(w) {
     }
     if(dx) {
       rails((l+r)/2,f,r-l,.175);rails((l+r)/2,b,r-l,.175);
-      rails(x,z,.175,6);
+      rails(x,z,.175,half*2);
       // The top is a small fenced landing: climb west, then turn right north.
-      box(g,ground,557.5,-.057,914,5,.13,6);
-      rails(555,914,.175,6);rails(557.5,917,5,.175);
+      box(g,ground,X(557.5),-.057,914,5,.13,6);
+      rails(X(555),914,.175,6);rails(X(557.5),917,5,.175);
     } else {
       rails(l,(f+b)/2,.175,b-f);rails(r,(f+b)/2,.175,b-f);
-      rails(x,z,6,.175);
+      rails(x,z,half*2,.175);
     }
     const frame=group(g,mouth[0],0,mouth[1],yaw);
+    const post=half-.48;
     for(const s of [-1,1]) {
-      box(frame,rail,s*2.52,1.41,0,.23,2.82,.27);
-      const X=mouth[0]+Math.cos(yaw)*s*2.52,Z=mouth[1]-Math.sin(yaw)*s*2.52;
+      box(frame,rail,s*post,1.41,0,.23,2.82,.27);
+      const X=mouth[0]+Math.cos(yaw)*s*post,Z=mouth[1]-Math.sin(yaw)*s*post;
       w.block(X,Z,.24,.28,y+2.84,y-.09);
     }
-    box(frame,0x435957,0,2.82,0,5.28,.25,.52);
-    sign(frame,'乾园地下街 · '+id,0,2.8,-.28,5.12,.61,'#fff0bc','#245158');
-    sign(frame,id+' · 出口',0,2.8,.28,5.12,.61,'#ebffea','#235651',0);
+    box(frame,0x435957,0,2.82,0,2*post+.24,.25,.52);
+    sign(frame,'乾园地下街 · '+id,0,2.8,-.28,2*post+.08,.61,'#fff0bc','#245158');
+    sign(frame,id+' · 出口',0,2.8,.28,2*post+.08,.61,'#ebffea','#235651',0);
     w.routes.push({name:'乾园地下商业街 · '+id,x:outside[0],y,z:outside[1],yaw});
     if(id==='南门') w.routes.push({name:'乾园地下商业街',x:outside[0],y,z:outside[1],yaw});
   }
@@ -529,16 +582,18 @@ function passage(w) {
   const list=w.pois.filter(p=>p.zone==='underground');
   const eye=list.find(p=>p.name==='淘宝眼镜城');
   if(eye) eyewear(w,g,eye);
-  const parcels=list.filter(p=>/嘉园乾园快递站|菜鸟驿站/.test(p.name));
-  for(const [i,p] of parcels.entries()) parcelBay(w,g,p,[533,561][i],i);
-  const underground=list.filter(p=>p!==eye&&!parcels.includes(p)).map(p=>({x:p.x,p}));
+  const coffee=list.find(p=>p.name.startsWith('库迪咖啡'));
+  // Two older parcel POIs cannot identify a particular door; retain a source
+  // mark for the east parcel group, but never create extra duplicate units.
+  const legacy=list.filter(p=>/嘉园乾园快递站|菜鸟驿站/.test(p.name));
+  for(const p of legacy) w.market.sourcePin.set(p,{x:X(586.35),z:930.6});
+  for(const d of eastBays) eastBay(w,g,d,d.name==='库迪咖啡'?coffee:null);
+  const underground=list.filter(p=>p!==eye&&p!==coffee&&!legacy.includes(p)).map(p=>({x:X(p.x),p}));
   const north=underground.filter(o=>o.p.z<924).sort((a,b)=>a.x-b.x);
   const south=underground.filter(o=>o.p.z>=924);
-  const split=Math.max(0,north.length-2), west=north.slice(0,split);
-  for(const [row,side,lo,hi] of [[west.slice(0,4),-1,517,544.4],
-    [west.slice(4),-1,561.45,568.85],
-    [north.slice(split),-1,581.4,590.1],[south,1,517,590.1]]) {
-    const pitch=space(row,lo,hi,5.8,'x');
+  for(const [row,side,lo,hi] of [[north.slice(0,4),-1,517,544.4],
+    [north.slice(4),-1,561.45,568.85],[south,1,517,571.7]]) {
+    const pitch=space(row,X(lo),X(hi),5.8,'x');
     for(const [i,{p,slot}] of row.entries()) {
       const z=925+side*5.86, yaw=side===1?0:Math.PI;
       const width=Math.min(pitch-.13,5.63);
@@ -558,20 +613,20 @@ function passage(w) {
     }
   }
   for(let x=516;x<595;x+=5.6) {
-    box(g,glow,x,roof-.045,925,3.45,.085,.27);
-    for(const s of [-1,1]) box(g,0xdcc692,x,base+.012,925+s*2.15,5.54,.018,.07);
+    box(g,glow,X(x),roof-.045,925,3.45,.085,.27);
+    for(const s of [-1,1]) box(g,0xdcc692,X(x),base+.012,925+s*2.15,5.54,.018,.07);
   }
-  for(const [x,z] of [[510,923],[575,913],[599,924]]) box(g,glow,x,roof-.045,z,2.8,.085,.37);
+  for(const [x,z] of [[510,923],[575,913],[599,924]]) box(g,glow,X(x),roof-.045,z,2.8,.085,.37);
   const board=(s,x,z,yaw,width=5.2)=>
-    sign(g,s,x,roof-.55,z,width,.62,'#e8ffdc','#285856',yaw);
+    sign(g,s,X(x),roof-.55,z,width,.62,'#e8ffdc','#285856',yaw);
   board('南门 ↑  /  商业街 →',509.2,923.0,0);
   board('← 南门     北门 ↑     东侧门 →',575,922,Math.PI,9.4);
   board('北门 ↑  ·  楼梯转角',575,912.2,0);
   board('东侧门 ↑',598.7,925.55,Math.PI);
   board('B1  乾园地下街 · 东西通道',540,926.6,Math.PI,8);
-  board('门向按施工单 · 布局及店铺位置待核实',540,926.8,0,8);
+  board('入口按现场说明 · 位置与尺度为游戏估算',540,926.8,0,8);
   bake(g);
-  w.chunks.push([g,553,923,144]);
+  w.chunks.push([g,X(553),923,144]);
   teaFront(w);
 }
 export function markets(w) {

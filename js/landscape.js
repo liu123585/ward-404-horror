@@ -1,3 +1,4 @@
+import { qianRoadLots } from './qian-dorm-links.js';
 import { clearJingNewPorches } from './jing-dorm-new.js';
 import { T, TAU, box, cyl, rod, tile, put, group, bake, canvas, surface, instances, rnd, asset } from './kit.js';
 const loader = new T.TextureLoader(),
@@ -209,6 +210,12 @@ export function prepareRoadClearance(w) {
     if(b.name.includes('第一附属医院')) add(boxPts(554-roadGap,1063-roadGap,696+roadGap,1097+roadGap),b.name);
     else footprint(b.pts,b.name||'未命名建筑');
   }
+  for(const [l,f,r,d,n] of qianRoadLots(w))
+    add(boxPts(l-roadGap,f-roadGap,r+roadGap,d+roadGap),n);
+  // A market staircase can meet a road edge. Remove only the open footprint,
+  // rather than drawing asphalt across the steps or moving the source road.
+  for (const {rect:[l,f,r,d]} of w.market.flights)
+    add(boxPts(l-.10,f-.10,r+.10,d+.10),'乾园地下街 · 楼梯开口');
   w.roadClearanceAt=(x,z)=>(cells.get(key(Math.floor(x/cell),Math.floor(z/cell)))??[])
     .some(({rect,p})=>x>=rect[0]&&x<=rect[2]&&z>=rect[1]&&z<=rect[3]&&isIn(x,z,p));
   w.roadCandidates=rect=>{
@@ -303,15 +310,19 @@ export function roads(w) {
   const canPlant = (x, z, avenue = false) => {
     const garden=w.garden;
     if(clearJingNewPorches(w,x,z) || (garden&&Math.abs(x-garden.x)<garden.a&&Math.abs(z-garden.z)<garden.b) ||
+      // Keep tree trunks and lamp posts out of the north-facing bay approaches.
+      w.sheds?.some(([u,v,,,,row])=>row&&Math.abs(x-u)<row.length/2+.7&&z>v-3.6&&z<v+row.depth/2+.45) ||
       w.chargeBays?.some(p=>Math.abs(x-p.x)<5&&Math.abs(z-p.z)<13)) return false;
     if (
       (!avenue && Math.abs(x) < 21 && z < 310) ||
       (z < 17 && Math.abs(x) < 68) ||
       (z < 209 && z > 10 && x > -224 && x < -47) ||
       w.fields.some(q=>Math.abs(x-q.x)<q.a+1 && Math.abs(z-q.z)<q.b+2) ||
+      w.jingWestBasketPad?.contains(x,z,2) ||
       (Math.abs(x+928)<29 && z>686 && z<712) ||
       (Math.abs(x) < 55 && z > 400 && z < 668) || w.inApproach(x,z) ||
       (x > 478 && x < 607 && z > 897 && z < 939) ||
+      w.market.flights.some(({rect:[l,f,r,d]})=>x>l-2&&x<r+2&&z>f-2&&z<d+2) ||
       (z < 100 && Math.abs(x + 525 - 0.403 * (z - 64)) < 25) ||
       w.linkGap(x, z) || w.conference.floor(x, z) != null || w.bridgeClearance(x,z) ||
       w.lake(x, z) != null ||

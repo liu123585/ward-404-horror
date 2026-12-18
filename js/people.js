@@ -1,3 +1,4 @@
+import {cupPose} from './drinks.js';
 import { reactionPose } from './reactions.js';
 import { fitLook } from './wardrobe.js';
 import { T, group, tile, shadow, clamp, asset } from './kit.js';
@@ -90,13 +91,17 @@ export function person(parent, model, height = 1.76, look = model.userData.stude
   const shade = tile(root, shadow, 0, 0.025, 0, 1.06, 0.78, 1);
   shade.geometry.attributes.uv.copy(new T.PlaneGeometry().attributes.uv);
   const head = body.getObjectByName('Head'),
-    neck = head?.quaternion.clone();
+    neck = head?.quaternion.clone(),
+    hand = body.getObjectByName('RightHand');
+  const mouth = new T.Vector3(), grip = new T.Vector3();
   function pose(t = 0, ride = false, moving = false, act = {}, now = 0) {
     const run = clamp(((act.gait || 0) - 3.25) / 3.35, 0, 1),
       stride = moving ? clamp((act.gait ?? 3) / 2.6, 0, 1) : 0;
     const b = act.boarding,
       vehicle = act.vehicle,
-      dip = act.crouch || 0,
+      plugReach = act.chargeUse?.reach,
+      plugWeight = plugReach?.weight || 0,
+      dip = Math.max(act.crouch || 0, .93*plugWeight),
       swim = act.swimBlend || 0;
     const gesture =
       act.talk > now
@@ -106,7 +111,7 @@ export function person(parent, model, height = 1.76, look = model.userData.stude
       down = act.down > now,
       lean = b
         ? b.bend * (b.v.open ? 0.25 : 0.47)
-        : swim * 1.1 + run * 0.18 + dip * 0.18 + (act.climb?.age ? 0.48 : 0);
+        : swim * 1.1 + run * 0.18 + dip * 0.18 + .24*plugWeight + (act.climb?.age ? 0.48 : 0);
     const skater=vehicle?.kind==='skate';
     body.rotation.x = lean;
     body.rotation.y = skater ? .92*(b?.seat??1) : 0;
@@ -115,15 +120,28 @@ export function person(parent, model, height = 1.76, look = model.userData.stude
       bindY +
       0.88 * (1 - Math.cos(lean)) -
       (moving ? 0.036 * stride * Math.abs(Math.sin(t)) : -0.006 * Math.sin(now * 3)) -
-      0.16 * dip -
+      0.16 * dip - .15*plugWeight -
       0.108 * swim;
     if (vehicle) {
       if(skater) body.position.y-= (.067+(vehicle.trick?.age>0 ? .09 : 0))*(b?.seat??1);
       else body.position.y += (vehicle.kind === 'cycle' ? -0.047 : -0.128) * (b?.seat ?? 1);
     }
+    const drink = !ride && !b && !act.punch && !act.air && !act.swim && !act.climb &&
+      !act.chargeUse && !act.mealPose && !act.hoopPose && !act.racketPose && !down &&
+      !act.escalator && !act.flying && act.drinkPose;
+    if (drink && act.seat) body.position.y=bindY-.36;
+    let drinkTarget;
     if (head) {
       head.quaternion.copy(neck);
       head.rotateX(gesture * Math.sin(beat * 0.77) * 0.14);
+      if (drink && hand) {
+        root.worldToLocal(head.getWorldPosition(mouth));
+        mouth.y += .025;
+        mouth.z += .108;
+        const holdDip=act.seat?.36:.16*dip;
+        drinkTarget=cupPose(drink,mouth,holdDip,!!act.seat);
+        if(drink.phase==='sipping') head.rotateX(Math.min(.12,Math.max(0,(drinkTarget[1]-1.10+holdDip)*.52)));
+      }
     }
     for (const l of limbs) {
       let s = l.side,
@@ -290,8 +308,21 @@ export function person(parent, model, height = 1.76, look = model.userData.stude
         l.reach(l.arm, l.elbow, book ? -.075 : -.215, book ? 1.18 : 1.12 + .035 * Math.sin(beat),
           book ? .18 : .245, body.position.y - bindY);
       }
+      if(plugWeight>0&&s>0){
+        const h=plugReach,k=plugWeight,mix=T.MathUtils.lerp;
+        l.reach(l.arm,l.elbow,mix(.24,h.x-.075,k),mix(.74,h.y-.082,k),mix(.02,h.z+.085,k),body.position.y-bindY);
+      }
       l.ankle(0, -0.43, 1);
+      if(drinkTarget&&s<0) l.reach(l.arm,l.elbow,...drinkTarget.slice(0,3),body.position.y-bindY);
     }
+    if(drinkTarget&&drink.show) {
+      const {cup}=drink;
+      if(cup.parent!==root) root.add(cup);
+      root.worldToLocal(hand.getWorldPosition(grip));
+      cup.position.set(grip.x-.023,grip.y+.017,grip.z+.032);
+      cup.rotation.set(drinkTarget[3],0,0);
+      cup.visible=true;
+    } else if(drink?.cup?.parent===root) drink.cup.visible=false;
     carry?.(root);
     shade.visible = !ride && !act.swim && !act.air;
   }

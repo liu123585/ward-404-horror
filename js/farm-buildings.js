@@ -1,0 +1,233 @@
+import {T, bake, box, canvas, cyl, glaze, group, put, sign} from './kit.js';
+
+// The employment-office plan distinguishes 林学院 (NW), 农学院 (NE) and
+// 动科学院 (south). The three current affiliations/numbering are independently
+// confirmed by the colleges. Sizes and detailed positions below are for play,
+// refined *within* the old projected survey envelope, not a measured plan.
+// https://haust.goworkla.cn/module/newsdetail/id-152107 (attachment 5)
+// https://nx.haust.edu.cn/info/1096/27276.htm
+// https://dk.haust.edu.cn/info/1062/16806.htm
+// https://lx.haust.edu.cn/info/1138/5363.htm
+export function splitFarmGroup(b) {
+  const p=b.pts;
+  if (p.length!==16) return [b];
+  const [L,R,N]=[Math.min(...p.map(q=>q[0])),Math.max(...p.map(q=>q[0])),Math.min(...p.map(q=>q[1]))];
+  const NW=p[2][1],NE=p[13][1],W=57, depth=19;
+  // Each upper outline leaves its recess/open yard and the shared middle clear.
+  const left=[[L+7,N],[L+W,N],[L+W,N+depth],[L+18,N+depth],[L+18,NW-16],
+    [L+W,NW-16],[L+W,NW],[L,NW],[L,N+6]];
+  const right=[[R-W,N],[R,N],[R,NE],[R-W,NE],[R-W,NE-16],
+    [R-17,NE-16],[R-17,N+depth],[R-W,N+depth]];
+  // Preserve the southern façade's actual survey edge rather than expanding it
+  // to the width/height of the entire old bounding-box building.
+  const xw=p[5][0],xe=p[11][0],za=p[5][1],zn=(p[6][1]+p[11][1])/2;
+  const animal=[p[5],p[6],p[7],p[8],p[9],p[10],p[11],[xe,za],[xe-15,za],
+    [xe-15,zn],[xw+15,zn],[xw+15,za]];
+  const make=(farmId,name,h,pts)=> {
+    const x=pts.map(q=>q[0]),z=pts.map(q=>q[1]);
+    const c=[(Math.min(...x)+Math.max(...x))/2,(Math.min(...z)+Math.max(...z))/2];
+    return {...b,name,c,pts:[...pts,pts[0]],farmId,h,exteriorOnly:true,heightStatus:'estimate',
+      locationStatus:'校方图定位 · 游戏轮廓估算',interiorStatus:'待核实'};
+  };
+  return [
+    make(1,'农科1号楼 · 农学院（牡丹学院）',20.6,right),
+    make(2,'农科2号楼 · 动物科技学院（动物医学院）',18.25,animal),
+    make(3,'农科3号楼 · 园艺与植物保护学院',20.2,left),
+  ];
+}
+export function splitFarmRoad(roads,segments,blocks) {
+  // The source centre line runs through the photographed south façade. End
+  // each half at its own plaza, retaining both existing crossing endpoints.
+  const animal=blocks.find(b=>b.farmId===2), link=roads[315];
+  if(!animal||link?.pts.length!==2)return;
+  const zs=animal.pts.map(q=>q[1]), near=Math.min(...zs), far=Math.max(...zs);
+  const [a,b]=link.pts;
+  if(a[1]<far+8||b[1]>near-8||a[1]-b[1]<.5)return;
+  const at=z=>[a[0]+(b[0]-a[0])*(z-a[1])/(b[1]-a[1]),z];
+  link.pts=[a,at(far+9)];
+  const last=[at(near-9),b];
+  roads.push({...link,pts:last});
+  const n=segments.findIndex(s=>s[0]===a[0]&&s[1]===a[1]&&s[2]===b[0]&&s[3]===b[1]);
+  if(n>=0)segments.splice(n,1,[...link.pts[0],...link.pts[1],link.w*.5],[...last[0],...last[1],link.w*.5]);
+}
+
+const limestone=0xd4d1c6, frame=0x4e5957, shadow=0x45515a, dark=0x253742, sill=0xc3c1b8, gable=0xdad8cd;
+let stone, curtainGlass;
+function cladding() {
+  if(stone)return stone;
+  const tex=canvas(256,192,(p,W,H)=>{
+    let seed=4299;
+    const noise=()=>(seed=(Math.imul(1664525,seed)+1013904223)>>>0)/4294967296;
+    const dx=W/8,dz=H/8;
+    p.fillStyle='#b5b2a9';p.fillRect(0,0,W,H);
+    for(let j=0;j<8;j++)for(let k=0;k<8;k++){
+      const v=Math.round(noise()*12);
+      p.fillStyle='rgb('+(205+v)+','+(201+v)+','+(189+v)+')';
+      p.fillRect(k*dx+1,j*dz+1,dx-1,dz-1);
+      p.fillStyle='rgba(66,61,49,'+String(noise()*.12)+')';
+      p.fillRect(k*dx+1+dx*.7,j*dz+1,1+v/6,dz-1);
+    }
+  });
+  stone=new T.MeshLambertMaterial({map:tex,name:'Original sandstone joints · farm wings'});
+  curtainGlass=new T.MeshPhongMaterial({color:0x587987,emissive:0x122027,emissiveIntensity:.22,
+    specular:0xa3c2c8,shininess:86,name:'Curtain glazing · farm wings'});
+  return stone;
+}
+function edgeFinish(g,x,y,z,W,H) {
+  if(W<.05||H<.05)return;
+  const geo=new T.PlaneGeometry(),uv=geo.getAttribute('uv');
+  for(let i=0;i<uv.count;i++)uv.setXY(i,(x+(uv.getX(i)-.5)*W)/4.69,(y+(uv.getY(i)-.5)*H)/3.9);
+  put(g,geo,cladding(),x,y,z,W,H,1).castShadow=false;
+}
+function panel(g,x,y,w,h) {
+  if(w<.035||h<.04)return;
+  box(g,limestone,x,y,0,w,h,.27);
+  edgeFinish(g,x,y,.142,w,h);
+}
+function recess(g,x,y,w,h,wide=false) {
+  const depth=wide?.40:.295;
+  box(g,shadow,x,y,-.335,w,h,.11);
+  box(g,curtainGlass,x,y,-.205,w-.10,h-.1,.054);
+  for(const s of [-1,1]) {
+    box(g,limestone,x+s*(w-.12)/2,y,.025,.12,h,depth);
+    box(g,sill,x,y+s*(h-.08)/2,.024,w,.08,depth);
+  }
+  box(g,frame,x,y+h*.06,-.17,w-.19,.051,.049);
+  if(wide) for(let i=1;i<5;i++)box(g,frame,x+w*(i/5-.5),y,-.15,.054,h-.06,.052);
+  box(g,gable,x,y-h*.5+.055,.043,w+.15,.14,.43);
+}
+function smallWindows(g,from,to,lo,hi,spacing=2.93,ribbon=false){
+  const w=to-from,H=hi-lo;
+  if(w<1.7){panel(g,(from+to)/2,lo+H/2,w,H);return;}
+  const n=Math.max(1,Math.round(w/(ribbon?11.5:spacing))), step=w/n, cap=H*(ribbon?.28:.18);
+  panel(g,(from+to)/2,lo+cap/2,w,cap);
+  panel(g,(from+to)/2,hi-cap/2,w,cap);
+  let p=from;
+  for(let i=0;i<n;i++){
+    const t=from+(i+.5)*step, W=step*(ribbon?.86:.58);
+    panel(g,(p+t-W/2)/2,lo+H/2,t-W/2-p,H-2*cap);
+    recess(g,t,lo+H/2,W,H-2*cap,ribbon);
+    p=t+W/2;
+  }
+  panel(g,(p+to)/2,lo+H/2,to-p,H-2*cap);
+}
+function verticalName(g,name,x,y,maxHeight) {
+  const height=Math.min(maxHeight/name.length,1.29), W=1.68;
+  for(const [j,ch] of Array.from(name).entries()) {
+    const hi=y-(j-(name.length-1)/2)*height;
+    sign(g,ch,x+.023,hi-.035,.296,W,height+.05,'#70572f',null,0);
+    sign(g,ch,x,hi,.308,W,height+.05,'#e0b86b',null,0);
+  }
+}
+function curtain(g,center,y,w,h,columnScale) {
+  const cols=Math.max(9,Math.round(w/1.34)), rows=Math.max(4,Math.round(h/1.34));
+  box(g,dark,center,y,-.388,w,h,.23);
+  box(g,curtainGlass,center,y,-.28,w-.14,h-.1,.096);
+  const dx=w/cols,dy=h/rows;
+  for(let i=1;i<cols;i++)box(g,frame,center+(i-cols/2)*dx,y,-.219,.04,h,.065);
+  for(let i=1;i<rows;i++)box(g,frame,center,y+(i-rows/2)*dy,-.219,w,.039,.065);
+  const shade=[0x52656d,0x75949e,0x455a69,0x7e8b8e];
+  for(let i=1;i<cols;i+=3)for(let j=0;j<rows;j+=2) {
+    const c=shade[(i*5+j*3)%shade.length];
+    box(g,c,center+(i+.5-cols/2)*dx,y+(j+.5-rows/2)*dy,-.224,dx-.05,dy-.06,.019);
+  }
+  for(const i of [-1,1]){
+    cyl(g,gable,center+i*w*.168,y,.16,columnScale,h,10);
+    for(const u of [-1,1])box(g,frame,center+i*w*.315+u*.43,1.08,-.212,.047,2.1,.07);
+  }
+  const top=4.25;
+  for(let i=0;i<cols;i++){
+    const x=center+(i+.5-cols/2)*dx;
+    const part=glaze(g,x,top,1.04,dx-.06,2.28,.042,{frame:false});
+    part.rotation.x=-Math.PI*.5-.047;
+    if(i%2===1)box(g,frame,x,top-.056,.91,.061,.073,2.44);
+  }
+  box(g,frame,center,top-.028,2.2,w,.072,.086);
+}
+function heroWall(g,L,H,id) {
+  const A=L*.5, windowH=H*(id===2?.604:.52), wide=L*(id===2?.59:.525), mullion=2.14;
+  const left=id===3?-L*.06:0, a=left-wide/2, b=left+wide/2;
+  const stack=(from,to,lo,hi,count)=>{
+    for(let i=0;i<count;i++)smallWindows(g,from,to,lo+(hi-lo)*i/count,lo+(hi-lo)*(i+1)/count,3.08);
+  };
+  stack(-A,a-mullion,0,windowH,3);
+  stack(b+mullion,A,0,windowH,3);
+  panel(g,a-mullion/2,windowH/2,mullion,windowH);
+  panel(g,b+mullion/2,windowH/2,mullion,windowH);
+  curtain(g,left,windowH/2,wide,windowH,.48);
+  if(id===2){
+    verticalName(g,'动物科技学院',a-mullion/2,windowH*.58,windowH*.78);
+    verticalName(g,'动物医学院',b+mullion/2,windowH*.60,windowH*.71);
+  } else {
+    verticalName(g,id===3?'园艺与植物保护学院':'农学院·牡丹学院',A-1.48,windowH+1.47,Math.min(H-3,10.8));
+  }
+  stack(-A,A,windowH,H-3.7,Math.max(1,Math.round((H-windowH-3.7)/3.25)));
+  smallWindows(g,-A,A,H-3.7,H-1.04,0,true);
+  panel(g,0,H-.55,L,1.11);
+  box(g,sill,0,H+.025,.03,L+.35,.11,.39);
+  if(id===3) {
+    // Open beams above the horizontal wing; no walkway/interior invented.
+    const flat=L*.59,start=-flat*.42;
+    for(let i=0;i<5;i++)box(g,limestone,start+flat*i/4,H+.68,-.3,.61,1.37,.65);
+    box(g,sill,start+flat*.5,H+1.39,-.35,flat+.45,.28,.47);
+    for(let i=0;i<19;i++)box(g,limestone,start+flat*i/18,H+1.36,-1.82,.19,.28,3.36);
+  }
+}
+function facingPath(w,b,xc,zc,yaw) {
+  for(const s of [5.2,7.4,9.7,13.1]) {
+    const x=xc+Math.sin(yaw)*s,z=zc+Math.cos(yaw)*s;
+    if(w.solid(x,z,.72) || w.lake(x,z)!=null)continue;
+    w.routes.push({name:b.name+' · 外观',x,z,yaw:yaw+Math.PI});
+    return;
+  }
+}
+export function farmShell(w,parent,b) {
+  const p=b.pts, H=b.h, id=b.farmId;
+  const data=p.slice(1).map(([X,Z],i)=>[...p[i],X,Z,Math.hypot(X-p[i][0],Z-p[i][1])]);
+  const area=data.reduce((a,[x,z,X,Z])=>a+x*Z-X*z,0);
+  const extreme=id===2?Math.max(...p.map(q=>q[1])):Math.min(...p.map(q=>q[1]));
+  const primary=data.filter(([x,z,X,Z,L])=>Math.abs(z-extreme)<1.4&&Math.abs(Z-extreme)<1.4)
+    .sort((a,b)=>b[4]-a[4])[0];
+  for(const [x,z,X,Z,L] of data) {
+    if(L<.13)continue;
+    const xc=(x+X)/2,zc=(z+Z)/2,yaw=Math.atan2(z-Z,X-x)+(area>0?Math.PI:0);
+    const piece=group(parent,xc,0,zc,yaw);
+    if(primary&&xc===(primary[0]+primary[2])/2&&zc===(primary[1]+primary[3])/2){
+      heroWall(piece,L,H,id);
+      facingPath(w,b,xc,zc,yaw);
+    }else{
+      const count=Math.max(2,Math.round(H/3.6));
+      for(let f=0;f<count;f++)smallWindows(piece,-L/2,L/2,H*f/count,H*(f+1)/count,3.34,f===count-1&&L>18);
+    }
+  }
+  const cap=new T.ShapeGeometry(new T.Shape(p.slice(0,-1).map(([x,z])=>new T.Vector2(x,-z))));
+  cap.rotateX(-Math.PI/2);
+  put(parent,cap,0x8e9592,0,H,0);
+}
+
+export function farmPortal(w) {
+  const plots=w.buildings.filter(b=>b.farmId);
+  if(plots.length!==3)return;
+  const a=plots.find(b=>b.farmId===1),b=plots.find(b=>b.farmId===3);
+  const edge1=Math.min(...a.pts.map(q=>q[0])),edge3=Math.max(...b.pts.map(q=>q[0]));
+  const x=(edge1+edge3)/2, z=Math.min(...a.pts.map(q=>q[1]))+7.5;
+  const Y=w.land(x,z),g=group(w.scene,x,Y,z,Math.PI),h=16.5,L=edge1-edge3;
+  // The owner's photo shows open air and shadow through the beams. Keep the
+  // centre game lane free; the surveyed grand stair elevations are not known.
+  box(g,limestone,0,h,0,L,1.42,1.9);
+  edgeFinish(g,0,h,.959,L,1.42);
+  box(g,sill,0,h-.15,-4.64,L+.20,.42,.43);
+  for(let i=0;i<18;i++)box(g,0xaaa8a0,-L*.47+L*.94*i/17,h-.34,-2.33,.29,.47,4.82);
+  for(const s of [-1,1])for(const f of [.25,.44]){
+    const p=s*L*f;
+    box(g,limestone,p,h/2,-.03,1.37,h,1.54);
+    edgeFinish(g,p,h/2,.743,1.37,h);
+    w.block(x-p,z+.03,1.37,1.54,Y+h,Y-.55);
+  }
+  const names=group(g,0,0,.53); // gold characters sit proud of the stone columns
+  verticalName(names,'农学院·牡丹学院',-L*.25,9.03,8.1);
+  verticalName(names,'园艺与植物保护学院',L*.25,9.12,8.3);
+  // Mirror the beam lettering outward (the other sides remain undocumented).
+  sign(g,'明  德  博  学     日  新  笃  行',0,h,.976,L*.69,1.05,'#dbb471',null,0);
+  w.chunks.push([bake(g),x,z,360]);
+}

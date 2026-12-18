@@ -2,6 +2,9 @@ import { box, group, sign, rod, bake } from './kit.js';
 
 // Local building axes: x east, z south. Only the named doors below come from
 // the player. Offsets, widths and all unconfirmed entrances are game estimates.
+// Player places the south door at the southwest corner. The 5.6 m inset is game scale.
+export const qianSouthOffset = halfWidth => -halfWidth + 5.6;
+
 export function doorPlan(q) {
   const {n,a,b}=q;
   const make=(name,face,at=0,half=3)=>{
@@ -25,15 +28,17 @@ export function doorPlan(q) {
       {...make('西侧中北开放门框','W',-b*.39,2.32),open:true},
       make('最北东门','E',-b+4.15,2.03)],
     菁园餐厅:[south,east,north], 嘉园餐厅:[east,south],
-    乾园餐厅:[make('西北门','N',-a+10),south,north],
+    乾园餐厅:[make('西北门','N',-a+10),{...make('南门','S',qianSouthOffset(a)),
+      label:'乾园餐厅 · 西南角南门',labelWidth:6.2},north],
     文科一号楼:[make('东主门','E',0,4.35),make('西门','W',0,3.15),make('北小门（游戏）','N',-a*.59,1.72)],
     文科二号楼:[make('南门东','S',a*.49,4.2),make('南门西','S',-a*.49,4.2),make('北侧小门','N',0,1.85),make('西小门（游戏）','W',0,1.65)],
   };
   // A supplied layout is rendered as doors in the game, not asserted as a surveyed corridor.
   const learned=q.academic&&a>=9&&b>=6.5?[make('北主门（游戏）','N',0,4.05),
     make('东小门（游戏）','E',0,1.68),make('西小门（游戏）','W',0,1.68)]:null;
-  q.entries=plans[n]||learned||[make('入口','N')];
-  q.confirmed=!!(plans[n]||learned);
+  const qian=q.qianLink?[make('东侧楼门','E',0,2.65)]:null;
+  q.entries=plans[n]||learned||qian||[make('入口','N')];
+  q.confirmed=!!(plans[n]||learned||qian);
   return q.entries;
 }
 
@@ -55,7 +60,7 @@ export function frontageWalls(w,g,q,entrance,material,dorm=false) {
       if(q.academic) w.block(x+u,z+v,width,depth,y+3.68);
       else w.block(x+u,z+v,width,depth);
     };
-    for(const d of [...entries,...(q.retailDoors||[])].filter(t=>t.face===face).sort((s,t)=>s.at-t.at)) {
+    for(const d of [...entries,...(q.retailDoors||[]),...(q.passageDoors||[])].filter(t=>t.face===face).sort((s,t)=>s.at-t.at)) {
       wall(d.at-d.half);
       start=d.at+d.half;
       if(!q.academic) w.block(d.x,d.z,side?.22:2*d.half,side?2*d.half:.22,y+3.48+100,y+3.48);
