@@ -276,17 +276,6 @@ function pause() {
   });
   if (mobile) link('一键横屏', landscape);
   if (tasks.active) link('退出当前任务', () => { tasks.cancel(); play(); });
-  const labLink = document.createElement('a');
-  labLink.id = 'sandboxLabLink';
-  labLink.href = new URL('../sandbox-lab.html', import.meta.url).href;
-  labLink.target = '_blank';
-  labLink.rel = 'noopener';
-  labLink.textContent = '破坏测试';
-  labLink.setAttribute('aria-label', '破坏测试（独立虚构场景，新标签页）');
-  const labHint = document.createElement('small');
-  labHint.textContent = '独立场景 ↗';
-  labLink.append(labHint);
-  links.append(labLink);
 }
 function jump(s) {
   facilities?.wash?.cancel();

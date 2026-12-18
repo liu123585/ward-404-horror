@@ -16,11 +16,11 @@ function put(src,to){
   }
 }
 mkdirSync(out);
-for(const file of ['index.html','style.css','manifest.json','sandbox-lab.html','sandbox-lab.css']){
+for(const file of ['index.html','style.css','manifest.json']){
   copyFileSync(join(root,file),join(out,file));count++;
 }
 for(const dir of ['assets','js','vendor'])put(join(root,dir),join(out,dir));
-for(const file of ['index.html','sandbox-lab.html','sandbox-lab.css','js/sandbox-lab.js','js/main.js','js/jing-dorm-new.js','assets/data/haust_real_map.json','vendor/three.module.min.js']){
+for(const file of ['index.html','js/main.js','js/jing-dorm-new.js','assets/data/haust_real_map.json','vendor/three.module.min.js']){
   if(!statSync(join(out,file)).size)throw new Error('Empty build item: '+file);
 }
 console.log('Static bundle ready: '+count+' public files');

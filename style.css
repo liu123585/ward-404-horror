@@ -1009,7 +1009,7 @@ article h2 {
   max-width: none;
 }
 #panel[data-kind="pause"] #options nav { gap: 12px; padding-top: 16px; }
-#panel[data-kind="pause"] #options nav :is(button,#sandboxLabLink) {
+#panel[data-kind="pause"] #options nav button {
   min-height: clamp(58px, 8.4vh, 76px);
   padding: 12px 8px;
   font-size: clamp(19px, 2vw, 23px);
@@ -1025,35 +1025,20 @@ article h2 {
   background: #1d5fa7;
   border-color: #154b88;
 }
-#panel[data-kind="pause"] #options nav :is(button,#sandboxLabLink):is(:hover,:focus-visible) {
+#panel[data-kind="pause"] #options nav button:is(:hover,:focus-visible) {
   outline: 3px solid #7ab5e9;
   outline-offset: 1px;
 }
 @media(max-width: 520px) {
   #panel[data-kind="pause"] article { padding: 16px 12px; }
   #panel[data-kind="pause"] #options { width: min(83vw, 402px); }
-  #panel[data-kind="pause"] #options nav :is(button,#sandboxLabLink) { min-height: 56px; font-size: 19px; }
+  #panel[data-kind="pause"] #options nav button { min-height: 56px; font-size: 19px; }
 }
 #options nav button:hover, #options nav button:focus-visible {
   background: var(--ui-tint-active);
   border-color: var(--ui-sky);
 }
-#options nav :is(button,#sandboxLabLink):last-child:nth-child(odd) { grid-column: 1 / -1; }
-#sandboxLabLink {
-  display: grid;
-  align-content: center;
-  justify-items: center;
-  text-align: center;
-  text-decoration: none;
-  box-sizing: border-box;
-  touch-action: manipulation;
-}
-#sandboxLabLink small {
-  color: #376186;
-  font-size: .57em;
-  font-weight: 600;
-  letter-spacing: .04em;
-}
+#options nav button:last-child:nth-child(odd) { grid-column: 1 / -1; }
 /* On touch screens the app may be rotated inside a portrait viewport. */
 @media (max-height: 520px) and (min-width: 525px),
        (max-width: 520px) and (min-height: 525px) and (pointer: coarse) {
@@ -1069,7 +1054,7 @@ article h2 {
   #panel[data-kind="pause"] canvas { align-self: center; justify-self: center; }
   #panel[data-kind="pause"] #options nav { border: 0; padding: 0; gap: 7px; }
   #panel[data-kind="pause"] #options button { min-height: 46px; padding: 6px 3px; }
-  #panel[data-kind="pause"] #options nav :is(button,#sandboxLabLink) {
+  #panel[data-kind="pause"] #options nav button {
     font-size: clamp(16px, 2.4vmax, 20px);
     min-height: clamp(50px, 14vmin, 62px);
     padding: 5px 2px;
