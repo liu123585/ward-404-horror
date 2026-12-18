@@ -2,6 +2,7 @@ import { asset } from './kit.js';
 // All cues are generated on-device after a user gesture.
 let ctx,
   bus,
+  output,
   wind,
   windGain,
   motor,
@@ -20,7 +21,16 @@ export function enable() {
   if (ctx.state === 'suspended') ctx.resume().catch(() => {});
   bus = ctx.createGain();
   bus.gain.value = 0.44;
-  bus.connect(ctx.destination);
+  // Soft ceiling only on overlapping peaks; ordinary audio stays linear.
+  output = ctx.createGain();
+  output.gain.value = .25;
+  const ceiling = ctx.createWaveShaper(), curve = new Float32Array(16385);
+  for(let i=0;i<curve.length;i++){
+    const x=8*i/(curve.length-1)-4, magnitude=Math.abs(x);
+    curve[i]=Math.sign(x)*(magnitude<=.68?magnitude:.68+.29*(1-Math.exp(-(magnitude-.68)/.29)));
+  }
+  ceiling.curve=curve;
+  bus.connect(output).connect(ceiling).connect(ctx.destination);
   const buf = ctx.createBuffer(1, ctx.sampleRate, ctx.sampleRate),
     a = buf.getChannelData(0);
   for (let i = 0; i < a.length; i++) a[i] = Math.random() * 2 - 1;
@@ -97,7 +107,7 @@ export function vehicleCrash(level, light, distance) {
   const strength=Math.max(.06,Math.min(1,level));
   src.buffer=collisionBuffer(!!light);
   src.playbackRate.value=(light?1.055:.92)+strength*.09;
-  gain.gain.value=(.13+strength*.55)*Math.max(0,1-distance/58)**1.6;
+  gain.gain.value=(.15+strength*.73)*Math.max(0,1-distance/58)**1.6;
   src.connect(gain).connect(bus);
   src.onended=()=>{src.disconnect();gain.disconnect();};
   src.start(ctx.currentTime+.006);
@@ -222,7 +232,7 @@ export async function speak(text, options) {
     gain.gain.linearRampToValueAtTime(amplitude,start+.006);
     gain.gain.setValueAtTime(amplitude,start+length-.015);
     gain.gain.linearRampToValueAtTime(0,start+length);
-    voice.connect(gain).connect(ctx.destination);
+    voice.connect(gain).connect(output);
     voice.onended=()=>{ voice.disconnect(); gain.disconnect(); if(currentVoice===voice)currentVoice=null; };
     voice.start(start,begin,length);
     currentVoice=voice;
@@ -249,6 +259,11 @@ const effects = {
   hornEv: [.37,'evHorn'], hornBike: [.48,'bikeBell'],
 };
 const effectBuffers = new Map(), lastEffect = new Map();
+// Keep music, voices, and ambience at their existing levels.
+const cueGain = {
+  swing:1.22,impact:1.62,kickHit:1.68,personCrash:1.4,wallCrash:1.35,
+  hornCar:1.38,hornTruck:1.44,hornEv:1.34,hornBike:1.28,brake:1.38,
+};
 const tau = Math.PI * 2;
 function sampleFor(kind) {
   if (effectBuffers.has(kind)) return effectBuffers.get(kind);
@@ -286,11 +301,13 @@ function sampleFor(kind) {
         break;
       }
       case 'airSwing':
-        out=(.79*band+.37*low)*Math.sin(Math.PI*t/length)**2;break;
+        out=(.89*band+.37*low+.11*grit)*Math.sin(Math.PI*t/length)**2;break;
       case 'punchHit':
-        out=.59*body(172,31,t,-120)+burst(.81*band+.19*grit,49)+.16*body(248,39);break;
+        out=.49*body(151,30,t,-110)+.31*body(88,24,t,-83)
+          +burst(.91*band+.39*grit,63)+.19*body(274,53,t-.003);break;
       case 'shoeHit':
-        out=.70*body(98,20,t,-51)+burst(.57*high,38)+burst(.49*band+.23*grit,25,t-.036);break;
+        out=.72*body(91,20,t,-51)+.24*body(155,42)
+          +burst(.67*high+.29*grit,49)+burst(.44*band+.19*grit,29,t-.031);break;
       case 'bodyContact':
         out=.64*body(85,21,t,-43)+burst(.52*low+.53*band,26)
           +burst(.49*band+.17*grit,22,t-.048)+.18*body(157,29,t-.056);break;
@@ -338,7 +355,7 @@ export function cue(kind, level=1, rate=1, gap=0) {
   const src=ctx.createBufferSource(),gain=ctx.createGain();
   src.buffer=sampleFor(kind);
   src.playbackRate.value=rate;
-  gain.gain.value=Math.max(0,Math.min(1,level));
+  gain.gain.value=Math.max(0,Math.min(1,level))*(cueGain[kind]??1);
   src.connect(gain).connect(bus);
   src.onended=()=>{src.disconnect();gain.disconnect();};
   src.start(t+.004);
@@ -411,12 +428,59 @@ export function stuntSound(def,applause=false){
   if(!ctx||ctx.state==='closed')return;
   const node=ctx.createBufferSource(), gain=ctx.createGain();
   node.buffer=actionBuffer(def,applause);
-  gain.gain.value=applause?.72:.39;
+  gain.gain.value=applause?.84:.39;
   node.connect(gain).connect(bus);
   let ended=false;
   const dispose=()=>{if(ended)return;ended=true;node.disconnect();gain.disconnect();};
   node.onended=dispose;
   node.start();
+  return ()=>{if(ended)return;node.stop();dispose();};
+}
+
+let localCrowdCheer;
+export function stuntCheer(){
+  if(!ctx||ctx.state==='closed')return;
+  const rate=ctx.sampleRate,duration=1.22;
+  if(!localCrowdCheer||localCrowdCheer.sampleRate!==rate){
+    localCrowdCheer=ctx.createBuffer(1,Math.ceil(rate*duration),rate);
+    const pcm=localCrowdCheer.getChannelData(0);
+    // Staggered rising-and-falling vowel calls, not another burst of claps.
+    const voices=[
+      [.05,.70,215,390,670,1290,.31],[.14,.78,162,455,820,1420,.24],
+      [.25,.83,255,470,720,1550,.27],[.38,.70,192,360,920,1490,.23],
+      [.19,.94,137,410,710,1175,.21],
+    ];
+    const phases=voices.map(()=>0);
+    let seed=1030751,slow=0,breath=0;
+    for(let i=0;i<pcm.length;i++){
+      const seconds=i/rate;
+      seed=(Math.imul(seed,1664525)+1013904223)>>>0;
+      const white=seed/2147483648-1;
+      slow+=(white-slow)*.049;breath+=(white-breath)*.31;
+      let sample=0;
+      for(let v=0;v<voices.length;v++){
+        const [delay,len,base,crest,f1,f2,volume]=voices[v],t=(seconds-delay)/len;
+        if(t<=0||t>=1)continue;
+        const pitch=base+(crest-base)*Math.sin(Math.PI*t)**1.52+6*Math.sin(seconds*(45+3*v));
+        const phase=phases[v]+=tau*pitch/rate;
+        const envelope=Math.sin(Math.PI*t)**.70*Math.min(1,t/.13,(1-t)/.16);
+        let vowel=.27*Math.sin(phase);
+        for(let j=2;j<=8;j++){
+          const frequency=pitch*j;
+          const formant=.68*Math.exp(-Math.pow((frequency-f1)/260,2))+.48*Math.exp(-Math.pow((frequency-f2)/370,2));
+          vowel+=formant*Math.sin(phase*j)/Math.sqrt(j);
+        }
+        sample+=volume*envelope*(vowel+.27*(breath-slow));
+      }
+      pcm[i]=Math.tanh(sample*1.24)*Math.min(1,(duration-seconds)*25);
+    }
+  }
+  const node=ctx.createBufferSource(),gain=ctx.createGain();
+  node.buffer=localCrowdCheer; gain.gain.value=.71;
+  node.connect(gain).connect(bus);
+  let ended=false;
+  const dispose=()=>{if(ended)return;ended=true;node.disconnect();gain.disconnect();};
+  node.onended=dispose;node.start();
   return ()=>{if(ended)return;node.stop();dispose();};
 }
 

@@ -327,6 +327,18 @@ h2 {
   left: 66%;
   padding: 8px 12px;
 }
+#viewSwitch {
+  position: absolute;
+  bottom: calc(max(18px, env(safe-area-inset-bottom)) + clamp(92px, 27vh, 160px) + 12px);
+  left: max(30px, env(safe-area-inset-left));
+  min-height: 42px;
+  padding: 0 12px;
+  font-size: 12px;
+  pointer-events: auto;
+}
+.rotate #viewSwitch {
+  bottom: calc(max(18px, env(safe-area-inset-bottom)) + 27vw + 12px);
+}
 #stick,
 #pad {
   position: absolute;

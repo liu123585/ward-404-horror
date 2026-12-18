@@ -84,9 +84,8 @@ export function terrain(w, raw) {
   for (let z = 64; z > -320; z -= 32) add(-525 + 0.403 * (z - 64), z, 33, 21, 0);
   // Level only the new mouth and its first stretch; the west lawn and
   // existing road keep their natural grade over the sealed B1 roof.
-  const west=garageSites[0], eng=garageSites[1];
+  const west=garageSites[0];
   add(west.x-12,west.z,17,5.2,base(west.x,west.z));
-  add(eng.x,eng.z+32,23,37);
   w.gates = [
     [0, 0, 0, '开元北门'],
     [-525, 120, 0, '小北门'],

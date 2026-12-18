@@ -8,7 +8,7 @@ import { person } from './people.js';
 import { reactionPose } from './reactions.js';
 import { tone, speak, bell, nearEngine, vehicleCrash, brakeSound, hornSound } from './sound.js';
 import { followLimit, districtRoadLanes, roadsideParking, localStreetNetwork } from './traffic-flow.js';
-import { findFootCar, separateFoot, carBlockedByFoot, steerPedestrian, rolledBody } from './vehicle-shape.js';
+import { findFootCar, separateFoot, carBlockedByFoot, steerPedestrian, rolledBody, carTopAt, carryCarTop, carRoofJump } from './vehicle-shape.js';
 import { gauge } from './dial.js';
 // Some cached or game-supplied vehicle records predate the steering/energy fields.
 function driveDefaults(v) {
@@ -54,6 +54,8 @@ export function fleet(w, P, models, notify) {
     lastHorn = -2;
   const dry = (x, z) => !w.solid(x, z, 0.38) && (w.lake(x, z) == null || w.deck(x, z) != null);
   w.footTraffic=(...args)=>findFootCar(list,...args);
+  w.carTopAt=(x,z,y,support)=>carTopAt(w,list,x,z,y,support);
+  w.carRoofJump=p=>carRoofJump(w,list,p);
   w.separateFoot=(...args)=>separateFoot(list,...args);
   w.walkByTraffic=(...args)=>steerPedestrian(w,list,...args);
   // Long Jingyuan rows match individual marked bays to physical outlets; the
@@ -411,7 +413,7 @@ export function fleet(w, P, models, notify) {
       if(!v.traffic&&!v.recoverTip){escapeAmbient(v);continue;}
       const q=v.root.position, d=Math.hypot(P.x-q.x,P.z-q.z);
       const state=v.traffic??v.recoverTip.route;
-      if(v!==current&&P.board?.v!==v&&(d>206||
+      if(v!==current&&P.board?.v!==v&&P.carTop?.v!==v&&(d>206||
         (d>51&&state.stopped>5&&hidden(q.x,q.z,d)))){recycle(v);continue;}
       if(d<171)local++;
       counts.set(state.route.id,(counts.get(state.route.id)??0)+1);
@@ -462,7 +464,7 @@ export function fleet(w, P, models, notify) {
   bake(notice);
   w.block(-13.8, -39, 4.55, 0.18);
   function nearest() {
-    if (P.flying || P.board || P.ride || P.chargeUse || P.swim || P.air || P.windup > 0) return null;
+    if (P.flying || P.board || P.ride || P.chargeUse || P.swim || P.air || P.carTop || P.windup > 0) return null;
     let best = null,
       r = 3.5;
     for (let v of list) {
@@ -893,7 +895,7 @@ export function fleet(w, P, models, notify) {
     let v = current;
     if (!v || P.passenger) return;
     if ((v.kind === 'ev' || v.electricCar) && !v.charging)
-      v.energy = Math.max(0, v.energy - Math.abs(d) * (v.electricCar ? .008 : .044));
+      v.energy = Math.max(0, v.energy - Math.abs(d) * (v.electricCar ? .002 : .011));
     animate(v, d);
     if (draw) {
       const sx = Math.sin(P.yaw) * v.base * 0.5,
@@ -982,7 +984,7 @@ export function fleet(w, P, models, notify) {
     // Separate the player from the autonomous lane even when the player is on foot.
     const co=Math.cos(v.root.rotation.y),si=Math.sin(v.root.rotation.y);
     const dx=P.x-q.x,dz=P.z-q.z, ahead=dx*si+dz*co, side=Math.abs(dx*co-dz*si);
-    if(v!==current && !P.ride && !P.flying && Math.abs(P.y-q.y)<1.45&&ahead>0&&side<shape[0]+.42){
+    if(v!==current && P.carTop?.v!==v && !P.ride && !P.flying && Math.abs(P.y-q.y)<1.45&&ahead>0&&side<shape[0]+.42){
       const limit=followLimit(ahead-shape[1]-1,0,desired);
       cap=Math.min(cap,limit.step);
       desired=limit.speed;
@@ -994,7 +996,7 @@ export function fleet(w, P, models, notify) {
     if(contact&&v.root.visible&&d>0&&contact(v,q.x,q.z,v.root.rotation.y,state.now,t)) d*=.94;
     const steps=Math.max(1,Math.ceil(d/.155));
     let traveled=0;
-    const onFoot=v!==current&&!P.ride&&!P.flying&&!P.board&&!P.swim;
+    const onFoot=v!==current&&P.carTop?.v!==v&&!P.ride&&!P.flying&&!P.board&&!P.swim;
     const atGate=w.gates.some(([x,z])=>Math.abs(q.x-x)<24&&Math.abs(q.z-z)<24);
     const pedestrians=actors.filter(p=>p.owner&&p.root.visible&&!p.riding&&
       Math.abs(p.root.position.x-q.x)<6.8&&Math.abs(p.root.position.z-q.z)<6.8);
@@ -1029,6 +1031,8 @@ export function fleet(w, P, models, notify) {
     return traveled;
   }
   function update(dt, t, cast, contact, camera, allow=true) {
+    const support=allow&&!P.ride&&!P.board&&!P.seat&&!P.flying&&!P.air&&!P.swim&&!P.climb&&!P.escalator
+      ?P.carTop:null;
     actors = cast;
     lastContact = contact;
     lastTick = t;
@@ -1082,6 +1086,22 @@ export function fleet(w, P, models, notify) {
         a.root.visible = v.stumble > 0;
       }
     }
+    // The walking substeps run before traffic. Carry the exact panel contact
+    // in vehicle-local coordinates once after its final traffic transform.
+    let carried=null;
+    if(P.carTop){
+      const q=support&&carryCarTop(w,support);
+      if(!q||Math.hypot(q.x-P.x,q.y-P.y,q.z-P.z)>Math.max(1.2,(support?.v.max??0)*dt+1)||
+        w.solid(q.x,q.z,.30,false,q.y)||w.solid(q.x,q.z,.26,false,q.y+1.46)){
+        P.carTop=null;
+        if(support){P.air=true;P.vy=0;}
+      }else{
+        const x=q.x-P.x,y=q.y-P.y,z=q.z-P.z;
+        if(Math.abs(x)+Math.abs(y)+Math.abs(z)>1e-8)carried={x,y,z};
+        Object.assign(P,q);
+        Object.assign(support,q);
+      }
+    }
     nearEngine(motorDistance,motorSpeed);
     const n = nearest(),
       el = document.getElementById('board');
@@ -1095,6 +1115,7 @@ export function fleet(w, P, models, notify) {
     }
     if (el.textContent !== msg) el.textContent = msg;
     gauge(current, P.passenger && current?.traffic && !P.board ? current.cruise || 0 : P.speed, t);
+    return carried;
   }
   return {
     list, riders, trafficLanes, extra, passengerView, blockVehicleMove, trick,

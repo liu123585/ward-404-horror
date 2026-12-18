@@ -1,6 +1,6 @@
 import { T, box, group, sign, bake, canvas, put, rod } from './kit.js';
 
-// 施工单⑩: 216 / 55 are game capacities. The split, stall IDs and layout are
+// 施工单⑩: 108 / 28 are game capacities. The stall IDs and layout are
 // schematic, not measurements or representations of real parking infrastructure.
 const half = 35, garageLength = 66, height = 3;
 const pitch = 3.2, centerLane = 4.4;
@@ -9,7 +9,6 @@ const sides = [-1, 1], white = 0xf1f4e7, yellow = 0xf8b632, metal = 0x344956;
 // depth and underground shape are playable estimates, not a campus survey.
 export const garageSites = [
   {x:-349,z:112,yaw:-Math.PI/2,depth:6.10,run:36,name:'图书馆'},
-  {x:260,z:800,yaw:0,depth:4.2,run:28,name:'工科'},
 ];
 
 export function parkingLevels(w) {
@@ -120,11 +119,11 @@ export function parking(w) {
   const strip = new T.MeshBasicMaterial({ color: 0xfff8de });
   w.garageBays = [];
   w.garagePorts = [];
-  for (const [i,deck] of w.parkingDecks.entries()) {
+  for (const deck of w.parkingDecks) {
     const {x,z,yaw,at,depth,front,rear,floor,grade,bays,barriers} = deck;
     const g=group(w.scene,x,grade,z,yaw), b=group(g,0,-depth,0);
     g.name=deck.name+' · 地下停车场与引道';
-    if(i===0)garageDriveway(w,deck);
+    garageDriveway(w,deck);
     function solid(color,u,h,v,A,H,B) {
       box(b,color,u,h,v,A,H,B);
       barriers.push([u,v,A/2,B/2]);
@@ -189,9 +188,9 @@ export function parking(w) {
           }
           if (col===9) break;
           const u=edge+side*pitch/2, n=bays.length+1;
-          const ev=n%4===1 || (i===0 && n===108);
+          const ev=n%4===1 || n===108;
           const [X,Z]=at(u,v),[portX,portZ]=at(u,tail),localYaw=row<0?0:Math.PI;
-          const bay={id:(i?'B':'A')+String(n).padStart(3,'0'),x:X,y:floor,z:Z,u,v,portX,portZ,
+          const bay={id:'A'+String(n).padStart(3,'0'),x:X,y:floor,z:Z,u,v,portX,portZ,
             yaw:yaw+localYaw,localYaw,poleZ:row*3.15,ev};
           bays.push(bay);
           w.garageBays.push(bay);

@@ -58,6 +58,7 @@ let world,
   turned = false,
   time = 0,
   step = 0;
+let firstPerson=false;
 let view = 0.138,
   pitch = -0.071,
   joyX = 0,
@@ -75,8 +76,12 @@ let view = 0.138,
   lastView = 0,
   quality = 0;
 const stunts = playerStunts({
-  start:def=>sound.stuntSound(def),finish:def=>sound.stuntSound(def,true),
-});
+  start:def=>sound.stuntSound(def),
+  finish:def=>{
+    const clap=sound.stuntSound(def,true),cheer=sound.stuntCheer();
+    return ()=>{clap?.();cheer?.();};
+  },
+},scene);
 const actWheel = stuntWheel(hud,{
   rotated:()=>turned,
   begin(){
@@ -290,6 +295,8 @@ function jump(s) {
   P.climb = null;
   P.gait = 0;
   P.swim = P.air = false;
+  P.carTop = null;
+  P.roofHop = 0;
   traffic.leave();
   self.root.visible = true;
   Object.assign(P, { x, z, yaw: s.yaw || 0, speed: 0, ride: false });
@@ -660,8 +667,17 @@ function action(k) {
     return;
   }
   if (mode !== 'play') return;
+  if(k==='KeyV'){
+    firstPerson=!firstPerson;
+    const button=$('viewSwitch');
+    button.setAttribute('aria-pressed',String(firstPerson));
+    button.textContent=firstPerson?'第三人称':'第一人称';
+    notify(firstPerson?'第一人称':'第三人称',1);
+    return;
+  }
+  if(k==='KeyP')return snap();
   if(stunts.active&&['Space','KeyK','Punch','KeyF','KeyE','KeyG','Enter','NumpadEnter'].includes(k))stunts.stop();
-  if((P.chargeUse||P.washUse) && !['KeyV','KeyN'].includes(k)) return;
+  if((P.chargeUse||P.washUse) && k!=='KeyN') return;
   if(k==='KeyN')return nextLight();
   if(k==='KeyJ')return progress.show();
   if(P.escalator) return;
@@ -675,7 +691,7 @@ function action(k) {
   if (k === 'Enter' || k === 'NumpadEnter') return commandPanel();
   if ((k === 'AltLeft' || k === 'AltRight') && !P.board && !flight.landing)
     orbit ??= { view, pitch };
-  if (P.flying && !['KeyM','KeyV','Punch'].includes(k)) return;
+  if (P.flying && !['KeyM','Punch'].includes(k)) return;
   if(P.ride&&traffic.active?.kind==='skate'&&(k==='KeyT'||(mobile&&k==='KeyE'))){
     traffic.trick(keys.has('ShiftLeft')||keys.has('ShiftRight'));return;
   }
@@ -683,7 +699,6 @@ function action(k) {
   if (k === 'Space') game.leap();
   if (k === 'Punch') game.punch(time);
   if (k === 'KeyF') mount();
-  if (k === 'KeyV') snap();
   if (k === 'KeyE') interact();
   if (k === 'KeyM') showMap();
   if (k === 'KeyH') traffic.horn(time);
@@ -902,7 +917,7 @@ function move(dt, draw = true) {
     dx = P.speed * Math.sin(P.yaw) * dt;
     dz = P.speed * Math.cos(P.yaw) * dt;
   } else {
-    if(!P.air&&!P.swim&&!P.climb){
+    if(!P.air&&!P.swim&&!P.climb&&!P.carTop){
       const clear=world.separateFoot?.(P.x,P.z,P.y,.3,(x,z)=>game.allowed(x,z,.3));
       if(clear){P.x=clear[0];P.z=clear[1];}
     }
@@ -973,7 +988,7 @@ function move(dt, draw = true) {
   else {
     self.root.visible = true;
     self.root.rotation.set(0, P.yaw, 0, 'YXZ');
-    self.root.position.set(P.x, 0.057 + ground, P.z);
+    self.root.position.set(P.x, ground + (P.carTop ? .008 : .057), P.z);
     self.pose(step, P.ride, walked > 0.00001, P, time);
     stunts.paint(self,ground,P.yaw);
   }
@@ -981,10 +996,23 @@ function move(dt, draw = true) {
 }
 function follow(ground, blend, v) {
   finiteView();
-  const seatedView=!!P.seat&&P.seat.kind!=='monitor';
-  if(traffic?.passengerView?.(camera,view,pitch,self)) return;
-  if (P.flying) return flight.follow(view,pitch);
   if (!Number.isFinite(ground)) ground = P.y;
+  const seatedView=!!P.seat&&P.seat.kind!=='monitor';
+  if(firstPerson&&!orbit&&!P.board&&P.seat?.kind!=='monitor'){
+    self.root.visible=false;
+    if(P.ride&&v){
+      const q=v.root,truck=v.kind==='truck',suv=v.kind==='suv';
+      if(v.open)camera.position.set(0,v.kind==='skate'?1.59:1.55,.03);
+      else camera.position.set(P.passenger?-.385:.385,truck?2.08:suv?1.47:1.28,truck?2.07:.16);
+      camera.position.applyQuaternion(q.quaternion).add(q.position);
+      camera.rotation.set(pitch-clamp(q.rotation.x,-.27,.27),Math.PI+view,0,'YXZ');
+    }else{
+      camera.position.set(P.x,ground+(seatedView?1.18:1.62),P.z);
+      camera.rotation.set(pitch,Math.PI+view,0,'YXZ');
+    }
+    return;
+  }
+  if (P.flying) return flight.follow(view,pitch);
   blend = Number.isFinite(blend) ? clamp(blend,0,1) : 0;
   const lenCam = nearbyLift(world,P)?.inside(P)
     ? 1.15
@@ -1101,10 +1129,10 @@ function ui(castNow) {
   $('toast').hidden = time >= until;
   $('tips').textContent = P.ride
     ? (traffic.active?.kind==='cycle'?'WASD　骑行　　最高 '+Math.round((traffic.active.max||42/3.6)*3.6)+' km/h':'WASD　驾驶　　Shift　加速') +
-      '　　空格　刹车　　F　下车　 H 鸣笛　　V　拍照　　M　地图'
-    : 'WASD 移动　Shift 长跑　空格 跳跃　左键 连招　K / 右键 踢　Alt 环视　E 互动　V 拍照　M 地图　J 打卡册　N 昼夜';
-  if(P.ride&&traffic.active?.kind==='skate') $('tips').textContent=mobile?'摇杆 滑行　互动 小跳　空格 刹车　F 下板':'WASD 滑行　T 小跳　Shift + T 翻板　空格 刹车　F 下板　V 拍照';
-  if(P.ride&&traffic.active?.kind==='moto') $('tips').textContent='WASD 骑摩托　Shift 加速　空格 刹车　F 下车　H 鸣笛';
+      '　　空格　刹车　　F　下车　 H 鸣笛　　V　视角　　P　拍照　　M　地图'
+    : 'WASD 移动　Shift 长跑　空格 跳跃　左键 连招　K / 右键 踢　Alt 环视　E 互动　V 视角　P 拍照　M 地图　J 打卡册　N 昼夜';
+  if(P.ride&&traffic.active?.kind==='skate') $('tips').textContent=mobile?'摇杆 滑行　互动 小跳　空格 刹车　F 下板':'WASD 滑行　T 小跳　Shift + T 翻板　空格 刹车　F 下板　V 视角　P 拍照';
+  if(P.ride&&traffic.active?.kind==='moto') $('tips').textContent='WASD 骑摩托　Shift 加速　空格 刹车　F 下车　H 鸣笛　V 视角　P 拍照';
   if (!P.ride && !mobile) $('tips').textContent += '　按住 X 动作轮盘　Esc 换装 / 暂停';
   if(stunts.active) $('prompt').textContent = stunts.active.title+(mobile?' · 移动取消':' · WASD 移动取消');
   if(P.passenger) $('tips').textContent='副驾驶　鼠标环顾　F 下车';
@@ -1118,7 +1146,7 @@ function ui(castNow) {
     $('nameplate').hidden = true;
     near = null;
   }
-  if (orbit) $('tips').textContent = 'Alt 自由视角　鼠标环视　V 拍照　松开 Alt 回正';
+  if (orbit) $('tips').textContent = 'Alt 自由视角　鼠标环视　P 拍照　松开 Alt 回正';
   drawMap($('mini'), P);
 }
 let prev = 0,
@@ -1152,7 +1180,11 @@ function frame(now) {
     sun(camera.position, night);
     let castNow = crowd(mode === 'home' ? { x: 0, z: -30 } : P, time, dt);
     if (mode === 'play') castNow = castNow.concat(staff.update(dt, time));
-    traffic.update(dt, time, castNow, game.contact, camera, mode === 'play');
+    const carry=traffic.update(dt, time, castNow, game.contact, camera, mode === 'play');
+    if(carry){
+      self.root.position.x+=carry.x;self.root.position.y+=carry.y;self.root.position.z+=carry.z;
+      camera.position.x+=carry.x;camera.position.y+=carry.y;camera.position.z+=carry.z;
+    }
     const shake = game.tick(castNow, dt, time, traffic);
     if (!P.flying && Number.isFinite(shake)) camera.position.y += shake;
     if (P.swim && mode === 'play') camera.position.y = Math.max(camera.position.y, P.y + 1.04);

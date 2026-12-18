@@ -118,7 +118,9 @@ export function person(parent, model, height = 1.76, look = model.userData.stude
         : swim * 1.1 + run * 0.18 + dip * 0.18 + .24*plugWeight+.23*washLean + (act.climb?.age ? 0.48 : 0);
     const skater=vehicle?.kind==='skate';
     body.rotation.x = lean;
+    body.rotation.z = 0;
     body.rotation.y = skater ? .92*(b?.seat??1) : 0;
+    body.position.x = 0;
     body.position.z = -0.88 * Math.sin(lean);
     body.position.y =
       bindY +

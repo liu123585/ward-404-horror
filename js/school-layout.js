@@ -158,35 +158,48 @@ export function classroomRows(w,g,q,forbidden){
 export function switchback(w,g,q,u0) {
   const run=6.3,land=1.45,a=u0-run/2,b=a+run,c=b+land,v=6.22,W=2.60;
   const inner=v-W/2, outer=v+W/2, front=v-W, back=v+W;
-  q.stair={a,b,c,front,back,index:1,u0,v,inner,outer,W};
+  // Anchor the rail outside the original tread line, leaving clearance for the player capsule.
+  const gutter=.16, frontRail=front-gutter, backRail=back+gutter, clearW=W+gutter;
+  q.stair={a,b,c,front,back,index:1,u0,v,inner,outer,W,frontRail,backRail};
   q.openings??=[];
   for(let i=1;i<q.teachLevels.length;i++)q.openings.push(
-    {x:q.x+(a+c)/2,z:q.z+v,a:(c-a)/2,depth:W,top:i*4});
-  const makeRail=(y,u,v,A,B)=>{
-    const Y=q.y+y;
-    box(g,rails,u,y+1.02,v,A,.079,B);
-    box(g,rails,u,y+.49,v,Math.min(A,.071),1.0,Math.min(B,.071));
-    w.block(q.x+u,q.z+v,A,B,Y+1.1,Y-.23);
+    {x:q.x+(a+c)/2,z:q.z+v,a:(c-a)/2,depth:W+gutter,top:i*4});
+  // Render continuous, sloped tubes. Use contiguous short collision intervals
+  // at their true height; vertically separated flights still pass underneath.
+  const rail=(u0,z0,h0,u1,z1,h1,radius=.045)=>{
+    const span=Math.hypot(u1-u0,z1-z0), count=Math.ceil(span/.43), posts=Math.ceil(span/.79);
+    const point=t=>[u0+(u1-u0)*t,z0+(z1-z0)*t,h0+(h1-h0)*t];
+    for(const lift of [.25,1.07])rod(g,rails,[u0,h0+lift,z0],[u1,h1+lift,z1],radius);
+    for(let i=0;i<=posts;i++){
+      const [u,v,h]=point(i/posts);
+      box(g,rails,u,h+.53,v,Math.min(.065,2*radius),1.06,Math.min(.065,2*radius));
+    }
+    for(let i=0;i<count;i++){
+      const [a,b,h]=point(i/count),[c,d,k]=point((i+1)/count);
+      w.block(q.x+(a+c)/2,q.z+(b+d)/2,Math.max(2*radius,Math.abs(c-a)+.012),
+        Math.max(2*radius,Math.abs(d-b)+.012),q.y+Math.max(h,k)+1.39,q.y+Math.min(h,k)-.23);
+    }
   };
+  const levelRail=(u,z,h,otherU,otherZ)=>rail(u,z,h,otherU,otherZ,h);
   for(let i=0;i<q.teachLevels.length-1;i++){
     const y=i*4, rises=13;
     for(let j=0;j<rises;j++){
       const t=(j+1)/rises, X=a+(j+.5)*run/rises,H=y+2*t;
-      box(g,steps,X,H-.095,inner,run/rises+.023,.19,W-.027);
+      box(g,steps,X,H-.095,inner-gutter/2,run/rises+.023,.19,clearW-.027);
       box(g,strip,X-.18,H+.008,inner,.048,.019,W-.18);
       const X2=b-(j+.5)*run/rises,H2=y+2+2*t;
-      box(g,steps,X2,H2-.095,outer,run/rises+.023,.19,W-.027);
+      box(g,steps,X2,H2-.095,outer+gutter/2,run/rises+.023,.19,clearW-.027);
       box(g,strip,X2+.18,H2+.008,outer,.048,.019,W-.18);
-      for(const [Y,u,z] of [[H,X,front],[H,X,v],[H2,X2,v],[H2,X2,back]])makeRail(Y,u,z,run/rises+.046,.083);
     }
-    box(g,steps,b+land/2,y+1.91,v,land+.024,.20,2*W);
-    makeRail(y+2,c,v,.12,2*W);
-    for(const z of [front,back])makeRail(y+2,b+land/2,z,land,.092);
-    for(const z of [front,back])makeRail(y+4,(a+c)/2,z,c-a+.025,.10);
-    makeRail(y+4,c,v,.105,2*W);
-    // At the floor edge, close the inner flight above only when this floor is
-    // the last one and the following flight does not exist.
-    if(i===q.teachLevels.length-2) makeRail(y+4,a,inner,.101,W);
+    for(const z of [frontRail,v])rail(a,z,y,b,z,y+2,z===v?.032:.045);
+    for(const z of [v,backRail])rail(b,z,y+2,a,z,y+4,z===v?.032:.045);
+    box(g,steps,b+land/2,y+1.90,v,land+.024,.20,2*(W+gutter));
+    for(const h of [y+2,y+4]){
+      levelRail(c,frontRail,h,c,backRail);
+      for(const z of [frontRail,backRail])levelRail(h===y+2?b:a,z,h,c,z);
+    }
+    // Keep only the return flight open at the final floor.
+    if(i===q.teachLevels.length-2)levelRail(a,frontRail,y+4,a,v);
     sign(g,(i+1)+'F ↑ '+(i+2)+'F',a-.35,y+1.86,front-.036,2.05,.51,'#fff4d9','#316368',Math.PI/2);
     const route={name:q.n+' '+(i+1)+'F · 步梯',x:q.x+a-.87,y:q.y+y,z:q.z+inner,yaw:Math.PI/2};
     if(i===0)q.stairRoute=route;
@@ -197,7 +210,7 @@ export function switchback(w,g,q,u0) {
   }
   q.floorAt=(p,x,z)=>{
     const u=x-q.x,v=z-q.z,h=p.y-q.y;
-    if(u>=a-.022&&u<=c+.02&&v>front&&v<back){
+    if(u>=a-.022&&u<=c+.02&&v>frontRail&&v<backRail){
       const along=clamp((u-a)/run,0,1);
       let get=null,best=1e8;
       for(let i=0;i<q.teachLevels.length-1;i++){

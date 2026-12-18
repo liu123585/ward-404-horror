@@ -50,7 +50,7 @@ export function extraCourses(w, progress) {
       route:[
         stop('从西侧步道入园',g.x-9,g.z,3),
         stop('沿广场中轴走到凉亭前',g.x,g.z-8,3),
-        stop('靠近凉亭，按 V 保存一张校园照',g.x,g.z-4.25,5.35,undefined,()=>progress.gardenPhoto?'':'按 V 拍照后返回漫游'),
+        stop('靠近凉亭，按 P 保存一张校园照',g.x,g.z-4.25,5.35,undefined,()=>progress.gardenPhoto?'':'按 P 拍照后返回漫游'),
       ],
     },
   ];

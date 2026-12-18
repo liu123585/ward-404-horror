@@ -10,7 +10,7 @@
     <link rel="manifest" href="manifest.json" />
     <script>
       // Single release ID for the entry point, relative imports, CSS and runtime assets.
-      const release = '20261218-art-j';
+      const release = '20261218-art-k';
       const page = new URL(location.href);
       const retry = page.searchParams.get('assetRetry');
       const suffix = '?v=' + release + (retry ? '&retry=' + encodeURIComponent(retry) : '');
@@ -70,7 +70,7 @@
         <div id="pace"><canvas id="dial" width="512" height="512"></canvas><span id="limit"></span></div>
         <div id="board"></div>
         <div id="tips" class="pc">
-          WASD　移动　　Shift　加速　　　E　互动　　V　拍照　　M　地图　　Esc　暂停
+          WASD　移动　　Shift　加速　　　E　互动　　V　视角　　P　拍照　　M　地图　　Esc　暂停
         </div>
         <div id="nameplate" hidden></div>
         <div id="prompt"></div>
@@ -78,10 +78,11 @@
         <button id="drinkControl" aria-live="polite" hidden></button>
         <div class="touch">
           <button id="pause">Ⅱ</button>
+          <button id="viewSwitch" data-code="KeyV" aria-label="切换第一／第三人称" aria-pressed="false">第一人称</button>
           <div id="stick"><i></i></div>
           <div id="pad">
             <button data-code="KeyF" id="ride">上车</button><button data-code="KeyE">互动</button
-            ><button data-code="KeyV">拍照</button><button data-code="Space">跳跃</button
+            ><button data-code="KeyP">拍照</button><button data-code="Space">跳跃</button
             ><button data-code="Punch">拳头</button><button data-code="ShiftLeft">加速</button>
           </div>
         </div>

@@ -152,6 +152,7 @@ export function activity(w, P, models, notify) {
       } else notify('游近岸边，再按空格上岸', 1.4);
       return;
     }
+    P.roofHop = P.carTop ? 5.6 : w.carRoofJump?.(P) ?? 5.6;
     P.windup = 0.085;
   }
   function allowed(x,z,r,vehicle) {
@@ -172,11 +173,13 @@ export function activity(w, P, models, notify) {
     )
       return false;
     let h = floor(w, P, x, z);
-    if(!P.ride&&w.footTraffic?.(x,z,P.swim?P.y:h,r,null,P.x,P.z))return false;
+    const elevated=!P.ride&&!P.swim&&P.y>h+.54;
+    const top=elevated?w.carTopAt?.(x,z,P.y,P.carTop?.v):null;
+    if(!P.ride&&w.footTraffic?.(x,z,P.swim||elevated?P.y:h,r,top?.v??P.carTop?.v??null,P.x,P.z))return false;
     if (h > P.y + 0.36 && !P.swim && w.lake(P.x, P.z) == null) return false;
     if (P.climb) return false;
     if (P.swim && w.lake(x, z) == null && h - P.y > 1.22) return false;
-    if (P.y - h > 2 && !P.air && !P.swim && w.lake(x, z) == null) return false;
+    if (P.y - h > 2 && !P.air && !P.carTop && !P.swim && w.lake(x, z) == null) return false;
     return true;
   }
   function integrate(dt, t, fleet) {
@@ -184,7 +187,9 @@ export function activity(w, P, models, notify) {
       P.windup = Math.max(0, P.windup - dt);
       if (!P.windup) {
         P.air = true;
-        P.vy = 5.6;
+        P.vy = P.roofHop ?? 5.6;
+        P.roofHop = 0;
+        P.carTop = null;
         tone(145, 258, 0, 0.09, 0.06);
       }
     }
@@ -211,6 +216,10 @@ export function activity(w, P, models, notify) {
     gates(w, P, dt, notify, fleet.active);
     let ground = floor(w, P, P.x, P.z),
       water = w.deck(P.x, P.z, P.y) == null ? w.lake(P.x, P.z) : null;
+    const support=(!P.ride&&!P.board&&!P.swim&&!P.climb&&(!P.air||P.vy<=0)&&P.y>ground+.54)
+      ?w.carTopAt?.(P.x,P.z,P.y,P.carTop?.v):null;
+    P.carTop=null;
+    if(support&&support.y>ground+.45)ground=support.y;
     if (P.climb) {
       P.swim = false;
     } else if (water != null && ground < water - 0.79 && P.y <= water - 0.68 && P.vy <= 0) {
@@ -244,6 +253,7 @@ export function activity(w, P, models, notify) {
         }
         P.air = false;
         P.y = ground;
+        P.carTop = support?.y===ground ? support : null;
         P.vy = 0;
       }
     }
