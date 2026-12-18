@@ -1,5 +1,5 @@
 import { T, box, cyl, rod, sign, put, orb, group, bake, canvas, instances } from './kit.js';
-import { athletics, fieldGames, annexBasketPads, fencedCourt } from './athletics.js';
+import { athletics, fieldGames, annexBasketPads, eastBasketPads, fencedCourt } from './athletics.js';
 import { stairs } from './venues.js';
 import { bell, tone } from './sound.js';
 
@@ -220,6 +220,7 @@ function jingWest(w, pad) {
 export function courts(w) {
   const [court, hall, jia, ...annex] = courtPads.map(p => ({ ...p, y: w.land(p.x, p.z) }));
   const west=annex.pop();
+  annex.push(...eastBasketPads.map(q=>({...q,y:w.land(q.x,q.z)})));
   w.courts = { court, hall };
   w.stadiumBasketCourts=annex;
   annex.forEach((q,i)=>{w.courts['mainBasket'+i]=q;});
@@ -239,23 +240,26 @@ export function courts(w) {
     w.routes.push({name:g.name+' · 六篮筐',x:g.position.x,z:first.z-first.b-1.8});
   }
   for(const court of basketballCourts) {
-  const g = group(w.scene, court.x, court.y, court.z);
-  const photo=!!(court.secureMesh||court.southStadium);
-  if(!court.southStadium)box(g, photo?0xa06a62:0xa45e44, 0, -0.16, 0, court.a*1.99, 0.33, court.b*2);
+  const g = group(w.scene, court.x, court.y, court.z,court.yaw||0);
+  const photo=!!(court.secureMesh||court.southStadium||court.eastStadium);
+  if(!court.southStadium&&!court.eastStadium)box(g, photo?0xa06a62:0xa45e44, 0, -0.16, 0, court.a*1.99, 0.33, court.b*2);
   paint(g, 0, true, .60, photo);
   basketPair(g,photo);
   if(court.secureMesh)fencedCourt(w,court,g);
   for (const s of [-1, 1]) {
-    w.block(court.x, court.z + s * 14.94, 0.4, 0.4);
+    const yaw=court.yaw||0,dx=Math.sin(yaw)*s*14.94,dz=Math.cos(yaw)*s*14.94;
+    if(court.eastStadium)w.block(court.x+dx,court.z+dz,.4,.4,court.y+3.58,court.y-.04);
+    else w.block(court.x,court.z+s*14.94,.4,.4);
     if(!photo)for (const side of [-1, 1]) {
       cyl(g, iron, (court.a-.66) * s, 3.4, side * 10, 0.095, 6.8);
       box(g, lamp, (court.a-.66) * s, 6.76, side * 10, 1.36, 0.18, 0.82);
       w.block(court.x + (court.a-.66) * s, court.z + 10 * side, 0.24, 0.24);
     }
   }
-  if(!court.southStadium)sign(g, photo?'篮球练习场':'篮球  /  中圈拿球 · 对准篮筐投篮', photo?-5.8:4.9, photo?2.75:1.62, photo?-court.b-.07:-court.b+.95, photo?4.15:7.1, photo?.51:.86);
+  if(!court.southStadium&&!court.eastStadium)sign(g, photo?'篮球练习场':'篮球  /  中圈拿球 · 对准篮筐投篮', photo?-5.8:4.9, photo?2.75:1.62, photo?-court.b-.07:-court.b+.95, photo?4.15:7.1, photo?.51:.86);
   bake(g); w.chunks.push([g, court.x, court.z, 190]);
-  w.routes.push({ name: court.n + ' · 拿球', x: court.x, z: court.z - 0.72 });
+  if(court.eastStadium) w.routes.push({name:court.n+' · 拿球',x:court.x-.72,y:court.y,z:court.z,yaw:court.yaw});
+  else w.routes.push({ name: court.n + ' · 拿球', x: court.x, z: court.z - 0.72 });
   }
 
   const h = group(w.scene, hall.x, hall.y, hall.z);

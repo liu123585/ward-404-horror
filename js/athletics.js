@@ -1,6 +1,8 @@
 import { T, box, cyl, sign, put, orb, group, bake, canvas, tile, rod } from './kit.js';
 import { bell, tone } from './sound.js';
 import { station } from './venues.js';
+import { jingHotWaterVolleyPads } from './jing-hot-water-volley.js';
+import { buildJingTennisCompounds,jingTennisPads } from './jing-tennis.js';
 
 // 249/316 wrap the athletics parcel east of 菁园 and southeast of 农医.
 // The university map and field photographs support the location and west stand;
@@ -15,11 +17,27 @@ export const annexBasketPads = [41.2,24.1,7].map((x,i)=>({
 export const southTennisPads = [-13,-32,-51,-70].map((x,i)=>({
   x,z:1421.5,a:9,b:17.8,n:'主体育场南侧 · 网球 '+(i+1)+' 号场',kind:'tennis',secureMesh:true,
 }));
+// East annex photographed by the owner: two north–south rows of three hoops.
+// Bounds and the gate width are modeled offsets, not site measurements.
+const eastWestX=mainStadium.x+59.9,eastEdge=50.8,eastNorth=1243,eastSouth=1320;
+export const eastStadiumBasket=Object.freeze({
+  x:(eastWestX+eastEdge)/2,z:(eastNorth+eastSouth)/2,
+  a:(eastEdge-eastWestX)/2,b:(eastSouth-eastNorth)/2,
+  west:eastWestX,east:eastEdge,north:eastNorth,south:eastSouth,
+  gateZ:1292.5,gateHalf:3.20,n:'主体育场东侧篮球场',kind:'eastBasket',
+});
+export const eastBasketPads=[1255,1280,1305].map((z,i)=>({
+  x:eastStadiumBasket.x,z,a:8.1,b:15.65,courtA:8.1,courtB:15.65,
+  yaw:Math.PI/2,n:'主体育场东侧篮球场 · '+(i+1)+' 号场',eastStadium:true,
+}));
 export const fields = [
   { x:-903,z:476,a:55,b:96,n:'嘉园田径场',kind:'track' },
   { x:-791,z:556,a:10,b:18,n:'网球场',kind:'tennis' },
   { x:-767,z:556,a:9,b:15,n:'排球场',kind:'volley' },
   mainStadium,
+  eastStadiumBasket,
+  ...jingHotWaterVolleyPads,
+  ...jingTennisPads,
   // Jia II: owner confirms west=volleyball, east=basketball. Count and positions are gameplay estimates.
   ...Array.from({length:15},(_,i)=>({
     x:-973+(i%3)*19,z:598+Math.floor(i/3)*20.5,a:8.6,b:9.85,
@@ -643,10 +661,14 @@ function mainStadiumFence(w,q,g) {
   const north=[X,-Z], south=[X,Z];
   const round=[
     [X,-Z-halfGate], [X,-66.4], [-45,-69.5], [-44,-81], [-33,-89.9],
-    [22,-89.9], [51,-64], [59.9,-54], [59.9,56], [51,67], [26,86], [18,89.8],
+    [22,-89.9], [51,-64], [59.9,-54], [59.9,eastStadiumBasket.north-q.z], [59.9,eastStadiumBasket.south-q.z], [59.9,56], [51,67], [26,86], [18,89.8],
     [-34,89.8], [-41.85,81], [-41.85,66], [X,63.9], [X,Z+halfGate],
   ];
-  for(let i=1;i<round.length;i++)section(round[i-1],round[i]);
+  for(let i=1;i<round.length;i++){
+    if(round[i][0]===59.9&&round[i][1]===eastStadiumBasket.south-q.z)continue;
+    section(round[i-1],round[i]);
+  }
+  brick(47,59.91,eastStadiumBasket.gateZ-q.z);
   section([X,-Z+halfGate],[X,-42.65]);
   section([X,42.65],[X,Z-halfGate]);
 
@@ -680,6 +702,57 @@ function mainStadiumFence(w,q,g) {
   }
 }
 
+function eastBasketEnclosure(w,q,g){
+  const steel=0x315b44,H=4.08,X=q.a,Z=q.b,mid=q.gateZ-q.z,lo=mid-q.gateHalf,hi=mid+q.gateHalf;
+  box(g,0xa2675c,0,-.145,0,2*X,.32,2*Z);
+  const seen=new Set();
+  const post=(x,z,width=.112)=>{
+    const id=x.toFixed(6)+':'+z.toFixed(6);
+    if(seen.has(id))return;
+    seen.add(id);
+    box(g,steel,x,H/2,z,width,H+.045,width);
+    w.block(q.x+x,q.z+z,width,width,q.y+H+.03,q.y-.04);
+  };
+  const row=(x0,z0,x1,z1)=>{
+    const alongZ=x0===x1,len=Math.hypot(x1-x0,z1-z0),x=(x0+x1)/2,z=(z0+z1)/2;
+    if(len<.01)return;
+    meshStrip(g,x,H/2,z,len,H-.11,alongZ?Math.PI/2:0);
+    for(const h of [.07,H-.04])rod(g,steel,[x0,h,z0],[x1,h,z1],.026);
+    const sections=Math.ceil(len/3.75);
+    for(let i=0;i<=sections;i++)post(x0+(x1-x0)*i/sections,z0+(z1-z0)*i/sections);
+    w.block(q.x+x,q.z+z,alongZ?.084:len,alongZ?len:.084,q.y+H+.02,q.y-.046);
+  };
+  for(const s of [-1,1])row(-X,s*Z,X,s*Z);
+  row(X,-Z,X,Z);
+  post(-X,lo,.18);post(-X,hi,.18);
+  row(-X,-Z,-X,lo);row(-X,hi,-X,Z);
+  // Double gate shares the stadium wall. The walk-through is east–west; open
+  // leaves also lie east–west, along its two edges, leaving the full center clear.
+  const L=q.gateHalf-.22, gateH=2.61;
+  for(const z of [lo,hi]){
+    const x=-X+L/2+.08;
+    meshStrip(g,x,gateH/2,z,L-.1,gateH-.14,0);
+    for(const h of [.075,gateH-.04])box(g,steel,x,h,z,L,.067,.069);
+    box(g,steel,x+L/2-.03,gateH/2,z,.073,gateH,.075);
+    box(g,0x5c796a,x+L/2-.17,1.10,z,.19,.073,.098);
+    w.block(q.x+x,q.z+z,L+.05,.104,q.y+gateH,q.y-.035);
+  }
+  rod(g,steel,[-X,gateH+.15,lo],[-X,gateH+.15,hi],.051);
+  w.block(q.west,q.gateZ,.105,q.gateHalf*2,q.y+gateH+.207,q.y+gateH+.097);
+  sign(g,'主体育场东侧篮球场',-X-.105,3.19,mid,5.18,.62,'#f3f2de','#2c5944',-Math.PI/2);
+  sign(g,'主体育场',-X+.105,3.19,mid,5.18,.62,'#f3f2de','#2c5944',Math.PI/2);
+  const gate={x:q.west,z:q.gateZ,y:q.y,width:q.gateHalf*2};
+  w.stadiumEastBasket={...q,gate};
+  w.routes.push({name:'主体育场东侧篮球场 · 大门',x:gate.x-3,z:gate.z,y:q.y,yaw:Math.PI/2});
+  for(const [x,z] of [[X-.95,-Z+4],[X-.95,Z-4],[-X+.91,-Z+4],[-X+.91,Z-4]]){
+    cyl(g,0xd5dbce,x,5.05,z,.112,10.1);
+    for(const s of [-1,1]){
+      rod(g,0x6f7a6c,[x,9.84,z],[x+s*.53,9.98,z],.047);
+      box(g,0xd5dbce,x+s*.54,10,z,.38,.16,.37);
+    }
+    w.block(q.x+x,q.z+z,.224,.224,q.y+10.12,q.y-.04);
+  }
+}
 function miniShelter(w,q,g,s,z) {
   const x=s*(q.a-1.03), dark=0x204940, frame=0x8e9990;
   const shade=group(g,x,0,z,s*Math.PI/2);
@@ -749,8 +822,8 @@ export function fencedCourt(w,q,g,withShelters=false){
 function racquet(w,q,g) {
   const tennis=q.kind==='tennis',bird=q.kind==='badminton',a=tennis?5.485:bird?3.05:4.5,b=tennis?11.885:bird?6.70:9;
   paint(g,q,c=>{
-    c.fillStyle=q.secureMesh?'#a76a62':tennis?'#347565':'#3b8583';c.fillRect(-q.a,-q.b,2*q.a,2*q.b);
-    c.fillStyle=q.secureMesh?'#658a75':tennis?'#3477a3':bird?'#35747d':'#d77e4a';c.fillRect(-a,-b,2*a,2*b);
+    c.fillStyle=q.secureMesh?'#a76a62':q.jingGroup?'#af846c':tennis?'#347565':'#3b8583';c.fillRect(-q.a,-q.b,2*q.a,2*q.b);
+    c.fillStyle=q.secureMesh||q.jingGroup?'#658a75':tennis?'#3477a3':bird?'#35747d':'#d77e4a';c.fillRect(-a,-b,2*a,2*b);
     c.strokeRect(-a,-b,2*a,2*b);line(c,-a,0,a,0);
     for(const s of [-1,1]) {
       if(tennis) {
@@ -781,11 +854,13 @@ function racquet(w,q,g) {
   else if(q.n.includes(' 1 号')||q.n.includes(' 8 号')||q.n.includes(' 15 号')) w.routes.push({name:q.n+' · 发球',x:q.x,z:q.z-b+.65,y:q.y,yaw:0});
 }
 export function athletics(w) {
-  w.fields=fields.map(p=>({...p,y:w.land(p.x,p.z)}));
+  buildJingTennisCompounds(w);
+  w.fields=fields.map(p=>({...p,y:p.jingGroup?w.jingTennis.find(q=>q.id===p.jingGroup).y:w.land(p.x,p.z)}));
   for(const q of w.fields) {
     const g=group(w.scene,q.x,q.y,q.z);
     if(q.kind==='track') stadium(w,q,g);
     else if(q.kind==='bars') exerciseBars(w,q,g);
+    else if(q.kind==='eastBasket') eastBasketEnclosure(w,q,g);
     else racquet(w,q,g);
     g.name=q.n;
     w.chunks.push([bake(g),q.x,q.z,505]);
@@ -805,7 +880,7 @@ export function athletics(w) {
   w.chunks.push([bake(apron),x,z,350]);
 }
 export function fieldGames(w,P,view,notify) {
-  const games=w.fields.filter(q=>q.kind!=='bars').map(q=>{
+  const games=w.fields.filter(q=>q.kind!=='bars'&&q.kind!=='eastBasket').map(q=>{
     const soccer=q.kind==='track',tennis=q.kind==='tennis',bird=q.kind==='badminton';
     const radius=tennis||bird ? .055:.112;
     const ball=orb(w.scene,soccer?0xf6f5e9:tennis?0xeaff3d:bird?0xfff0bc:0xffb23c,0,0,0,radius,radius,radius);

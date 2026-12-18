@@ -4,8 +4,9 @@ import { librarySouthBounds, librarySouthCut } from './library-facade.js';
 import { garageSites, parkingLevels } from './parking.js';
 import { T, clamp, put, surface, box, group, bake } from './kit.js';
 import { forecourt } from './civic.js';
-import { fields } from './athletics.js';
+import { eastStadiumBasket,fields,mainStadium } from './athletics.js';
 import { courtPads } from './courts.js';
+import { jingTennisCompounds } from './jing-tennis.js';
 // WGS84 registration from OSM way 953701612. 25 scene units, decimetres.
 import { marketLayout } from './market.js';
 import { taixue,qinTailLevel } from './crossings.js';
@@ -59,7 +60,12 @@ export function terrain(w, raw) {
   const hall = w.buildings.find(b => b.name === '会议中心');
   w.conference = forecourt(hall, w.tilt);
   add(w.conference.px, w.conference.pz, 25, 25, hall.level);
-  for (const p of [...courtPads,...fields]) add(p.x, p.z, p.a + 2, p.b + 2);
+  for(const p of jingTennisCompounds)add(p.x,p.z,p.a+.22,p.b+.22);
+  for (const p of [...courtPads,...fields]) {
+    if(p.jingGroup)continue;
+    if(p===eastStadiumBasket) add(p.x,p.z,p.a+.25,p.b+.35,base(mainStadium.x,mainStadium.z));
+    else add(p.x,p.z,p.a+2,p.b+2);
+  }
   const gym=w.buildings.find(b=>b.name==='体育馆');
   add(gym.c[0],gym.rect[1]-7,31,10,gym.level);
   add((gym.rect[0]+gym.rect[2])/2,gym.rect[3]+36,17,13);
