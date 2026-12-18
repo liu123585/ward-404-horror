@@ -326,7 +326,7 @@ function shopDirectory() {
     b.className = 'shopResult';
     b.textContent = label;
     const caption = document.createElement('small');
-    caption.textContent = tag + (s.store?.photo ? ' · 实拍清单' + (s.store.color ? '' : ' / 配色待核实') : s.store?.category ? ' · 游戏菜品区' : '');
+    caption.textContent = tag + (s.store?.firstPhoto ? ' · 一楼实拍' + (s.store.kind==='west'?' / 西侧':s.store.kind==='east'?' / 东侧':' / 店面') : s.store?.photo ? ' · 实拍清单' + (s.store.color ? '' : ' / 配色待核实') : s.store?.category ? ' · 游戏菜品区' : '');
     b.append(caption);
     const academic=s.kind==='flush'?(world.academicToilets??[]).find(t=>t.site===s.site&&t.floor===s.floor&&Math.abs(t.fx-s.x)<.025&&Math.abs(t.fz-s.z)<.025):null;
     const target=academic?{x:academic.outX,y:s.y,z:academic.outZ,yaw:academic.yaw}:

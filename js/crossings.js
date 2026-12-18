@@ -1,4 +1,4 @@
-import { T, group, bake, box, sign, clamp, put, canvas } from './kit.js';
+import { T, group, bake, box, cyl, sign, clamp, put, canvas } from './kit.js';
 
 // Taixue's game geometry, not survey dimensions. Separate decks and one shared
 // longitudinal profile; no slab or walkable collider across the central water.
@@ -75,8 +75,9 @@ function taixueGeometry(w) {
 
 // Road indexes are zero-based in haust_real_map.json. A road/water
 // intersection is evidence for a crossing, not a survey of the bridge or name.
-// The last five use existing short road links; the missing shoreline in those
-// sectors is ONLY a playable schematic. Do not treat these as surveyed pins.
+// The named Qin Lake crossings are registered against the university planning
+// plan and checked against aerial imagery. The three unnamed shallow inlets
+// remain game approximations, not a survey.
 const links = [
   // road, approach, landing, width, surface
   [73, [-403,377.45], [-371,376.8], 11, 'road'],
@@ -87,11 +88,47 @@ const links = [
   [80, [182,445.8], [249,445.5], 5.4, 'wood'],
   [16, [824.4,397], [818.1,442], 11, 'road'],
   [145, [-699,957], [-703,995], 9, 'road'],
-  [143, [-453,916], [-453.4,948], 20, 'road', true],
-  [157, [-223,893], [-224,913], 4.7, 'stone', true],
+  [143, [-453,916], [-453.4,948], 20, 'road', false, '琴湖桥'],
+  [157, [-223,893], [-224,913], 4.25, 'terrace', false, '望月桥'],
   [155, [-115,893], [-115,911], 4.7, 'wood', true],
   [61, [10,895], [10,934], 20, 'road', true],
   [65, [111,899], [123,935], 5, 'wood', true],
+  [156, [-292.6,942.6], [-280.1,927.9], 4.25, 'arch', false, '闻韵桥'],
+];
+
+// Registered from attachment 5 on haust.goworkla.cn/module/newsdetail/id-152107;
+// peninsula, island and the south square also visible in the provincial 2025
+// aerial at 18–21s. Fit the western reach around the current playable campus:
+// the unverified eastern garden/courts stay dry. No shoreline survey implied.
+const qinLevel=-1.65, qinOutlet=-466, qinLevelTie=-620;
+export const qinTailLevel=x=>frontLevel(x,1.6,qinLevel+.58);
+function frontLevel(x,up,down){
+  return T.MathUtils.lerp(down,up,clamp((qinOutlet-x)/(qinOutlet-qinLevelTie),0,1));
+}
+function cropX(pts,x,west){
+  const out=[],keep=u=>west?u<=x:u>=x;
+  for(let i=0;i<pts.length;i++){
+    const [a,b]=pts[i],[u,v]=pts[(i+1)%pts.length];
+    if(keep(a))out.push([a,b]);
+    if(keep(a)!==keep(u))out.push([x,b+(v-b)*(x-a)/(u-a)]);
+  }
+  return out;
+}
+const qinLake=[
+  [-445,927],[-438,922],[-427,921],[-416,927],[-403,934],[-394,935],
+  [-387,917],[-374,903],[-366,894],[-352,894],[-319,895],[-279,900],
+  [-244,902],[-230,899],[-219,899],[-201,906],[-183,915],[-181,936],
+  [-187,953],[-187,980],[-185,1006],[-193,1015],[-198,1016],[-204,1011],
+  [-214,1008],[-224,1009],[-234,1014],[-249,1007],[-256,1004],[-264,991],
+  [-265,979],[-264,968],[-275,960],[-281,949],[-286,940],[-286,934],[-294,929],
+  [-310,931],[-325,943],[-337,960],[-345,972],[-363,975],[-378,974],[-393,983],[-409,985],
+  [-420,981],[-435,971],[-439,961],[-444,943],[-445,925],
+];
+const qinIsland=[
+  [-276,916],[-266,908],[-256,913],[-243,916],[-234,914],[-227,906],[-218,906],
+  [-211,915],[-207,930],[-210,942],[-223,954],[-232,963],[-243,962],
+  [-249,955],[-251,942],[-256,934],[-268,935],[-280,933],[-284,926],[-281,920],
+  [-276,916],
 ];
 
 export function waterEdges(w) {
@@ -112,14 +149,168 @@ export function waterEdges(w) {
     }
   }
   const inlet = (pts) => w.waters.push({ pts, schematic: true });
-  inlet([[-463.55,927.39],[-421,923],[-398,932],[-424,944],[-463.55,938.93]]);
-  inlet([[-249,902],[-227,898],[-198,899],[-181,895],[-138,899],[-105,898],
-    [-98,902],[-119,905],[-146,916],[-186,909],[-221,906],[-244,909]]);
+  const canal=w.waters.find(({pts})=>pts.some(([x,z])=>x>-470&&x<-463&&z>926&&z<940));
+  // Only the straight tail of the original western canal grades down to the
+  // shallow spillway. The original static water datum beyond the bend is unchanged.
+  const cut=canal?cropX(canal.pts,qinLevelTie,false):null;
+  if(cut?.length>2){
+    canal.pts=cropX(canal.pts,qinLevelTie,true);
+    canal.pts.push(canal.pts[0]);
+    w.waters.push({pts:cropX(cut,qinOutlet,true),level:qinTailLevel});
+  }
+  w.waters.push({pts:qinLake,holes:[qinIsland],level:qinLevel});
+  // Covered west outlet: meets the source canal, not a separate invented lake.
+  w.waters.push({pts:[[-466.06,926.8],[-444,925],[-443,941],[-462,939],[-466.06,939.02]],level:qinLevel});
+  inlet([[-140,899],[-105,898],[-98,902],[-118,911],[-136,909]]);
   inlet([[-13,914],[-5,903],[30,900],[48,905],[48,917],[27,925],[-6,924]]);
   inlet([[90,914],[106,909],[124,910],[142,913],[139,923],[105,925]]);
 }
 
-function span(w, [road, a, b, width, style, schematic], id) {
+function qinFootbridge(w,{x,z,yaw,at,length,width,style,label,schematic,road,coords,within,a,b}) {
+  const g=group(w.scene,x,0,z,yaw);
+  g.name=label+' · 琴湖内人行桥';
+  const dark=0x8b8b7f, light=0xd5d3c2, inset=0xb6b2a1;
+  const base0=w.land(x,z)+0.04,base1=w.land(...b)+0.04,rail=width/2-.15;
+  const steps=(style==='arch'?4:6), run=length*.29, mid=length/2;
+  const summit=Math.max(base0,base1,qinLevel+.28)+.94;
+  const count=Math.ceil(length/.31),stride=length/count;
+  const profile=v=>v<run ? base0+(summit-base0)*v/run : v>length-run ?
+    base1+(summit-base1)*(length-v)/run : summit;
+  const visual=v=>{
+    if(v>=run && v<=length-run)return summit;
+    const u=v<run?v:length-v,h=v<run?base0:base1;
+    return h+(summit-h)*Math.min(steps,Math.ceil(u/(run/steps)))/steps;
+  };
+  // The short treads render as steps over the smooth collision ramp, so the
+  // bridge can be walked both ways without wheel/foot glitches at the nosings.
+  for(let i=0;i<count;i++){
+    const lo=i*stride, hi=(i+1)*stride,v=(lo+hi)/2;
+    const top=visual(v), h=profile(v), r=Math.atan2(profile(lo)-profile(hi),stride);
+    box(g,i%3?light:inset,0,top-.11,v,width,.22,stride+.006);
+    if(style==='arch') {
+      const span=length*.32;
+      const lower=qinLevel+.04+(summit-qinLevel-.28)*Math.sqrt(Math.max(0,1-((v-mid)/span)**2));
+      const depth=Math.max(.21,top-lower);
+      box(g,dark,0,top-depth/2-.1,v,width-.09,depth,stride+.006);
+    }
+    for(const s of [-1,1]) {
+      const u=s*rail,[bx,bz]=at(u,v);
+      for(const k of [.13,.86]) box(g,light,u,h+k,v,.16,.13,stride+.013).rotation.x=r;
+      // Rail colliders only at decking elevation, not an invisible dam below.
+      w.oriented(bx,bz,yaw,.19,stride+.01,h+1.04,h-.24);
+    }
+  }
+  for(const s of [-1,1]){
+    const n=Math.ceil(length/.87);
+    for(let i=0;i<=n;i++) {
+      const v=i*length/n,y=profile(v),u=s*rail;
+      box(g,i%3===0?light:inset,u,y+.48,v,i%3===0?.22:.114,.89,.16);
+      if(i%3===0)box(g,light,u,y+.95,v,.25,.10,.2);
+    }
+    if(style==='terrace') for(const v of [run*.7,run+.25,length-run-.25,length-run*.7]){
+      const top=profile(v)-.24,bed=Math.min(w.land(...at(s*(rail-.34),v))-.18,top-.06);
+      cyl(g,light,s*(rail-.34),(top+bed)/2,v,.20,top-bed,10);
+    }
+  }
+  for(const s of [-1,1]){
+    const slab=group(g,s*(rail+.025),summit+.35,mid,s*Math.PI/2);
+    sign(slab,label,0,0,.12,1.58,.40,'#6c5142','#d8d2c1');
+  }
+  const [cx,cz]=at(0,mid);
+  w.chunks.push([bake(g),cx,cz,320]);
+  w.routes.push({name:label+' · 琴湖步行桥',x,z,yaw});
+  return {a,b,width,road,at,coords,length,within,profile,schematic:!!schematic,label,footDeck:true};
+}
+
+function qinRail(g,length,profile,rail) {
+  // Original geometry, not a texture pasted from the user's reference.
+  const gran=(ctx,W,H)=>{
+    ctx.fillStyle='#a8a7a3';ctx.fillRect(0,0,W,H);
+    for(let i=0;i<5600;i++){
+      const u=(i*73+i*i*19)%W,v=(i*53+i*i*11)%H,k=(i*137)%255;
+      ctx.fillStyle=`rgba(${k},${k},${k},.32)`;
+      ctx.fillRect(u,v,i%5===0?2:1,1);
+    }
+  };
+  const granite=canvas(256,128,gran);
+  const carved=canvas(512,144,(ctx,W,H)=>{
+    gran(ctx,W,H);
+    ctx.strokeStyle='#827f79';ctx.lineWidth=1.85;
+    ctx.strokeRect(7,7,W-14,H-14);
+    for(const x of [91,256,421]){
+      ctx.beginPath();
+      ctx.moveTo(x-72,88);
+      ctx.bezierCurveTo(x-40,32,x+37,110,x+72,55);
+      ctx.stroke();
+      for(let i=0;i<5;i++){
+        const t=i*Math.PI*2/5,u=x+18*Math.cos(t),v=67+18*Math.sin(t);
+        ctx.beginPath();ctx.ellipse(u,v,15,7,t,0,2*Math.PI);ctx.stroke();
+      }
+      ctx.beginPath();ctx.arc(x,67,7,0,2*Math.PI);ctx.stroke();
+    }
+  });
+  const relief=new T.MeshLambertMaterial({map:carved,side:T.DoubleSide});
+  for(const side of [-1,1]){
+    for(let i=0;i<=10;i++){
+      const v=i*length/10,y=profile(v),u=side*rail;
+      if(i!==5){
+        box(g,granite,u,y+.53,v,.30,1.06,.31);
+        box(g,0xc8c6bf,u,y+1.086,v,.36,.103,.36);
+      }
+      if(i===10)break;
+      const d=length/10,j=v+d/2,h=profile(j),r=Math.atan2(y-profile(v+d),d);
+      const center=i===4||i===5;
+      box(g,granite,u,h+.31,j,.21,.44,d-.27).rotation.x=r;
+      box(g,0xbbb9b4,u,h+.98,j,.24,.12,d-.25).rotation.x=r;
+      box(g,0xaaa8a3,u,h+.066,j,.25,.132,d-.24).rotation.x=r;
+      if(!center){
+        const plaque=group(g,u,h+.325,j,side*Math.PI*.5);
+        const panel=new T.PlaneGeometry(d-.34,.37);
+        put(plaque,panel,relief,0,0,.108);
+        put(plaque,panel,relief,0,0,-.108).rotation.y=Math.PI;
+      }
+    }
+    const z=length/2,y=profile(z),u=side*rail;
+    box(g,granite,u,y+.34,z,.258,.50,4.50);
+    for(const signSide of [-1,1]){
+      const h=group(g,u+signSide*.133,y+.342,z,signSide*Math.PI*.5);
+      sign(h,'琴 湖 桥',0,0,0,3.70,.42,'#e9b144',null,0,'Kaiti SC, KaiTi, STKaiti, serif');
+    }
+  }
+}
+
+function westWeir(w) {
+  const x=qinOutlet,z=933.1,g=group(w.scene);
+  g.name='琴湖桥西侧水渠 · 浅溢流';
+  const pale=0x97968d, head=qinTailLevel(x), fall=head-qinLevel;
+  for(const side of [-1,1]) {
+    for(let i=0;i<36;i++){
+      const u=x-i*1.37-1.0, h=qinTailLevel(u)+.20, v=z+side*(5.99-.0018*i);
+      box(g,i%4?0x928f84:0xa19f92,u,h-.43,v,1.375,.82,.34);
+      box(g,0xa09b8d,u,h,v,1.378,.14,.48);
+    }
+  }
+  box(g,pale,x-.44,qinLevel+.16,z,.82,fall+.37,10.96);
+  box(g,0xb1afa4,x-.34,head+.008,z,.82,.08,11.12);
+  const ripple=canvas(768,128,(ctx,W,H)=>{
+    const grad=ctx.createLinearGradient(0,0,0,H);grad.addColorStop(0,'rgba(223,239,231,.86)');
+    grad.addColorStop(.55,'rgba(183,218,213,.67)');grad.addColorStop(1,'rgba(207,236,232,.33)');
+    ctx.fillStyle=grad;ctx.fillRect(0,0,W,H);
+    for(let i=0;i<3200;i++){
+      const x=(i*53+i*i*7)%W,y=(i*67+i*i*13)%H;
+      ctx.fillStyle=i%3?'rgba(233,246,242,.64)':'rgba(115,166,165,.48)';
+      ctx.fillRect(x,y,1+i%2,8+i%25);
+    }
+  });
+  const mat=new T.MeshLambertMaterial({map:ripple,side:T.DoubleSide,transparent:true,depthWrite:false});
+  const m=put(g,new T.PlaneGeometry(11.02,fall),mat,x+.004,qinLevel+fall/2,z);
+  m.rotation.y=Math.PI/2; m.castShadow=false;
+  g.visible=true;
+  w.chunks.push([g,x,z,245]);
+  w.anim.push((px,pz,t)=>{if(Math.abs(px-x)<180&&Math.abs(pz-z)<180)ripple.offset.y=t*.55;});
+}
+
+function span(w, [road, a, b, width, style, schematic, name], id) {
   const [x, z] = a, length = Math.hypot(b[0]-x, b[1]-z);
   const yaw = Math.atan2(b[0]-x, b[1]-z), c = Math.cos(yaw), s = Math.sin(yaw);
   const at = (u, v) => [x + c*u + s*v, z - s*u + c*v];
@@ -153,7 +344,11 @@ function span(w, [road, a, b, width, style, schematic], id) {
     const [u,v] = coords(px,pz);
     return v>=-pad && v<=length+pad && Math.abs(u)<=half+pad;
   };
+  const label = name || (schematic ? '示意桥 ' : '跨水点 ') + String(id).padStart(2,'0') + ' · 待核实';
+  if(style==='arch'||style==='terrace')
+    return qinFootbridge(w,{x,z,yaw,at,length,width,style,label,schematic,road,coords,within,a,b});
   const g = group(w.scene,x,0,z,yaw);
+  if(name)g.name=name+' · 校图定位';
   const edge = wood ? 0x784b32 : 0xe4d9bf, base = wood ? 0x513827 : 0x67777b;
   for (let i = 0; i < count; i++) {
     const mid = (i+0.5)*step, y = profile(mid), diff = heights[i+1]-heights[i];
@@ -164,8 +359,11 @@ function span(w, [road, a, b, width, style, schematic], id) {
     for (const side of [-1,1]) {
       const u = side * rail;
       box(g, base, u, y-0.14, mid, 0.31, 0.43, run+0.02).rotation.x = slope;
-      if (isRoad) box(g,edge,side*(rail-0.57),y+0.056,mid,0.97,0.11,run+0.01).rotation.x = slope;
-      for (const h of [0.48,1.08])
+      if (isRoad) {
+        const cur=side*(rail-(name ? .49 : .57));
+        box(g,name?(i%2?0xc8c6bc:0xbdbbb0):edge,cur,y+(name ? .03 : .056),mid,.97,name ? .06 : .11,run+.01).rotation.x=slope;
+      }
+      for (const h of name?[]:[0.48,1.08])
         box(g,edge,u,y+h,mid,0.12,0.1,run+0.012).rotation.x = slope;
     }
   }
@@ -174,8 +372,10 @@ function span(w, [road, a, b, width, style, schematic], id) {
     w.oriented(...at(u,length/2),yaw,0.26,length);
     for (let i = 0; i <= n; i++) {
       const v = length*i/n, y = profile(v);
-      box(g,base,u,y+0.56,v,0.19,1.19,0.19);
-      box(g,edge,u,y+1.19,v,0.24,0.09,0.24);
+      if(!name){
+        box(g,base,u,y+0.56,v,0.19,1.19,0.19);
+        box(g,edge,u,y+1.19,v,0.24,0.09,0.24);
+      }
       if (i % 5 === 0 || i === n) {
         const bed = w.land(...at(u*0.8,v))-0.3;
         if (bed < y-0.24) box(g,base,u*0.8,(bed+y-0.21)/2,v,0.42,y-0.21-bed,0.55);
@@ -187,8 +387,9 @@ function span(w, [road, a, b, width, style, schematic], id) {
       box(g,edge,side*(rail-0.51),profile(v)+0.037,v,0.79,0.125,0.55);
     }
   }
-  const label = (schematic ? '示意桥 ' : '跨水点 ') + String(id).padStart(2,'0') + ' · 待核实';
-  for (const end of [0,1]) {
+
+  if(name==='琴湖桥')qinRail(g,length,profile,rail);
+  for (const end of name?[]:[0,1]) {
     const v = end ? length-1.15 : 1.15, u = end ? rail : -rail;
     const plank = group(g,u,profile(v)+0.79,v,end ? -Math.PI/2 : Math.PI/2);
     box(plank,base,0,0,0,2.8,0.52,0.16);
@@ -198,7 +399,7 @@ function span(w, [road, a, b, width, style, schematic], id) {
   bake(g);
   w.chunks.push([g,cx,cz,340]);
   w.routes.push({name:label,x,z,yaw});
-  return {a,b,width,road,at,coords,length,within,profile,schematic:!!schematic};
+  return {a,b,width,road,at,coords,length,within,profile,schematic:!!schematic,label};
 }
 
 export function crossings(w) {
@@ -215,19 +416,56 @@ export function crossings(w) {
   w.deck = (x,z,y) => {
     const v = old(x,z,y);
     if (v != null) return v;
-    for (const b of built) if (b.within(x,z)) return b.profile(b.coords(x,z)[1]);
+    for (const b of built) if (b.within(x,z)) {
+      const h=b.profile(b.coords(x,z)[1]);
+      const wet=w.lake(x,z);
+      if(!b.footDeck || wet==null || y==null || y>=wet+.25) return h;
+    }
     return null;
   };
   w.bridgeClearance = (x,z) => taixue.area(x,z,2.8) || built.some(b=>b.within(x,z,2.8)) || old(x,z) != null;
-  // Names confirmed separately from their placement. No assumed name on a
-  // specific bridge. This register is intentionally not a navigation pin.
+  qinSquare(w);
+  westWeir(w);
+  // Confirmed names are registered separately from still-unknown bridges.
   const g = group(w.scene, -21.5,w.land(-21.5,228),228);
   for (const s of [-1,1]) box(g,0x364b51,s*1.48,1.29,0,0.09,2.58,0.1);
   box(g,0x354e4e,0,1.65,0,4.5,2.23,0.18);
-  for (const [i,title] of ['开元桥梁导览  /  太学桥 ↑','琴湖桥 · 致远楼东南，桥位待核实','金水桥 · 桥位待核实','明湖桥 · 实址及编号待核实','示意桥与浅色水面非实测'].entries())
+  for (const [i,title] of ['开元桥梁导览  /  太学桥 ↑','琴湖桥 · 致远楼东南（车行）','金水桥 · 桥位待核实','明湖桥 · 实址及编号待核实','示意桥与浅色水面非实测'].entries())
     sign(g,title,0,2.48-i*0.41,-0.1,4.42,0.36,i ? '#fff7d7':'#f7cf72','#354e4e');
   bake(g);
   w.block(-21.5,228,4.5,0.18);
   w.chunks.push([g,-21.5,228,155]);
-  w.routes.push({name:'桥名导览 · 琴湖桥、金水桥、明湖桥待核实',x:-21.5,z:224});
+  w.routes.push({name:'桥名导览 · 太学桥、琴湖桥；金水桥、明湖桥待核实',x:-21.5,z:224});
+}
+
+// Music Square is the tiled half-circle seen from the southern bank. Low
+// sloped last rows and open edge match the supplied south-bank view.
+function qinSquare(w) {
+  const x=-215,z=1026,a=19.5,b=15.6,g=group(w.scene);
+  g.name='琴湖音乐广场 · 南岸半圆';
+  const color=canvas(512,512,(c,q,h)=>{
+    c.fillStyle='#cec7b6'; c.fillRect(0,0,q,h);
+    for(let i=0;i<16;i++)for(let j=0;j<16;j++){
+      const k=190+(i*31+j*17+i*j*11)%35;
+      c.fillStyle=`rgb(${k},${k-7},${k-18})`;
+      c.fillRect(i*32+1,j*32+1,30,30);
+    }
+    c.fillStyle='#9c9686';
+    for(let i=0;i<16;i+=4){c.fillRect(i*32,0,3,h);c.fillRect(0,i*32,q,3);}
+  });
+  const pts=[],uv=[],faces=[],nr=25,nc=40;
+  for(let i=0;i<=nr;i++)for(let j=0;j<=nc;j++){
+    const v=i/nr,u=2*j/nc-1,X=x+u*a*Math.sqrt(1-v*v),Z=z-b*v;
+    const y=w.land(X,Z)+.12;
+    pts.push(X,y,Z);uv.push((X-x+a)/(2*a),v);
+    if(i&&j){const k=i*(nc+1)+j;faces.push(k-nc-2,k-nc-1,k,k-nc-2,k,k-1);}
+  }
+  const geo=new T.BufferGeometry();
+  geo.setAttribute('position',new T.Float32BufferAttribute(pts,3));
+  geo.setAttribute('uv',new T.Float32BufferAttribute(uv,2));
+  geo.setIndex(faces);geo.computeVertexNormals();
+  const mesh=put(g,geo,new T.MeshLambertMaterial({map:color,side:T.DoubleSide}),0,0,0);
+  mesh.castShadow=false;
+  w.chunks.push([g,x,z,345]);
+  w.routes.push({name:'琴湖音乐广场 · 南岸',x,z:z-3});
 }

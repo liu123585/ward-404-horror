@@ -1,4 +1,4 @@
-import { T, box, group, sign, rod, bake, tile, clamp } from './kit.js';
+import { T, box, group, sign, rod, bake, tile, clamp, canvas, put, glaze } from './kit.js';
 import { slab, upperLevels } from './lifts.js';
 import { frontageWalls } from './portals.js';
 import { station } from './venues.js';
@@ -103,10 +103,193 @@ export function preparation(w,q) {
 }
 
 const publicStairs={1:21,2:25,3:13,4:-13,5:15};
-const skins=[0x9c5b42,0x996753,0xa48468,0x785e54,0xa36150];
+/*
+ * Teaching exteriors: visual survey only. The building rectangles, door cuts,
+ * stairs, floor levels and bridge collision still come from the game layout.
+ * Public reference: zjc.haust.edu.cn/xyfg.htm (MG6833.jpg and IMG9214.JPG).
+ * Arts 2: rw.haust.edu.cn/info/1150/3713.htm. Engineering 3 bears its own
+ * number in rw.haust.edu.cn/info/1150/3682.htm. Farm: campus gallery nyzt1.jpg
+ * and the 2025 student media overview, sohu.com/a/938321844_121124031.
+ * Photographs are references, never in-game textures. Unseen faces and all
+ * widths/counts are visual estimates, including the other public blocks.
+ */
+const skins=[0xb4775c,0xb9876c,0xb48266,0x986b58,0xaf7c64];
+const masonryProfiles={
+  public:{panels:'clay',wall:0xb6856e,band:0xdfd9ca,frame:0x606b71,core:0x65666a,spacing:3.55,size:.65,hSill:.88,recess:.18},
+  farm:{panels:'gray',wall:0xc3c6c3,band:0xd6d7d1,frame:0x385359,core:0x286066,spacing:2.8,size:.59,hSill:.84,recess:.16},
+  art:{panels:'orange',wall:0xbe7350,band:0xe4ddd0,frame:0x738183,core:0x665d62,spacing:3.9,size:.69,hSill:.78,recess:.20},
+  eng:{panels:'tile',wall:0xd4d0c1,band:0xe5e1d5,frame:0x46555b,core:0x3a6876,spacing:3.32,size:.71,hSill:.89,recess:.18},
+};
+const palette={
+  clay:['#b18a75','#a3806f',.25,.068,14],
+  orange:['#bd7953','#9d745e',.25,.070,15],
+  gray:['#c6c9c6','#a6aaa7',.58,.255,9],
+  tile:['#d2cfc4','#b6b3ae',.54,.31,10],
+};
+const media=new Map(), facadePlane=new T.PlaneGeometry();
+function courseMaterials(key){
+  if(media.has(key)) return media.get(key);
+  const [tone,mortar,jointW,jointH,grain]=palette[key], brick=key==='clay'||key==='orange', across=8, tall=16;
+  let state=33949+key.length*33;
+  const noise=()=>((state=(Math.imul(state,1664525)+1013904223)>>>0)/4294967296);
+  const map=canvas(256,256,(ctx,W,H)=>{
+    ctx.fillStyle=mortar;ctx.fillRect(0,0,W,H);
+    for(let j=0;j<tall;j++){
+      const shift=brick&&j%2?.5:0;
+      for(let k=-1;k<=across;k++){
+        const x=(k+shift)*W/across,y=j*H/tall,dx=W/across,dy=H/tall;
+        ctx.fillStyle=tone;ctx.fillRect(x+1,y+1,dx-1,dy-1);
+        ctx.fillStyle='rgba(39,31,25,'+String(.03+noise()*.13)+')';
+        ctx.fillRect(x+1,y+1,dx-1,dy-1);
+        ctx.fillStyle='rgba(255,246,225,.12)';ctx.fillRect(x+1,y+1,dx-2,1);
+      }
+    }
+    const p=ctx.getImageData(0,0,W,H);
+    for(let i=0;i<p.data.length;i+=4){
+      const n=(noise()-.5)*grain;
+      p.data[i]+=n;p.data[i+1]+=n;p.data[i+2]+=n;
+    }
+    ctx.putImageData(p,0,0);
+  });
+  const m={material:new T.MeshLambertMaterial({map,name:'Original procedural masonry · '+key}),w:across*jointW,h:tall*jointH};
+  media.set(key,m);
+  return m;
+}
+function academicSkin(q){
+  if(publicNumber(q))return masonryProfiles.public;
+  if(q.n==='农医教学楼'||q.n==='农、林、动科学院'||q.n==='医学院')return masonryProfiles.farm;
+  if(/^文科[一二]号楼$/.test(q.n))return masonryProfiles.art;
+  if(/^工科[1-9]号楼$/.test(q.n))return masonryProfiles.eng;
+  return null;
+}
+export const academicFacadeEnabled=q=>!!academicSkin(q);
+export function academicGroundWall(w,g,q,u,v,A,B){
+  schoolFront(w,g,q,publicNumber(q),u,v,A,B,0,3.72);
+}
+function schoolFront(_w,g,q,index,u,v,A,B,base=0,height=3.6) {
+  const skin=academicSkin(q);
+  if(!skin)return pendingSchoolFront(_w,g,q,index,u,v,A,B,base,height);
+  const side=A<B,len=side?B:A;
+  const s=Math.sign(side?u:v)||1, along=side?v:u, origin=side?u:v;
+  function pos(x,off) {return side?[u+s*off,v+x]:[u+x,v+s*off];}
+  const span=(c,x,lo,hi,wide,depth=.20,off=0)=>{
+    if(wide<.012||hi-lo<.012)return;
+    const [X,Z]=pos(x,off);
+    return box(g,c,X,base+(lo+hi)/2,Z,side?depth:wide,hi-lo,side?wide:depth);
+  };
+  function finish(c,x,lo,hi,wide,off=.098){
+    if(wide<.012||hi-lo<.012)return;
+    const [X,Z]=pos(x,off),shape=facadePlane.clone(),UV=shape.getAttribute('uv');
+    // Continue the courses across floors and across doorway/skywalk cuts.
+    // Reverse the horizontal UV on the two faces whose plane yaw reverses X/Z.
+    const faceSign=side?-s:s;
+    for(let i=0;i<UV.count;i++)UV.setXY(i,(along+x+(UV.getX(i)-.5)*wide*faceSign)/c.w,(base+lo+UV.getY(i)*(hi-lo))/c.h);
+    put(g,shape,c.material,X,base+(lo+hi)/2,Z,wide,hi-lo,1).rotation.y=side?s*Math.PI/2:s>0?0:Math.PI;
+  }
+  const course=courseMaterials(skin.panels), tone=index?skins[index-1]:skin.wall;
+  function wall(x,lo,hi,wide){span(tone,x,lo,hi,wide,.22,-.015);finish(course,x,lo,hi,wide);}
+  const shortEnd=side&&Math.abs(origin)>0;
+  // Arts 2 end view has a striking pair of orange panels and pale floor
+  // bands. Engineering 3's short end reads as ribbon windows instead of fins.
+  const artEnd=q.n==='文科二号楼'&&shortEnd;
+  const ribbon=q.n==='工科3号楼'&&shortEnd;
+  const topFarm=q.n==='农医教学楼'&&base+height>23&& !side;
+  const engGround=q.n==='工科3号楼'&&base===0&&!side;
+  const bottom=engGround?.64:skin.hSill+(base===0?.06:0),head=height-(engGround?.41:.58);
+  if(len<2.05||head-bottom<.65){wall(0,0,height,len);return;}
+  const band=skin.band, line=skin.core,frame=skin.frame, shadow=0x485357;
+  wall(0,0,bottom,len);wall(0,head,height,len);
+  if(base>0&&!artEnd) {
+    span(band,0,.055,.224,len,.13,.132);
+    span(line,0,.029,.067,len,.08,.126);
+  } else if(!base) {
+    const plinth=engGround?0x8c8e86:band;
+    span(plinth,0,.06,.55,len,.14,.128);
+    if(engGround)finish(courseMaterials('gray'),0,.07,.54,len,.200);
+  }
+  const margin=ribbon?Math.max(.31,len*.1):.16, avail=len-2*margin;
+  const count=ribbon?1:Math.max(1,Math.round(avail/skin.spacing)),pitch=avail/count;
+  const typical=Math.min(pitch-.34,ribbon?pitch-.34:pitch*(topFarm?.89:engGround?.87:skin.size));
+  // Distinct geometry for the photographed Arts 2 end-facing proportions:
+  // stacked wide glazing and a thin light shaft split two large brick piers.
+  const slots=artEnd&&len>8 ? [[-.32*len,.21*len],[.048*len,.12*len]] :
+    Array.from({length:count},(_,i)=>[-avail/2+(i+.5)*pitch,typical]);
+  if(slots[0][1]<.55){wall(0,bottom,head,len);return;}
+  let edge=-len/2;
+  for(const [i,[t,wide]] of slots.entries()){
+    const a=t-wide/2,b=t+wide/2;
+    wall((edge+a)/2,bottom,head,a-edge);
+    const lo=topFarm?head-.95:ribbon?head-1.17:bottom,hi=ribbon?head-.23:head;
+    if(lo>bottom+.012)wall(t,bottom,lo,wide);
+    if(hi<head-.012)wall(t,hi,head,wide);
+    const R=skin.recess, rim=artEnd?.115:.075, returnDepth=.22+R;
+    // Four faces surrounding an opening catch sunlight; the pane sits behind
+    // the masonry rather than being a blue decal pasted on a solid wall.
+    span(shadow,t,lo,lo+rim,wide,returnDepth,.08-R/2);
+    span(band,t,hi-rim,hi,wide,returnDepth,.08-R/2);
+    for(const k of [-1,1])span(frame,t+k*(wide-rim)/2,lo,hi,rim,returnDepth,.08-R/2);
+    const [X,Z]=pos(t,-R+.045), WW=wide-2*rim,HH=Math.max(.20,hi-lo-2*rim);
+    // Jambs remain actual geometry. One pane and only the necessary
+    // inner mullions avoid backing every opening with a duplicate frame.
+    glaze(g,X,base+(lo+hi)/2,Z,side?.04:WW,HH,side?WW:.04,{frame:false});
+    const div=ribbon?Math.max(2,Math.round(WW/1.14)):topFarm?3:2;
+    for(let j=1;j<div;j++){
+      span(frame,t+(j/div-.5)*WW,lo+rim,hi-rim,.054,.065,-R+.045);
+    }
+    if(!ribbon && HH>1.05)span(frame,t,lo+.71*HH,lo+.71*HH+.054,WW,.054,-R+.044);
+    span(band,t,lo-.088,lo+.018,wide+.14,artEnd&&i===0?.61:.37,artEnd&&i===0?.21:.145);
+    if(artEnd && i===1){
+      for(const k of [-1,1])span(band,t+k*(wide/2+.12),0,height,.24,.16,.125);
+    }
+    if(skin===masonryProfiles.eng&&!side&&i%2===1&&base>.1) {
+      span(band,b+.14,lo-.045,hi+.022,.17,.23,.157);
+    }
+    if(topFarm)span(0x35646b,t,lo-.20,lo-.105,wide+.18,.18,.14);
+    edge=b;
+  }
+  wall((edge+len/2)/2,bottom,head,len/2-edge);
+}
+
+export function academicExterior(_w,g,q,b){
+  const skin=academicSkin(q); if(!skin)return;
+  const {a,b:d}=q,H=b.h,profile=skin===masonryProfiles.public;
+  for(const s of [-1,1]){
+    box(g,skin.band,0,H-.51,s*d,2*a+.52,.345,.68);
+    box(g,skin.core,0,H-.718,s*d,2*a+.5,.047,.57);
+    box(g,skin.band,s*a,H-.51,0,.68,.345,2*d+.52);
+    box(g,skin.core,s*a,H-.718,0,.57,.047,2*d+.5);
+    if(q.n==='农医教学楼') {
+      // Set the blue-green strip inside a light stone header; photography
+      // supports this contrast but not exact façade/window dimensions.
+      box(g,0x486e71,0,H-1.11,s*d,2*a-.9,.21,.23);
+    }
+    if(profile||skin===masonryProfiles.art) {
+      const rim=profile?.27:.33;
+      for(const t of [-1,1]) {
+        box(g,skin.wall,s*(a-.38),H/2,t*d,rim,H-.55,.24);
+        box(g,skin.wall,s*a,H/2,t*(d-.38),.24,H-.55,rim);
+      }
+    }
+  }
+  // Keep every piece above entry heads or behind its door's jamb. Trim does
+  // not make a new hitbox and never extends into the doorway opening.
+  for(const e of q.entries??[]){
+    const w=e.half*2-.03,x=e.u+e.dx*.18,z=e.v+e.dz*.18;
+    box(g,skin.band,x,3.92,z,e.side?.72:w+.42,.24,e.side?w+.42:.72);
+    box(g,skin.core,x,3.78,z,e.side?.63:w+.23,.064,e.side?w+.23:.63);
+    if(q.n==='文科一号楼'&&e.half>=4) {
+      // Source photo validates the shape/material of one large public lobby
+      // edge. This attaches to its existing game entrance, not a survey.
+      const ox=e.u+e.dx*.47,oz=e.v+e.dz*.47;
+      box(g,0xbec1be,ox,4.035,oz,e.side?1.19:w+1.09,.43,e.side?w+1.09:1.19);
+      box(g,0x416575,ox,4.348,oz,e.side?.22:w+.63,.18,e.side?w+.63:.22);
+      box(g,0xdadbd2,ox,4.463,oz,e.side?.46:w+.80,.058,e.side?w+.80:.46);
+    }
+  }
+}
 const schoolGlass=new T.MeshLambertMaterial({color:0x78aabc,transparent:true,opacity:.37,side:T.DoubleSide,depthWrite:false});
 const glassShine=new T.MeshLambertMaterial({color:0xe2f4fb,transparent:true,opacity:.26,side:T.DoubleSide,depthWrite:false});
-function schoolFront(_w,g,_q,index,u,v,A,B,base=0,height=3.6) {
+function pendingSchoolFront(_w,g,_q,index,u,v,A,B,base=0,height=3.6) {
   const wall=skins[index-1]??0xbabfb0, side=A<B, len=side?B:A;
   const plane=side?A:B, sill=.90, head=height-.61, mid=(sill+head)/2;
   const span=(c,x,lo,hi,wide,depth=plane)=>{
@@ -182,10 +365,7 @@ export function buildPublic(w,b,entrance){
     for(const side of [-1,1]) sign(g,(i+1)+'F · '+n,side*(a-4.4),o+2.19,-1.09,3.88,.57,'#fff4d3','#3b6369',0);
   }
   box(g,0xd4c7b0,0,b.h,0,2*a+.63,.327,2*h+.68);
-  for(const s of [-1,1]){
-    box(g,skins[number-1],0,b.h-.57,s*h,2*a+.99,.27,.53);
-    if(number%2===0)box(g,skins[number-1],s*(a-.5),b.h+.42,0,1.27,.9,2*h+.49);
-  }
+  academicExterior(w,g,q,b);
   publicAtrium(w,g,q);
   academicToilets(w,g,q);
   classroomRows(w,g,q,(face,i)=>classroomClearance(q,face,i));
@@ -309,6 +489,21 @@ export function academicBridges(w) {
       for(const s of [-1,1]){
         const u=l.alongX?0:s*l.half,v=l.alongX?s*l.half:0;
         guard(w,g,x,z,h,u,v,len,.16,l.alongX);
+        // Square painted concrete fascias with inset horizontal steel
+        // rails are visible in the admissions photo of the open skywalks.
+        const edge=s*(l.half-.075);
+        box(g,0xb9bab2,l.alongX?0:edge,h-.17,l.alongX?edge:0,l.alongX?len:.29,.36,l.alongX?.29:len);
+        for(const offset of [.49,.73,.94])
+          box(g,0x52636a,l.alongX?0:edge,h+offset,l.alongX?edge:0,l.alongX?len:.047,.034,l.alongX?.047:len);
+        if(!l.ground && l.levels.includes(h+4)) {
+          // Photo shows upright frames between walking decks. Placed on the
+          // outside of the rails; no columns added to the ground-level paths.
+          const outer=s*(l.half+.16),n=Math.max(3,Math.round(len/9));
+          for(let j=1;j<n;j++){
+            const at=len*(j/n-.5);
+            box(g,0xb6b6ae,l.alongX?at:outer,h+1.92,l.alongX?outer:at,l.alongX?.43:.24,3.83,l.alongX?.24:.43);
+          }
+        }
       }
       const yaw=l.alongX?Math.PI/2:0;
       const trail={name:l.name+' · '+(h/4+1)+'F露天连廊',x,y:base+h,z,yaw};
@@ -345,6 +540,7 @@ export function buildFarm(w,b,entrance,detail){
   upperLevels(w,b,pad,q,false,0xc6c5b7);
   academicWalls(w,pad,q,b);
   box(pad,cream,0,24,0,2*a+.72,.34,2*h+.72);
+  academicExterior(w,pad,q,b);
   for(let i=0;i<28;i++){
     const t=(i+1)/28, j=low+run*(i+.5)/28;
     box(pad,stone,0,rise*t/2,j,2*sx,rise*t,run/28+.016);

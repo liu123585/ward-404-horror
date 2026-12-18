@@ -1,3 +1,5 @@
+import { jingNewSuit } from './jing-dorm-new.js';
+import { librarySouthCut } from './library-facade.js';
 import { parkingLevels } from './parking.js';
 import { T, clamp, put, surface, box, group, bake } from './kit.js';
 import { forecourt } from './civic.js';
@@ -5,7 +7,7 @@ import { fields } from './athletics.js';
 import { courtPads } from './courts.js';
 // WGS84 registration from OSM way 953701612. 25 scene units, decimetres.
 import { marketLayout } from './market.js';
-import { taixue } from './crossings.js';
+import { taixue,qinTailLevel } from './crossings.js';
 
 export function terrain(w, raw) {
   const grid = new Float32Array(raw.length);
@@ -46,6 +48,7 @@ export function terrain(w, raw) {
       apron.b += 3.5;
     }
   }
+  add(jingNewSuit.x-1,jingNewSuit.z,40.5,30.7); // continuous courtyard and approach grade
   const hall = w.buildings.find(b => b.name === '会议中心');
   w.conference = forecourt(hall, w.tilt);
   add(w.conference.px, w.conference.pz, 23, 23, hall.level);
@@ -121,16 +124,20 @@ export function terrain(w, raw) {
   mask.height = 2100;
   const ctx = mask.getContext('2d');
   ctx.translate(1152, 320);
-  for (let { pts } of w.waters) {
+  for (const {pts,holes} of w.waters) {
     ctx.beginPath();
-    for (let [x, z] of pts) ctx.lineTo(x, z);
-    ctx.fill();
+    for(const [[a,b],...ring] of [pts,...(holes??[])]) {
+      ctx.moveTo(a,b);
+      for(const [x,z] of ring)ctx.lineTo(x,z);
+      ctx.closePath();
+    }
+    ctx.fill('evenodd');
   }
   let pixels = ctx.getImageData(0, 0, 2304, 2100).data;
   const wet = (x, z) => pixels[(Math.floor(x + 1152) + Math.floor(z + 320) * 2304) * 4 + 3] > 127;
   // Schematic pockets do not share the southwest canal's elevation.
   // Keep their waterline below local approach grades, including the south bank.
-  const waterLevel = (x, z) => z > 840 && x < -465 ? 1.6 : -1.65;
+  const waterLevel = (x, z) => z>840&&x<-465 ? x<-466&&z>924&&z<941?qinTailLevel(x):x>=-466&&z>924&&z<941?-1.65:1.6 : -1.65;
   w.lake = (x, z) => (wet(x, z) ? waterLevel(x, z) : null);
   const smooth = (t) => t * t * (3 - 2 * t);
   w.land = (x, z) => {
@@ -211,7 +218,8 @@ export function terrain(w, raw) {
         w.garages.some(([u, v]) => Math.abs(x + 64 - u) < 90 && Math.abs(z + 64 - v - 16) < 90);
       const plaza = Math.abs(x + 64 - w.conference.px) <= 91 && Math.abs(z + 64 - w.conference.pz) <= 91
       || taixue.area(x+64,z+64,65);
-      let n = garage || plaza ? 128 : fine ? 64 : 32,
+      const libraryCut = x<-132 && x+128>-152 && z<204 && z+128>173;
+      let n = garage || plaza || libraryCut ? 128 : fine ? 64 : 32,
         geo = new T.PlaneGeometry(128, 128, n, n);
       geo.rotateX(-Math.PI / 2);
       let a = geo.attributes.position,
@@ -222,13 +230,13 @@ export function terrain(w, raw) {
         a.setY(i, w.land(u, v) - 0.09);
         uv.setXY(i, u / 6, v / 6);
       }
-      if (garage) {
+      if (garage || libraryCut) {
         const indices = [],
           src = geo.index.array;
         for (let j = 0; j < src.length; j += 3) {
           const u = x + 64 + (a.getX(src[j]) + a.getX(src[j + 1]) + a.getX(src[j + 2])) / 3;
           const v = z + 64 + (a.getZ(src[j]) + a.getZ(src[j + 1]) + a.getZ(src[j + 2])) / 3;
-          if (!w.entry(u, v) && !w.ramp(u, v))
+          if (!librarySouthCut(u,v) && (!garage || (!w.entry(u, v) && !w.ramp(u, v))))
             indices.push(src[j], src[j + 1], src[j + 2]);
         }
         geo.setIndex(indices);

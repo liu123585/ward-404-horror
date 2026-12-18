@@ -1,4 +1,4 @@
-import { T, box, cyl, sign, bake, group, clamp, glaze } from './kit.js';
+import { T, box, cyl, sign, bake, group, clamp, glaze, canvas, put } from './kit.js';
 
 // The source is an almost circular ring (B43). Positions use the guide's
 // compass, not unrotated world -Z. Forecourt dimensions are scene estimates.
@@ -84,6 +84,33 @@ function court(w, g, site) {
   w.routes.push({ x, z, yaw, name: '会议中心 · 下沉广场' });
 }
 
+// 2017 campus-media exterior: continuous blue curtain wall, light metal
+// mullions and one projecting circular canopy, not three opaque stone belts.
+// This generated reflection contains no photographic pixels.
+let forumGlass;
+function forumSkin() {
+  if (forumGlass) return forumGlass;
+  const map = canvas(256, 256, (c, W, H) => {
+    const sky = c.createLinearGradient(0, 0, 0, H);
+    for (const [k, v] of [[0, '#142937'], [.27, '#294c66'], [.61, '#49738a'], [.85, '#315a72'], [1, '#193b50']])
+      sky.addColorStop(k, v);
+    c.fillStyle = sky;
+    c.fillRect(0, 0, W, H);
+    c.fillStyle = '#bcd7dc22'; c.fillRect(W*.1, 0, W*.045, H);
+    c.fillStyle = '#0a18283c'; c.fillRect(W*.92, 0, W*.08, H);
+    c.fillStyle = '#18344944'; c.fillRect(0, H*.42, W, H*.14);
+  });
+  return forumGlass = [0xc0d2da,0xa8c0cd,0xd0dfdf,0x9ab3c0,0xbad4da].map(color =>
+    new T.MeshPhongMaterial({map,color,emissive:0x10232d,emissiveIntensity:.24,shininess:76,specular:0x47677e,side:T.DoubleSide}));
+}
+function upperCurtain(bay, w, b, i) {
+  const Y = b.h - .23, start = 8.13, h = Y - start, glass = forumSkin();
+  const pane = put(bay, new T.PlaneGeometry(w + .016, h), glass[(i*3+Math.floor(i/4))%5], 0, start + h/2, -.025);
+  pane.rotation.y = Math.PI; pane.castShadow = false;
+  for (const v of [start + h*.43, start + h*.46]) box(bay,0xa9aaa2,0,v,-.075,w,.072,.16);
+  box(bay,0xbdbbb0,-w/2,start+h/2,-.145,.12,h+.18,.32);
+  box(bay,0x8e999a,0,start+h*.70,-.055,w,.068,.12);
+}
 export function conference(w, b, entrance, detail) {
   const site = w.conference;
   const { x, z, yaw, door, radius, cut, at, outside, local } = site;
@@ -91,24 +118,34 @@ export function conference(w, b, entrance, detail) {
   const g = group(w.scene, x, y, z, yaw);
 
   const stone = 0xe2d5be, iron = 0x293d4e, brass = 0xbd9053;
-  const angle = (Math.PI * 2 - cut * 2) / 36;
+  const bays = 60, angle = (Math.PI * 2 - cut * 2) / bays;
   // One chord of the ring is the door. Never leave an old north-facing wall or collider behind it.
-  for (let i = 0; i < 36; i++) {
+  for (let i = 0; i < bays; i++) {
     const a = cut + (i + 0.5) * angle, width = 2 * radius * Math.sin(angle / 2);
     const d = radius * Math.cos(angle / 2), u = d * Math.sin(a), v = -d * Math.cos(a);
     const bay = group(g, u, 0, v, -a);
-    glaze(bay,0,3.95,0,width,7.9,.16,{frame:0x536273,divisions:width/4});
-    box(bay, brass, width / 2, 4, 0, 0.24, 8, 0.48);
-    box(bay, iron, 0, 3.8, 0, width, 0.2, 0.24);
-    w.oriented(...at(u, v), yaw - a, width + 0.09, 0.32);
+    glaze(bay,0,3.95,0,width,7.9,.16,{frame:0x354c59,divisions:1});
+    box(bay, 0xbdbbb0, -width/2, 4, -.14, .15, 8, .32);
+    box(bay, 0x8f9893, 0, 3.9, -.06, width, .085, .16);
+    upperCurtain(bay,width,b,i);
+    // Reuse the original 36 collider chords below, independent of the visual glazing bays.
   }
-  cyl(g, stone, 0, -0.27, 0, radius, 0.58, 72);
-  cyl(g, 0xd3bf9f, 0, (b.h + 8) / 2, 0, radius, b.h - 8, 72);
-  for (const h of [8, 11.8, 15.6, b.h]) {
-    cyl(g, stone, 0, h, 0, radius + 0.62, 0.4, 72);
-    if (h < b.h) cyl(g, 0x3c5562, 0, h + 1.95, 0, radius + 0.07, 1.6, 72);
+  const chordStep=(Math.PI*2-2*cut)/36;
+  for(let i=0;i<36;i++){
+    const a=cut+(i+.5)*chordStep, d=radius*Math.cos(chordStep/2);
+    w.oriented(...at(d*Math.sin(a),-d*Math.cos(a)),yaw-a,2*radius*Math.sin(chordStep/2)+.09,.32);
   }
-  cyl(g, 0x5b6b75, 0, b.h + 0.55, 0, radius * 0.68, 0.76, 48);
+  cyl(g, stone, 0, -.27, 0, radius, .58, 96);
+  cyl(g, 0x1d3039, 0, (b.h+8)/2, 0, radius-Math.max(.46,radius-door+.28), b.h-8, 96);
+  cyl(g, 0xb8b8ad, 0, 8.11, 0, radius+1.11, .24, 96);
+  cyl(g, 0x62696b, 0, 7.955, 0, radius+1.055, .09, 96);
+  cyl(g, 0xbabbb3, 0, b.h-.12, 0, radius+.02, .27, 96);
+  cyl(g, 0x717875, 0, b.h-.055, 0, radius-.18, .12, 96);
+  const upperFront = group(g,0,0,-door);
+  for(let i=0;i<4;i++){
+    const bay=group(upperFront,-7+3.5*(i+.5),0,0);
+    upperCurtain(bay,3.5,b,i);
+  }
   const doors=[{at:-5.18,half:1.14,name:'侧门（游戏示意）'},{at:0,half:3.6,name:'主门'},{at:5.18,half:1.14,name:'侧门（游戏示意）'}];
   let u0=-7;
   const panelTo=(end)=>{
@@ -131,7 +168,7 @@ export function conference(w, b, entrance, detail) {
     box(g, brass, 8 * s, 0.042, -20, 0.13, 0.024, 19);
     w.oriented(...at(10.73 * s, -2.8), yaw, 0.26, 24);
   }
-  box(g, iron, 0, 7.36, -door - 1.34, 17, 0.54, 5.6);
+  box(g, 0x929994, 0, 7.36, -door - 1.34, 17, 0.23, 5.6);
   box(g, iron, 0, 8.56, -door - 1, 14, 2.2, 0.35);
   sign(g, '会 议 中 心', 0, 8.56, -door - 1.2, 12, 2.04, '#ffe1a3', '#293d4e');
   box(g, 0x8a2731, 0, 0.05, -(door + 11) / 2, 5, 0.035, door - 11);

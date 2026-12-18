@@ -13,7 +13,7 @@ import { markets } from './market.js';
 const laneName = { walk:'步行通道', cycle:'非机动车道', car:'机动车道' };
 const northZ = -3.6;
 // A drawn avatar icon, not a camera feed. Only the simulated lane state drives it.
-function avatarPanel(arm, side) {
+function avatarPanel(arm, side, offset=1.06) {
   const map=canvas(128,152,(ctx,W,H)=>{
     ctx.fillStyle='#112137'; ctx.fillRect(0,0,W,H);
     ctx.strokeStyle=ctx.fillStyle='#ffffff'; ctx.lineWidth=6;
@@ -27,17 +27,132 @@ function avatarPanel(arm, side) {
   const panel=new T.MeshBasicMaterial({map,color:0x8ddbff});
   for(const face of [-1,1]) {
     const screen=new T.Mesh(new T.PlaneGeometry(.20,.24),panel);
-    screen.position.set(side*1.06,1.54,face*.612);
+    screen.position.set(side*offset,1.54,face*.612);
     screen.rotation.y=face<0 ? Math.PI:0;
     arm.add(screen);
   }
   return panel;
 }
+// Geometry is game scale and based on the supplied reference views. Negative
+// X is west; positive Z is into the campus. Only the four west walk/cycle lanes are at the outer row.
+const northFastZ=-13.4, northInnerZ=-1.05, northFoldZ=-2.5, northSplit=8.44;
+const northBooth=7.66, outside=20.2;
+export const northLanes=Object.freeze([
+  [-18.56,1.45,'walk',1,northFastZ],[-16.25,1.45,'walk',1,northFastZ],
+  [-13.52,2.06,'cycle',1,northFastZ],[-10.78,2.06,'cycle',1,northFastZ],
+  [-4.63,4.52,'car',1,northInnerZ],[4.63,4.52,'car',-1,northInnerZ],
+  [10.78,2.06,'cycle',-1,northInnerZ],[13.52,2.06,'cycle',-1,northInnerZ],
+].map(Object.freeze));
+
+function northLaneFurniture(g,block) {
+  const nickel=0xc3c8ca, steel=0x7e8889, dark=0x303b3e, green=0x47976b;
+  const x0=-2.36,x1=2.36,n=8;
+  box(g,0xaead9f,0,.041,northFoldZ,x1-x0+.12,.078,.91);
+  for(let j=0;j<n;j++){
+    const a=x0+j*(x1-x0)/n,b=x0+(j+1)*(x1-x0)/n;
+    box(g,nickel,a,.85,northFoldZ,.070,1.25,.14);
+    for(const z of [-.11,.11]) for(const s of [-1,1]){
+      const q=box(g,steel,(a+b)/2,.86,northFoldZ+z,Math.hypot(b-a,.96),.048,.054);
+      q.rotation.z=s*Math.atan2(.96,b-a);
+    }
+    cyl(g,dark,a,.14,northFoldZ,.082,.12).rotation.x=Math.PI/2;
+  }
+  for(const e of [x0,x1])box(g,dark,e,.77,northFoldZ,.14,1.53,.28);
+  box(g,nickel,0,1.458,northFoldZ,x1-x0,.078,.17);
+  block(0,northFoldZ,x1-x0+.10,.51);
+
+  function rail(a,b,z,along=false) {
+    const L=b-a;
+    if(L<.035)return;
+    const at=(u)=>along?[z,u]:[u,z];
+    const M=(a+b)/2,[X,Z]=at(M);
+    const dim=h=>along?[h,L]:[L,h];
+    for(const y of [.24,.81,1.06]){
+      const [w,d]=dim(.084);box(g,nickel,X,y,Z,w,.056,d);
+    }
+    for(let k=.11;k<L;k+=.42){
+      const [x,z1]=at(a+k);
+      box(g,steel,x,.62,z1,.055,1.02,.072);
+    }
+    const [w,d]=dim(.14);block(X,Z,w,d);
+  }
+  let prev=-outside;
+  for(const [x,w,kind,dir,z] of northLanes){
+    if(dir!==1 || kind==='car')continue;
+    rail(prev,x-w/2,z);prev=x+w/2;
+  }
+  rail(prev,-northSplit,northFastZ);
+  rail(northFastZ,northInnerZ,-northSplit,true);
+  rail(northFastZ,.3,-outside,true);
+  const [inX,inW]=northLanes[4], [outX,outW]=northLanes[5];
+  rail(-northSplit,inX-inW/2,northInnerZ);
+  prev=outX+outW/2;
+  for(const [x,w,kind,dir,z] of northLanes){
+    if(dir!==-1 || kind==='car')continue;
+    rail(prev,x-w/2,z);prev=x+w/2;
+  }
+  rail(prev,outside,northInnerZ);
+  rail(northInnerZ,.3,outside,true);
+  const caseList=[];
+  function machine(x,z,width,kind) {
+    const h=kind==='walk'?1.025:1.11,L=kind==='walk'?1.68:1.35;
+    const near=caseList.find(q=>Math.abs(q.x-x)<.16 && Math.abs(q.z-z)<.03);
+    if(near)return;
+    caseList.push({x,z});
+    box(g,0x899497,x,.065,z,width+.03,.099,L+.027);
+    box(g,nickel,x,h*.49,z,width,h-.077,L);
+    box(g,steel,x,h*.49,z-L/2,width*.89,h-.104,.035);
+    box(g,dark,x,h-.054,z,width+.019,.073,L+.018);
+    box(g,green,x,h-.04,z-L/2-.014,width*.86,.021,.027);
+    box(g,green,x,h-.04,z+L/2+.014,width*.86,.021,.027);
+    for(const f of [-1,1]){
+      box(g,dark,x,h*.45,z+f*(L*.5+.021),width*.36,.20,.026);
+      box(g,green,x,h*.43,z+f*(L*.5+.035),width*.21,.032,.025);
+    }
+  }
+  for(const [x,w,k,,z] of northLanes) {
+    if(k==='car')continue;
+    const a=k==='walk'?.77:.36;
+    for(const side of [-1,1])machine(x+side*(w/2+a/2),z,a,k);
+  }
+}
+
+const wingMaterial=new T.MeshPhongMaterial({color:0xa8cad0,transparent:true,opacity:.63,
+  side:T.DoubleSide,shininess:56,depthWrite:false});
+function slidingWing(arm,side,width) {
+  // Curved tapered wing, with both pivots outside the passage. Slide the
+  // whole leaf horizontally during opening, rather than rotating/scaling it.
+  const leaf=group(arm,side*width/2,.715,0), reach=width/2-.022;
+  const q=new T.Shape();
+  q.moveTo(0,-.30);
+  q.lineTo(0,.305);
+  q.bezierCurveTo(reach*.46,.26,reach*.75,.15,reach,.044);
+  q.quadraticCurveTo(reach+.008,-.023,reach-.042,-.067);
+  q.bezierCurveTo(reach*.65,-.15,reach*.31,-.236,0,-.30);
+  const m=new T.Mesh(new T.ShapeGeometry(q,24),wingMaterial);
+  m.scale.x=-side;
+  m.castShadow=false;
+  leaf.add(m);
+  return leaf;
+}
+function swingPanel(arm,side,width) {
+  // Wide horizontal rectangular sheet, raised above the pavement. The leaf
+  // remains rigid when it pivots about the inside edge of its cabinet.
+  const leaf=group(arm,side*width/2,.733,0), reach=width/2-.027;
+  const nickel=0xb8c2c1;
+  const board=box(leaf,0x939c9d,-side*reach*.5,0,0,reach-.05,.456,.036);
+  board.castShadow=false;
+  for(const y of [-.255,.255])box(leaf,nickel,-side*reach*.5,y,0,reach,.042,.058);
+  box(leaf,nickel,-side*(reach-.025),0,0,.041,.47,.058);
+  box(leaf,0x69787c,-side*.027,0,0,.065,.59,.084);
+  box(leaf,0xadbbba,-side*reach*.48,.18,-.023,reach*.85,.021,.019);
+  return leaf;
+}
 function lanes(w, g, y, side, block, loc, gate) {
   const [gx,gz,a] = gate, co=Math.cos(a), si=Math.sin(a);
   const silver = 0xacb9c3, blue = 0x195aa2, green = 0x047864;
   // Existing booth footprint: low panels, glazing, window rails and a projecting fascia.
-  const u = side * 11.8;
+  const u = side * (gx===0?northBooth:11.8);
   box(g, silver, u, .56, -1.05, 3.3, .9, .09);
   box(g, metal, u, 1.03, -1.11, 3.42, .06, .19);
   box(g, silver, u, 3.21, 1, 4.14, .08, 4.96);
@@ -46,35 +161,39 @@ function lanes(w, g, y, side, block, loc, gate) {
     box(g, metal, u+sign*.57,1.94,-1.06,.05,1.86,.07);
     box(g, metal, u+sign*1.65,1.94,1,.06,1.86,.07);
   }
-  const end = gx===0 ? 20.2 : 14, start = 10.21, mid=(start+end)/2;
-  for(let i=start;i<end;i+=.52) box(g,silver,side*i,.59,northZ,.055,1.13,.07);
-  for(const h of [.16,.91,1.14]) {
-    box(g,metal,side*mid,h,northZ,end-start,.065,.08);
-    box(g,metal,side*end,h,northZ/2,.08,.065,-northZ);
-  }
-  block(side*mid,northZ,end-start,.14);
-  block(side*end,northZ/2,.14,-northZ);
-  for (const [offset, width] of [[0,.4],[2.06,.52],[5.23,.54],[10.05,.42]]) {
-    if (offset === 0 && side < 0) continue;
-    const x = side*offset;
-    box(g, silver, x,.58,northZ,width,1.12,1.52);
-    box(g, metal, x,1.17,northZ,width+.018,.08,1.54);
-    block(x, northZ, width, 1.52);
-    for (const face of [-1,1]) {
-      box(g, green, x,1.08,northZ+face*.77,width*.8,.065,.022);
-      if (offset >= 5) continue;
-      box(g, metal, x,1.36,northZ+face*.51,.072,.42,.08);
-      box(g, 0x112137, x,1.56,northZ+face*.55,.24,.34,.09);
-      if (gx!==0 || offset!==2.06) box(g, 0x83e6fd, x,1.53,northZ+face*.60,.19,.22,.025);
+  if(gx===0 && side<0)northLaneFurniture(g,block);
+  if(gx!==0) {
+    const end = 14, start = 10.21, mid=(start+end)/2;
+    for(let i=start;i<end;i+=.52) box(g,silver,side*i,.59,northZ,.055,1.13,.07);
+    for(const h of [.16,.91,1.14]) {
+      box(g,metal,side*mid,h,northZ,end-start,.065,.08);
+      box(g,metal,side*end,h,northZ/2,.08,.065,-northZ);
+    }
+    block(side*mid,northZ,end-start,.14);
+    block(side*end,northZ/2,.14,-northZ);
+    for (const [offset, width] of [[0,.4],[2.06,.52],[5.23,.54],[10.05,.42]]) {
+      if (offset === 0 && side < 0) continue;
+      const x = side*offset;
+      box(g, silver, x,.58,northZ,width,1.12,1.52);
+      box(g, metal, x,1.17,northZ,width+.018,.08,1.54);
+      block(x, northZ, width, 1.52);
+      for (const face of [-1,1]) {
+        box(g, green, x,1.08,northZ+face*.77,width*.8,.065,.022);
+        if (offset >= 5) continue;
+        box(g, metal, x,1.36,northZ+face*.51,.072,.42,.08);
+        box(g, 0x112137, x,1.56,northZ+face*.55,.24,.34,.09);
+        if (gx!==0 || offset!==2.06) box(g, 0x83e6fd, x,1.53,northZ+face*.60,.19,.22,.025);
+      }
     }
   }
-  for (const [kind,center,width] of [['walk',1,1.6],['cycle',3.64,2.64],['car',7.67,4.34]]) {
-    const cx = side*center, car = kind==='car';
-    const [X,Z]=loc(cx,northZ);
+  const plan=gx===0 ? northLanes.filter(d=>d[0]*side>0) : [[side*1,1.6,'walk',0,northZ],[side*3.64,2.64,'cycle',0,northZ],[side*7.67,4.34,'car',0,northZ]];
+  for (const [cx,width,kind,dir,depth] of plan) {
+    const car = kind==='car';
+    const [X,Z]=loc(cx,depth);
     const arm = group(w.scene,X,y,Z,a), leaves=[];
-    const avatar=gx===0 && kind==='walk' ? avatarPanel(arm,side) : null;
+    const avatar=gx===0 && kind==='walk' ? avatarPanel(arm,side,width/2+.09) : null;
     for(const face of [-1,1]) {
-      const label=sign(g,avatar ? '模拟刷脸' : laneName[kind],cx,.074,northZ+face*2.3,width*.95,car ? .73 : .53,
+      const label=sign(g,dir ? ((dir===1?'入校':'出校')+' · '+({walk:'步行',cycle:'骑车',car:'汽车'})[kind]) : laneName[kind],cx,.074,depth+face*2.3,width*.95,car ? .73 : .53,
         'white',car ? '#195aa2' : '#047864',face>0 ? 0 : Math.PI);
       label.rotation.x=face>0 ? -Math.PI/2 : Math.PI/2;
     }
@@ -83,6 +202,8 @@ function lanes(w, g, y, side, block, loc, gate) {
       box(pivot,pale,side*width/2,0,0,width,.13,.095);
       for(let n=.25;n<width;n+=.56) box(pivot,0xc63630,side*n,0,0,.24,.14,.105);
       leaves.push(bake(pivot));
+    } else if(dir) {
+      for (const t of [-1,1]) leaves.push(kind==='walk'?slidingWing(arm,t,width):swingPanel(arm,t,width));
     } else {
       const half=width/2-.025;
       for (let s of [-1,1]) {
@@ -94,7 +215,7 @@ function lanes(w, g, y, side, block, loc, gate) {
         leaves.push(bake(leaf));
       }
     }
-    w.doors.push({cx:X,cz:Z,kind,width,arm,leaves,s:side,car,si,co,gate,avatar,open:0});
+    w.doors.push({cx:X,cz:Z,kind,width,arm,leaves,s:side,car,si,co,gate,avatar,dir,open:0});
   }
 }
 function requiredLane(p, vehicle) {
@@ -106,7 +227,9 @@ export function gatePassage(w,p,x,z,vehicle) {
     const [u,v,angle]=gate;
     if(Math.abs(x-u)>21 || Math.abs(z-v)>21) continue;
     const co=Math.cos(angle),si=Math.sin(angle);
-    const dx=(x-u)*co-(z-v)*si, dz=(x-u)*si+(z-v)*co-northZ;
+    const dx=(x-u)*co-(z-v)*si;
+    const plane=u===0&&v===0?(dx<=-northSplit?northFastZ:northInnerZ):northZ;
+    const dz=(x-u)*si+(z-v)*co-plane;
     if(Math.abs(dx)>(u===0?20.2:14.1) || Math.abs(dz)>4.5) continue;
     const lane=requiredLane(p,vehicle);
     const [a,b]=lane==='walk' ? [.3,.3] : vehicle?.kind==='skate' ? [.3,.55] : lane==='cycle' ? [.39,1.06] :
@@ -114,22 +237,23 @@ export function gatePassage(w,p,x,z,vehicle) {
     const s=Math.abs(Math.sin(p.yaw-angle)),c=Math.abs(Math.cos(p.yaw-angle));
     const breadth=p.ride ? a*c+b*s : a, length=p.ride ? a*s+b*c : b;
     if(Math.abs(dz)>=length+.16) return true;
-    const old=(p.x-u)*si+(p.z-v)*co-northZ;
+    const old=(p.x-u)*si+(p.z-v)*co-plane;
     if(Math.abs(dz)>Math.abs(old) && dz*old>=0) return true;
-    return w.doors.some(d=>d.gate===gate && d.kind===lane && d.open>.94 &&
+    return w.doors.some(d=>d.gate===gate && Math.abs((d.cx-u)*si+(d.cz-v)*co-plane)<.04 && d.kind===lane && d.open>.94 && (!d.dir || (dz-old)*d.dir>0) &&
       Math.abs((x-d.cx)*co-(z-d.cz)*si)+breadth < d.width*.5-.045);
   }
   return true;
 }
 function updateLane(d,p,vehicle,dt,notify) {
   const dx=Math.abs((p.x-d.cx)*d.co-(p.z-d.cz)*d.si);
-  const dz=Math.abs((p.x-d.cx)*d.si+(p.z-d.cz)*d.co);
+  const along=(p.x-d.cx)*d.si+(p.z-d.cz)*d.co, dz=Math.abs(along);
   d.arm.visible=dx<155 && dz<155;
   if(!d.arm.visible && d.open===0) return;
   const aligned=dx<d.width*.5, wanted=requiredLane(p,vehicle);
-  const near=aligned && wanted===d.kind && dz<({walk:3,cycle:6,car:11})[d.kind];
-  const wrong=aligned && wanted!==d.kind && dz<(p.ride?5:2.5);
-  if (wrong && !d.warned) notify('请走'+laneName[wanted],1.6);
+  const going= !d.dir || along*d.dir<.04 || (d.open>.06 && along*d.dir<({walk:.9,cycle:2.15,car:4.05})[d.kind]);
+  const near=aligned && going && wanted===d.kind && dz<({walk:3,cycle:6,car:11})[d.kind];
+  const wrong=aligned && (!going || wanted!==d.kind) && dz<(p.ride?5:2.5);
+  if (wrong && !d.warned) notify(!going ? (along>0?'出校请走东侧':'入校请走西侧') : '请走'+laneName[wanted],1.6);
   d.warned=wrong;
   if (near && !d.open) {
     cue('card',.59,1,.19);
@@ -144,7 +268,10 @@ function updateLane(d,p,vehicle,dt,notify) {
   const u=d.open*d.open*(3-2*d.open);
   if(d.car) d.leaves[0].rotation.z=d.s*u*1.55;
   else d.leaves.forEach((leaf,i)=>{
-    if (d.kind==='cycle') leaf.scale.x=1-.98*u;
+    const side=i?1:-1;
+    if(d.dir && d.kind==='walk') leaf.position.x=side*(d.width*.5+(d.width*.5-.022)*u);
+    else if(d.dir && d.kind==='cycle') leaf.rotation.y=side*d.dir*Math.PI*.5*u;
+    else if(d.kind==='cycle') leaf.scale.x=1-.98*u;
     else leaf.rotation.y=(i?1:-1)*1.55*u;
   });
 }
@@ -242,7 +369,7 @@ export function district(w) {
       }
     }
     for (let s of [-1, 1]) {
-      const u = s * 11.8;
+      const u = s * (x===0&&z===0?northBooth:11.8);
       box(g, metal, u, 3, 1, 4, 0.34, 4.8);
       box(g, pale, u, 0.08, 1, 3.3, 0.16, 4);
       sign(g, '校园安保', u, 3, -1.41, 2.4, 0.33);

@@ -16,6 +16,33 @@ const tenants={
   菁园12号楼:['蜜雪冰城(科大菁园店)'],
   菁园13号楼:['科大菁园超市'],
 };
+// Player photos show the building numbers and storefront grouping, not
+// the surveyed compass side or door coordinates. This data belongs to the
+// existing building directory, not the retail doorway or map-pin tables.
+const streetPhotos={
+  菁园9号楼:[
+    {title:'剪吧造型',main:'剪 吧 造 型',ink:'#f1f6ff',card:'#315c9f',width:1.54},
+    {title:'中国联通 · 菁园联通金沃克厅',main:'中国联通',sub:'菁园联通金沃克厅',ink:'#bc302e',card:'#fff4e9',width:2.43},
+  ],
+  菁园13号楼:[
+    {title:'鼎宝贝铺子',main:'鼎 宝 贝 铺 子',ink:'#f5f7fb',card:'#223954',width:3.55,strip:'#328055'},
+  ],
+};
+function dormShopPhotoBoard(g, n, front, photos) {
+  const u=5.25, z=front+1.85, width=4.7;
+  // Seen from the guide, group panels in the same left-to-right order as
+  // the photo (local +X is visual left). Not an interactable storefront.
+  sign(g,n+' · 实拍店招',u,3.03,z-.016,width,.35,'#eafbfb','#244346');
+  let edge=u+(photos.reduce((sum,p)=>sum+p.width+.12,0)-.12)*.5;
+  for(const p of photos) {
+    const x=edge-p.width/2;
+    sign(g,p.main,x,p.sub?2.69:2.62,z-.016,p.width,p.sub?.33:.48,p.ink,p.card);
+    if(p.sub) sign(g,p.sub,x,2.432,z-.016,p.width,.18,'#a4312a',p.card);
+    if(p.strip) sign(g,' ',x,2.351,z-.016,p.width,.063,'#ffffff',p.strip);
+    edge-=p.width+.12;
+  }
+  sign(g,'店招与楼号据实拍 · 实际门面朝向、门位待核',u,2.17,z-.016,width,.32,'#e7f5ed','#244346');
+}
 function retailType(name) {
   return /快递|驿站/.test(name)?'parcel':/超市/.test(name)?'market':/造型|沙龙/.test(name)?'hair':
     /蜜雪/.test(name)?'tea':/联通/.test(name)?'phone':'retail';
@@ -84,9 +111,11 @@ export function dormFront(w,q,g) {
     w.routes.push({name:n+' · '+label,x:cx,y,z:cz-2.12,yaw:0});
   }
   const note=list.length?'店名据地址；门面与营业待核':'暂无可核实商户';
-  sign(g,'底商导览 · '+note,5.25,2.43,front+1.85,3.1,.55);
+  const observed=streetPhotos[n];
+  if(observed) dormShopPhotoBoard(g,n,front,observed);
+  else sign(g,'底商导览 · '+note,5.25,2.43,front+1.85,3.1,.55);
   station(w,x+5.2,y,z+front+3.64,n+' · 底商导览','dormguide',
-    {site:n,entries:entries.filter(a=>a.q===q),radius:1.5});
+    {site:n,entries:entries.filter(a=>a.q===q),observed:observed?.map(p=>p.title),radius:1.5});
 }
 
 export const libraryFloors=[
@@ -213,8 +242,22 @@ export function clinicWing(w) {
   wall(0,b,a*2,.21);
   box(g,0xdad9cd,0,-.14,0,a*2,.32,b*2);
   box(g,cream,0,3.78,0,a*2+.46,.33,b*2+.46);
-  box(g,color,0,3.32,-b-.3,10.2,.62,.38);
-  sign(g,'校医院 · 开元门诊',0,3.32,-b-.51,9.9,.58,'#fff7d5','#235d5e');
+  // 2017 campus-media clinic photo: pale ribs, dark panes, reddish spandrels,
+  // projecting entry hood. Retain the one-floor gameplay/interior mock-up.
+  const limestone=0xdfdacc, charcoal=0x384c50, spandrel=0x87584e;
+  for(const s of [-1,1]) for(let j=0;j<5;j++){
+    const u=s*(2.82+j*2.02);
+    box(g,charcoal,u,2.30,-b-.157,1.35,1.58,.12);
+    glaze(g,u,2.31,-b-.231,1.19,1.43,.055,{frame:charcoal,bar:.055,divisions:2});
+    box(g,spandrel,u,1.38,-b-.189,1.31,.49,.14);
+    box(g,limestone,u+s*.87,1.92,-b-.185,.33,3.61,.28);
+  }
+  box(g,limestone,0,3.37,-b-.82,4.6,.28,1.55);
+  box(g,0x85877c,0,3.215,-b-.82,4.45,.075,1.42);
+  box(g,limestone,13.5,2.075,-b-.32,2.14,4.15,.38);
+  for(const [i,c] of [...'校医院'].entries())
+    sign(g,c,13.5,3.38-i*.65,-b-.52,.63,.6,'#6b5339','#ddd6c7');
+  for(const s of [-1,1]) box(g,0xa3a39b,s*(a+1.43)/2,.13,-b-.169,a-1.43,.22,.08);
   sign(g,'24 小时值班  /  楼内布局示意',0,2.62,-b-.13,7.6,.56,'#fdedb9','#36565a');
   sign(g,'值班 ≠ 每个专科 24 小时',0,2.02,-3.3,5.6,.39,'#ffedba','#39595a');
   box(g,color,0,.59,6.5,6.4,1.18,1.1);

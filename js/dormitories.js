@@ -11,12 +11,33 @@ const cream=0xece4d4, pillow=0xf2efdf, dark=0x394c53, warm=0x9b7759;
 const sheets=[0x7095a3,0xb1ad79,0x9d8392,0x7d9988,0xbda294,0x719492,0x7b86a8,0xb09971];
 const lamp=0xfbf1cb;
 
+// Three named 2017 group aerials in the student-media feature below.
+// The photos support the palette, recess and structural rhythm of each group;
+// they do not resolve individual dorm numbers, elevations, or window counts.
+// https://www.sohu.com/a/167293038_706019 (photos in sections 9, 10, 11)
+const observedDormFacade={
+  嘉园:{wall:0xd0cbbd,trim:0xe2dfd3,shade:0x948b7c,rail:0x726e64,
+    spacing:5.6,width:.66,pier:.31,recess:.16,groupby:1,division:2},
+  菁园:{wall:0xc7bca5,trim:0xd9cdb7,shade:0xa59985,rail:0x716f65,
+    spacing:4.8,width:.66,pier:.36,recess:.19,groupby:2,division:2},
+  乾园:{wall:0xd0c9bc,trim:0xe0dbcc,shade:0x987c6b,rail:0x514f4d,
+    spacing:5.35,width:.71,pier:.23,recess:.14,groupby:2,division:3},
+};
+
+// The labelled 2025 student photo distinguishes block 12 from its neighbours.
+// Only copy visible exterior cues; exact floor/side alignment stays an estimate.
+const jing12Facade={wall:0xbcb9ac,trim:0xc9c5b7,shade:0x737978,rail:0x475b57,
+  spacing:5.4,width:.73,pier:.36,recess:.34,groupby:2,division:2,balcony:true};
+
 export function dormProfile(n) {
   const area=n.slice(0,2),i=Number(n.match(/\d+/)?.[0]||1),p=palettes[area]||palettes.嘉园;
   const verified=area==='嘉园'&&i>=17&&i<=19;
   const layout=verified?'paired':area==='乾园'?'bunks':area==='菁园'?'lofts':i%3===1?'bunks':'lofts';
-  return {...p,area,i,layout,verified,accent:p.accent[(i-1)%3],skin:p.brick[(i+1)%3],
-    flip:i%2===0,curtain:sheets[(i+2)%sheets.length],finishes:(i*7)%11};
+  // The later 嘉园17–19 blocks are not in the 2017 air photos; keep their
+  // existing game facade pending separate as-built evidence.
+  const exterior=verified ? null : area==='菁园'&&i===12 ? jing12Facade : (observedDormFacade[area]??null);
+  return {...p,area,i,layout,verified,exterior,accent:p.accent[(i-1)%3],
+    skin:exterior?.wall??p.brick[(i+1)%3],flip:i%2===0,curtain:sheets[(i+2)%sheets.length],finishes:(i*7)%11};
 }
 
 // Open structural window slots at the actual dorm floor levels. Collisions
@@ -26,24 +47,70 @@ export function dormWindows(g,q,b) {
   if(!L)return;
   for(let i=1;i<L.levels.length;i++){
     const f=L.levels[i]-y, next=L.levels[i+1]-y || b.h;
-    const pitch=next-f,wins=Math.max(3,Math.min(19,Math.round(2*a/(o.area==='乾园'?5.35:o.area==='菁园'?5.08:5.8))));
-    const span=2*a/wins, sill=Math.min(.76,pitch*.31),head=Math.min(.5,pitch*.21);
-    const frameY=pitch-sill-head;
+    const facade=o.exterior;
+    const spacing=facade?.spacing??(o.area==='乾园'?5.35:o.area==='菁园'?5.08:5.8);
+    const pitch=next-f,wins=Math.max(3,Math.min(19,Math.round(2*a/spacing)));
+    const span=2*a/wins,sill=Math.min(.76,pitch*.31),head=Math.min(.5,pitch*.21);
+    const frameY=pitch-sill-head, winY=f+sill+frameY/2;
     for(const s of [-1,1]){
       const v=s*h,d=.154;
+      const masonry=facade?.trim??(i%2?o.accent:0xcbbba7);
       box(g,o.skin,0,f+sill*.5,v,2*a,sill,d);
       box(g,o.skin,0,next-head*.5,v,2*a,head,d);
-      box(g,i%2?o.accent:0xcbbba7,0,f+.06,v+s*.077,2*a+.21,.13,.2);
+      box(g,masonry,0,f+.06,v+s*.077,2*a+.21,.13,.2);
+      if(facade) {
+        // Keep roof, doors and collision volumes unchanged. Small outer
+        // reveals throw readable shadows from the player view.
+        box(g,facade.shade,0,next-head*.64,v+s*.079,2*a-.11,.052,.078);
+        for(const t of [-1,1])box(g,facade.trim,t*(a-.22),f+pitch*.5,v+s*.095,.42,pitch-.025,.275);
+        if(facade.balcony){
+          box(g,facade.trim,0,f-.038,v+s*.15,2*a+.30,.235,.66);
+          box(g,facade.shade,0,next-.32,v+s*.205,2*a-.05,i===L.levels.length-2?.55:.19,.30);
+          const edge=v+s*.435, guardHeight=Math.min(.84,pitch*.25);
+          for(const t of [.25,.53,.82]) box(g,facade.rail,0,f+t*guardHeight,edge,2*a-.4,.036,.044);
+        }
+      }
       for(let j=0;j<wins;j++){
         const c=-a+(j+.5)*span;
         const gap=(o.finishes%3)*.13;
-        const fit=Math.min(span*.65+gap,3.82),bar=(span-fit)/2;
-        for(const k of [-1,1])box(g,o.skin,c+k*(fit/2+bar/2),f+sill+frameY*.5,v,bar,frameY,d);
-        glaze(g,c,f+sill+frameY/2,v,fit,frameY,d,{frame:o.steel,bar:.049,divisions:o.finishes%2?2:3});
+        const fit=Math.min(span*(facade?.width??.65)+gap,3.82),bar=(span-fit)/2;
+        for(const k of [-1,1])box(g,o.skin,c+k*(fit/2+bar/2),winY,v,bar,frameY,d);
+        glaze(g,c,winY,v-s*(facade?.recess??0),fit,frameY,d,
+          {frame:facade?.rail??o.steel,bar:facade ? .065 : .049,divisions:facade?.division??(o.finishes%2?2:3)});
+        if(facade){
+          if(facade.balcony) for(const k of [-1,0,1]) {
+            const x=c+k*fit/3;
+            box(g,facade.rail,x,f+.43,v+s*.432,.043,.86,.055);
+          }
+          const pier=Math.min(facade.pier,bar*.7),depth=facade.recess+.145;
+          for(const k of [-1,1])box(g,facade.trim,c+k*(fit/2+pier*.5),winY,v-s*(facade.recess-.05)/2,pier,frameY,depth);
+          box(g,facade.trim,c,winY-frameY/2+.025,v-s*.015,fit,.072,2*facade.recess+.23);
+          if(j>0&&j%facade.groupby===0)
+            box(g,facade.trim,c-span/2,f+pitch*.5,v+s*.085,Math.min(.19,bar*.6),pitch-.026,.275);
+          if(o.area==='乾园')
+            box(g,facade.shade,c,f+sill*.49,v+s*.083,Math.min(fit*1.08,span*.86),sill*.64,.056);
+        }
         if((j+o.i)%4===0)box(g,o.curtain,c+(o.flip?-.61:.61),f+sill+frameY*.53,v-s*.225,.46,frameY*.79,.06);
       }
     }
   }
+  if(o.exterior===jing12Facade){
+    const top=b.h, c=jing12Facade;
+    for(const s of [-1,1]){
+      for(let i=1;i<L.levels.length;i++){
+        const floor=L.levels[i]-y, pitch=(L.levels[i+1]??(y+top))-L.levels[i];
+        if(pitch<=.8)continue;
+        const yy=floor+pitch*.51, w=Math.min(1.14,h*.27), hh=pitch*.56, x=s*(a+.104);
+        box(g,c.shade,x,floor+.042,0,.044,.084,2*h);
+        box(g,c.shade,x+s*.052,yy,0,.14,hh+.14,w+.14);
+        glaze(g,x+s*.14,yy,0,.06,hh,w,{frame:c.trim,bar:.065,divisions:2});
+        box(g,c.trim,x+s*.16,yy-hh*.5-.035,0,.23,.105,w+.15);
+      }
+      box(g,c.rail,0,top+.52,s*(h+.27),2*a+.27,.052,.035);
+      for(let j=-a+.16;j<a;j+=.55)box(g,c.rail,j,top+.374,s*(h+.27),.036,.31,.044);
+    }
+  }
+
 }
 
 export function furnishedDorm(w,q,g) {

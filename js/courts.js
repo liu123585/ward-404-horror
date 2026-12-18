@@ -1,5 +1,5 @@
 import { T, box, cyl, rod, sign, put, orb, group, bake, canvas, instances } from './kit.js';
-import { athletics, fieldGames } from './athletics.js';
+import { athletics, fieldGames, annexBasketPads, fencedCourt } from './athletics.js';
 import { stairs } from './venues.js';
 import { bell, tone } from './sound.js';
 
@@ -9,6 +9,7 @@ export const courtPads = [
   { x: -761, z: 713, a: 10, b: 16.5, n: '菁园附近篮球场' },
   { x: -737, z: 713, a: 10.5, b: 15, n: '风雨球场' },
   { x: -904, z: 639, a: 79.5, b: 53.9, n: '嘉园二区篮球场' },
+  ...annexBasketPads,
 ];
 const white = 0xfaf9e9, iron = 0x344957, green = 0x205561;
 const lamp = new T.MeshBasicMaterial({ color: 0xfff7ce });
@@ -16,12 +17,12 @@ const rimZ = 12.425, three = 6.75, upper = 4.6;
 const frame = (g, x, y, z, r, col, tube) =>
   put(g, new T.TorusGeometry(r, tube, 6, 32), col, x, y, z);
 
-function paint(g, y, basket, margin = 0.6) {
+function paint(g, y, basket, margin = 0.6, photo = false) {
   const a = basket ? 7.5 : 3.05, b = basket ? 14 : 6.7;
   const map = canvas(640, 1152, (c, W, H) => {
     c.scale(W / (2 * (a + margin)), H / (2 * (b + margin)));
     c.translate(a + margin, b + margin);
-    c.fillStyle = basket ? '#367677' : '#257967';
+    c.fillStyle = photo ? '#668877' : basket ? '#367677' : '#257967';
     c.fillRect(-a - 1, -b - 1, a * 2 + 2, b * 2 + 2);
     c.strokeStyle = '#fff8df'; c.lineWidth = basket ? 0.087 : 0.053;
     c.strokeRect(-a, -b, 2 * a, 2 * b);
@@ -34,7 +35,7 @@ function paint(g, y, basket, margin = 0.6) {
     for (let i = 0; i < 2; i++) {
       c.rotate(Math.PI);
       if (basket) {
-        c.fillStyle = '#bc6546';
+        c.fillStyle = photo ? '#a16960' : '#bc6546';
         c.fillRect(-2.45, 8.2, 4.9, 5.8);
         c.strokeRect(-2.45, 8.2, 4.9, 5.8);
         circle(8.2, 1.8, true);
@@ -51,13 +52,28 @@ function paint(g, y, basket, margin = 0.6) {
   mesh.rotation.x = -Math.PI / 2;
 }
 
-function basketPair(g) {
+const basketGlass=new T.MeshPhongMaterial({color:0xb3caca,transparent:true,opacity:.32,depthWrite:false,
+  shininess:95,specular:0x91a5b0});
+function basketPair(g,photo=false) {
   for (const s of [-1, 1]) {
-    box(g, green, 0, 1.77, 14.94 * s, 0.36, 3.54, 0.4);
-    box(g, iron, 0, 3.42, 13.95 * s, 0.24, 0.18, 2);
-    box(g, white, 0, 3.46, 12.95 * s, 1.82, 1.05, 0.07);
-    box(g, green, 0, 3.47, 12.89 * s, 0.66, 0.49, 0.06);
-    box(g, white, 0, 3.47, 12.84 * s, 0.57, 0.39, 0.06);
+    if(photo){
+      const greenStem=0x366554;
+      cyl(g,greenStem,0,1.77,14.94*s,.15,3.54);
+      rod(g,greenStem,[0,2.96,14.94*s],[0,3.45,12.98*s],.096);
+      box(g,basketGlass,0,3.46,12.95*s,1.82,1.05,.053);
+      for(const k of [-1,1]){
+        box(g,greenStem,0,3.46+k*.511,12.95*s,1.84,.032,.06);
+        box(g,greenStem,k*.898,3.46,12.95*s,.033,1.052,.06);
+        box(g,white,0,3.46+k*.224,12.914*s,.60,.024,.025);
+        box(g,white,k*.286,3.46,12.914*s,.024,.442,.025);
+      }
+    }else{
+      box(g, green, 0, 1.77, 14.94 * s, 0.36, 3.54, 0.4);
+      box(g, iron, 0, 3.42, 13.95 * s, 0.24, 0.18, 2);
+      box(g, white, 0, 3.46, 12.95 * s, 1.82, 1.05, 0.07);
+      box(g, green, 0, 3.47, 12.89 * s, 0.66, 0.49, 0.06);
+      box(g, white, 0, 3.47, 12.84 * s, 0.57, 0.39, 0.06);
+    }
     box(g, 0xe05224, 0, 3.05, 12.77 * s, 0.11, 0.07, 0.31);
     frame(g, 0, 3.05, rimZ * s, 0.23, 0xe05224, 0.024).rotation.x = Math.PI / 2;
     for (let j = 0; j < 12; j++) {
@@ -123,26 +139,33 @@ function jiayuan(w, pad) {
 }
 
 export function courts(w) {
-  const [court, hall, jia] = courtPads.map(p => ({ ...p, y: w.land(p.x, p.z) }));
+  const [court, hall, jia, ...annex] = courtPads.map(p => ({ ...p, y: w.land(p.x, p.z) }));
   w.courts = { court, hall };
+  w.stadiumBasketCourts=annex;
+  annex.forEach((q,i)=>{w.courts['mainBasket'+i]=q;});
   athletics(w);
   jiayuan(w,jia);
   w.zones.push(court, hall);
+  const basketballCourts=[court,...annex];
+  for(const court of basketballCourts) {
   const g = group(w.scene, court.x, court.y, court.z);
-  box(g, 0xa45e44, 0, -0.16, 0, 19.9, 0.36, 33);
-  paint(g, 0, true);
-  basketPair(g);
+  const photo=!!court.secureMesh;
+  box(g, photo?0xa06a62:0xa45e44, 0, -0.16, 0, court.a*1.99, 0.33, court.b*2);
+  paint(g, 0, true, .60, photo);
+  basketPair(g,photo);
+  if(photo)fencedCourt(w,court,g);
   for (const s of [-1, 1]) {
     w.block(court.x, court.z + s * 14.94, 0.4, 0.4);
-    for (const side of [-1, 1]) {
-      cyl(g, iron, 9 * s, 3.4, side * 10, 0.095, 6.8);
-      box(g, lamp, 9 * s, 6.76, side * 10, 1.36, 0.18, 0.82);
-      w.block(court.x + 9 * s, court.z + 10 * side, 0.24, 0.24);
+    if(!photo)for (const side of [-1, 1]) {
+      cyl(g, iron, (court.a-.66) * s, 3.4, side * 10, 0.095, 6.8);
+      box(g, lamp, (court.a-.66) * s, 6.76, side * 10, 1.36, 0.18, 0.82);
+      w.block(court.x + (court.a-.66) * s, court.z + 10 * side, 0.24, 0.24);
     }
   }
-  sign(g, '篮球  /  中圈拿球 · 对准篮筐投篮', 4.9, 1.62, -15.55, 7.1, 0.86);
+  sign(g, photo?'篮球练习场':'篮球  /  中圈拿球 · 对准篮筐投篮', photo?-5.8:4.9, photo?2.75:1.62, photo?-court.b-.07:-court.b+.95, photo?4.15:7.1, photo?.51:.86);
   bake(g); w.chunks.push([g, court.x, court.z, 190]);
   w.routes.push({ name: court.n + ' · 拿球', x: court.x, z: court.z - 0.72 });
+  }
 
   const h = group(w.scene, hall.x, hall.y, hall.z);
   const { a, b, x, z, y } = hall;
@@ -178,6 +201,7 @@ export function sports(w, P, view, notify) {
   const {court:jing, hall}=w.courts;
   let court=jing;
   const outdoor = fieldGames(w,P,view,notify);
+  const outdoorBasket=[...w.jiaCourts,...w.stadiumBasketCourts];
   const ball = group(w.scene), bird = group(w.scene), bat = group(w.scene);
   orb(ball, 0xe56626, 0, 0, 0, 0.124, 0.124, 0.124);
   for (const r of [0, 1.57]) frame(ball, 0, 0, 0, 0.123, iron, 0.006).rotation.y = r;
@@ -192,7 +216,7 @@ export function sports(w, P, view, notify) {
   const inside = (q, top = 0) => !P.ride && !P.flying && !P.swim && Math.abs(P.y - q.y - top) < 1.45 &&
     Math.abs(P.x - q.x) < q.a && Math.abs(P.z - q.z) < q.b;
   function selectCourt() {
-    const next = w.jiaCourts.find(q => Math.abs(P.x-q.x)<q.a && Math.abs(P.z-q.z)<q.b) || jing;
+    const next = outdoorBasket.find(q => Math.abs(P.x-q.x)<q.a && Math.abs(P.z-q.z)<q.b) || jing;
     if (court!==next) {
       court=next;
       dribble=false;

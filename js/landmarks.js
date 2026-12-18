@@ -1,3 +1,4 @@
+import { libraryFacade, librarySouth } from './library-facade.js';
 import { canopy } from './landscape.js';
 import {
   T,
@@ -59,7 +60,7 @@ export function gateway(w) {
       }
     }
     for (let i = 0; i < 3; i++) {
-      const x = s * (19.3 - i * 2.35),
+      const x = s * (19.74 + i * 1.25),
         h = 14.9 - i * 2.4;
       for (const z of [-1.9, 1.9]) {
         box(g, stone, x, h / 2, z, 0.76, h, 0.76);
@@ -111,83 +112,17 @@ export function gateway(w) {
 // The 23.4 m design height covers five above-ground levels; floor pitch is an estimate.
 export const librarySpec = Object.freeze({ floors: 5, height: 23.4, step: 4.6 });
 export function library(w) {
-  const { floors, height, step } = librarySpec;
-  const eaves = floors * step, roofDepth = height - eaves;
   const g = group(w.scene, -142, 0, 113);
-  tile(g, paving, 0, 0.038, 0, 196, 189, 5);
-  // recessed front, curtain wall and cylindrical corner pavilion
-  const blue = canvas(512, 512, (p) => {
-    let a = p.createLinearGradient(0, 0, 0, 512);
-    a.addColorStop(0, '#bde1f0');
-    a.addColorStop(0.62, '#80b3d0');
-    a.addColorStop(1, '#495f76');
-    p.fillStyle = a;
-    p.fillRect(0, 0, 512, 512);
-    for (let j = 0; j < 16; j++) {
-      p.fillStyle = 'rgba(255,255,255,' + rnd() * 0.19 + ')';
-      p.fillRect(j * 32, 0, 28, 512);
-      p.fillStyle = '#254454';
-      p.fillRect(j * 32, 0, 2, 512);
-    }
-  });
-  function wing(x, z, a, len) {
-    const b = group(g, x, 0, z, a);
-    box(
-      b,
-      new T.MeshLambertMaterial({ color: 0x75bad1, transparent: true, opacity: 0.28, depthWrite: false }),
-      0,
-      (eaves + step) / 2,
-      0,
-      len,
-      eaves - step,
-      0.15,
-    );
-    for (let j = 0; j < floors; j++) {
-      box(b, pale, 0, (j + 1) * step - 0.475, -2.1, len + 1, 0.95, 1.45);
-      for (let k = -len / 2; k < len / 2; k += 2) box(b, trim, k, j * step + 2, -2.11, 0.08, 4, 0.17);
-    }
-    for (let k = -len / 2; k <= len / 2; k += 4)
-      if (x !== -19 || Math.abs(k) > 4) box(b, stone, k, eaves / 2, -2.5, k % 12 === 0 ? 1.1 : 0.62, eaves, 1.4);
-    box(b, pale, 0, height - 0.6, -2.55, len + 2, 1.2, 1.75);
-  }
-  wing(-19, -60, 0, 96);
-  wing(64, 16, -Math.PI / 2, 88);
-  wing(-64, 0, Math.PI / 2, 120);
-  wing(0, 60, Math.PI, 128);
-
+  g.name = '开元图书馆 · 外观实拍参考';
+  libraryFacade(g, librarySpec);
+  librarySouth(w,g,paving);
+  // Keep the existing playable footprint and lift/door model intact.
   w.block(-78, 129, 6, 88);
   w.block(-206, 113, 6, 122);
-  w.block(-142, 173, 130, 6);
-  for (let i = 1; i <= floors; i++) {
-    const y = i * step;
-    cyl(g, blue, 52, y - step / 2, -48, 13.5, step - 0.02, 64);
-    cyl(g, metal, 52, y, -48, 13.86, 0.52, 64);
-    cyl(g, pale, 52, y + 0.3, -48, 13.92, 0.15, 64);
-  }
+  w.block(-176.7, 173, 60.6, 6);
+  w.block(-107.3, 173, 60.6, 6);
+  w.block(-142, 173, 8.8, 6, 93, 3.42);
   w.block(-90, 65, 26, 26);
-  for (let i = 0; i < 44; i++) {
-    const a = (i * TAU) / 44;
-    box(g, trim, 52 + 13.51 * Math.cos(a), eaves / 2, -48 + 13.51 * Math.sin(a), 0.15, eaves, 0.15);
-  }
-  for (let i = -60; i <= 60; i += 12)
-    for (let s of [-1, 1]) {
-      if ((i < 38 || s === 1) && i !== -24) box(g, pale, i, eaves / 2, s * 59, 1, eaves, 1);
-      if (i > -36 || s === -1) box(g, pale, s * 63, eaves / 2, i, 1, eaves, 1);
-    }
-  const layer = roofDepth / 8;
-  for (let i = 0; i < 6; i++)
-    box(g, i % 2 ? roof : 0xa1a3a0, 0, height - (5.5 - i) * layer, 0, 141 + i * 0.55, layer, 136 + i * 0.55);
-  for (let i = 1; i <= floors; i++) {
-    const y = i * step;
-    box(g, glass, 36, y - step / 2, -54, 32, step - 0.1, 0.32);
-    box(g, pale, 36, y, -54, 32, 0.36, 1.75);
-    for (let x = 22; x <= 40; x += 2) box(g, trim, x, y - step / 2, -54.3, 0.12, step - 0.1, 0.18);
-  }
-  for (let z = -28; z < 60; z += 4) box(g, trim, 63.1, eaves - 1, z, 0.36, 2, 0.34);
-  for (let x = -60; x < 63; x += 4) box(g, trim, x, eaves - 1, -59, 0.36, 2, 0.34);
-  box(g, pale, 0, eaves + layer, 0, 141, 2 * layer, 136);
-
-  sign(g, '图 书 馆', 0, 6, -63.3, 14, 3.8, '#ffeaad', '#524538', Math.PI, script);
   bake(g);
 }
 function flagSquare(w) {

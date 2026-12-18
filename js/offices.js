@@ -1,4 +1,4 @@
-import { box, cyl, group, sign, bake, rod } from './kit.js';
+import { box, cyl, group, sign, bake, rod, canvas } from './kit.js';
 import { station } from './venues.js';
 
 // Nothing here represents a real floor plan, visitor record, or identity.
@@ -25,6 +25,7 @@ export function addOffices(w,q,g) {
     sign(g,'访客请先登记',-3.9,1.49,-b-3.02,2.18,.46);
   } else {
     parking(w,q);
+    cycleCanopy(w,q);
     for(const L of q.lifts) sign(g,'新装直梯 ↑',L.x-x,3.19,L.z-z-L.depth-.18,2.7,.51);
   }
   const lobby=-b+9;
@@ -56,6 +57,152 @@ export function addOffices(w,q,g) {
   if(!admin) w.routes.push({...q.reception,name:n+' · 办公大厅'});
 }
 
+// Photo-led cladding only. The official Boyuan card shows the lake-facing
+// low courtyard complex; the 2017 student-media Zhiyuan photo is a partial
+// face. Other sides, exact proportions and every interior remain game estimates.
+let officeStone;
+function officeMasonry(){
+  return officeStone??=canvas(240,240,(c,W,H)=>{
+    c.fillStyle='#dcd8ca';c.fillRect(0,0,W,H);
+    for(let j=0;j<12;j++)for(let i=0;i<12;i++){
+      c.fillStyle=['#d7d3c7','#cec9bb','#e1ddd0','#ccc8bc','#d6d3ca'][(i*11+j*7)%5];
+      c.fillRect(i*W/12+.4,j*H/12+.4,W/12-.5,H/12-.5);
+    }
+  });
+}
+// Author photo #5-2/3: cream mosaic, almost continuous bands of dark window
+// frames, ladder-like gold grilles and a labeled end tower. This is cladding;
+// the unsurveyed elevation behind the end bays keeps its existing floor plan.
+function zhiyuanFront(g,q,b,stone){
+  const {a,b:depth}=q, height=b.h, near=-depth;
+  const ivory=0xd7d6cc, steel=0x414e4d, brass=0x9b854d, sill=0xb6b0a1;
+  const mainW=2*a-5.15, center=2.45, right=-a+1.12;
+  if(mainW<4)return;
+  const wall=group(g,0,0,near);
+  wall.name='致远楼 · 实拍立面';
+  q.zhiyuanFront=wall;
+  box(wall,stone,center,height-.54,-.17,mainW,1.4,.34);
+  box(wall,stone,a-.31,height*.5,-.19,.64,height,.4);
+  box(wall,stone,right,(height+.52)*.5,-.39,2.08,height+.52,.75);
+  const seam=right+2, gapW=1.42;
+  box(wall,0x566362,seam,height*.52,-.20,gapW,height*.90,.18);
+  box(wall,0x9caaa9,seam-.44,height*.52,-.34,.54,height*.90,.22);
+  const pitch=(height-4.17)/4;
+  const n=Math.max(3,Math.round(mainW/3.04)), span=(mainW-.58)/n;
+  for(let f=0;f<4;f++){
+    const base=4.03+f*pitch, rowH=pitch-.42;
+    box(wall,0x404b48,center,base+rowH*.5,-.096,mainW-.14,rowH,.12);
+    box(wall,ivory,center,base-.10,-.35,mainW+.04,.205,.68);
+    box(wall,stone,center,base+.026,-.65,mainW+.06,.091,.088);
+    box(wall,ivory,seam,base-.16,-.47,gapW+.24,.24,.48);
+    for(let j=0;j<3;j++)box(wall,steel,seam+.16,base+.25+j*.19,-.53,.95,.035,.045);
+    for(let i=0;i<n;i++){
+      const u=center+(i-(n-1)*.5)*span;
+      const gl=i%3===0?0x435d5c:i%3===1?0x304749:0x687675;
+      box(wall,gl,u-.06,base+rowH*.52,-.21,span-.28,rowH-.18,.10);
+      for(const t of [-.48,-.17,.22])box(wall,steel,u+span*t,base+rowH*.52,-.292,.051,rowH-.13,.07);
+      box(wall,steel,u,base+rowH*.76,-.285,span-.12,.052,.071);
+      const grille=u+span*.31;
+      for(const sc of [-1,1])box(wall,brass,grille+sc*.17,base+rowH*.53,-.46,.025,rowH-.29,.049);
+      for(let v=.16;v<rowH-.12;v+=.19)box(wall,brass,grille,base+v,-.465,.36,.022,.049);
+      const ac=u-span*.30;
+      box(wall,ivory,ac,base+.25,-.46,.46,.38,.32);
+      const vent=cyl(wall,0x4e5855,ac,base+.25,-.633,.126,.035,12);vent.rotation.x=Math.PI*.5;
+      for(const dx of [-.085,-.04,0,.04,.085])box(wall,0xa3a6a1,ac+dx,base+.25,-.654,.012,.21,.012);
+    }
+  }
+  for(const [i,c] of Array.from('致远楼').entries()){
+    const yy=height-1.68-i*1.64;
+    sign(wall,c,right+.025,yy-.037,-.774,1.32,1.45,'#6e5d38',null);
+    sign(wall,c,right,yy,-.799,1.32,1.45,'#dfb458',null);
+  }
+  // The photo shows protective grilles at the ground windows. Respect all
+  // existing north entrances: no overlay and no collision in their openings.
+  for(let u=center-mainW*.5+.26;u<center+mainW*.5-.2;u+=.22){
+    if(q.entries.some(e=>!e.side&&(e.dz??-1)<0 && Math.abs(u-e.at)<e.half+.30))continue;
+    box(wall,0x7a817d,u,1.80,-.135,.025,2.64,.038);
+  }
+}
+export function officeExterior(g,q,b){
+  const boy=q.n==='博园', {a,b:h}=q, y=b.h;
+  if(y<7||a<4||h<4)return;
+  const stone=officeMasonry(), belt=boy?0xbcb8a5:0xd4d4cc, glass=boy?0x314d4c:0x284e56, edge=boy?0x474b48:0x646b68;
+  const floors=Math.max(2,b.floors??Math.round(y/3.65));
+  const pitch=(y-3.95)/Math.max(1,floors-1);
+  if(pitch<1.3)return;
+  for(const s of (boy?[-1,1]:[1])){
+    const g2=group(g,0,0,s*h,s<0?0:Math.PI);
+    const bayN=Math.max(4,Math.round(a*2/(boy?6.3:4.3)));
+    const bayW=(a*2-.8)/bayN, mid=(bayN-1)/2;
+    for(let f=0;f<floors-1;f++){
+      const base=4.04+f*pitch, height=Math.min(pitch*0.67,y-base-.15);
+      if(height<.2)continue;
+      box(g2,stone,0,base+height*.47,-.14,2*a-.15,height+.23,.12);
+      box(g2,belt,0,base-.22,-.22,2*a+.23,boy?.17:.28,.24);
+      for(let i=0;i<bayN;i++){
+        const x=(i-mid)*bayW, span=bayW*(boy?.51:.80);
+        box(g2,edge,x,base+height*.47,-.22,span+.19,height+.16,.095);
+        box(g2,glass,x,base+height*.47,-.278,span,height,.045);
+        for(let j of [-1,1])box(g2,belt,x+j*span*.5,base+height*.47,-.31,.08,height+.15,.11);
+        for(let j of (boy?[0]:[-1/6,1/6]))box(g2,edge,x+j*span,base+height*.47,-.306,.056,height,.087);
+        if(!boy)box(g2,edge,x,base+height*.77,-.313,span,.071,.09);
+        box(g2,belt,x,base-.065,-.34,span+.11,.10,.24);
+      }
+    }
+    box(g2,belt,0,y-.34,-.28,2*a+.26,.51,.42);
+  }
+  if(boy){
+    // Keep visual roof variation shallow; game rooftop levels/guide remain unchanged.
+    const wing=Math.min(a*.275,17), run=Math.min(h*1.65,19), lift=1.21;
+    for(const i of [-1,0,1]){
+       const u=i*a*.62;
+       box(g,edge,u,y+.075,0,wing*2+.3,.21,run);
+       for(const s of [-1,1]){
+          const o=box(g,0x484d4b,u,y+.53,run*.25*s,wing*2+.22,.124,Math.hypot(run*.5,lift)+.4);
+          o.rotation.x=s*Math.atan2(lift,run*.5);
+       }
+       box(g,0xb3ab92,u,y+1.13,0,wing*2+.34,.105,.32);
+    }
+    for(const u of [-1,1].map(s=>s*Math.min(4.2,a*.22))) {
+      box(g,0xd0cbbb,u,4.45,-h-.24,.55,1.07,.32);
+    }
+  }else zhiyuanFront(g,q,b,stone);
+}
+
+// Art adaptation of the photographed bicycle canopy near Zhiyuan. Do not
+// move the four functional EV car bays or imply an exact parking survey.
+function cycleCanopy(w,q) {
+  const x=q.x-23,z=q.z-q.b-6.35,y=w.land(x,z);
+  const roofZ=.18;
+  const g=group(w.scene,x,y,z);
+  g.name='致远楼旁 · 两轮车棚';
+  const white=0xc6c8bd,beam=0x64716b;
+  box(g,0x8b8d83,0,.015,roofZ,10.8,.03,3.36);
+  for(const u of [-4.75,0,4.75]){
+    const v=1.29;
+    cyl(g,white,u,1.26,v,.097,2.52);
+    w.block(x+u,z+v,.21,.21,y+2.55,y-.16);
+    rod(g,white,[u,1.85,v],[u,2.55,-.61],.048);
+    for(const k of [-1,1])if(Math.abs(u+k*.79)<5.22)
+      rod(g,white,[u,1.94,v],[u+k*.79,2.56,v],.041);
+  }
+  for(const zz of [-1.55,-.71,.14,.98,1.86])box(g,beam,0,2.575,zz,10.85,.094,.073);
+  for(let k=-5;k<=5;k++){
+    const z2=roofZ+Math.cos(k)*.018;
+    box(g,0x627e72,k*.97,2.645,z2,.974,.065,3.57);
+    for(let j=-2;j<=2;j++)box(g,0x78958a,k*.97+j*.16,2.685,z2,.035,.022,3.57);
+  }
+  for(let i=-5;i<=5;i++){
+    box(g,0xbcbfae,i*.9,.025,.07,.036,.015,2.54);
+    box(g,0x676c63,i*.9,.085,-1.10,.51,.12,.12);
+  }
+  for(const u of [-2.55,2.55]){
+    cyl(g,0x874237,u,2.34,1.12,.14,.17);
+    cyl(g,0x727464,u,2.455,1.12,.09,.047);
+  }
+  box(g,0x426e77,.45,1.37,1.28,.56,.36,.18);
+  w.chunks.push([bake(g),x,z,128]);
+}
 function parking(w,q) {
   const x=q.x+q.a+7.92, y=q.y, z=q.z-6;
   const g=group(w.scene,x,y,z), blue=0x20535f;

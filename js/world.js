@@ -1,3 +1,5 @@
+import { jingNewFootprints, renderJingNewDorm } from './jing-dorm-new.js';
+import { campusMonuments } from './campus-monuments.js';
 import { clinicWing } from './campus-detail.js';
 import { streets, exterior, wayfinding } from './streets.js';
 import { crossings, waterEdges } from './crossings.js';
@@ -177,6 +179,7 @@ export class Campus {
         .replace(/^([菁乾]园\d+)$/, '$1号楼'),
       c: project([b.cx, b.cz]),
     }));
+    this.buildings.push(...jingNewFootprints());
     this.linkGap = linkGap;
     this.routes = [];
     this.props = [];
@@ -224,6 +227,7 @@ export class Campus {
     this.water();
     await stage(55, '正在构建校园建筑与连廊…');
     this.build();
+    this.jingNewDorm = renderJingNewDorm(this);
     gateway(this);
     library(this);
     plaza(this);
@@ -235,6 +239,7 @@ export class Campus {
     district(this);
     perimeter(this);
     vertical(this);
+    campusMonuments(this);
     prepareRoadClearance(this);
     await stage(72, '正在铺设道路与林荫绿带…');
     streets(this);
@@ -254,11 +259,11 @@ export class Campus {
   }
   // Keep thin angled rails and curved facades precise: the bounding
   // rectangle is only a spatial index, never the final collision shape.
-  oriented(x, z, angle, width, depth) {
+  oriented(x, z, angle, width, depth, top=null, bottom=null) {
     const c = Math.cos(angle), s = Math.sin(angle);
     const pts = [[-1,-1],[-1,1],[1,1],[1,-1]].map(([i,j]) =>
       [x + (c*i*width + s*j*depth)/2, z + (c*j*depth - s*i*width)/2]);
-    this.blocks.push([...bounds(pts), pts, null, null, {x,z,c,s,a:width/2,b:depth/2}]);
+    this.blocks.push([...bounds(pts), pts, top, bottom, {x,z,c,s,a:width/2,b:depth/2}]);
   }
   onRoad(x, z, r = 0) {
     if(this.roadClearanceAt?.(x,z))return false;
@@ -316,15 +321,26 @@ export class Campus {
     this.ripple = map;
     const estimate = new T.MeshLambertMaterial({map, emissive:0x274452});
     for (const w of this.waters) {
-      const geom = new T.ShapeGeometry(new T.Shape(w.pts.map(([x, z]) => new T.Vector2(x, -z))));
+      const points=pts=>pts.map(([x,z])=>new T.Vector2(x,-z));
+      const shape=new T.Shape(points(w.pts));
+      shape.holes=(w.holes??[]).map(pts=>new T.Path(points(pts)));
+      const geom=new T.ShapeGeometry(shape);
       geom.rotateX(-Math.PI / 2);
-      let lake = put(this.scene, geom, w.schematic ? estimate : map, 0, !w.schematic && w.pts[0][1] > 840 ? 1.6 : -1.65, 0);
+      const grade=typeof w.level==='function';
+      if(grade){
+        const a=geom.attributes.position;
+        for(let i=0;i<a.count;i++)a.setY(i,w.level(a.getX(i)));
+        geom.computeVertexNormals();
+      }
+      const level=grade?0:w.level??(!w.schematic&&w.pts[0][1]>840?1.6:-1.65);
+      let lake=put(this.scene,geom,w.schematic?estimate:map,0,level,0);
       lake.castShadow = false;
     }
   }
   build() {
     const groups = new Map();
     for (let b of this.buildings) {
+      if (b.photoDorm) continue; // bespoke east/west elevations; do not overlay generic walls
       const [x, z] = b.c,
         ix = Math.round(x / 190),
         iz = Math.round(z / 190),

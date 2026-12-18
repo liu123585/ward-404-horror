@@ -1,3 +1,4 @@
+import { clearJingNewPorches } from './jing-dorm-new.js';
 import { T, TAU, box, cyl, rod, tile, put, group, bake, canvas, surface, instances, rnd, asset } from './kit.js';
 const loader = new T.TextureLoader(),
   pending = [];
@@ -301,7 +302,7 @@ export function roads(w) {
   };
   const canPlant = (x, z, avenue = false) => {
     const garden=w.garden;
-    if((garden&&Math.abs(x-garden.x)<garden.a&&Math.abs(z-garden.z)<garden.b) ||
+    if(clearJingNewPorches(w,x,z) || (garden&&Math.abs(x-garden.x)<garden.a&&Math.abs(z-garden.z)<garden.b) ||
       w.chargeBays?.some(p=>Math.abs(x-p.x)<5&&Math.abs(z-p.z)<13)) return false;
     if (
       (!avenue && Math.abs(x) < 21 && z < 310) ||

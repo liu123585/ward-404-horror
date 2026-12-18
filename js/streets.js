@@ -245,6 +245,7 @@ export function wayfinding(w) {
     roof.rotation.x=-Math.PI/2;
   }
   for(const b of w.buildings) {
+    if (b.photoDorm) continue; // keep the as-photographed small gold wall numbers
     const [l,f,r,d]=b.rect;
     if(r<-1030 || l>900 || d< -303 || f>1680) continue;
     if(b.name.includes('医院')) {

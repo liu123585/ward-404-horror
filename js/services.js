@@ -254,10 +254,14 @@ export function services(w, P, staff, api) {
         return menu('模拟快递 · 不使用真实取件码', [['领取虚拟包裹',()=>{
           parcels.add(s.id??s); bell(); notify('虚拟包裹已取件');
         }]]);
-      case 'dormguide':
-        return menu(s.site+' · 底商核实与导览', s.entries.length?s.entries.map(o=>[o.label,()=>jump(o.service)]):[
+      case 'dormguide': {
+        const choices=s.entries.map(o=>[o.label,()=>jump(o.service)]);
+        for(const title of s.observed??[])
+          choices.push(['实拍店招 · '+title,()=>notify('实拍确认楼号及店招；实际门位、朝向和营业情况待核实。')]);
+        return menu(s.site+' · 底商核实与导览', choices.length ? choices : [
           ['暂无可核实商户',()=>notify('门面、品牌与营业现况待核；此处没有假商户。')],
         ]);
+      }
       case 'dormshop':
         if(s.type==='parcel') return use({...s,kind:'parcelpoint',id:s});
         if(s.type==='phone') return menu(s.label,[['游戏咨询',()=>notify('店名来自地图，未连接运营商服务')]]);

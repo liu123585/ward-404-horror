@@ -2,13 +2,14 @@ import { T, box, cyl, group, sign, bake, clamp, canvas, put, tile, surface, glaz
 import { dormProfile, dormWindows, furnishedDorm } from './dormitories.js';
 import { register, slab, upperLevels } from './lifts.js';
 import { librarySpec } from './landmarks.js';
+import { librarySouthGround } from './library-facade.js';
 import { conference } from './civic.js';
 import { frontageWalls } from './portals.js';
 import { dormFront, libraryFeatures, libraryFloors, upperLearning } from './campus-detail.js';
-import { addOffices } from './offices.js';
+import { addOffices, officeExterior } from './offices.js';
 import { dining } from './dining.js';
 import { addClassSeat, blockModelProp } from './class-seats.js';
-import { academicWalls, academicToilets, academicBridges, academicBridgeFloor, approachFloor, buildFarm, buildPublic, preparation, publicApproaches, publicAtrium, linkGap } from './teaching.js';
+import { academicFacadeEnabled, academicGroundWall, academicExterior, academicWalls, academicToilets, academicBridges, academicBridgeFloor, approachFloor, buildFarm, buildPublic, preparation, publicApproaches, publicAtrium, linkGap } from './teaching.js';
 export { linkGap };
 const stone = 0xe1dbc9,
   iron = 0x35485c,
@@ -298,10 +299,11 @@ export function buildHall(w, b) {
   tile(g, flooring, 0, 0.023, 0, 2 * a, 2 * h, 4.6);
   box(g, 0xddd8cd, 0, -0.48, 0, a * 2, 0.99, h * 2);
   if(dorm){q.dormStyle=dormProfile(n);dormFront(w,q,g);}
-  frontageWalls(w,g,q,entrance,(u,v,A,B)=>pane(g,u,1.96,v,A,B),dorm);
+  const clad=academicFacadeEnabled(q);
+  frontageWalls(w,g,q,entrance,(u,v,A,B)=>clad?academicGroundWall(w,g,q,u,v,A,B):pane(g,u,1.96,v,A,B),dorm);
   if(teach) publicApproaches(w,g,q);
   if(b.layoutPending) sign(g,'楼名据校方 · 单栋位置和门面待核实',0,2.55,-h+1.7,5.9,.38);
-  for(let s of [-1,1]) for(let i=-a;i<=a;i+=4) {
+  for(let s of [-1,1]) for(let i=-a;!clad&&i<=a;i+=4) {
     if([...q.entries,...(q.retailDoors||[])].some(d=>!d.side&&(d.dz??-1)===s&&Math.abs(i-d.at)<d.half+.6) ||
        (teach && w.linkGap(x+i,z+s*h))) continue;
     box(g,stone,i,b.h/2,h*s,.42,b.h,.59);
@@ -326,7 +328,7 @@ export function buildHall(w, b) {
   const rows = b.floors ? b.floors - (teach ? 3 : 1) : Math.max(1, Math.round((b.h - bottom) / 3.6));
   const pitch = (b.h - bottom) / rows;
   if(dorm) dormWindows(g,q,b);
-  for (let row = 0; !dorm&&row < rows; row++) {
+  for (let row = 0; !dorm&&!clad&&!q.office&&row < rows; row++) {
     const j = bottom + row * pitch;
     for (let s of [-1, 1]) {
       box(g, stone, 0, j, s * h, 2 * a + 0.6, 0.38, 0.68);
@@ -334,10 +336,11 @@ export function buildHall(w, b) {
     }
   }
   box(g, stone, 0, b.h, 0, 2 * a + 0.8, 0.42, 2 * h + 0.8);
+  if(clad) academicExterior(w,g,q,b);
   if (!teach) {
     sign(g, '直梯    ←     →    直梯',0,2.76,h-.15,5.9,.64);
   }
-  if(q.office) addOffices(w,q,g);
+  if(q.office) { officeExterior(g,q,b); addOffices(w,q,g); }
   else if (dorm) {
     furnishedDorm(w,q,g);
   } else if (food) {
@@ -536,6 +539,9 @@ export function vertical(w) {
   }
   bake(g);
   w.chunks.push([g, x, z, 362]);
+  const south=group(w.scene,-142,.24,173,Math.PI);
+  entrance(w,south,0,0,'开元图书馆',false,{name:'南门',at:0,half:4.4,face:'S'});
+  w.chunks.push([bake(south),-142,173,150]);
   const q={ x:-142,z:113,a:65,b:60,n:'图书馆',y:0 };
   w.zones.push(q);
   const lift=w.lift=register(w,q,cab,x,z,2.5,2.5,Array.from({length:floors},(_,i)=>i*step));
@@ -553,6 +559,8 @@ export function vertical(w) {
 export function floor(w, p, x, z) {
   const parking = w.parkingAt?.(x,z,p.y);
   if (parking) return parking.floor;
+  const south=librarySouthGround(p,x,z);
+  if(south!=null) return south;
   const market=w.marketFloor(p,x,z);
   if(market!=null) return market;
   const stairs=approachFloor(w,p,x,z);
