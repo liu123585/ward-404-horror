@@ -10,6 +10,7 @@ import { tone, speak, bell, nearEngine, vehicleCrash, brakeSound, hornSound, cue
 import { followLimit, districtRoadLanes, roadsideParking, localStreetNetwork, trafficOffsetPose, jamTiming } from './traffic-flow.js';
 import { findFootCar, separateFoot, carBlockedByFoot, steerPedestrian, rolledBody, carTopAt, carryCarTop, carRoofJump, vehicleHulls as hulls, vehiclePose, footprintGap } from './vehicle-shape.js';
 import { gauge } from './dial.js';
+import { applyWear, clearWear, stepWear, crashBurst } from './vehicle-wear.js';
 // Some cached or game-supplied vehicle records predate the steering/energy fields.
 function driveDefaults(v) {
   const [, radius, wheelbase, normal, top] = specs[v.kind] || specs.cycle;
@@ -131,7 +132,7 @@ export function fleet(w, P, models, notify) {
     g.visible = true;
   }
   function connect(v, outlet) {
-    if (!outlet || occupied.has(outlet.id)) return false;
+    if (!outlet || v.wrecked || occupied.has(outlet.id)) return false;
     occupied.set(outlet.id, v);
     v.charging = true;
     v.socket = outlet;
@@ -142,7 +143,7 @@ export function fleet(w, P, models, notify) {
     return true;
   }
   function park(v) {
-    if(v.charging||v.traffic||P.passenger||(v.kind!=='ev'&&!v.electricCar))return;
+    if(v.wrecked||v.charging||v.traffic||P.passenger||(v.kind!=='ev'&&!v.electricCar))return;
     const outlet=socket(v);
     // Mounting a just-unplugged scooter must not reconnect it before it moves.
     if (outlet && outlet.id!==v.looseSocket?.id && connect(v,outlet))
@@ -150,7 +151,7 @@ export function fleet(w, P, models, notify) {
   }
   function extra() {
     const v = nearest();
-    if (v?.kind !== 'ev' || v.traffic || v.fallen || v.tip || P.seat || P.climb || P.escalator) return;
+    if (v?.kind !== 'ev' || v.wrecked || v.traffic || v.fallen || v.tip || P.seat || P.climb || P.escalator) return;
     const q = v.root.position;
     if (Math.hypot(P.x - q.x,P.z - q.z) > 2.35) return;
     const outlet = v.socket || socket(v);
@@ -159,7 +160,7 @@ export function fleet(w, P, models, notify) {
       name: (v.charging ? '拔下' : '接上') + (v.personal ? '自己的' : '他人的') + '电动车充电器 · ' +
         Math.floor(v.energy) + '%',
       enter() {
-        if (nearest() !== v || Math.hypot(P.x-q.x,P.z-q.z)>2.35) return;
+        if (v.wrecked || nearest() !== v || Math.hypot(P.x-q.x,P.z-q.z)>2.35) return;
         const live=v.socket||socket(v);
         if (!live || live.id!==outlet.id) return;
         if (!v.charging && occupied.has(live.id)) return notify('这个插座正在使用');
@@ -339,9 +340,10 @@ export function fleet(w, P, models, notify) {
     r.vehicles.push(v);
   };
   function recycle(v){
-    const state=v.traffic??v.recoverTip?.route;
+    const state=v.traffic??v.recoverTip?.route??v.wreckRoute;
     if(state)unlink(v,state.route);
     flowing.delete(v);v.traffic=null;v.recoverTip=null;v.localState=null;
+    clearWear(v);
     v.root.visible=false;v.root.removeFromParent();
     if(v.owner){
       const i=riders.indexOf(v.owner);
@@ -406,11 +408,11 @@ export function fleet(w, P, models, notify) {
     let local=0;
     const counts=new Map(), cars=[];
     for(const v of flowing){
-      if(!v.traffic&&!v.recoverTip){escapeAmbient(v);continue;}
+      if(!v.traffic&&!v.recoverTip&&!v.wreckRoute){escapeAmbient(v);continue;}
       const q=v.root.position, d=Math.hypot(P.x-q.x,P.z-q.z);
-      const state=v.traffic??v.recoverTip.route;
+      const state=v.traffic??v.recoverTip?.route??v.wreckRoute;
       if(v!==current&&P.board?.v!==v&&P.carTop?.v!==v&&(d>206||
-        (d>51&&state.stopped>5&&hidden(q.x,q.z,d)))){recycle(v);continue;}
+        (d>(v.wrecked?90:51)&&(v.wrecked||state.stopped>5)&&hidden(q.x,q.z,d)))){recycle(v);continue;}
       if(d<171)local++;
       counts.set(state.route.id,(counts.get(state.route.id)??0)+1);
       cars.push(q);
@@ -496,6 +498,20 @@ export function fleet(w, P, models, notify) {
     P.speed = 0;
     gauge(null);
   }
+  function exitWreck(v) {
+    const q=v.root.position, y0=q.y-.055, layer=w.parkingAt?.(q.x,q.z,y0);
+    for(const r of [1.6,2.1,2.8,3.5,4.4,5.4])for(let i=0;i<16;i++){
+      const a=v.root.rotation.y+(i+4)*Math.PI/8;
+      const x=q.x+Math.sin(a)*r,z=q.z+Math.cos(a)*r,y=w.bridgeHeight(x,z,q.y);
+      if(Math.abs(y-y0)>.50||layer!==w.parkingAt?.(x,z,y)||
+        w.solid(x,z,.34,false,y+.05)||w.solid(x,z,.31,false,y+1.4)||
+        (w.lake(x,z)!=null&&w.deck(x,z,y)==null)||findFootCar(list,x,z,y,.35,null,x,z,false)) continue;
+      leave();
+      Object.assign(P,{x,y,z,vy:0,vx:0,vz:0,air:false});
+      return true;
+    }
+    return false;
+  }
   function toggle() {
     if (P.board || P.chargeUse || P.braking || P.air || P.swim || P.windup > 0) return false;
     if (current && !P.passenger && Math.abs(P.speed) > 0.05) {
@@ -504,6 +520,7 @@ export function fleet(w, P, models, notify) {
     }
     const v = current || nearest();
     if (!v) return false;
+    if (!current&&v.wrecked){notify('车辆已报废，请换一辆车');return false;}
     if(v.tip){notify('等车辆停稳，再按 F 扶正');return false;}
     if (!current && (v.kind === 'ev' || v.kind==='moto')) {
       if (v.traffic) {
@@ -521,6 +538,9 @@ export function fleet(w, P, models, notify) {
     if(wasFallen){v.root.rotation.z=0;v.fallen=false;}
     const b = startBoarding(P, v, !!current, w);
     if (!b) {
+      // If the wreck is boxed in, try a safe nearby landing instead of
+      // trapping the player in a car with no controls.
+      if(current&&v.wrecked&&exitWreck(v))return true;
       if(wasFallen){v.fallen=true;v.root.rotation.z=oldRoll;}
       notify(v.open?'旁边空间不足，请绕到车头或车尾':'车门旁没有站立空间，请换一侧');
       return false;
@@ -615,6 +635,33 @@ export function fleet(w, P, models, notify) {
   }
   const tippingKinds=new Set(['cycle','ev','moto','skate']);
   const impacts=Array.from({length:4},()=>null);
+  const burst=crashBurst(scene);
+  function damage(v,x,z,weight,yaw) {
+    const hit=applyWear(v,x,z,weight,yaw);
+    if(!hit?.wrecked)return;
+    disconnect(v);
+    const recover=v.recoverTip?.route;
+    if(recover){v.wreckRoute=recover;v.recoverTip=null;unlink(v,recover.route);}
+    if(v.traffic){
+      const state=v.traffic;
+      unlink(v,state.route);
+      if(v.localState)v.wreckRoute=state;
+      v.traffic=null;
+      if(v.owner){v.owner.riding=null;v.owner.root.visible=false;}
+    }
+    if(v===current){
+      P.vx=P.vz=P.speed=0;
+      P.braking=false;v.cruise=0;
+      notify('车辆已报废 · 按 F 下车');
+    }
+  }
+  function hitBarrier(v,dx,dz,speed) {
+    const d=Math.hypot(dx,dz);
+    if(!v||!d||!Number.isFinite(speed)||Math.abs(speed)<2.9||v.wrecked||
+      (v.barrierWearAt??-Infinity)+.46>lastTick)return;
+    v.barrierWearAt=lastTick;
+    damage(v,dx/d,dz/d,Math.abs(speed),P.yaw);
+  }
   function trafficFooting(v,roll,dir) {
     const q=v.root.position,yaw=v.root.rotation.y,c=Math.cos(yaw),s=Math.sin(yaw);
     const {width,shift}=rolledBody(v,roll),depth=hulls[v.kind][1];
@@ -646,7 +693,7 @@ export function fleet(w, P, models, notify) {
     v.lean=0;v.steer=0;
   }
   function beginTip(v,side) {
-    if(!tippingKinds.has(v.kind)||v.tip||v.fallen||v===P.board?.v)return false;
+    if(!tippingKinds.has(v.kind)||v.wrecked||v.tip||v.fallen||v===P.board?.v)return false;
     const roll=side*(v.kind==='skate'?1.2:1.40);
     const safe=trafficFooting(v,roll,side);
     if(!safe)return false;
@@ -763,6 +810,8 @@ export function fleet(w, P, models, notify) {
     const direction=Math.sign(-dx*Math.cos(ay)+dz*Math.sin(ay))||1;
     const attacker=(hulls[v.kind]||hulls.cycle)[2], defender=(hulls[b.kind]||hulls.cycle)[2];
     const side=Math.sign(dx*Math.cos(yaw)-dz*Math.sin(yaw))||-direction;
+    damage(v,dx,dz,closing*Math.min(1,Math.sqrt(defender/attacker)),yaw);
+    damage(b,-dx,-dz,closing*Math.min(1,Math.sqrt(attacker/defender)),ay);
     if(!b.fallen&&!b.tip)b.bodyBounce=-direction*force*.042;
     if(!v.fallen&&!v.tip)v.bodyBounce=side*force*.035;
     const tipOther=closing>=4.15&&closing*Math.sqrt(attacker/defender)>=7.8&&beginTip(b,direction);
@@ -780,7 +829,7 @@ export function fleet(w, P, models, notify) {
     if(Math.abs(speed)>.8)hitVehicles(v,hit,px,pz,speed,yaw);
     // A firm bump stops the mover; parked props may give a little if the
     // next position has room. Moving NPCs are never forced off their routes.
-    if(!v.tip&&!hit.tip&&!hit.fallen&&!hit.traffic && hit!==current && hit!==P.board?.v && Math.abs(speed)>.9) {
+    if(!v.tip&&!hit.tip&&!hit.fallen&&!hit.wrecked&&!hit.traffic && hit!==current && hit!==P.board?.v && Math.abs(speed)>.9) {
       const p=hit.root.position, a=hit.root.rotation.y, shape=hulls[hit.kind]||hulls.cycle;
       const dx=p.x-px,dz=p.z-pz,len=Math.max(.01,Math.hypot(dx,dz));
       const weight=Math.min(1.35,(hulls[v.kind]||hulls.cycle)[2]/shape[2]);
@@ -869,6 +918,7 @@ export function fleet(w, P, models, notify) {
 
   function drive(dt, forward = 0, turn = 0, fast = false, stop = false) {
     if (!current || !Number.isFinite(dt) || dt <= 0) return 0;
+    if(current.wrecked){P.speed=0;P.braking=false;return 0;}
     driveDefaults(current);
     if (!Number.isFinite(P.speed)) P.speed = 0;
     if (!Number.isFinite(forward)) forward = 0;
@@ -1209,11 +1259,16 @@ export function fleet(w, P, models, notify) {
     lastContact = contact;
     lastTick = t;
     stepImpacts(dt);
+    burst.step(dt);
     refreshTraffic(t,camera,allow);
     let motorDistance=48,motorSpeed=0;
     for (let v of list) {
       const q = v.root.position;
       animateCrash(v,dt);
+      if(v.wear&&stepWear(v,dt)&&Math.hypot(P.x-q.x,P.z-q.z)<85){
+        burst.fire(v);
+        vehicleCrash(1,false,Math.hypot(P.x-q.x,P.z-q.z));
+      }
       if (v.traffic && v !== current && P.board?.v !== v) advanceTraffic(v, dt, t, contact);
       const dist = Math.hypot(P.x - q.x, P.z - q.z);
       v.root.visible = v === current || dist < 145;
@@ -1279,7 +1334,8 @@ export function fleet(w, P, models, notify) {
       el = document.getElementById('board');
     let msg = '';
     if (n) {
-      if(n.tip)msg='车辆停止侧倒后可扶正';
+      if(n.wrecked)msg='车辆已报废 · '+n.name;
+      else if(n.tip)msg='车辆停止侧倒后可扶正';
       else if(n.fallen)msg='按 F 扶正并骑行 · '+n.name;
       else if (n.traffic && (n.kind==='ev'||n.kind==='moto')) msg = '骑手在车上 · 请选停放车辆';
       else if (n.kind === 'ev' && !n.personal && n.charging) msg = '靠近并按 E 拔下充电器';
@@ -1290,7 +1346,7 @@ export function fleet(w, P, models, notify) {
     return carried;
   }
   return {
-    list, riders, trafficLanes, extra, passengerView, blockVehicleMove, trick,
+    list, riders, trafficLanes, extra, passengerView, blockVehicleMove, hitBarrier, trick,
     chargeTransition, cancelChargeUse,
     nearest,
     toggle,

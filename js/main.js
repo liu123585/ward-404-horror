@@ -957,6 +957,7 @@ function move(dt, draw = true) {
     if (P.ride) {
       const x = P.x + dx / n, z = P.z + dz / n;
       if (!game.allowed(x, z, r, traffic.active)) {
+        traffic.hitBarrier(traffic.active,dx,dz,P.speed);
         sound.wallBump(P.speed);
         P.speed = 0;
         break;

@@ -158,6 +158,7 @@ function build(kind, col, style) {
     narrow = cycle || ev || moto || skate,
     truck = kind === 'truck',
     suv = kind === 'suv';
+  body.name='vehicleBody';
   if(skate) rig.name='skateRig';
   const a = skate ? .196 : truck ? 1.08 : parcel ? .58 : .91;
   for (let end of [-1, 1])
@@ -392,6 +393,7 @@ export function vehicle(scene, kind, col, serial = 0) {
   const [name, r, base, normal, max] = specs[kind];
   return {
     root,
+    body:root.getObjectByName('vehicleBody'),
     kind,
     name: model?.[0] ?? name,
     accel: model?.[2],

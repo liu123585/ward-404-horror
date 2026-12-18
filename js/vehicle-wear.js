@@ -1,0 +1,174 @@
+import {T, clamp, group, orb, put} from './kit.js';
+
+const dims={cycle:[.35,1.11,.80],ev:[.41,1.16,.87],moto:[.49,1.21,.68],
+  skate:[.17,.48,.13],parcel:[.65,1.42,.85],sedan:[.91,2.24,1.1],suv:[.91,2.31,1.1],truck:[1.08,2.85,1.7]};
+const labels=['front','rear','left','right'];
+
+export function applyWear(v, dx, dz, severity, yaw=v.root.rotation.y, rng=Math.random) {
+  const d=dims[v.kind];
+  if(!d||v.wrecked||!Number.isFinite(severity)||severity<2.9)return null;
+  const c=Math.cos(yaw), s=Math.sin(yaw);
+  const x=dx*c-dz*s, z=dx*s+dz*c;
+  const end=Math.abs(z)>=Math.abs(x)*.82;
+  const side=end?(z>=0?'front':'rear'):(x>=0?'left':'right');
+  const amount=Math.min(1.05,.075+(severity-2.9)*.052);
+  const wear=v.wear??={total:0,front:0,rear:0,left:0,right:0, marks:{}};
+  wear.total+=amount;
+  wear[side]=Math.min(1,wear[side]+amount);
+  wear.marks[side]??=(end?x:z);
+  if(wear.total>=1.02) {
+    v.wrecked=true;
+    // Arcade-only effect: no physical blast, damage, projectiles or targeting.
+    if(v.kind!=='cycle'&&v.kind!=='skate'&&severity>=13&&rng()<.38)v.wreckFxDelay=.68;
+  }
+  redraw(v,d);
+  return {side,wrecked:!!v.wrecked};
+}
+
+function redraw(v,[half,len,bodyHeight]) {
+  const wear=v.wear;
+  if(!wear.originals) {
+    wear.originals=[];
+    for(const part of new Set([v.body,v.door,v.passengerDoor,v.handlebars]))if(part) {
+      for(const mesh of part.children)if(mesh.isMesh&&mesh.geometry.attributes.color){
+        const orig=mesh.geometry;
+        mesh.geometry=orig.clone();
+        wear.originals.push({mesh,orig,part});
+      }
+    }
+  }
+  for(const {mesh,orig,part} of wear.originals) {
+    const src=orig.attributes.position, old=orig.attributes.color;
+    const bend=Math.min(1,len/2.24);
+    const dst=mesh.geometry.attributes.position,tint=mesh.geometry.attributes.color;
+    for(let i=0;i<src.count;i++){
+      const lx=src.getX(i),z=src.getZ(i)+part.position.z, y=src.getY(i);
+      const x=part.position.x+part.scale.x*lx;
+      const endFade=T.MathUtils.smoothstep((Math.abs(z)/len),.59,1);
+      const sideFade=T.MathUtils.smoothstep((Math.abs(x)/half),.55,1);
+      const end=wear[z>=0?'front':'rear']*endFade;
+      const side=wear[x>=0?'left':'right']*sideFade;
+      const ripple=.76+.24*Math.cos(x*13+z*7+y*11);
+      const dent=Math.max(end,side);
+      dst.setXYZ(i,lx-Math.sign(x)*part.scale.x*side*.17*ripple*bend,
+        y+(end*.14-side*.1)*ripple*bend,src.getZ(i)-Math.sign(z)*end*.28*ripple*bend);
+      if(v.wrecked){
+        // Replace the paint hue rather than dimming it, so even a bright
+        // vehicle reads as charcoal black while the dents stay legible.
+        const lightness=.2126*old.getX(i)+.7152*old.getY(i)+.0722*old.getZ(i);
+        const soot=.007+.018*clamp(lightness,0,1)+.005*ripple;
+        tint.setXYZ(i,soot,soot,soot);
+      } else {
+        const f=Math.max(.32,1-dent*.48);
+        tint.setXYZ(i,old.getX(i)*f,old.getY(i)*f,old.getZ(i)*f);
+      }
+    }
+    dst.needsUpdate=tint.needsUpdate=true;
+    mesh.geometry.computeVertexNormals();mesh.geometry.computeBoundingSphere();
+  }
+  // Broken-paint bands are readable from the driving camera, even on dark cars.
+  wear.patches??={};
+  for(const side of labels)if(wear[side]){
+    const end=side==='front'||side==='rear', sign=side==='front'||side==='left'?1:-1;
+    const p=wear.patches[side]??=(group(v.root));
+    p.name='impact-scrape-'+side;
+    const a=wear[side],small=Math.min(1,half/.91);
+    if(end){
+      p.position.set(clamp(wear.marks[side],-.5,.5)*.52,bodyHeight*.68,sign*(len+(.082-a*.15)*small));
+      p.rotation.y=sign===1?0:Math.PI;
+    } else {
+      p.position.set(sign*(half+(.021-a*.07)*small),bodyHeight*.70,clamp(wear.marks[side],-.72,.72)*len*.7);
+      p.rotation.y=sign*Math.PI/2;
+    }
+    if(!p.children.length) {
+      for(const [i,look] of [0x1a2027,0xa5a6a2,0x343942].entries()){
+        const geo=new T.BufferGeometry();
+        geo.setAttribute('position',new T.Float32BufferAttribute([
+          -.48,-.033,0,-.22,.046,0,.27,.025,0, .49,-.009,0,.12,-.052,0,-.18,-.04,0,
+        ],3));geo.setIndex([0,5,1,1,5,2,2,5,4,2,4,3]);geo.computeVertexNormals();
+        const m=put(p,geo,look,0,(i-1)*.045,i*.002);
+        m.castShadow=false;m.rotation.z=(i-1)*.19;
+      }
+    }
+    p.scale.setScalar((.62+a*.56)*small);
+  }
+  if(v.wrecked&&!wear.smoke&&v.kind!=='cycle'&&v.kind!=='skate'){
+    const smoke=wear.smoke=group(v.root,0,bodyHeight,len*.55);
+    smoke.name='wreck-smoke';
+    for(let i=0;i<4;i++) {
+      const m=orb(smoke,0x414850,0,0,0,.23,.28,.23);
+      m.material=new T.MeshBasicMaterial({color:0x414850,transparent:true,depthWrite:false});
+      m.castShadow=false;
+    }
+  }
+}
+
+export function stepWear(v,dt) {
+  const s=v.wear?.smoke;
+  if(s){
+    const t=v.wear.smokeAge=(v.wear.smokeAge??0)+dt;
+    s.visible=t<24;
+    if(s.visible)s.children.forEach((m,i)=>{
+      const a=(t*.58+i*.247)%1;
+      m.position.set((i-1.5)*.10+a*.38, a*1.62,(i%2-.5)*.25);const size=.55+a*1.8;m.scale.set(.23*size,.29*size,.23*size);
+      m.material.opacity=.34*Math.sin(a*Math.PI);
+    });
+  }
+  if(v.wreckFxDelay!==undefined&&(v.wreckFxDelay-=dt)<=0) {
+    delete v.wreckFxDelay;
+    return true;
+  }
+  return false;
+}
+
+export function clearWear(v) {
+  const w=v.wear;
+  if(w) {
+    for(const {mesh,orig} of w.originals??[]){mesh.geometry.dispose();mesh.geometry=orig;}
+    for(const o of [...Object.values(w.patches??{}),w.smoke].filter(Boolean)){
+      o.traverse(m=>{if(m.isMesh){if(o!==w.smoke)m.geometry.dispose();else m.material.dispose();}});
+      o.removeFromParent();
+    }
+  }
+  delete v.wear;delete v.wrecked;delete v.wreckFxDelay;delete v.wreckRoute;delete v.barrierWearAt;
+}
+
+export function crashBurst(scene) {
+  const events=[];
+  const flash=new T.MeshBasicMaterial({color:0xffa438,transparent:true,depthWrite:false});
+  const ember=new T.MeshBasicMaterial({color:0xffcf66,transparent:true,depthWrite:false});
+  const shell=new T.SphereGeometry(1,9,6);
+  return {
+    fire(v) {
+      const q=v.root.position;
+      let e=events.find(e=>!e.root.visible);
+      if(!e && events.length>=4)e=events[0];
+      if(!e){
+        const root=group(scene);
+        root.name='arcade-wreck-burst';
+        const core=put(root,shell,flash.clone(),0,0,0);
+        core.castShadow=false;
+        for(let i=0;i<9;i++){const m=put(root,shell,ember.clone(),0,0,0);m.castShadow=false;}
+        e={root,age:0};events.push(e);
+      }
+      e.root.position.set(q.x,q.y+1,q.z);
+      e.root.visible=true;e.age=0;
+    },
+    step(dt) {
+      for(const e of events)if(e.root.visible){
+        const a=e.age+=dt;
+        if(a>.72){e.root.visible=false;continue;}
+        e.root.children.forEach((m,i)=>{
+          const b=i*2.4,w=a/.72;
+          if(i){
+            m.position.set(Math.cos(b)*a*(2+i%3*.37),a*(2+i%4*.19)-a*a*1.35,Math.sin(b)*a*(2+i%3*.37));
+            m.scale.setScalar((1-w)*.15+.02);m.material.opacity=1-w;
+          }else {
+            m.position.y=a*.9;m.scale.setScalar(.34+w*1.1);
+            m.material.opacity=.74*Math.max(0,1-w*1.6);
+          }
+        });
+      }
+    },
+  };
+}
