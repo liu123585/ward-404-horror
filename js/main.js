@@ -9,6 +9,7 @@ import { seated } from './vehicles.js';
 import { T, group, sky, clamp, orb, sign, box, bake, isIOS, asset } from './kit.js';
 import { Campus } from './world.js';
 import { cast, walkers } from './people.js';
+import { classroomLife } from './class-seats.js';
 import { campusLife, dressingRoom } from './campus-life.js';
 import { missions } from './missions.js';
 import { campusProgress } from './campus-progress.js';
@@ -49,7 +50,7 @@ let world,
   facilities,
   self,
   traffic,
-  crowd,
+  crowd, classroomPeople,
   drawMap,
   mode = 'home',
   playing = false,
@@ -90,7 +91,9 @@ const actWheel = stuntWheel(hud,{
     stunts.stop();resetInputs();return true;
   },
   choose(def){
-    if(mode!=='play'||!safeStuntState(P,time)||!stuntRoom(world,P,def.room)){
+    if(mode!=='play')return;
+    if(!safeStuntState(P,time)){notify('先站稳，再做动作');return;}
+    if(!stuntRoom(world,P,def.room)){
       notify('这里空间不够，请到平坦空地再试');return;
     }
     P.vx=P.vz=P.windup=0;
@@ -273,6 +276,17 @@ function pause() {
   });
   if (mobile) link('一键横屏', landscape);
   if (tasks.active) link('退出当前任务', () => { tasks.cancel(); play(); });
+  const labLink = document.createElement('a');
+  labLink.id = 'sandboxLabLink';
+  labLink.href = new URL('../sandbox-lab.html', import.meta.url).href;
+  labLink.target = '_blank';
+  labLink.rel = 'noopener';
+  labLink.textContent = '破坏测试';
+  labLink.setAttribute('aria-label', '破坏测试（独立虚构场景，新标签页）');
+  const labHint = document.createElement('small');
+  labHint.textContent = '独立场景 ↗';
+  labLink.append(labHint);
+  links.append(labLink);
 }
 function jump(s) {
   facilities?.wash?.cancel();
@@ -1179,7 +1193,10 @@ function frame(now) {
     if (now >= nextLighting) { lighting(); nextLighting = now + 1000; }
     sun(camera.position, night);
     let castNow = crowd(mode === 'home' ? { x: 0, z: -30 } : P, time, dt);
-    if (mode === 'play') castNow = castNow.concat(staff.update(dt, time));
+    if (mode === 'play') {
+      castNow = castNow.concat(staff.update(dt, time));
+      classroomPeople(P,time);
+    } else classroomPeople(null,time);
     const carry=traffic.update(dt, time, castNow, game.contact, camera, mode === 'play');
     if(carry){
       self.root.position.x+=carry.x;self.root.position.y+=carry.y;self.root.position.z+=carry.z;
@@ -1304,6 +1321,7 @@ async function init() {
   self.pose();
 
   crowd = walkers(world, models, mobile, traffic.list);
+  classroomPeople=classroomLife(world,models,mobile);
   for (const m of marks) {
     m.model = group(scene, m.x, 1.36 + world.bridgeHeight(m.x, m.z), m.z);
     orb(m.model, 0xffbd37, 0, 0, 0, 0.32, 0.32, 0.08);

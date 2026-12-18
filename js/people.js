@@ -104,7 +104,8 @@ export function person(parent, model, height = 1.76, look = model.userData.stude
       vehicle = act.vehicle,
       plugReach = act.chargeUse?.reach,
       plugWeight = plugReach?.weight || 0,
-      wash=act.washUse?.pose, washLean=wash?.body||0,
+      wash=act.washUse?.pose, washLean=wash?.body||0, learning=act.learning,
+      study=learning?.kind==='read'||learning?.kind==='note',
       dip = Math.max(act.crouch || 0, .93*plugWeight),
       swim = act.swimBlend || 0;
     const gesture =
@@ -142,6 +143,10 @@ export function person(parent, model, height = 1.76, look = model.userData.stude
     if (head) {
       head.quaternion.copy(neck);
       head.rotateX(gesture * Math.sin(beat * 0.77) * 0.14 + (service?.head??0));
+      if(learning){
+        head.rotateX(study ? .41+.041*Math.sin(now*1.9) : .046*Math.sin(now*3.4));
+        head.rotateY(Math.sin(now*1.65)*(learning.kind==='lecture'?.11:.045));
+      }
       if (drink && hand) {
         root.worldToLocal(head.getWorldPosition(mouth));
         mouth.y += .025;
@@ -157,7 +162,13 @@ export function person(parent, model, height = 1.76, look = model.userData.stude
       if(act.seat) {
         body.position.y=bindY-.36;
         l.pedal(l.thigh,l.knee,s*.13,.087,.44,-.36);
-        l.reach(l.arm,l.elbow,s*.2,act.seat.kind==='monitor'?.96:.85,.44,-.36);
+        if(study){
+          const jot=learning.kind==='note'&&s===-1, reading=learning.kind==='read';
+          l.reach(l.arm,l.elbow,(reading?s*.135:jot?-.022+.054*Math.sin(now*8.7):.045),
+            reading?.905:jot?.93+.018*Math.sin(now*13):.898,
+            reading?.318+(s===-1?.026*Math.sin(now*2.1):0):jot?.37+.031*Math.sin(now*5.7):.325,-.36);
+        } else if(learning) l.reach(l.arm,l.elbow,s*.141,.68,.265,-.36);
+        else l.reach(l.arm,l.elbow,s*.2,act.seat.kind==='monitor'?.96:.85,.44,-.36);
       } else if(skater) {
         const tuck=vehicle.trick?.age>0 ? .16 : 0;
         l.pedal(l.thigh,l.knee,s*.192,.16+tuck,-s*.142,body.position.y-bindY);
@@ -324,6 +335,13 @@ export function person(parent, model, height = 1.76, look = model.userData.stude
         const h=plugReach,k=plugWeight,mix=T.MathUtils.lerp;
         l.reach(l.arm,l.elbow,mix(.24,h.x-.075,k),mix(.74,h.y-.082,k),mix(.02,h.z+.085,k),body.position.y-bindY);
       }
+      if(!act.seat&&learning){
+        const lift=s===learning.side, board=learning.kind==='blackboard';
+        const emphasis=Math.pow(.5+.5*Math.sin(now*3.35),2);
+        l.reach(l.arm,l.elbow,s*(lift?.32+.10*emphasis:.26),
+          lift?(board?1.46+.11*Math.sin(now*5.2):1.03+.26*emphasis):.85,
+          lift?.41:.18,body.position.y-bindY);
+      }
       l.ankle(0, -0.43, 1);
       const gestureTarget=s<0?service?.right:service?.left, wrist=wrists[s<0?0:1];
       if(gestureTarget&&wrist&&service.weight>0) {
@@ -342,8 +360,11 @@ export function person(parent, model, height = 1.76, look = model.userData.stude
       cup.rotation.set(drinkTarget[3],0,0);
       cup.visible=true;
     } else if(drink?.cup?.parent===root) drink.cup.visible=false;
-    if(service?.prop) serviceProps??=actorServiceProps(root,...wrists);
-    serviceProps?.(service);
+    const studyProp=study&&act.seat ? (learning.kind==='read'?{prop:'book',anchor:'both',angle:-.37,visible:true}:
+      {prop:'board',anchor:'left',angle:-.27,visible:true}) : null;
+    const propPose=service??studyProp;
+    if(propPose?.prop) serviceProps??=actorServiceProps(root,...wrists);
+    serviceProps?.(propPose);
     carry?.(root);
     shade.visible = !ride && !act.swim && !act.air;
   }

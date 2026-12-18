@@ -327,7 +327,12 @@ function classroomClearance(q,face,i){
   }
   if(plant && i>0)for(const l of links) {
     const f=linkFace(q,l);
-    if(f?.face===face)ranges.push([f.at-f.half-.49,f.at+f.half+.49]);
+    if(f?.face===face){
+      // The north portal of building 4 faces the atrium. Keep a level
+      // turning apron and a west bypass instead of opening its fall barrier.
+      const apron=plant===4&&face==='N' ? q.atrium.u-q.atrium.a-3.35 : f.at;
+      ranges.push([Math.min(apron,f.at-f.half)-.62,f.at+f.half+.62]);
+    }
   }
   for(const [u,v,f] of toiletPlan(q)) if(v*d+2.57>near) {
     // Side-facing rooms need a real corridor at the open doorway, not just
@@ -396,7 +401,7 @@ export function publicAtrium(w,g,q){
   }
   tile(g,0xb3aa9d,u,.04,v,2*a,2*b);
   for(const x of [-3.8,3.8])box(g,brass,u+x,.195,v,2.6,.33,.84);
-  w.routes.push({name:'公教4号楼 · 中庭栏杆 2F',x:q.x+u,y:q.y+4,z:q.z-v-b-1.7,yaw:0});
+  w.routes.push({name:'公教4号楼 · 中庭栏杆 2F',x:q.x+u,y:q.y+4,z:q.z+v-b-1.7,yaw:0});
 }
 
 function toilet(w,g,q,i,u,v,face,sex,wing='') {
@@ -452,12 +457,18 @@ function toiletPlan(q){
   const U=-q.a+4.55, V=Math.min(q.b-2.7,5.8);
   let layout=[[U,V,'E','男'],[U,-V,'E','女']];
   // Match 1's western pair and inward doors to 2 relative to each footprint.
-  if(n===1||n===2) layout=[[U+2.6,V,'E','男'],[U+2.6,-V,'E','女']];
-  if(n===4) layout=[[q.a-6.0,V,'W','男'],[q.a-6.0,-V,'W','女']];
+  // Both retain the paired western toilets with inward doors. Only
+  // building 2 needs to shift them off its south skywalk throat.
+  if(n===1||n===2){
+    const west=U+(n===2?11.90:2.60);
+    layout=[[west,V,'E','男'],[west,-V,'E','女']];
+  }
+  if(n===3) layout=[[U+8.75,V,'E','男'],[U+8.75,-V,'E','女']];
+  if(n===4) layout=[[q.a-15.70,V,'W','男'],[q.a-15.70,-V,'W','女']];
   if(n===5) {
     layout=[
       [q.a-17,-5.55,'N','男','东侧'],[q.a-10.7,-5.55,'N','女','东侧'],
-      [U+2.45,-5.55,'S','男','西侧'],[U+8.65,-5.55,'N','女','西侧'],
+      [U+2.45,5.55,'N','男','西侧'],[U+8.65,-5.55,'N','女','西侧'],
     ];
   }
   if(!n && q.n!=='农医教学楼') layout=[[U+3.5,V,'N','男'],[U+9.85,V,'N','女']];
@@ -475,12 +486,54 @@ export function academicToilets(w,g,q){
   }
 }
 
+
+const linkSpan=(l,x,z)=>clamp((l.alongX?x-l.a[0]:z-l.a[1])/(l.alongX?l.b[0]-l.a[0]:l.b[1]-l.a[1]),0,1);
+function linkLevel(l,x,z,h){
+  return l.base+h+(l.toZone.y-l.base)*linkSpan(l,x,z);
+}
 export function academicBridgeFloor(w,p,x,z){
   for(const l of w.academicLinks??[]){
-    if(!linkIn(l,x,z,.085)) continue;
+    if(!linkIn(l,x,z,.10))continue;
     for(const level of l.levels){
-      const y=l.base+level;
-      if(p.y>=y-.35 && p.y<=y+1.52) return y;
+      const y=linkLevel(l,x,z,level);
+      if(p.y>=y-.36&&p.y<=y+1.52)return y;
+    }
+  }
+}
+
+// Deck top, rail tubes, rail posts and collision contours share the same grade.
+// Wall apertures remain at their respective building floor levels.
+function gradedWalk(w,g,l,h,len,rise) {
+  const {alongX,half}=l, width=half*2;
+  const x=g.position.x,z=g.position.z,base=g.position.y;
+  const slope=rise/len,angle=Math.atan(slope),diag=1/Math.cos(angle);
+  const point=(a,b,c)=>alongX?[a,h+rise/2+a*slope+c,b]:[b,h+rise/2+a*slope+c,a];
+  const beam=(c,b,offset,long,thick,wide)=>{
+    const M=box(g,c,...point(0,b,offset),alongX?long*diag:wide,thick,alongX?wide:long*diag);
+    if(alongX)M.rotation.z=angle;else M.rotation.x=-angle;
+    return M;
+  };
+  beam(stone,0,-.16,len+.065,.32,width);
+  beam(0xd9ceb9,0,.012,len+.035,.020,width-.27);
+  for(const side of [-1,1]){
+    const edge=side*(half-.075), rail=side*half;
+    beam(0xb9bab2,edge,-.17,len,.36,.29);
+    for(const offset of [.49,.73,.94])beam(0x52636a,edge,offset,len,.034,.047);
+    for(const [lift,radius] of [[1.12,.045],[.24,.029]])
+      rod(g,steel,point(-len/2,rail,lift),point(len/2,rail,lift),radius);
+    for(let a=-len/2+.12;a<len/2;a+=.71)
+      box(g,steel,...point(a,rail,.67),.049,1.01,.049);
+    const sections=Math.ceil(len/.8),run=len/sections;
+    for(let i=0;i<sections;i++){
+      const a=-len/2+(i+.5)*run,[u,y,v]=point(a,rail,0),edgeRise=Math.abs(slope)*run/2;
+      w.block(x+u,z+v,alongX?run+.008:.12,alongX?.12:run+.008,base+y+edgeRise+1.19,base+y-edgeRise-.15);
+    }
+    if(!l.ground&&l.levels.includes(h+4)){
+      const n=Math.max(3,Math.round(len/9));
+      for(let j=1;j<n;j++){
+        const a=len*(j/n-.5);
+        box(g,0xb6b6ae,...point(a,side*(half+.16),1.92),alongX?.43:.24,3.83,alongX?.24:.43);
+      }
     }
   }
 }
@@ -493,34 +546,14 @@ export function academicBridges(w) {
     const [ax,az]=l.a,[bx,bz]=l.b,x=(ax+bx)/2,z=(az+bz)/2, base=q.y, len=Math.hypot(bx-ax,bz-az);
     const g=group(w.scene,x,base,z);
     for(const h of l.levels) {
-      const width=l.half*2;
-      box(g,stone,0,h-.16,0,l.alongX?len+.035:width,.32,l.alongX?width:len+.035);
-      box(g,0xd9ceb9,0,h+.014,0,l.alongX?len-.057:width-.27,.024,l.alongX?width-.27:len-.057);
-      for(const s of [-1,1]){
-        const u=l.alongX?0:s*l.half,v=l.alongX?s*l.half:0;
-        guard(w,g,x,z,h,u,v,len,.16,l.alongX);
-        // Square painted concrete fascias with inset horizontal steel
-        // rails are visible in the admissions photo of the open skywalks.
-        const edge=s*(l.half-.075);
-        box(g,0xb9bab2,l.alongX?0:edge,h-.17,l.alongX?edge:0,l.alongX?len:.29,.36,l.alongX?.29:len);
-        for(const offset of [.49,.73,.94])
-          box(g,0x52636a,l.alongX?0:edge,h+offset,l.alongX?edge:0,l.alongX?len:.047,.034,l.alongX?.047:len);
-        if(!l.ground && l.levels.includes(h+4)) {
-          // Photo shows upright frames between walking decks. Placed on the
-          // outside of the rails; no columns added to the ground-level paths.
-          const outer=s*(l.half+.16),n=Math.max(3,Math.round(len/9));
-          for(let j=1;j<n;j++){
-            const at=len*(j/n-.5);
-            box(g,0xb6b6ae,l.alongX?at:outer,h+1.92,l.alongX?outer:at,l.alongX?.43:.24,3.83,l.alongX?.24:.43);
-          }
-        }
-      }
+      const rise=t.y-base;
+      gradedWalk(w,g,l,h,len,rise);
       const yaw=l.alongX?Math.PI/2:0;
-      const trail={name:l.name+' · '+(h/4+1)+'F露天连廊',x,y:base+h,z,yaw};
+      const trail={name:l.name+' · '+(h/4+1)+'F露天连廊',x,y:base+h+rise/2,z,yaw};
       w.routes.push(trail);
       // A low navigation plate on the handrail leaves sky and walkway clear.
       sign(g,l.name+' · ↑ '+(h/4+1)+'F',
-        l.alongX?0:l.half-.105,h+.9,l.alongX?-l.half+.12:0,3.19,.38,'#fff3d2','#2e5a60',l.alongX?0:-Math.PI/2);
+        l.alongX?0:l.half-.105,h+rise/2+.9,l.alongX?-l.half+.12:0,3.19,.38,'#fff3d2','#2e5a60',l.alongX?0:-Math.PI/2);
     }
     if(l.ground){
       for(let z=az+2;z<bz-1;z+=2.5) if(!w.onRoad(x,z,2.2)) {

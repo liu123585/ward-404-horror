@@ -1,15 +1,16 @@
 import * as T from '../vendor/three.module.min.js';
+import { floor } from './halls.js';
 
 // Original procedural stage moves. P and the collision body never leave
 // their actual ground position just because the presentation moves in the air.
 export const STUNTS = [
-  { id:'bounce', title:'节奏律动', seconds:3.42, room:.69 },
-  { id:'shuffle', title:'交叉步', seconds:3.65, room:.78 },
-  { id:'wave', title:'手臂波浪', seconds:3.30, room:.81 },
-  { id:'flare', title:'托马斯', seconds:3.62, room:1.22 },
-  { id:'airflare', title:'A飞', sub:'大回环', seconds:2.47, room:1.22 },
-  { id:'mill', title:'风车', seconds:3.56, room:1.23 },
-  { id:'spin', title:'360°转身', seconds:1.81, room:.85 },
+  { id:'bounce', title:'节奏律动', seconds:3.42, room:'bounce' },
+  { id:'shuffle', title:'交叉步', seconds:3.65, room:'shuffle' },
+  { id:'wave', title:'手臂波浪', seconds:3.30, room:'wave' },
+  { id:'flare', title:'托马斯', seconds:3.62, room:'flare' },
+  { id:'airflare', title:'A飞', sub:'Airflare', seconds:2.81, room:'airflare' },
+  { id:'mill', title:'大风车', seconds:3.56, room:'mill' },
+  { id:'spin', title:'360 Swipe', sub:'地板旋扫', seconds:2.36, room:'spin' },
 ];
 const tau=Math.PI*2, count=STUNTS.length, slice=tau/count, up=-Math.PI/2;
 const minmax=(v,a,b)=>Math.max(a,Math.min(b,v));
@@ -103,18 +104,36 @@ export function safeStuntState(p,now){
     !p.flying&&!p.escalator&&!p.drinkPose&&!p.mealPose&&!p.hoopPose&&!p.racketPose&&
     !(p.down>now)&&!(p.recover>now)&&!(p.shove?.until>now)&&!(p.punch>.05);
 }
-export function stuntRoom(w,p,room){
-  const clear=(x,z)=>{
-    const h=w.bridgeHeight(x,z,p.y);
-    return Number.isFinite(h)&&Math.abs(h-p.y)<.085&&
-      (w.lake(x,z)==null||w.deck(x,z,p.y)!=null)&&
-      !w.ramp?.(x,z,p.y)&&!w.solid(x,z,.28,false,h)&&
-      !w.footTraffic?.(x,z,h,.28,null,x,z,false);
-  };
-  if(!clear(p.x,p.z))return false;
-  for(let i=0;i<10;i++){
-    const a=i*tau/10;
-    if(!clear(p.x+Math.cos(a)*room,p.z+Math.sin(a)*room))return false;
+// Width/depth measured on the four visible player rigs in stage space,
+// including their hands and shoes. Check the support surface separately:
+// a raised classroom floor, for example, is not the terrain below it.
+const clearance={
+  bounce:[-.52,.53,-.33,.53], shuffle:[-.62,.51,-.39,.57], wave:[-.93,.92,-.35,.45],
+  flare:[-1.08,1.03,-1.08,1.03], airflare:[-1.28,1.12,-1.02,1.15],
+  mill:[-1.04,1.04,-1.15,1.06], spin:[-1.08,1.25,-1.12,1.18],
+};
+export function stuntRoom(w,p,id){
+  const range=clearance[id];if(!range||p.carTop)return false;
+  const s=Math.sin(p.yaw),c=Math.cos(p.yaw);
+  const spot=(x,z)=>[p.x+c*x+s*z,p.z-s*x+c*z];
+  if(!Number.isFinite(p.y))return false;
+  const power=!feetTrack[id], support=power?.53:.30;
+  // Check ground only where a hand, shoulder or foot could carry weight;
+  // peripheral fingertips do not have to be on the same floor tile.
+  const center=floor(w,p,p.x,p.z);
+  if(!Number.isFinite(center)||Math.abs(center-p.y)>.12)return false;
+  for(const [x,z] of [[0,0],[-support,-support],[-support,support],[support,-support],[support,support]]){
+    const [a,b]=spot(x,z), h=floor(w,p,a,b);
+    if(!Number.isFinite(h)||Math.abs(h-center)>.105||
+      (w.lake(a,b)!=null&&w.deck(a,b,center)==null&&h<=w.bridgeHeight(a,b,center)+.05))return false;
+  }
+  const [left,right,back,front]=range;
+  for(let i=0,n=Math.ceil((right-left)/.16);i<=n;i++){
+    for(let j=0,m=Math.ceil((front-back)/.16);j<=m;j++){
+      const [x,z]=spot(mix(left,right,i/n),mix(back,front,j/m));
+      if(w.solid(x,z,.105,false,center+.14)||w.solid(x,z,.105,false,center+.98)||
+        w.footTraffic?.(x,z,center,.105,null,x,z,false))return false;
+    }
   }
   return true;
 }
@@ -122,63 +141,129 @@ const unit=(x,y,z)=>[x,y,z];
 const mix=(a,b,t)=>a+(b-a)*t;
 const upVector=new T.Vector3(0,1,0);
 const tiltEuler=new T.Euler(0,0,0,'YXZ');
+// Timed beats rather than sinusoidal foot skating. A foot only changes
+// its horizontal location during its swing; holds preserve the plant.
+function keys(track,t){
+  if(t<=track[0][0])return track[0].slice(1);
+  for(let i=1;i<track.length;i++){
+    if(t>track[i][0])continue;
+    const a=track[i-1],b=track[i],f=sstep((t-a[0])/(b[0]-a[0]));
+    return a.slice(1).map((v,j)=>mix(v,b[j+1],f));
+  }
+  return track.at(-1).slice(1);
+}
+const feetTrack={
+  bounce:[
+    [[0,-.17,0,0],[.08,-.17,0,0],[.135,-.27,.065,.10],[.20,-.33,0,.16],[.48,-.33,0,.16],[.55,-.25,.063,.06],[.62,-.17,0,0],[1,-.17,0,0]],
+    [[0,.17,0,0],[.25,.17,0,0],[.31,.13,.08,-.12],[.37,.09,0,-.16],[.53,.09,0,-.16],[.60,.14,.06,-.07],[.67,.17,0,0],[1,.17,0,0]],
+  ],
+  shuffle:[
+    [[0,-.17,0,0],[.08,-.17,0,0],[.15,-.28,.12,.12],[.22,-.32,0,.24],[.49,-.32,0,.24],[.56,-.19,.13,.08],[.63,-.16,0,-.10],[.88,-.16,0,-.10],[.94,-.17,.065,-.05],[1,-.17,0,0]],
+    [[0,.17,0,0],[.25,.17,0,0],[.31,.035,.14,-.14],[.39,-.075,0,-.20],[.64,-.075,0,-.20],[.71,.085,.13,-.14],[.79,.23,0,.12],[.89,.23,0,.12],[.95,.20,.07,.07],[1,.17,0,0]],
+  ],
+  wave:[
+    [[0,-.17,0,0],[.18,-.17,0,0],[.26,-.25,.07,.07],[.33,-.28,0,.11],[.72,-.28,0,.11],[.80,-.23,.055,.045],[.88,-.17,0,0],[1,-.17,0,0]],
+    [[0,.17,0,0],[.34,.17,0,0],[.41,.22,.055,-.035],[.48,.23,0,-.07],[.72,.23,0,-.07],[.80,.20,.055,-.035],[.88,.17,0,0],[1,.17,0,0]],
+  ],
+};
+const swipeTorso=[
+  [0,0,0,0,0,0,0],[.14,-.38,-.16,-.28,.18,-.08,-.05],
+  [.27,-1.18,-.32,-.12,.30,-.12,-.12],[.39,-1.37,.08,.63,.23,-.03,-.14],
+  [.51,-1.36,.16,1.72,.23,.075,-.045],[.63,-1.28,.25,3.34,.24,.16,.06],
+  [.74,-.88,.28,4.96,.31,.09,.13],[.85,.20,.12,tau,.35,.03,.09],
+  [1,0,0,tau,0,0,0],
+];
+const airTorso=[
+  [0,0,0,0,0,0,0],[.14,.46,-.54,-.18,.20,-.13,.08],
+  [.26,.28,-2.12,.35,.12,-.235,.04],[.37,.05,-2.97,1.75,.02,-.15,-.05],
+  [.49,-.23,-3.31,3.12,.06,.22,-.045],[.59,-.10,-2.97,4.63,.05,.235,.065],
+  [.69,.19,-2.82,5.75,.055,-.16,.095],[.78,.28,-1.85,6.14,.16,-.155,.13],
+  [.90,.45,-.50,tau,.25,.02,.10],[1,0,0,tau,0,0,0],
+];
 export function stuntPose(id,p){
   p=minmax(p,0,1);
-  const power=id==='flare'||id==='airflare'||id==='mill';
-  const w=sstep(p*(power?6:8))*sstep((1-p)*(power?6:8));
-  const t=power?minmax((p-.15)/.70,0,1):p;
-  const a=t*tau*(id==='wave'?2:3), pulse=Math.sin(a);
-  let pitch=0,roll=0,yaw=0,sway=0,drop=0,axial=0,joints,feet,brace;
-  if(id==='bounce'){
-    const beat=Math.cos(a*2);
-    sway=.055*pulse*w;pitch=.11*w;roll=.075*pulse*w;
-    drop=(.075+.045*beat)*w;
-    joints=s=>[unit(.44*s,-.65+.31*s*pulse,.38),unit(-.24*s,.30+.34*s*pulse,.87)];
-    feet=s=>[s*.175,0,.025*s];
-  } else if(id==='shuffle'){
-    sway=.11*pulse*w; yaw=.22*pulse*w; roll=-.07*pulse*w;
-    drop=.085*w;
-    const stride=sstep(.5+.5*Math.sin(a));
-    joints=s=>[unit(s*.58,-.74,-.60*s*pulse),unit(-s*.16,.28,.80)];
-    feet=s=>{
-      const progress=s<0?stride:1-stride;
-      return [s*mix(.23,-.035,progress),.095*Math.max(0,s*Math.cos(a))**2,mix(-.15,.19,progress)];
-    };
-  } else if(id==='wave'){
-    roll=.085*pulse*w;yaw=.14*pulse*w;drop=.045*w;
-    joints=s=>[unit(.96*s,.60*Math.sin(a+s*.86),.14),unit(.91*s,.94*Math.sin(a+s*1.55),.15)];
-    feet=s=>[s*.17,0,0];
-  } else if(id==='flare'){
-    const cycle=t*tau*2, stroke=Math.sin(cycle), lead=Math.cos(cycle);
-    pitch=(-1.08+.14*lead)*w;roll=.21*stroke*w;
-    yaw=cycle;drop=.07*w;
-    brace=s=>sstep(.5+.62*s*stroke);
-    joints=s=>[unit(.77*s,-.27,-.40+.24*s*lead),unit(.64*s,-.43,-.46),
-      unit(.79*s,-.21+.58*s*lead,.46+.30*s*stroke),unit(.88*s,-.14+.65*s*lead,.31+.25*s*stroke)];
+  const power=!feetTrack[id], w=sstep(p*(power?9:11))*sstep((1-p)*(power?9:11));
+  const a=p*tau*3,pulse=Math.sin(a);
+  let pitch=0,roll=0,yaw=0,sway=0,shiftZ=0,drop=0,axial=0,joints,feet,brace,feetWeight=1;
+  if(!power){
+    const track=feetTrack[id];
+    feet=s=>keys(track[s<0?0:1],p);
+    if(id==='bounce'){
+      const [weight,lean,hit]=keys([[0,0,0,0],[.16,-.10,.16,1],[.33,-.11,-.16,-.75],[.49,-.06,.10,1],[.65,.09,-.18,-.85],[.81,.06,.13,.8],[1,0,0,0]],p);
+      sway=weight;pitch=.09+.06*Math.cos(a*2);roll=lean;
+      drop=(.055+.048*(.5+.5*Math.cos(a*2)))*w;
+      joints=s=>[unit(s*(.44+.29*Math.max(0,s*hit)),-.55+.27*s*hit,.32+s*hit*.25),
+        unit(-s*.30,.29+.43*s*hit,.79)];
+    } else if(id==='shuffle'){
+      const [weight,turn,lean]=keys([[0,0,0,0],[.23,-.15,-.34,-.16],[.41,-.19,-.23,.08],[.63,-.06,.23,-.12],[.79,.145,.36,.15],[1,0,0,0]],p);
+      sway=weight;roll=lean;pitch=.15+.06*Math.sin(a);drop=(.075+.045*Math.cos(a)**2)*w;
+      // Keep the planted shoes facing the stage; torso and hips counter-turn.
+      axial=turn;shiftZ=.044*Math.sin(a);
+      joints=s=>[unit(s*.43,-.70,-.68*s*pulse),unit(-s*.12,.34,.55+.37*s*pulse)];
+    } else {
+      const u=p*2, phase=s=>u*2.4-(s<0?.27:1.03);
+      const ripple=(f,delay)=>Math.sin(tau*(f-delay))*Math.exp(-((f-delay-.11)**2)*2.9);
+      sway=.085*Math.sin(p*tau);pitch=.045;drop=.05*w;
+      roll=.14*Math.sin(p*tau*2-.3);axial=.26*Math.sin(p*tau);
+      joints=s=>{
+        const f=phase(s)%1, shoulder=ripple(f,0),elbow=ripple(f,.17), wrist=ripple(f,.35);
+        return [unit(s*(.84-.2*Math.abs(shoulder)),shoulder*.55-.10,.19),
+          unit(s*(.78-.21*Math.abs(elbow)),elbow*.69,.21+wrist*.12),
+          undefined,undefined,unit(s*.89,wrist*.65,.14)];
+      };
+    }
+    pitch*=w;roll*=w;axial*=w;sway*=w;shiftZ*=w;
+  } else if(id==='spin'){
+    [pitch,roll,yaw,drop,sway,shiftZ]=keys(swipeTorso,p);
+    // A low crab entry, leading palm, then opposite palm as the split legs
+    // sweep across, followed by a compressed two-foot exit.
+    const [lead,catchHand,sweep,recover]=keys([[0,0,0,0,0],[.22,1,0,-.8,0],[.37,1,.18,-.3,0],
+       [.49,.68,1,.7,0],[.60,.18,1,1,0],[.70,0,.91,.45,.08],[.81,0,.14,-.15,1],[1,0,0,0,1]],p);
+    axial=keys([[0,0],[.31,-.10],[.44,.22],[.55,.52],[.65,.86],[.73,.55],[.89,0],[1,0]],p)[0];
+    brace=s=>s<0?lead:catchHand;
+    joints=s=>[unit(s*.64,-.40,.64),unit(s*.32,.14,.92),
+      unit(s*(.70-.35*recover),-.53+.22*s*sweep,.38+.58*s*sweep),
+      unit(s*(.48-.25*recover),-.65+.43*s*sweep,.48+.60*s*sweep)];
+    feet=s=>[s*.195,0,.03*s];
+    feetWeight=Math.max(1-sstep((p-.10)/.13),sstep((p-.75)/.15));
   } else if(id==='airflare'){
-    // Continuous supported cartwheel transfer: extended split over alternating palms.
-    const sweep=t*tau+.98*w;
-    roll=-sweep;pitch=(-.32+.15*Math.sin(sweep))*w;
-    yaw=t*tau;axial=.15*Math.sin(sweep)*w;
-    brace=s=>sstep(.5+.73*s*Math.sin(sweep));
-    joints=s=>[unit(.97*s,.48,.12),unit(.93*s,.30,.08),
-      unit(.86*s,-.40,.36+.22*s*Math.cos(sweep)),unit(.85*s,-.52,.26)];
+    [pitch,roll,yaw,drop,sway,shiftZ]=keys(airTorso,p);
+    // Almost inverted above each palm; the opposite arm reaches across in
+    // advance of the catch, while the high split scissors rather than staying fixed.
+    const [left,right,scissor]=keys([[0,0,0,0],[.16,1,0,-.25],[.32,1,0,1],[.41,.66,.91,.35],
+       [.51,.13,1,-1],[.60,.15,1,-.42],[.69,1,.65,.82],[.78,.68,.08,.72],[.91,0,0,0],[1,0,0,0]],p);
+    brace=s=>s<0?left:right;
+    joints=s=>[unit(s*.79,.43,.24+.33*s*scissor),unit(s*.63,.35,.29+.30*s*scissor),
+      unit(s*.76,-.61,.30+.59*s*scissor),unit(s*.65,-.70,.22+.51*s*scissor)];
+    feet=s=>[s*.22,0,.055*s];
+    feetWeight=Math.max(1-sstep((p-.07)/.14),sstep((p-.78)/.16));
   } else if(id==='mill'){
-    const cycle=t*tau*2, stroke=Math.sin(cycle);
-    pitch=(-1.48+.06*stroke)*w;yaw=-cycle;axial=-cycle;
-    drop=.06*w;
-    // A bracing sweep on the front quarter keeps the face off the floor.
-    brace=s=>sstep((-.47-Math.cos(cycle))*3)*sstep(.5+.7*s*stroke)*.84;
-    joints=s=>[unit(.36*s,-.61,.76),unit(-.46*s,.26,.77),
-      unit(.84*s,-.46,.68*Math.cos(cycle)+.35),unit(.92*s,-.24,.67*Math.cos(cycle)+.24)];
+    const t=minmax((p-.13)/.75,0,1), cycle=t*tau*2, stroke=Math.sin(cycle);
+    const lower=sstep(p/.22)*sstep((1-p)/.19);
+    pitch=(-1.52+.105*stroke)*lower;
+    yaw=-cycle;axial=-cycle;
+    sway=.17*stroke*lower;shiftZ=.10*Math.cos(cycle)*lower;drop=.15*lower;
+    feet=s=>[s*mix(.28,.174,sstep((p-.87)/.13)),0,s*.10*sstep((1-p)/.10)];
+    feetWeight=Math.max(1-sstep((p-.07)/.13),sstep((p-.81)/.16));
+    // One shoulder leads into the broad upper back; hands catch the
+    // face-down quarter and push the torso over into the next rotation.
+    brace=s=>sstep((-.14-Math.cos(cycle))*1.75)*sstep(.50+.78*s*stroke)*lower;
+    joints=s=>[unit(s*.49,-.32,.72),unit(-s*.48,.36,.79),
+      unit(s*.78,-.22,.60+.26*s*stroke),unit(s*.83,-.12,.52+.22*s*stroke)];
   } else {
-    // A planted heel-toe pivot rather than an airborne jump spin.
-    const turn=sstep((p-.14)/.72);
-    yaw=tau*turn;pitch=.10*w;roll=.075*Math.sin(turn*tau)*w;drop=.075*w;
-    joints=s=>[unit(.48*s,-.12,.73),unit(-.62*s,.40,.51)];
-    feet=s=>s<0?[mix(-.108,0,w),0,0]:[.24,.12*Math.sin(Math.PI*turn)**2,.14*Math.sin(turn*tau)];
+    const t=minmax((p-.13)/.73,0,1),cycle=t*tau*2,stroke=Math.sin(cycle),lead=Math.cos(cycle), low=sstep(p/.19)*sstep((1-p)/.17);
+    // The chest rocks front to back around nearly stationary hands. The
+    // leading leg cuts across while the trailing leg climbs through.
+    pitch=(-.66+1.18*lead)*low;roll=.40*stroke*low; yaw=.18*stroke;
+    sway=.22*stroke*low;shiftZ=.20*lead*low;drop=.24*low;
+    brace=s=>low*sstep(.66+.69*s*stroke);
+    joints=s=>[unit(s*.62,-.62,.20),unit(s*.48,-.86,.22),
+      unit(s*(.81-.16*s*stroke),-.22+.53*s*lead,.49+.65*s*stroke),
+      unit(s*(.85-.18*s*stroke),-.11+.53*s*lead,.46+.64*s*stroke)];
   }
-  return {w,pitch,roll,yaw,axial,drop,sway,joints,feet,brace,mill:id==='mill',stroke:Math.sin(t*tau*2)};
+  return {w,pitch,roll,yaw,axial,drop,sway,shiftZ,joints,feet,brace,feetWeight,mill:id==='mill',
+    swipeKick:id==='spin'?sstep((p-.23)/.16)*sstep((.79-p)/.13):0,
+    stroke:Math.sin(minmax((p-.13)/.75,0,1)*tau*2)};
 }
 const pointers=['Arm','ForeArm','UpLeg','Leg','Foot'];
 const tips=['ForeArm','Hand','Leg','Foot','ToeBase'];
@@ -259,7 +344,7 @@ export function paintStunt(actor,height,yaw,def,p){
   const blend=sstep(m.w*3);
   root.updateWorldMatrix(true,true);
   const before=blend<1?minimumY(rig.surfaces):height+.003;
-  if(m.feet){
+  if(m.feet&&m.feetWeight>.001){
     footTurn.setFromAxisAngle(upVector,m.yaw);
     for(const {pairs,shoe} of rig.sides)pairs[4][0].getWorldQuaternion(shoe).premultiply(footTurn);
   }
@@ -273,6 +358,7 @@ export function paintStunt(actor,height,yaw,def,p){
   pivot.add(shifted.copy(pivot).applyQuaternion(tilt).negate());
   body.position.add(pivot);
   body.position.x+=m.sway;
+  body.position.z+=m.shiftZ;
   body.position.y-=m.drop;
   body.quaternion.copy(tilt).multiply(baseQ);
   body.updateWorldMatrix(false,true);
@@ -280,18 +366,30 @@ export function paintStunt(actor,height,yaw,def,p){
   facing.setFromAxisAngle(upVector,yaw+m.yaw);
   for(const {side,sign,pairs,shoe} of rig.sides){
     const dirs=m.joints(sign);
-    dirs.forEach((d,i)=>aim(...pairs[i],goal.fromArray(d).normalize().applyQuaternion(orient),m.w));
-    if(m.mill){
-      const scissor=sign*m.stroke;
-      aim(...pairs[2],goal.set(sign*.75,.32+.22*scissor,.79-.19*scissor).normalize().applyQuaternion(facing),m.w);
-      aim(...pairs[3],goal.set(sign*.82,.30+.22*scissor,.63-.18*scissor).normalize().applyQuaternion(facing),m.w);
+    dirs.slice(0,4).forEach((d,i)=>{if(d)aim(...pairs[i],goal.fromArray(d).normalize().applyQuaternion(orient),m.w);});
+    if(dirs[4]){
+      const [,hand]=pairs[1];
+      hand?.rotateX(dirs[4][1]*.62*m.w);
+      hand?.rotateZ(sign*dirs[4][1]*.25*m.w);
+      hand?.updateWorldMatrix(false,true);
     }
-    if(m.feet){
+    if(m.swipeKick>0){
+      const lead=sign*Math.sin(m.yaw-.42);
+      aim(...pairs[2],goal.set(sign*.79,.23+.31*lead,.61+.25*lead).normalize().applyQuaternion(facing),m.swipeKick);
+      aim(...pairs[3],goal.set(sign*.79,.14+.28*lead,.63+.19*lead).normalize().applyQuaternion(facing),m.swipeKick);
+    }
+    if(m.mill){
+      const scissor=sign*m.stroke, rollLegs=m.w*sstep((p-.10)/.10)*(1-sstep((p-.80)/.14));
+      aim(...pairs[2],goal.set(sign*.75,.32+.22*scissor,.79-.19*scissor).normalize().applyQuaternion(facing),rollLegs);
+      aim(...pairs[3],goal.set(sign*.82,.30+.22*scissor,.63-.18*scissor).normalize().applyQuaternion(facing),rollLegs);
+    }
+    if(m.feet&&m.feetWeight>.001){
+      const footMix=blend*m.feetWeight;
       const [x,lift,z]=m.feet(sign);
       const [foot]=pairs[4];
       const level=()=>{
         foot.parent.getWorldQuaternion(shoeQ).invert().multiply(shoe);
-        foot.quaternion.slerp(shoeQ,blend);
+        foot.quaternion.slerp(shoeQ,footMix);
         foot.updateWorldMatrix(false,true);
       };
       level();
@@ -301,16 +399,22 @@ export function paintStunt(actor,height,yaw,def,p){
       target.set(x,0,z).applyQuaternion(facing).add(root.position);
       target.y=height+offset+lift*m.w;
       pole.set(sign*.18,0,1).applyQuaternion(facing);
-      plant(pairs[2],pairs[3],target,pole,blend);
+      plant(pairs[2],pairs[3],target,pole,footMix);
       level();
     }
     if(m.brace){
       const strength=m.brace(sign)*m.w;
+      if(def.id==='airflare'){
+        const release=m.w*(1-sstep(strength*1.65))*sstep((p-.17)/.10)*sstep((.81-p)/.12);
+        aim(...pairs[0],goal.set(sign*.85,.34,-.18).normalize().applyQuaternion(facing),release);
+        aim(...pairs[1],goal.set(sign*.28,.46,.80).normalize().applyQuaternion(facing),release);
+      }
       if(strength>.001){
         const [shoulder,elbow]=pairs[0];
         shoulder.getWorldPosition(p0);elbow.getWorldPosition(p1);pairs[1][1].getWorldPosition(contact);
         const span=p0.distanceTo(p1)+p1.distanceTo(contact);
-        target.set(sign*.13,-span*.92,.11).applyQuaternion(facing).add(p0);
+        const opening=def.id==='airflare'?.16:def.id==='spin'?.21:.11;
+        target.set(sign*opening,-span*.94,def.id==='spin'?-.07:.09).applyQuaternion(facing).add(p0);
         pole.set(sign*.42,0,-1).applyQuaternion(facing);
         plant(pairs[0],pairs[1],target,pole,strength);
       }

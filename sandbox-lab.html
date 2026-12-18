@@ -1,0 +1,45 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#0d1a30">
+  <title>破坏测试 · 积木实验场</title>
+  <link rel="stylesheet" href="./sandbox-lab.css?v=20261218-n">
+</head>
+<body>
+  <main id="lab" aria-label="积木实验场">
+    <div id="arena" aria-label="独立的积木实验场"></div>
+    <header class="header">
+      <div class="brand"><span class="tag">独立模拟 · 01</span><h1>积木实验场</h1><p>破坏测试<span class="sep"> / </span>不影响原游戏</p></div>
+      <div class="header-actions">
+        <button type="button" id="sound" aria-pressed="true"><span aria-hidden="true">♪</span> <span id="sound-label">音效</span></button>
+        <button type="button" id="reset"><span aria-hidden="true">↺</span> 复原测试区</button>
+        <a href="./" id="back">返回游戏 <span aria-hidden="true">↗</span></a>
+      </div>
+    </header>
+    <section class="readout" aria-label="实验统计">
+      <div><span>拆散积木</span><strong id="brick-count">0</strong></div>
+      <div><span>打散测试车</span><strong id="car-count">0</strong></div>
+      <div><span>挖低地块</span><strong id="tile-count">0</strong></div>
+    </section>
+    <div class="cam" aria-label="镜头">
+      <button type="button" id="zoom-in" aria-label="拉近镜头">+</button>
+      <button type="button" id="zoom-out" aria-label="拉远镜头">−</button>
+      <button type="button" id="home-view" aria-label="重置镜头">⌖</button>
+    </div>
+    <div class="bottom">
+      <div id="message" role="status" aria-live="polite">点场内的积木、车或地块试试</div>
+      <nav class="toolset" aria-label="实验工具" id="toolset">
+        <button type="button" data-tool="pulse" aria-pressed="true"><span class="icon pulse">✦</span><span>脉冲</span><kbd>1</kbd></button>
+        <button type="button" data-tool="wave" aria-pressed="false"><span class="icon wave">◉</span><span>震荡</span><kbd>2</kbd></button>
+        <button type="button" data-tool="build" aria-pressed="false"><span class="icon build">▦</span><span>放建筑</span><kbd>3</kbd></button>
+        <button type="button" data-tool="car" aria-pressed="false"><span class="icon car">▰</span><span>放测试车</span><kbd>4</kbd></button>
+      </nav>
+      <p class="help"><span id="tool-hint">单点拆除，可挖低一格。</span><span class="mouse-help">滚轮换工具 · 拖动转视角</span><span class="touch-help">点按操作 · 拖动转视角</span></p>
+    </div>
+    <div id="failure" hidden role="alert">这个设备没能开启 3D。请试试开启浏览器的图形加速，或返回原游戏。</div>
+  </main>
+  <script type="module" src="./js/sandbox-lab.js?v=20261218-n"></script>
+</body>
+</html>

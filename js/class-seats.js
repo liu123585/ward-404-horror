@@ -1,16 +1,29 @@
-import { box, sign } from './kit.js';
+import { box, sign, group } from './kit.js';
+import { person } from './people.js';
 
 const deskWood=0xbc9369, woodEdge=0x846248, chairWood=0xa97d54, metal=0x405663;
 const cell=5, roomPoint=(r,x,z)=>{
   const s=Math.sin(r.yaw), c=Math.cos(r.yaw);
   return [r.x+c*x+s*z,r.z-s*x+c*z];
 };
-const key=(i,j)=>i+8192*j;
+const key=(i,j)=>i+8192*j, roomCell=24;
+function registerRoom(w,r){
+  const rooms=w.classroomCells??=new Map();
+  const hw=(Math.abs(Math.cos(r.yaw))*r.width+Math.abs(Math.sin(r.yaw))*r.depth)/2+7;
+  const hd=(Math.abs(Math.sin(r.yaw))*r.width+Math.abs(Math.cos(r.yaw))*r.depth)/2+7;
+  for(let i=Math.floor((r.x-hw)/roomCell);i<=Math.floor((r.x+hw)/roomCell);i++)
+    for(let j=Math.floor((r.z-hd)/roomCell);j<=Math.floor((r.z+hd)/roomCell);j++){
+      const k=key(i,j), list=rooms.get(k);
+      if(list)list.push(r);else rooms.set(k,[r]);
+    }
+  r.seed=(Math.imul(Math.round(r.x*41),1103515245)^Math.imul(Math.round(r.z*61),1597334677)^Math.round(r.y*1301))>>>0;
+}
 
 export function addClassSeat(w,r,u,v,aisle){
   const [chairX,chairZ]=roomPoint(r,u,v),[x,z]=roomPoint(r,u+aisle,v);
   const seats=r.seats??=[], all=w.classSeats??=[], cells=w.classSeatCells??=new Map();
   w.classSeats=all; w.classSeatCells=cells;
+  if(!seats.length)registerRoom(w,r);
   const n=seats.length+1, label=r.code?r.code+' 教室':'教室';
   const s={kind:'classSeat',name:label+' · '+n+'号座位 · 坐下',
     x,y:r.y,z,chairX,chairZ,yaw:r.yaw,site:r.site,floor:r.floor,radius:.65,room:r};
@@ -62,8 +75,7 @@ export function buildClassSeats(w,g,r) {
       addClassSeat(w,r,u,v,aisle);
     }
   }
-  // The book and seat are decoration until the player chooses E from the aisle.
-  sign(g,r.seats.length+' 个可用座位',0,2.84,r.depth/2-.335,2.45,.27,'#f9f5e0','#30545b');
+  sign(g,r.seats.length+' 个座位 · 空位可就座',0,2.84,r.depth/2-.335,2.85,.27,'#f9f5e0','#30545b');
 }
 
 export function closestClassSeat(w,p,limit=Infinity){
@@ -72,7 +84,7 @@ export function closestClassSeat(w,p,limit=Infinity){
   let best=null;
   for(let u=i-1;u<=i+1;u++)for(let v=j-1;v<=j+1;v++)
     for(const s of w.classSeatCells.get(key(u,v))??[]){
-      if(Math.abs(p.y-s.y)>.67)continue;
+      if(s.room.occupied?.has(s)||Math.abs(p.y-s.y)>.67)continue;
       const d=(s.x-p.x)**2+(s.z-p.z)**2;
       if(d>=limit||d>=s.radius**2)continue;
       const r=s.room,c=Math.cos(r.yaw),t=Math.sin(r.yaw);
@@ -81,4 +93,106 @@ export function closestClassSeat(w,p,limit=Infinity){
       best=s;limit=d;
     }
   return best;
+}
+
+// The same small actor pool is reassigned as the player approaches different
+// rooms. Pose only the current floor, never five floors through the ceiling.
+export function classroomLife(w,models,low){
+  const root=group(w.scene);
+  root.name='classroom-life';
+  let current=[], nextAt=-1;
+  const pools={teacher:[],student:[]};
+  const poseOverlay={note:{kind:'note'},read:{kind:'read'},listen:{kind:'listen'}};
+  const classroomEntry={kind:'classSeat'};
+  function actor(role,i){
+    const a=pools[role];
+    if(!a[i]){
+      const k=(i*3+(role==='teacher'?1:0))%models.length;
+      const model=models[k];
+      const t=a[i]=person(root,model,role==='teacher'?1.7:1.61+i%3*.043,{
+        ...model.userData.student,role:role==='teacher'?'teacher':undefined
+      });
+      t.root.name='classroom-'+role;
+    }
+    return a[i];
+  }
+  const available=r=>{
+    let plan=r.peoplePlan;
+    if(!plan){
+      const n=r.seats.length, count=Math.min(n-2,n>=8?(low?4:5):Math.max(2,n-2));
+      const order=Array.from({length:n},(_,i)=>i);
+      let seed=r.seed;
+      for(let i=n-1;i>0;i--){
+        seed=(Math.imul(seed,1664525)+1013904223)>>>0;
+        const j=seed%(i+1);
+        [order[i],order[j]]=[order[j],order[i]];
+      }
+      const teacher=r.seed%3!==1;
+      const boardZ=r.stageZ??r.depth/2-1.08;
+      const chairEnd=Math.max(...r.seats.map(s=>{
+        const x=s.chairX-r.x,z=s.chairZ-r.z;
+        return Math.sin(r.yaw)*x+Math.cos(r.yaw)*z;
+      }));
+      const side=(r.seed&1)?1:-1;
+      const [tx,tz]=roomPoint(r,side*Math.min(1.52,r.width*.28),Math.max(chairEnd+1.46,boardZ));
+      plan=r.peoplePlan={
+        teacher,tz,tx,side,order:order.map(j=>r.seats[j]),count
+      };
+    }
+    return plan;
+  };
+  function same(a,b){return a.length===b.length&&a.every((r,i)=>r===b[i]);}
+  return (p,now)=>{
+    const nearby=[];
+    if(p&&!p.flying){
+      for(const r of w.classroomCells?.get(key(Math.floor(p.x/roomCell),Math.floor(p.z/roomCell)))??[]){
+        if(Math.abs(p.y-r.y)>.72)continue;
+        const x=p.x-r.x,z=p.z-r.z,c=Math.cos(r.yaw),s=Math.sin(r.yaw);
+        const u=c*x-s*z,v=s*x+c*z;
+        const du=Math.max(0,Math.abs(u)-r.width/2);
+        const dv=v<-r.depth/2?-r.depth/2-v:0;
+        if(du>3.9||dv>3.8||v>r.depth/2+.65)continue;
+        nearby.push({r,rank:(du*du+dv*dv)*20+x*x*.022+z*z*.022});
+      }
+      nearby.sort((a,b)=>a.rank-b.rank);
+    }
+    const rooms=nearby.slice(0,low?1:2).map(v=>v.r);
+    if(same(rooms,current)&&now<nextAt)return;
+    if(!same(rooms,current)){
+      for(const r of current)r.occupied?.clear();
+      current=rooms;
+    }
+    nextAt=now+.053;
+    let tc=0,sc=0;
+    const painted=new Set();
+    for(const r of rooms){
+      const plan=available(r), {side}=plan, seed=(r.seed%137)*.036;
+      if(plan.teacher){
+        const a=actor('teacher',tc++), clock=now+seed, phase=clock%12;
+        const turn=phase<1?(1-phase)**2:phase>9?Math.min(1,((phase-9)/.92)**2):0;
+        const face=r.yaw+Math.PI*(1-turn);
+        a.root.position.set(plan.tx,r.y+.025,plan.tz);
+        a.root.rotation.y=face;
+        a.root.userData={room:r.code??r.site,activity:turn>.65?'blackboard':'lecture'};
+        a.pose(0,false,false,{learning:{kind:turn>.65?'blackboard':'lecture',side}},clock);
+        a.root.visible=true;
+        painted.add(a);
+      }
+      r.occupied??=new Set();
+      r.occupied.clear();
+      const picks=plan.order.filter(s=>s!==p.seat).slice(0,plan.count);
+      for(let i=0;i<picks.length;i++){
+        const s=picks[i], clock=now+seed+i*.617;
+        const kind=(plan.teacher?['listen','note','read']:['read','note','read'])[i%3];
+        const a=actor('student',sc++);
+        a.root.position.set(s.chairX,r.y+.050,s.chairZ);
+        a.root.rotation.y=s.yaw;
+        a.root.userData={room:r.code??r.site,activity:kind};
+        a.pose(0,false,false,{seat:classroomEntry,learning:poseOverlay[kind]},clock);
+        a.root.visible=true;
+        painted.add(a);r.occupied.add(s);
+      }
+    }
+    for(const a of [...pools.teacher,...pools.student])if(!painted.has(a))a.root.visible=false;
+  };
 }

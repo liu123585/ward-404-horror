@@ -135,21 +135,32 @@ export function classroomRows(w,g,q,forbidden){
   const n=Number((/^公教([1-5])/.exec(q.n)||[])[1]||0), targets=q.teachLevels;
   for(let i=0;i<targets.length;i++){
     let order=0;
-    for(const face of ['N','S']){
-      const d=face==='N'?-1:1, farm=q.n==='农医教学楼';
-      const near=farm?q.b-5.3:n?3.15:Math.max(3.65,q.b-8);
-      const far=q.b-.28;
-      if(far-near<4.45)continue;
-      const blocked=forbidden(face,i).map(x=>[x[0]-.10,x[1]+.10]);
-      for(const [l,r] of runs(q.a,blocked)){
-        const span=r-l;
-        if(span<4.65)continue;
-        const count=Math.max(1,Math.round(span/(farm?11.6:n===4?6.8:n===5?8.55:8.1)));
-        const width=(span-.12*(count-1))/count;
-        for(let k=0;k<count;k++){
-          const center=l+width/2+k*(width+.12);
-          classroom(w,q,n,center,d*(near+far)/2,width,far-near,face,i,order++);
-        }
+    const farm=q.n==='农医教学楼', near=farm?q.b-5.3:n?3.15:Math.max(3.65,q.b-8), far=q.b-.28;
+    if(far-near<4.45)continue;
+    const available=['N','S'].flatMap(face=>{
+      const blocked=forbidden(face,i).map(([p,q])=>[p-.10,q+.10]);
+      return runs(q.a,blocked).filter(([l,r])=>r-l>=4.65).map(([l,r])=>({
+        face,l,span:r-l,count:Math.max(1,Math.round((r-l)/(farm?11.6:n===4?6.8:n===5?8.55:8.1)))
+      }));
+    });
+    // Keep the previous room inventory without putting any room wall back
+    // across a skywalk landing. Only subdivide a legal, wider span.
+    const desired=i?[0,15,15,16,16,18][n]:0;
+    const size=(s,count=s.count)=>(s.span-.12*(count-1))/count;
+    for(let count=available.reduce((v,s)=>v+s.count,0);count<desired;count++){
+      let best=null,bestWidth=5.25;
+      for(const s of available){
+        const next=size(s,s.count+1);
+        if(next>bestWidth){best=s;bestWidth=next;}
+      }
+      if(!best)break;
+      best.count++;
+    }
+    for(const s of available){
+      const {face,l,count}=s, width=size(s), d=face==='N'?-1:1;
+      for(let k=0;k<count;k++){
+        const center=l+width/2+k*(width+.12);
+        classroom(w,q,n,center,d*(near+far)/2,width,far-near,face,i,order++);
       }
     }
   }

@@ -184,7 +184,7 @@ function detail(w, x, y, z, type, yaw = 0, site = type) {
   const model=w.furniture.get(type),g=model.clone();
   for(const data of model.userData.furnitureBlocks??[]) blockModelProp(w,x,y,z,yaw,...data);
   if(type==='教室') {
-    const r={x,y,z,yaw,width:17.18,depth:11.8,site,seats:[]};
+    const r={x,y,z,yaw,width:17.18,depth:11.8,site,stageZ:3.75,seats:[]};
     for(const side of [-1,1])for(let row=0;row<4;row++) addClassSeat(w,r,2.7*side,.13-row*1.5,-1.16*side);
   }
   g.position.set(x, y, z);
