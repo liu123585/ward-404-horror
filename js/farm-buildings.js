@@ -1,4 +1,4 @@
-import {T, bake, box, canvas, cyl, glaze, group, put, sign} from './kit.js';
+import {T, bake, box, canvas, cyl, glaze, group, orb, put, rod, sign} from './kit.js';
 
 // The employment-office plan distinguishes 林学院 (NW), 农学院 (NE) and
 // 动科学院 (south). The three current affiliations/numbering are independently
@@ -205,6 +205,106 @@ export function farmShell(w,parent,b) {
   put(parent,cap,0x8e9592,0,H,0);
 }
 
+// The front photograph shows three straight public flights and two planted
+// dividers, not the open side switchback of the adjacent façade. All widths
+// and heights here are playable estimates, not surveyed dimensions.
+function plazaStair(w,g,x,z,Y,L) {
+  const half=L*.386, middle=half*.535, planter=half*.086, landing=L*.496;
+  const front=14.65, crest=1.06, back=-8.25, deckY=Y+4.14;
+  // Use the lowest part of the slightly sloping approach, so the visible
+  // first riser can still be climbed even at the low end of a side flight.
+  const foot=Math.min(...Array.from({length:31},(_,i)=>w.land(x+half*(2*i/30-1),z-front-.25)))+.025;
+  const rise=deckY-foot, count=Math.max(24,Math.ceil(rise/.172));
+  const run=(front-crest)/count, stepHeight=rise/count;
+  const lanes=[[-half,-middle-planter],[-middle,middle],[middle+planter,half]];
+  const st=w.farmPortalStair={x,z,half,middle,planter,landing,front,crest,back,deckY,foot,count,run,stepHeight,lanes,
+    rect:[x-half,z-front,x+half,z-crest]};
+  const stoneBase=Math.min(Y,foot)-.45;
+  const block=(u,v,a,b,top,bottom)=>w.block(x-u,z-v,a,b,top,bottom);
+  const part=(col,u,y,v,a,b,c)=>box(g,col,u,y-Y,v,a,b,c);
+  const blockRail=(u,v,a,b,y)=>block(u,v,a,b,y+1.52,y-.185);
+  // Real treads from one law shared with collision and floor lookup.
+  for(let i=0;i<count;i++){
+    const high=foot+(i+1)*stepHeight, v=front-(i+.5)*run;
+    for(const [a,b] of lanes) {
+      const u=(a+b)/2,d=b-a;
+      part(i%6===3?0xb4b4ac:0xc5c3ba,u,(high+stoneBase)/2,v,d,high-stoneBase,run+.004);
+      part(0x969992,u,high-.027,v+run*.478,d-.035,.052,.058);
+    }
+    for(const s of [-1,1]) {
+      const u=s*(middle+planter/2), edge=s*(half-.134);
+      part(0xc4c0b4,u,(high+.46+stoneBase)/2,v,planter,high+.46-stoneBase,run+.004);
+      part(0x847960,u,high+.471,v,planter-.30,.043,run+.002);
+      block(u,v,planter,run+.02,high+1.37,stoneBase);
+      part(0xc1bdb0,edge,high+.237,v,.268,.474,run+.004);
+      blockRail(edge,v,.268,run+.04,high);
+      if(i%4===2) {
+        part(0x727b70,edge,high+.76,v,.043,.62,.043);
+        if(i%8===2){
+          for(let j=0;j<3;j++){
+            const e=(j-1)*.24;
+            orb(g,[0x526046,0x647450,0x4c6448][j],u+e,high-Y+.75+.085*(i%3),v+e,.44,.49+(j%2)*.17,.42);
+          }
+        }
+      }
+    }
+    block(0,v,2*half,run+.008,high-.375,stoneBase); // no tunneling below stair
+  }
+  for(const s of [-1,1])
+    for(const t of [.785,1.07])rod(g,0x858e84,[s*(half-.134),foot-Y+t,front],[s*(half-.134),deckY-Y+t,crest],.031);
+
+  // The side terraces span open ground passages. High slabs/railings must
+  // never become ground-level air walls; only their visible posts block below.
+  part(0x9b9d96,0,deckY-.195,(back+crest)/2,2*landing,.39,crest-back);
+  part(0xc2c0b6,0,deckY-.037,(back+crest)/2,2*landing+.037,.074,crest-back+.027);
+  block(0,(back+crest)/2,2*landing,crest-back,deckY-.023,deckY-.43);
+  for(const s of [-1,1]) {
+    const u=s*(landing-.47);
+    part(0x92958e,u,(deckY-.32+stoneBase)/2,(back+crest)/2,.92,deckY-.32-stoneBase,crest-back);
+    block(u,(back+crest)/2,.92,crest-back,deckY-.29,stoneBase);
+    // A small dark underside band reads as the flanking through-opening
+    // from the public forecourt without sealing the opening.
+    part(0x737971,s*(half+landing)/2,deckY-.24,crest+.025,landing-half,.38,.08);
+  }
+  const guard=(a,b,v,u,len)=>{
+    const side=v==null, x0=side?u:(a+b)/2, z0=side?(a+b)/2:v, span=b-a;
+    const dim=d=>[side?d:span,side?span:d];
+    for(const [dy,c,t] of [[.12,0xa4a79a,.24],[.55,frame,.039],[.89,frame,.043],[1.22,frame,.055]]){
+      const [A,B]=dim(dy===.12?.17:.067);part(c,x0,deckY+dy,z0,A,t,B);
+    }
+    for(let k=a+.075;k<b;k+=len){
+      part(frame,side?x0:k,deckY+.68,side?k:z0,.058,1.29,.058);
+    }
+    blockRail(x0,z0,...dim(.19),deckY);
+  };
+  guard(-landing,landing,back+.11,null,1.48);
+  for(const s of [-1,1]){
+    guard(back+.10,crest-.02,null,s*(landing-.12),1.38);
+    guard(s<0?-landing+.12:half-.10,s<0?-half+.10:landing-.12,crest-.055,null,1.43);
+  }
+  w.routes.push({name:'农科1／3号楼 · 共享前庭大阶梯',x,z:z-front-2.50,y:w.land(x,z-front-2.50),yaw:0});
+  return st;
+}
+
+export function farmPortalFloor(w,p,x,z) {
+  const s=w.farmPortalStair;
+  if(!s)return;
+  const u=s.x-x,v=s.z-z;
+  if(v>=s.crest-1e-6 && v<=s.front+1e-6 && s.lanes.some(([a,b])=>u>=a && u<=b)){
+    const i=Math.min(s.count,Math.max(1,Math.floor((s.front-v)/s.run+1e-8)+1));
+    return s.foot+i*s.stepHeight;
+  }
+  // Do not lift people from the ground passages onto the terrace overhead.
+  if(p.y>=s.deckY-.36 && v>=s.back && v<=s.crest && Math.abs(u)<=s.landing+.018)
+    return s.deckY;
+}
+
+export function farmPortalFootOnly(w,x,z,r) {
+  const s=w.farmPortalStair;
+  if(!s)return false;
+  return Math.abs(x-s.x)<s.half+r && z+r>s.z-s.front && z-r<s.z-s.crest;
+}
+
 export function farmPortal(w) {
   const plots=w.buildings.filter(b=>b.farmId);
   if(plots.length!==3)return;
@@ -212,19 +312,22 @@ export function farmPortal(w) {
   const edge1=Math.min(...a.pts.map(q=>q[0])),edge3=Math.max(...b.pts.map(q=>q[0]));
   const x=(edge1+edge3)/2, z=Math.min(...a.pts.map(q=>q[1]))+7.5;
   const Y=w.land(x,z),g=group(w.scene,x,Y,z,Math.PI),h=16.5,L=edge1-edge3;
-  // The owner's photo shows open air and shadow through the beams. Keep the
-  // centre game lane free; the surveyed grand stair elevations are not known.
+  const stair=plazaStair(w,g,x,z,Y,L), platform=stair.deckY-Y;
+  // The user's photo shows open air and shadow through the beams, and all
+  // tall piers start at the common top landing rather than the parking lot.
   box(g,limestone,0,h,0,L,1.42,1.9);
   edgeFinish(g,0,h,.959,L,1.42);
   box(g,sill,0,h-.15,-4.64,L+.20,.42,.43);
   for(let i=0;i<18;i++)box(g,0xaaa8a0,-L*.47+L*.94*i/17,h-.34,-2.33,.29,.47,4.82);
+  const pier=-1.00;
   for(const s of [-1,1])for(const f of [.25,.44]){
     const p=s*L*f;
-    box(g,limestone,p,h/2,-.03,1.37,h,1.54);
-    edgeFinish(g,p,h/2,.743,1.37,h);
-    w.block(x-p,z+.03,1.37,1.54,Y+h,Y-.55);
+    box(g,limestone,p,(h+platform)/2,pier,1.37,h-platform,1.54);
+    edgeFinish(g,p,(h+platform)/2,pier+.773,1.37,h-platform);
+    box(g,limestone,p,h-.70,pier*.5,1.45,.32,2.72);
+    w.block(x-p,z-pier,1.37,1.54,Y+h,stair.deckY-.18);
   }
-  const names=group(g,0,0,.53); // gold characters sit proud of the stone columns
+  const names=group(g,0,0,pier+.53); // proud of the stone, while leaving a clear landing lip
   verticalName(names,'农学院·牡丹学院',-L*.25,9.03,8.1);
   verticalName(names,'园艺与植物保护学院',L*.25,9.12,8.3);
   // Mirror the beam lettering outward (the other sides remain undocumented).

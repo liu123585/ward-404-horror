@@ -26,10 +26,35 @@ const roof = 0x5f6465,
   red = 0x964936;
 const paving = surface('#ccc9c1', 128, 64, 20, true);
 const script = 'STXingkai,STKaiti,KaiTi,serif';
+// Public front-face reference: provincial campus aerial at 00:01 and the
+// Humanities College's gate photo. Stone panel sizes/depths are game estimates.
+// Keep facade art separate from the game-only passage and barrier logic.
+let gateStone;
 function granite(g, x, y, z, w, h, d) {
-  const tex = surface('#c3cbd1', 64, 64, 25);
-  tex.repeat.set(w / 9, h / 9);
-  box(g, tex, x, y, z, w, h, d);
+  gateStone ??= new T.MeshLambertMaterial({map:canvas(256,256,(p,W,H)=>{
+    const salt=(a,b)=>((Math.imul(a+17,81281)^Math.imul(b+26,112909))>>>0)%127/127;
+    for(let j=0;j<8;j++)for(let i=0;i<8;i++){
+      const u=i*W/8,v=j*H/8,K=Math.round(174+salt(i,j)*20);
+      p.fillStyle=`rgb(${K},${K+7},${K+11})`;p.fillRect(u,v,W/8,H/8);
+      p.fillStyle='rgba(45,52,61,.30)';
+      p.fillRect(u,v,W/8,Math.max(1,H/256));
+      p.fillRect(u,v,Math.max(1,W/256),H/8);
+      p.fillStyle='rgba(243,246,243,.21)';
+      p.fillRect(u+1,v+1,W/8-1,1);
+    }
+    const img=p.getImageData(0,0,W,H);
+    for(let j=0;j<H;j++)for(let i=0;i<W;i++)for(let k=0;k<3;k++)
+      img.data[(i+j*W)*4+k]+=(salt(i*13,j*31)-.5)*11;
+    p.putImageData(img,0,0);
+  })});
+  const geo=new T.BoxGeometry(), uv=geo.attributes.uv, n=geo.attributes.normal, v=geo.attributes.position;
+  // Keep the square-faced stone coursing the same size on beams and piers.
+  for(let i=0;i<uv.count;i++){
+    const u=Math.abs(n.getX(i))>.5 ? v.getZ(i)*d+z : v.getX(i)*w+x;
+    const t=Math.abs(n.getY(i))>.5 ? v.getZ(i)*d+z : v.getY(i)*h+y;
+    uv.setXY(i,u/8.8,t/8.8);
+  }
+  return put(g,geo,gateStone,x,y,z,w,h,d);
 }
 function booth(g, x, z) {
   box(g, metal, x, 1.45, z, 3.2, 2.9, 4);
@@ -41,22 +66,28 @@ function booth(g, x, z) {
 }
 export function gateway(w) {
   const g = group(w.scene);
+  g.name='开元北门 · 航拍外装参考';
   tile(g, paving, 0, 0.033, -19, 118, 67, 5);
   for (let i = -6; i <= 6; i++) tile(g, trim, i * 8, 0.036, -20, 0.18, 63);
   for (let s of [-1, 1]) {
     granite(g, s * 27, 7.55, 0, 14, 15.1, 6);
     w.block(s * 27, 0, 14, 6);
     for (let f of [-1, 1]) {
-      for (let i = 0; i < 3; i++) {
-        let x = s * (23.3 + i * 3.6);
-        box(g, 0x777d7c, x, 7.4, f * 3.04, 1.4, 14.7, 0.1);
-        for (let j = 1; j < 52; j++) box(g, stone, x, 0.23 + j * 0.28, f * 3.14, 1.36, 0.2, 0.2);
+      for(let i=0;i<3;i++){
+        const x=s*(23.3+i*3.6);
+        // Low-contrast incised reveals rather than an exterior ladder silhouette.
+        box(g,0x939b9d,x,7.52,f*3.032,1.28,13.80,.065);
+        box(g,0x788187,x-.58,7.52,f*3.074,.12,13.81,.049);
+        box(g,0xb4bec0,x+.59,7.52,f*3.071,.105,13.81,.049);
+        for(let y=1.22;y<14.0;y+=1.10)
+          box(g,0x858e91,x,y,f*3.07,1.18,.041,.037);
       }
-      for (let i = 0; i < 6; i++) {
-        const x = s * (14.9 + i * 3.34);
-        box(g, metal, x, 18.25, f * 3.28, 0.18, 0.18, 0.65);
-        box(g, 0x777f7d, x, 18.34, f * 3.6, 0.78, 0.56, 0.25).rotation.x = -f * 0.25;
-        box(g, pale, x, 18.25, f * 3.74, 0.62, 0.38, 0.04);
+      for(let i=0;i<6;i++){
+        const x=s*(15.3+i*3.20), y=18.70;
+        // Facade-inset square shadow accents flank the gold school name.
+        box(g,0x989fa3,x,y,f*3.021,.81,.77,.048);
+        box(g,0x677279,x,y+.06,f*3.054,.59,.53,.034);
+        box(g,0xafb8ba,x,y-.272,f*3.069,.65,.063,.072);
       }
     }
     for (let i = 0; i < 3; i++) {
@@ -115,7 +146,7 @@ export function library(w) {
   const g = group(w.scene, -142, 0, 113);
   g.name = '开元图书馆 · 外观实拍参考';
   libraryFacade(g, librarySpec);
-  librarySouth(w,g,paving);
+  librarySouth(w,paving);
   libraryNorth(w,paving);
   // Keep the existing playable footprint and lift/door model intact.
   w.block(-78, 129, 6, 88);

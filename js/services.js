@@ -48,10 +48,11 @@ function campus(w, staff, places) {
       point(n, x - 11, y, z + 3.2, '晾衣杆 · 收衣服', 'laundry', 1.65);
       point(n, x - 5, y, front + 3.1, '宿舍 · 返寝登记', 'checkin', 1.25);
     } else if (n.includes('会议')) {
-      for (const v of [-14, -11, -7, -3, 1, 5]) {
-        const [a, b] = q.at(0, v);
-        point(n, a, floor(w, { x, y, z }, a, b), b, '报告厅 · 参加讲座', 'lecture', 3.25);
+      for (const t of q.theater.lecture) {
+        const [a, b] = q.at(0, t.v);
+        point(n, a, t.y, b, '报告厅 · '+t.label, 'lecture', 1.65);
       }
+      w.theaterSeats=q.theater.seatNear;
       const [nx, nz] = q.at(5, 3 - q.door);
       point(n, nx, y, nz, '公告栏 · 楼内导览', 'notice', 1.81).route = directory.get(n);
       continue;
@@ -182,13 +183,14 @@ export function services(w, P, staff, api) {
     api.face(s.yaw);
     if(s.kind==='monitor') notify('游戏内校园画面 · 三屏总览，按 E 切换镜头');
     else if(s.kind==='grandstand') notify(s.name+' · E / F 起身');
+    else if(s.kind==='auditoriumSeat') notify(s.name.replace(' · 坐下','')+' · E / F 起身');
     else if(s.kind==='classSeat') notify('教室已就座 · E / F 起身');
     else notify(s.share?'同学：这边空着，坐吧！按 E 聊天或用餐':'已就座，按 E 用餐或起身');
   }
   function stand() {
     if(!P.seat) return;
     const s=P.seat;
-    if(s.kind==='classSeat') {
+    if(s.kind==='classSeat'||s.kind==='auditoriumSeat') {
       // Never restore the player in furniture or a door that has closed since
       // sitting. Use the marked aisle when the original point isn't clear.
       const base={x:s.x,y:s.y,z:s.z,yaw:s.yaw};
@@ -202,7 +204,7 @@ export function services(w, P, staff, api) {
   }
   function seatedMenu() {
     const s=P.seat;
-    if(s.kind==='grandstand'||s.kind==='classSeat') return stand();
+    if(s.kind==='grandstand'||s.kind==='classSeat'||s.kind==='auditoriumSeat') return stand();
     if(s.kind==='monitor') {
       P.channel=(P.channel+1)%4;
       return notify(['三屏总览','林荫道','图书馆','大鼎广场'][P.channel]);
@@ -364,6 +366,7 @@ export function services(w, P, staff, api) {
         return notify('已取' + serving.name + '，到餐桌按 E 用餐');
       case 'condiment':
         return notify(serving && !serving.empty ? '已添加调料' : '请先取餐');
+      case 'auditoriumSeat':
       case 'classSeat':
         if(serving) return notify('请先把餐盘带回餐厅再就座');
         return sit(s);
@@ -478,7 +481,7 @@ export function services(w, P, staff, api) {
     }
   }
   function nearby() {
-    if(P.seat) return {name:P.seat.kind==='monitor'?'切换画面 · F 起身':(P.seat.kind==='grandstand'||P.seat.kind==='classSeat')?'E / F 起身':'用餐 / 聊天 · F 起身',enter:seatedMenu};
+    if(P.seat) return {name:P.seat.kind==='monitor'?'切换画面 · F 起身':(P.seat.kind==='grandstand'||P.seat.kind==='classSeat'||P.seat.kind==='auditoriumSeat')?'E / F 起身':'用餐 / 聊天 · F 起身',enter:seatedMenu};
     if(P.escalator) return null;
     if (P.ride || P.flying || P.swim || P.board) return null;
     const game = sport.nearby();
@@ -490,6 +493,8 @@ export function services(w, P, staff, api) {
       if (d < distance && d < s.radius ** 2) { best = s; distance = d; }
     }
     best=closestClassSeat(w,P,distance)??best;
+    const limit=best?(best.x-P.x)**2+(best.z-P.z)**2:distance;
+    best=w.theaterSeats?.(P,limit)??best;
     if (!best) return null;
     return { name: best.name, enter: () => use(best), station: best };
   }

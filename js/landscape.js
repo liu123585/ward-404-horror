@@ -216,6 +216,10 @@ export function prepareRoadClearance(w) {
   // rather than drawing asphalt across the steps or moving the source road.
   for (const {rect:[l,f,r,d]} of w.market.flights)
     add(boxPts(l-.10,f-.10,r+.10,d+.10),'乾园地下街 · 楼梯开口');
+  if(w.farmPortalStair) {
+    const [l,f,r,d]=w.farmPortalStair.rect;
+    add(boxPts(l-.12,f-.12,r+.12,d+.12),'农科1／3号楼 · 前庭大阶梯');
+  }
   w.roadClearanceAt=(x,z)=>(cells.get(key(Math.floor(x/cell),Math.floor(z/cell)))??[])
     .some(({rect,p})=>x>=rect[0]&&x<=rect[2]&&z>=rect[1]&&z<=rect[3]&&isIn(x,z,p));
   w.roadCandidates=rect=>{

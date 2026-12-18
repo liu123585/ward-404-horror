@@ -1,4 +1,5 @@
 import { T, box, cyl, group, sign, bake, clamp, canvas, put, tile, surface, glaze } from './kit.js';
+import { farmPortalFloor } from './farm-buildings.js';
 import { dormProfile, dormWindows, furnishedDorm } from './dormitories.js';
 import { qianPassage, qianLinkFloor, renderQianDormLinks } from './qian-dorm-links.js';
 import { register, slab, upperLevels } from './lifts.js';
@@ -200,6 +201,7 @@ function entrance(w, g, x, z, n, dorm = false, entry = null) {
   const cx = g.position.x + c * x + s * z, cz = g.position.z - s * x + c * z;
   const doors = group(w.scene, cx - s * 0.18, g.position.y, cz - c * 0.18, yaw);
   doors.scale.x=ratio;
+  doors.scale.y=g.scale.y;
   const leaves = entry?.open ? [] : [-1, 1].map((s) => {
     const leaf = group(doors, s * 1.43, 0, 0);
     glaze(leaf,0,1.51,0,2.85,2.98,.065,{frame:false});
@@ -587,6 +589,8 @@ export function floor(w, p, x, z) {
   if(market!=null) return market;
   const qian=qianLinkFloor(w,p,x,z);
   if(qian!=null) return qian;
+  const forecourtDeck=farmPortalFloor(w,p,x,z);
+  if(forecourtDeck!=null) return forecourtDeck;
   const stairs=approachFloor(w,p,x,z);
   if(stairs!=null) return stairs;
   const q = w.zones.find((q) => q.contains ? q.contains(x, z) : Math.abs(x - q.x) < q.a && Math.abs(z - q.z) < q.b);

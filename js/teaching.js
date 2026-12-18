@@ -1,3 +1,4 @@
+import { farmNorthStairFloor, planFarmNorthStair, renderFarmNorthStair } from './farm-entry-stairs.js';
 import { T, box, group, sign, rod, bake, tile, clamp, canvas, put, glaze } from './kit.js';
 import { slab, upperLevels } from './lifts.js';
 import { frontageWalls } from './portals.js';
@@ -85,6 +86,8 @@ export function publicApproaches(w,g,q){
   }
 }
 export function approachFloor(w,p,x,z){
+  const farmStair=farmNorthStairFloor(w,p,x,z);
+  if(farmStair!=null)return farmStair;
   for(const a of w.academicStairs??[]) {
     const {dx,dz,half,run,landing,levels,h,y}=a;
     if(p.y>y+1.7 || Math.abs(dx*(z-a.z)-dz*(x-a.x))>half) continue;
@@ -534,6 +537,7 @@ export function buildFarm(w,b,entrance,detail){
   q.openings=[hole];q.singleLift={u:a-4.7,v:-h+6.6};
   b.floors=6;b.h=24;
   w.zones.push(q); w.farmTeaching=q;
+  w.farmNorthStair=q.farmNorthStair=planFarmNorthStair(w,q);
   tile(pad,0xd7d3c6,0,.021,0,2*a,2*h);
   box(pad,stone,0,-.28,0,2*a,.55,2*h);
   frontageWalls(w,pad,q,entrance,(u,v,A,B)=>schoolFront(w,pad,q,0,u,v,A,B));
@@ -585,6 +589,7 @@ export function buildFarm(w,b,entrance,detail){
   academicToilets(w,pad,q);
   classroomRows(w,pad,q,(face,i)=>classroomClearance(q,face,i));
   w.routes.push({name:n+' · 中央大楼梯',x,y,z:z+low-4.6,yaw:0});
+  renderFarmNorthStair(w,q.farmNorthStair);
   w.chunks.push([bake(pad),x,z,320]);
   return true;
 }

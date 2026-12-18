@@ -393,128 +393,141 @@ export function libraryNorth(w,paving){
   w.chunks.push([bake(clear),mid,zmid,328]);
 }
 
-// Source: user describes the exterior stair ascending west to an isolated 2F
-// terrace. The school lakeside photo (https://www.haust.edu.cn/images/tsg.jpg)
-// confirms the visual vocabulary of a pale balustrade with square pillars, not
-// the southern door alignment. Public B1 source: https://cwyzcglb.haust.edu.cn/info/1461/6101.htm.
-// The exact B1 door and all metric sizes below are game approximations.
-const court={l:-152,r:-132,n:173,s:204,flatEnd:194,base:-3.02};
-const bridge={l:-146.4,r:-137.6,n:172.8,s:204.2,rampAt:201.6,high:.24};
-const climb={l:-111,r:-87,n:177,s:191,top:4.6,steps:24};
-const terrace={l:-129,r:climb.l,n:174.8,s:192};
+// South entrance alignment comes from the user's on-site description.
+// The height and dimensions below are game estimates, not measured plans.
+export const librarySouthBounds=Object.freeze({l:-175,r:-109,n:173,s:204,base:-5.94});
+const court=librarySouthBounds;
+const bridge=Object.freeze({l:-146.4,r:-137.6,n:172.8,s:court.s+.2,rampAt:201.6,high:.24});
+const mid=(bridge.l+bridge.r)/2;
+const stepsTotal=27,riser=court.base/stepsTotal,tread=.44,first=13,second=stepsTotal-first;
+const flight=first*tread, width=2.25, stairN=177.2, stairS=stairN+width, stairEnd=stairS+second*tread;
+export const librarySouthStairs=Object.freeze([Object.freeze({edge:court.l,dir:1}),Object.freeze({edge:court.r,dir:-1})]);
+const stepHeight=(distance,count)=>Math.min(count,Math.max(0,Math.floor(distance/tread)+1));
+function elbowHeight(st,x,z){
+  const u=(x-st.edge)*st.dir;
+  if(z>=stairN&&z<stairS){
+    if(u>=0&&u<flight)return riser*stepHeight(u,first);
+    if(u>=flight&&u<=flight+width)return riser*first;
+  }
+  if(u>=flight&&u<=flight+width&&z>=stairS&&z<=stairEnd)return riser*(first+stepHeight(z-stairS,second));
+  return null;
+}
 const inRect=(q,x,z)=>x>=q.l&&x<=q.r&&z>=q.n&&z<=q.s;
 const between=(v,lo,hi)=>Math.max(lo,Math.min(v,hi));
-const upper=(x)=>climb.top*between(Math.ceil(climb.r-x),0,climb.steps)/climb.steps;
-const lower=(z)=>court.base*(between(Math.ceil((court.s-z)*2.4),0,24)/24);
-const deck=(z)=>bridge.high*between((bridge.s-z)/(bridge.s-bridge.rampAt),0,1);
+const deck=z=>bridge.high*between((bridge.s-z)/(bridge.s-bridge.rampAt),0,1);
 export const librarySouthCut=(x,z)=>inRect(court,x,z);
 export const librarySouthGround=(p,x,z)=>{
-  if(inRect(climb,x,z))return upper(x);
-  if(inRect(terrace,x,z))return terrace.s>=z&&p.y>3.75?climb.top:null;
   if(inRect(bridge,x,z)&&p.y>=-.42)return deck(z);
-  if(librarySouthCut(x,z))return lower(z);
+  if(librarySouthCut(x,z)){
+    for(const st of librarySouthStairs){
+      const y=elbowHeight(st,x,z);
+      if(y!=null)return y;
+    }
+    return court.base;
+  }
   return null;
 };
-export const librarySouthFootOnly=(x,z)=>inRect(climb,x,z)||inRect(terrace,x,z)||librarySouthCut(x,z)||inRect(bridge,x,z);
-export function librarySouth(w,g,basePaving) {
-  const stone=0xc8c3b6, tread=0xbeb8ab, iron=0x4e5e67, facing=0xa3a29c, cap=0xd8d2c2, gr=0x718286;
+export const librarySouthFootOnly=(x,z)=>librarySouthCut(x,z)||inRect(bridge,x,z);
+
+export function librarySouth(w,basePaving) {
+  const stone=0xc8c3b6, treadStone=0xbeb8ab, facing=0x9f9d94, cap=0xd8d2c2, mortar=0xafa99a, iron=0x4e5e67;
   const south=group(w.scene);
-  south.name='开元图书馆 · 南面室外二层与桥式门厅';
-  // Split the grade paving around the depression; this formerly covered the
-  // whole library yard as a single non-draped plane.
-  function pave(l,n,r,s){ tile(south,basePaving,(l+r)/2,.038,(n+s)/2,r-l,s-n,5); }
-  pave(-240,18.5,-44,court.n);
-  pave(-240,court.n,court.l,court.s);
-  pave(court.r,court.n,-44,court.s);
-  pave(-240,court.s,-44,207.5);
-
-  function Xrail(a,b,z,height,bottom=height-.23) {
-    const mid=(a+b)/2,len=b-a;
-    box(south,stone,mid,height+.34,z,len,.14,.27);
-    box(south,cap,mid,height+1.06,z,len,.12,.28);
-    for(let x=a+.11;x<b;x+=.79)box(south,facing,x,height+.66,z,.115,.69,.13);
-    for (const x of [a+.25,b-.25])box(south,cap,x,height+.58,z,.37,1.22,.42);
-    w.block(mid,z,len,.24,height+1.13,bottom);
+  south.name='开元图书馆 · 南门中央步桥及双侧下沉庭院';
+  const plot=(l,n,r,s)=>tile(south,basePaving,(l+r)/2,.034,(n+s)/2,r-l,s-n,5);
+  plot(-240,18.5,-44,court.n);
+  plot(-240,court.n,court.l,court.s);
+  plot(court.r,court.n,-44,court.s);
+  plot(-240,court.s,-44,207.5);
+  function rail(ax,az,bx,bz,at,pedestal=false) {
+    const L=Math.hypot(bx-ax,bz-az),count=Math.max(1,Math.ceil(L/1.17));
+    for(let j=0;j<=count;j++){
+      const t=j/count,x=ax+(bx-ax)*t,z=az+(bz-az)*t,h=at(z,x);
+      const wid=j%5===0?.30:.087;
+      box(south,pedestal&&j%5===0?facing:stone,x,h+.55,z,wid,1.1,wid);
+      if(j%5===0)box(south,cap,x,h+1.08,z,.38,.13,.38);
+    }
+    for (const [y,r,c] of [[.36,.047,stone],[1.04,.074,cap]])rod(south,c,[ax,at(az,ax)+y,az],[bx,at(bz,bx)+y,bz],r);
+    w.oriented((ax+bx)*.5,(az+bz)*.5,-Math.atan2(bz-az,bx-ax),L,.20,
+      Math.max(at(az,ax),at(bz,bx))+1.2,Math.min(at(az,ax),at(bz,bx))-.22);
   }
-  function Zrail(x,a,b,height,bottom=height-.23) {
-    const mid=(a+b)/2,len=b-a;
-    box(south,stone,x,height+.34,mid,.27,.14,len);
-    box(south,cap,x,height+1.06,mid,.28,.12,len);
-    for(let z=a+.11;z<b;z+=.79)box(south,facing,x,height+.66,z,.13,.69,.115);
-    for (const z of [a+.25,b-.25])box(south,cap,x,height+.58,z,.42,1.22,.37);
-    w.block(x,mid,.24,len,height+1.13,bottom);
-  }
-  // A B1 landing behind retaining walls, not a guess about the actual floorplan.
-  const cz=(court.n+court.flatEnd)/2,cx=(court.l+court.r)/2,cw=court.r-court.l,zLen=court.flatEnd-court.n;
-  box(south,tread,cx,court.base-.14,cz,cw,.28,zLen);
-  for(let x=court.l+1;x<court.r;x+=1.6)box(south,0x9b9891,x,court.base+.008,cz,.04,.016,zLen);
-  for (const x of [court.l,court.r]) {
-    box(south,facing,x,court.base/2,(court.n+court.s)/2,.32,-court.base,court.s-court.n);
-    Zrail(x,court.n,court.s,0,court.base-.25);
-    for(const z of [176,182,188,194,200])box(south,0xe0d6ad,x+(x===court.l?.193:-.193),-.76,z,.08,.19,1.12);
-  }
-  box(south,facing,cx,court.base/2,court.n,cw,-court.base,.38);
-  w.block(cx,court.n,cw,.42,-.32,court.base-.28);
-  const cave=glaze(south,cx,-1.74,court.n+.232,7.4,2.3,.12,{frame:iron,divisions:3});
-  cave.name='地下层立面示意，不进馆';
-  sign(south,'B1  南侧外平台 · 位置示意',cx,-.35,court.n+.41,8.2,.55,'#fff1cf','#375260');
-  const grain=0xe6deca;
-  // Exact tread top matches lower(z). A separate bridge overhead leaves the
-  // sunken path traversable without switching to the deck.
-  for(let i=0;i<24;i++){
-    const z=court.s-(i+.5)/2.4,y=court.base*(i+1)/24;
-    box(south,i%2?tread:stone,cx,y-.18,z,cw,.36,1/2.4);
-    box(south,grain,cx,y+.005,z+1/4.8-.036,cw-.12,.01,.065);
-  }
-
-  // Bridge/deck is near ground floor level. The span crosses the B1 well,
-  // whereas the second-floor terrace below in this file sits separately east.
-  const bx=(bridge.l+bridge.r)/2,bw=bridge.r-bridge.l;
-  box(south,stone,bx,bridge.high-.19,(bridge.rampAt+bridge.n)/2,bw,.38,bridge.rampAt-bridge.n);
-  const run=bridge.s-bridge.rampAt;
-  box(south,stone,bx,bridge.high/2-.116,(bridge.s+bridge.rampAt)/2,bw,.234,Math.hypot(run,bridge.high)).rotation.x=Math.atan(bridge.high/run);
-  for (const x of [bridge.l+.18,bridge.r-.18]) {
-    Zrail(x,bridge.n+.28,bridge.rampAt,bridge.high,-.4);
-    Zrail(x,bridge.rampAt,bridge.s-.07,.12,-.4);
-  }
-  for (const z of [180,194]){
-    for (const x of [bridge.l+.35,bridge.r-.35]){
-      const ht=bridge.high-court.base-.4;
-      box(south,facing,x,court.base+ht/2,z,.54,ht,.66);
-      w.block(x,z,.54,.66,-.46,court.base-.05);
+  const flat=(l,n,r,s)=>{
+    const x=(l+r)/2,z=(n+s)/2;
+    box(south,treadStone,x,court.base-.14,z,r-l,.28,s-n);
+    tile(south,basePaving,x,court.base+.012,z,r-l,s-n,3.2);
+  };
+  flat(court.l,court.n,court.r,court.s);
+  for(const st of librarySouthStairs){
+    const at=u=>st.edge+st.dir*u;
+    function mass(x,y,z,a,b,col){
+      const h=y-court.base;
+      if(h>.003)box(south,col,x,court.base+h/2,z,a,h,b);
+      // Same visible stair fill, but do not block a character stepping up
+      // the adjoining .22m riser from below.
+      if(h>.25)w.block(x,z,a-.018,b-.018,y-.235,court.base-.12);
+    }
+    for(let j=0;j<first;j++){
+      const u=(j+.5)*tread,y=riser*(j+1),x=at(u);
+      mass(x,y,(stairN+stairS)/2,tread+.003,width,stone);
+      box(south,cap,at(u-tread/2+.027),y+.007,(stairN+stairS)/2,.048,.014,width-.035);
+    }
+    const elbow=riser*first;
+    mass(at(flight+width*.5),elbow,(stairN+stairS)/2,width,width,treadStone);
+    for(let j=0;j<second;j++){
+      const z=stairS+(j+.5)*tread,y=riser*(first+j+1),x=at(flight+width*.5);
+      mass(x,y,z,width,tread+.003,stone);
+      box(south,cap,x,y+.007,z-tread/2+.03,width-.035,.014,.051);
+    }
+    // The rail on the inside ends at the turn. The outer rail goes around
+    // the landing and down the second flight. No rail crosses a walking exit.
+    const firstRail=(z,end)=>rail(at(.025),z,at(end),z,
+      (_,x)=>riser*between((x-st.edge)*st.dir/tread,0,first));
+    firstRail(stairN+.08,flight);
+    firstRail(stairS-.08,flight-.04);
+    rail(at(flight),stairN+.08,at(flight+width-.08),stairN+.08,()=>elbow);
+    rail(at(flight+width-.08),stairN+.08,at(flight+width-.08),stairS,()=>elbow);
+    for(const u of [flight+.08,flight+width-.08]){
+      rail(at(u),stairS+.015,at(u),stairEnd-.075,z=>riser*(first+between((z-stairS)/tread,0,second)));
     }
   }
-  sign(south,'南 门',bx,3.37,173.48,4.4,.8,'#fff0d3','#435660');
-  sign(south,'二层室外平台 →',terrace.r+5,1.36,climb.s+.2,4.3,.48,'#fff1cf','#455965');
-
-  const tx=(terrace.l+terrace.r)/2,tz=(terrace.n+terrace.s)/2,tw=terrace.r-terrace.l,td=terrace.s-terrace.n;
-  box(south,cap,tx,climb.top-.22,tz,tw,.44,td);
-  for(let x=terrace.l+1;x<terrace.r;x+=1.3)box(south,0x9d9d95,x,climb.top+.007,tz,.042,.012,td);
-  for (const x of [terrace.l+.68,terrace.r-.68]) for(const z of [terrace.n+.71,terrace.s-.67]){
-    box(south,facing,x,2.08,z,.53,4.16,.53);w.block(x,z,.53,.53,4.3,-.08);
-  }
-  Xrail(terrace.l,terrace.r,terrace.n+.22,climb.top,3.6);
-  Xrail(terrace.l,terrace.r,terrace.s-.2,climb.top,3.6);
-  Zrail(terrace.l+.15,terrace.n,terrace.s,climb.top,3.6);
-  Zrail(terrace.r-.12,terrace.n,climb.n,climb.top,3.6);
-  Zrail(terrace.r-.12,climb.s,terrace.s,climb.top,3.6);
-  // Guard physically keeps the rest of 2F isolated from the reading rooms.
-  sign(south,'二层室外平台 · 不通馆内',tx,5.58,terrace.n+.48,8.4,.58,'#fff3ca','#395361');
-  for(let i=0;i<climb.steps;i++){
-    const x=climb.r-i-.5,y=(i+1)*climb.top/climb.steps,z=(climb.n+climb.s)/2;
-    box(south,stone,x,y/2,z,1,y,climb.s-climb.n);
-    box(south,grain,x+.43,y+.006,z,.07,.012,climb.s-climb.n-.12);
-  }
-  for(const z of [climb.n,climb.s]){
-    const a=[climb.r,.94,z],b=[climb.l,climb.top+.94,z];
-    for(let i=0;i<=climb.steps;i+=2){
-      const x=climb.r-i,y=i*climb.top/climb.steps;
-      box(south,iron,x,y+.44,z,.12,.92,.12);
+  const wall=(x,z,a,b)=>{
+    const h=-court.base;
+    box(south,facing,x,-h/2,z,a,h,b);
+    w.block(x,z,a,b,-.018,court.base-.26);
+  };
+  // Grade is closed along the southern lip. The only ways down are the
+  // two north-side breaks in the east and west retaining edges.
+  for(const x of [court.l,court.r]){
+    for(const [a,b] of [[court.n,stairN],[stairS,court.s]]){
+      wall(x,(a+b)/2,.36,b-a);
+      rail(x,a+.07,x,b-.07,()=>0,true);
     }
-    rod(south,gr,a,b,.057);
-    w.block((climb.l+climb.r)/2,z,climb.r-climb.l,.18,climb.top+1.12,-.18);
   }
-  w.routes.push({ name:'图书馆 · 南门外步桥（位置示意）',x:bx,y:0,z:bridge.s+1.5,yaw:Math.PI },
-    { name:'图书馆 · 南侧大楼梯东口',x:climb.r+1.5,y:0,z:(climb.n+climb.s)/2,yaw:-Math.PI/2 });
-  w.chunks.push([bake(south),-135,187,325]);
+  wall((court.l+court.r)/2,court.n,court.r-court.l,.35);
+  wall((court.l+court.r)/2,court.s,court.r-court.l,.42);
+  for(const [a,b] of [[court.l,bridge.l-.12],[bridge.r+.12,court.r]]){
+    rail(a,court.s,b,court.s,()=>0,true);
+  }
+  for(const x of [court.l+1.3,court.r-1.3])for(const z of [189.8,197.2]){
+    box(south,iron,x,court.base+.65,z,.16,1.3,.16);
+    box(south,cap,x,court.base+1.29,z,.20,.14,.20);
+    w.block(x,z,.18,.18,court.base+1.4,court.base-.12);
+  }
+  // One level bridge connects the center of the approach to the ground-floor door.
+  const bw=bridge.r-bridge.l,run=bridge.s-bridge.rampAt;
+  box(south,stone,mid,bridge.high-.20,(bridge.rampAt+bridge.n)/2,bw,.4,bridge.rampAt-bridge.n);
+  box(south,stone,mid,bridge.high/2-.135,(bridge.s+bridge.rampAt)/2,bw,.27,Math.hypot(run,bridge.high)).rotation.x=Math.atan(bridge.high/run);
+  for(const x of [bridge.l+.14,bridge.r-.14]){
+    rail(x,bridge.n+.35,x,bridge.rampAt,deck,true);
+    rail(x,bridge.rampAt,x,bridge.s-.12,deck);
+  }
+  for(const z of [177.6,199.7])for(const x of [bridge.l+.8,bridge.r-.8]){
+    const h=deck(z)-court.base-.37;
+    box(south,facing,x,court.base+h/2,z,.54,h,.63);
+    w.block(x,z,.54,.63,deck(z)-.32,court.base-.17);
+  }
+  const walkName='图书馆 · 南门步桥';
+  w.routes.push({name:walkName,x:mid,y:0,z:bridge.s+1.6,yaw:Math.PI},
+    {name:'图书馆 · 西侧下沉楼梯',x:court.l-1.7,y:0,z:(stairN+stairS)/2,yaw:Math.PI/2},
+    {name:'图书馆 · 东侧下沉楼梯',x:court.r+1.7,y:0,z:(stairN+stairS)/2,yaw:-Math.PI/2});
+  w.chunks.push([bake(south),mid,187,325]);
 }

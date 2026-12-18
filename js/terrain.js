@@ -1,6 +1,6 @@
 import { jingNewSuit } from './jing-dorm-new.js';
 import { planQianDormLinks } from './qian-dorm-links.js';
-import { librarySouthCut } from './library-facade.js';
+import { librarySouthBounds, librarySouthCut } from './library-facade.js';
 import { parkingLevels } from './parking.js';
 import { T, clamp, put, surface, box, group, bake } from './kit.js';
 import { forecourt } from './civic.js';
@@ -225,7 +225,7 @@ export function terrain(w, raw) {
       const civic = (Math.abs(x+64-w.conference.px)<=92 && Math.abs(z+64-w.conference.pz)<=92) ||
         (Math.abs(x+64-w.conference.x)<=w.conference.radius+67 && Math.abs(z+64-w.conference.z)<=w.conference.radius+67);
       const plaza = civic || taixue.area(x+64,z+64,65);
-      const libraryCut = x<-132 && x+128>-152 && z<204 && z+128>173;
+      const libraryCut = x<librarySouthBounds.r && x+128>librarySouthBounds.l && z<librarySouthBounds.s && z+128>librarySouthBounds.n;
       let n = garage || plaza || libraryCut ? 128 : fine ? 64 : 32,
         geo = new T.PlaneGeometry(128, 128, n, n);
       geo.rotateX(-Math.PI / 2);

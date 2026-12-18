@@ -1,4 +1,4 @@
-import { box, cyl, group, sign, bake, rod, canvas } from './kit.js';
+import { T, box, cyl, group, sign, bake, rod, canvas, put } from './kit.js';
 import { station } from './venues.js';
 
 // Nothing here represents a real floor plan, visitor record, or identity.
@@ -123,6 +123,54 @@ function zhiyuanFront(g,q,b,stone){
     box(wall,0x7a817d,u,1.80,-.135,.025,2.64,.038);
   }
 }
+// Public HAUST aerial 00:32.9, 00:39.7, 00:43.3: low charcoal roofs around
+// successive open courts. These are exterior forms on the existing roof slab;
+// there is no cut-through into the playable floors and no inferred room plans.
+function boyuanRoof(g,a,d,y){
+  const top=group(g,0,y+.215,0), tiles=[0x404c54,0x45525a,0x4a575e,0x4c5960];
+  top.name='博园 · 连续灰瓦屋面与退台庭院示意';
+  function wing(x,z,A,D,turn=0,high=.82){
+    const p=group(top,x,0,z,turn), eave=.265, r=D*.5;
+    box(p,0xa8a79d,0,eave*.5,0,A-.16,eave,D-.13);
+    for(const side of [-1,1]){
+      const slope=side*Math.atan2(high,r), z=side*r*.5, length=Math.hypot(r,high);
+      box(p,tiles[2],0,eave+high*.5,z,A+.21,.115,length+.15).rotation.x=slope;
+      box(p,0x37414a,0,eave-.015,side*r,A+.27,.10,.19);
+      for(let u=-A*.5+.16;u<A*.5;u+=.62)
+        box(p,tiles[(Math.abs(Math.round(u*100))+1)%tiles.length],u,eave+high*.5+.061,z,.058,.045,length+.07).rotation.x=slope;
+    }
+    const geo=new T.BufferGeometry(),v=[];
+    for(const side of [-1,1]){
+      const x=side*A*.5;
+      v.push(x,eave,-r,x,eave,r,x,eave+high,0);
+      v.push(x,eave,-r,x,eave+high,0,x,eave,r);
+    }
+    geo.setAttribute('position',new T.Float32BufferAttribute(v,3));geo.computeVertexNormals();
+    put(p,geo,0x8d9189,0,0,0);
+    box(p,0x687278,0,eave+high+.019,0,A+.15,.12,.168);
+  }
+  // Distinguishable porch, two outer wings and the dark transverse bars
+  // of the aerial. Exact bays and planting layouts are not measured.
+  wing(0,-d*.73,a*1.84,d*.32,0,.81);
+  wing(-a*.72,d*.11,d*1.40,a*.38,Math.PI/2,.79);
+  wing(a*.71,d*.14,d*1.46,a*.38,Math.PI/2,.79);
+  wing(0,-d*.13,a*1.05,d*.26,0,.75);
+  wing(-a*.24,d*.32,a*.88,d*.28,0,.78);
+  wing(a*.25,d*.71,a*.83,d*.28,0,.76);
+  wing(-a*.54,d*.68,a*.38,d*.24,0,.67);
+  for(const [x,z,A,D] of [[0,-.43,.91,.20],[0,.10,.89,.16],[.31,.35,.43,.41],[-.25,.64,.14,.22]]){
+    // A matte lower surface closes each visible recess against the old slab.
+    const u=x*a,v=z*d,w=A*a,h=D*d;
+    box(top,0xa5a39a,u,.045,v,w,.089,h);
+    for(const s of [-1,1]){
+      box(top,0x858b86,u+s*w*.48,.089,v,.11,.08,h);
+      box(top,0x8f938b,u,.089,v+s*h*.48,w,.08,.12);
+    }
+    const j=Math.min(w*.25,2.5);
+    box(top,0xa29f92,u-j*1.15,.112,v,j,.132,Math.min(h*.60,2.43));
+    box(top,0x596648,u-j*1.15,.189,v,j*.90,.048,Math.min(h*.53,2.19));
+  }
+}
 export function officeExterior(g,q,b){
   const boy=q.n==='博园', {a,b:h}=q, y=b.h;
   if(y<7||a<4||h<4)return;
@@ -152,17 +200,7 @@ export function officeExterior(g,q,b){
     box(g2,belt,0,y-.34,-.28,2*a+.26,.51,.42);
   }
   if(boy){
-    // Keep visual roof variation shallow; game rooftop levels/guide remain unchanged.
-    const wing=Math.min(a*.275,17), run=Math.min(h*1.65,19), lift=1.21;
-    for(const i of [-1,0,1]){
-       const u=i*a*.62;
-       box(g,edge,u,y+.075,0,wing*2+.3,.21,run);
-       for(const s of [-1,1]){
-          const o=box(g,0x484d4b,u,y+.53,run*.25*s,wing*2+.22,.124,Math.hypot(run*.5,lift)+.4);
-          o.rotation.x=s*Math.atan2(lift,run*.5);
-       }
-       box(g,0xb3ab92,u,y+1.13,0,wing*2+.34,.105,.32);
-    }
+    boyuanRoof(g,a,h,y);
     for(const u of [-1,1].map(s=>s*Math.min(4.2,a*.22))) {
       box(g,0xd0cbbb,u,4.45,-h-.24,.55,1.07,.32);
     }

@@ -69,12 +69,19 @@ export function frontageWalls(w,g,q,entrance,material,dorm=false) {
   }
   for (const [i,d] of entries.entries()) {
     const {dx,dz,yaw}=d;
+    const high=q.farmNorthStair&&d.face==='N'?q.farmNorthStair:null;
     if (q.confirmed) {
-      const frame=group(w.scene,d.x,y+(d.stair ? .48 : 0),d.z,yaw);
+      const frame=group(w.scene,d.x,high?.doorY??y+(d.stair ? .48 : 0),d.z,yaw);
+      if(high){
+        // This threshold serves the original lobby via a short inside run; all
+        // other farm entrances and the upper floor keep their original grade.
+        frame.scale.y=.66;
+        w.block(d.x,d.z,2*d.half,.22,high.doorY-.035,y-.34);
+      }
       entrance(w,frame,0,0,n,false,d);
       w.chunks.push([bake(frame),d.x,d.z,125]);
     } else entrance(w,g,0,-b,n,dorm);
-    const run=d.stair?4.7:3.5;
+    const run=high?d.z-high.start+.44:d.stair?4.7:3.5;
     const pos={x:d.x+dx*run,z:d.z+dz*run,yaw};
     if(!i) w.routes.push({...pos,name:n});
     if(q.confirmed) w.routes.push({...pos,name:n+' · '+d.name});

@@ -1,3 +1,4 @@
+import { farmPortalFootOnly } from './farm-buildings.js';
 import { librarySouthFootOnly, libraryNorthFootOnly } from './library-facade.js';
 import { T, box, group, cyl, sign, bake, clamp, put, orb } from './kit.js';
 
@@ -156,6 +157,7 @@ export function activity(w, P, models, notify) {
   function allowed(x,z,r,vehicle) {
     if (!gatePassage(w,P,x,z,vehicle)) return false;
     if(P.ride && (librarySouthFootOnly(x,z)||libraryNorthFootOnly(x,z)))return false;
+    if(P.ride && farmPortalFootOnly(w,x,z,r))return false;
     if(P.ride&&w.market.flights.some(({rect:[l,f,a,b]})=>x+r>l&&x-r<a&&z+r>f&&z-r<b)) return false;
     if(w.below(P)&&!w.arcade(x,z,r)) return false;
     if (w.solid(x, z, r, false, P.y)) return false;

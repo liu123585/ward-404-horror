@@ -1,3 +1,4 @@
+import { auditorium } from './auditorium.js';
 import { T, box, cyl, sign, bake, group, clamp, glaze, canvas, put } from './kit.js';
 
 // The source is an almost circular ring (B43). Positions use the guide's
@@ -111,7 +112,7 @@ function upperCurtain(bay, w, b, i) {
   box(bay,0xbdbbb0,-w/2,start+h/2,-.145,.12,h+.18,.32);
   box(bay,0x8e999a,0,start+h*.70,-.055,w,.068,.12);
 }
-export function conference(w, b, entrance, detail) {
+export function conference(w, b, entrance) {
   const site = w.conference;
   const { x, z, yaw, door, radius, cut, at, outside, local } = site;
   const grade = b.level, y = grade - site.depth, n = b.name;
@@ -141,8 +142,7 @@ export function conference(w, b, entrance, detail) {
     w.oriented(...at(u,v),yaw-a,span,.32,grade+b.h,y);
   }
   // Cap the circular basement, but do not lay terrain across its volume.
-  cyl(g, stone, 0, -.135, 0, radius+.82, .31, 96);
-  cyl(lower, 0xc5b9a6, 0, -.15, 0, radius+.25, .34, 96);
+  cyl(g, stone, 0, 2.305, 0, radius-.34, .31, 96);
   // A straight threshold spans the joint between the round shell and the lower plaza.
   box(lower,0xc5b9a6,0,-.10,-door+.31,14,.24,.73);
   cyl(g, 0x1d3039, 0, (b.h+8)/2, 0, radius-Math.max(.46,radius-door+.28), b.h-8, 96);
@@ -181,33 +181,17 @@ export function conference(w, b, entrance, detail) {
     // Stone returns close the space between the basement doorway and the plaza walls.
     box(lower,0xb8aa95,8.72*s,site.depth/2,-door,3.48,site.depth,.47);
     w.oriented(...at(8.72*s,-door),yaw,3.48,.47,grade-.22,y);
-    w.oriented(...at(10.73*s,-2.8),yaw,.26,24,grade-.25,y);
   }
   box(g, 0x929994, 0, 7.36, -door - 1.34, 17, 0.23, 5.6);
   box(g, iron, 0, 8.56, -door - 1, 14, 2.2, 0.35);
   sign(g, '会 议 中 心', 0, 8.56, -door - 1.2, 12, 2.04, '#ffe1a3', '#293d4e');
-  box(lower, 0x8a2731, 0, 0.05, -(door + 11) / 2, 5, 0.035, door - 11);
-  for (let v=-door+2;v<-10;v+=2.7)
-    box(lower,0xffe6b7,0,site.depth-.34,v,6.2,.07,.12);
-  detail(w, x, y, z, '报告厅', yaw);
-  const steps = [];
-  const step = (v, a, d, h) => {
-    box(lower, 0x8e302e, 0, h / 2, v, a * 2, h, d);
-    steps.push([v, a, d / 2, h]);
-  };
-  for (let j = 0; j < 8; j++) step(-10.36 + j * 0.46, 9, 0.46, (j + 1) * 0.19);
-  for (let j = 0; j < 9; j++) steps.push([5 - j * 1.4, 9, 0.7, j * 0.19]);
-  for (let j = 0; j < 3; j++) step(6 + j * 0.6, 2.5, 0.6, (j + 1) * 0.16);
-  steps.push([9, 9.5, 1.5, 0.65]);
-  w.oriented(...at(0,10.22),yaw,15.4,.37,grade-.29,y);
-  const q = { x, y, z, n, a: radius, b: radius, at, outside, yaw, door,
+  const theater=auditorium(w,lower,site,y);
+  const q = { x, y, z, n, a: radius, b: radius, at, outside, yaw, door, theater,
     contains: (a, b) => Math.hypot(a - x, b - z) <= radius && local(a, b)[1] >= -door,
-    heightAt: p => p.y<grade-.32 ? grade-.30-p.y : 8,
+    heightAt: p => p.y<grade+2.33 ? theater.ceiling(p)-p.y : 8,
     floorAt(p, a, b) {
-      if(p.y>=grade-.32) return grade+.02;
-      const [u, v] = local(a, b);
-      for (const [h, r, d, k] of steps) if (Math.abs(v - h) <= d + 1e-6 && Math.abs(u) < r) return y + k;
-      return y + 0.02;
+      if(p.y>=grade+2.33) return grade+2.46;
+      return theater.floorAt(p,...local(a,b));
     },
   };
   const [dx, dz] = outside(0, 2);
@@ -217,5 +201,5 @@ export function conference(w, b, entrance, detail) {
   w.routes.push({ name:'会议中心 · B1 地下主入口', x:dx, z:dz, yaw });
   court(w, g, site);
   bake(g); bake(lower);
-  w.chunks.push([g, x, z, 430],[lower, x, z, 145]);
+  w.chunks.push([g, x, z, 430],[lower, x, z, 145],[theater.guest,x,z,124]);
 }
