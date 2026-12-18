@@ -1,4 +1,5 @@
 import { T, group, box, bake, canvas, put } from './kit.js';
+import { deyuanAccess } from './district.js';
 
 // The four game entrances and existing footprints constrain these joins.
 // Remaining corners are visual estimates, not a cadastral campus boundary.
@@ -6,7 +7,7 @@ const chains = [
   [[-60.5,-12],[-195,-10],[-232,1],[-354,60],[-485,120],[-511,120]],
   [[-539,120],[-560,136],[-844,264],[-985,327],[-996,791],[-984,884],[-984,921]],
   [[-984,949],[-984,992],[-846,1298],[-695,1486],[-448,1500],[-154,1500]],
-  [[-126,1500],[45,1500],[191,1403],[540,1380],[773,1210],[774,211],[750,-68],[320,-68],[60.5,-12]],
+  [[-126,1500],[45,1500],[191,1403],[540,1380],[748,1210],[748,367]],
 ];
 
 // Campus side of the southern Qianyuan lane; the parallel hospital access
@@ -27,6 +28,28 @@ export const jingQianOuterFence = [
   [70.9,1214],[69.7,1266],[69.1,1332],[70.8,1372],[71,1406.4],
   [70.4,1418],[75,1419.3],
 ];
+// The planning map shows the residential plots north of their south garden
+// edge. Follow the west approach from the northern boundary, then turn
+// along that garden edge to the east perimeter. The gate cut is the sole
+// opening in this separator; the marked divided boulevard stays open.
+function deyuanFrontage(w) {
+  const spur=w.roads[154].pts;
+  const [x,z]=spur[0],[u,v]=spur[1],L=Math.hypot(u-x,v-z);
+  const t=12.3/L, gx=x+(u-x)*t,gz=z+(v-z)*t;
+  const angle=Math.atan2(u-x,v-z),c=Math.cos(angle),s=Math.sin(angle),half=5.18;
+  const gate=[gx,gz,angle,'德园西门'];
+  const from=(q)=>[gx+c*q,gz-s*q];
+  const west=w.roads[176].pts.filter(([x,z])=>z>=-68&&z<=157.4).reverse();
+  const north=[[269.7,-68],...west.map(([x,z])=>[x+7.55,z]),
+    [345.7,169],[338.5,175.6],[318.1,192.1],from(half)];
+  const main=w.roads[3],a=main.pts[2],b=main.pts[3];
+  const dx=b[0]-a[0],dz=b[1]-a[1],l=Math.hypot(dx,dz);
+  const extra=main.w/2+4.05;
+  const verge=z=>[a[0]+dx*(z-a[1])/dz+extra*dz/l,z-extra*dx/l];
+  const south=[from(-half),verge(231),verge(360.7),[307,366.5],[454,366.5],
+    [542,365.2],[622,365.2],[700,367],[748,367]];
+  return {north,south,gate,half,opening:[from(-half),from(half)]};
+}
 function buildIronBoundary(w,points,name,shape,unit) {
   for(let i=1;i<points.length;i++){
     const [x,z]=points[i-1],[a,b]=points[i];
@@ -70,12 +93,16 @@ function separateHospital(w) {
   const shape=bake(frame).children[0];
   buildIronBoundary(w,hospitalQianFence,'乾园与一附院分界 · 铁栅栏',shape,unit);
   buildIronBoundary(w,jingQianOuterFence,'菁园往乾园校内道路 · 校界铁栅栏',shape,unit);
+  for(const path of [w.deyuanFence.north,w.deyuanFence.south])
+    buildIronBoundary(w,path,'德园家属院 · 沿街铁栅栏',shape,unit);
 }
 
 // Keep all solids and the visual rails on the same polyline. A shared unit bay
 // is sheared to follow grade between two adjacent sampled foundations.
 export function perimeter(w) {
-  w.perimeter = [...chains,hospitalQianFence,jingQianOuterFence];
+  w.deyuanFence=deyuanFrontage(w);
+  const {north,south}=w.deyuanFence;
+  w.perimeter = [...chains,[north[0],[60.5,-12]],north,south,hospitalQianFence,jingQianOuterFence];
   separateHospital(w);
   const proto = new T.Group(), cap = 0xddd5bf, iron = 0x34494e;
   box(proto,0xb2a38b,0,.09,0,4.04,1.02,.37);
@@ -170,4 +197,5 @@ export function perimeter(w) {
   }
   if(w.southClosedGate)w.perimeter.push(w.southClosedGate.boundary);
   w.inApproach=(x,z)=>aprons.some(inside=>inside(x,z));
+  deyuanAccess(w,w.deyuanFence.gate,w.deyuanFence.half);
 }

@@ -534,3 +534,56 @@ export function district(w) {
 export function gates(w, p, dt, notify, vehicle) {
   for (const d of w.doors) updateLane(d,p,vehicle,dt,notify);
 }
+
+// Deyuan is a separate family compound, not one of the four campus street gates.
+// The school notice confirms paired pedestrian machines. The game dimensions,
+// lane layout and placement on the mapped approach are illustrative.
+export function deyuanAccess(w,gate,half) {
+  const [x,z,a,name]=gate,y=w.land(x,z),co=Math.cos(a),si=Math.sin(a);
+  const g=group(w.scene,x,y,z,a), loc=(u,v)=>[x+co*u+si*v,z-si*u+co*v];
+  const walled=(u,span,depth)=>w.oriented(...loc(u,0),a,span,depth,y+1.52,y-.45);
+  const forecourt=group(w.scene,x,0,z,a);
+  tile(forecourt,0xa9a9a0,0,.056,0,half*2+.34,8.8,2);
+  tile(forecourt,0x565d61,2.76,.067,0,3.92,8.7,2);
+  w.drape(bake(forecourt));w.chunks.push([forecourt,x,z,250]);
+  const plan=[[-4.38,1.42,'walk',-1],[-2.7,1.46,'walk',1],[-.65,2.25,'cycle',0],[2.76,3.92,'car',0]];
+  let edge=-half;
+  for(const [u,width,kind,dir] of plan){
+    const left=u-width/2,right=u+width/2,gap=left-edge;
+    if(gap>.04){
+      const center=(left+edge)/2;
+      box(g,metal,center,.57,0,gap,1.14,1.12);
+      box(g,pale,center,1.14,0,gap+.012,.08,1.14);
+      walled(center,gap,1.14);
+    }
+    edge=right;
+    const [cx,cz]=loc(u,0),arm=group(w.scene,cx,y,cz,a),car=kind==='car',leaves=[];
+    if(car){
+      const boom=group(arm,-width/2,1.03,0);
+      box(boom,pale,width/2,0,0,width,.105,.095);
+      for(let v=.24;v<width;v+=.53)box(boom,0xae3a2b,v,0,0,.24,.111,.103);
+      leaves.push(bake(boom));
+    }else for(const side of [-1,1])leaves.push(kind==='walk'?slidingWing(arm,side,width):swingPanel(arm,side,width));
+    for(const side of [-1,1]){
+      const text=kind==='walk'?(dir>0?'往家属院':'往校区'):laneName[kind];
+      const mark=sign(g,text,u,.076,side*1.68,width*.93,.47,'white','#2f5c65',side>0?0:Math.PI);
+      mark.rotation.x=side>0?-Math.PI/2:Math.PI/2;
+    }
+    w.doors.push({cx,cz,kind,width,arm,leaves,s:1,car,si,co,gate,dir,open:0});
+  }
+  if(edge<half){
+    box(g,metal,(edge+half)/2,.57,0,half-edge,1.14,1.12);
+    walled((edge+half)/2,half-edge,1.14);
+  }
+  box(g,0x5b6460,0,3.79,0,half*2+.17,.22,.38);
+  for(const u of [-half,half]){box(g,metal,u,1.87,0,.25,3.77,.27);walled(u,.25,.28);}
+  for(const side of [-1,1])sign(g,'德园西门 · 家属院',0,3.51,side*.208,6.2,.61,
+    '#f8eee2','#325259',side>0?0:Math.PI);
+  w.chunks.push([bake(g),x,z,320]);
+  for(const side of [-1,1]){
+    const [X,Z]=loc(-.65,side*4.6);
+    w.routes.push({name:name+(side<0?' · 校区侧（示意）':' · 家属院侧（示意）'),x:X,z:Z,y:w.land(X,Z),yaw:a+(side<0?0:Math.PI)});
+  }
+  w.deyuanGate=gate;
+  w.gates.push(gate);
+}
