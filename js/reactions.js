@@ -16,6 +16,11 @@ const lines = {
 };
 const roleOf = p => p.guard ? 'guard' : p.role === 'professor' ? 'teacher' : p.role || 'passer';
 const distance = (a,b) => Math.hypot(a.x-b.x,a.z-b.z);
+const counterMoves=[
+  {name:'快拳',pose:0,time:.34,hit:.105,reach:1.51,force:3.8,wait:.47},
+  {name:'横扫拳',pose:1,time:.43,hit:.155,reach:1.68,force:4.35,wait:.57},
+  {name:'回旋踢',pose:2,time:.63,hit:.265,reach:2.18,force:6.15,wait:.83},
+];
 
 // A swing can find the closest prone target on any side. Upright targets still require a clear front arc.
 export function target(actors, P, t, kick, w) {
@@ -49,7 +54,11 @@ export function react(w,a,t,sx,sz,speed,crash,notify,distance=0) {
   const p=a.owner, q=a.root.position, wasDown=p.down>t;
   if(crash && (wasDown || p.recover>t)) return false;
   const role=roleOf(p), group=crash ? startled : lines[role] || lines.passer;
-  const counter=!crash && (role==='guard' || (role==='passer' && !a.look?.female && p.k%3!==0));
+  // Guards and nearby civilian walkers may return a hit. They do not initiate fights.
+  // A second hit before recovery can also provoke a passer who originally backed off.
+  const repeated=!!p.reaction && !p.reaction.crash && t-p.reaction.age<2.5;
+  const marker=Number.isFinite(p.k)?p.k:1;
+  const counter=!crash && (role==='guard' || (role==='passer' && (marker%3!==0||repeated)));
   const run=!counter && !p.role && !p.guard;
   const normal=p.reaction?.home || {x:q.x,y:q.y,z:q.z};
   const force=wasDown ? .24 : crash ? clamp(1.9+speed*.21,1.9,4) : speed>3 ? 1.14 : .66;
@@ -60,7 +69,7 @@ export function react(w,a,t,sx,sz,speed,crash,notify,distance=0) {
     x=u; z=v;
   }
   p.reaction = { home:normal, x,y:normal.y,z, fromX:q.x,fromZ:q.z, age:t,
-    ground:wasDown, run, counter, swings:0, next:0, strike:-10 };
+    ground:wasDown, run, counter, crash, notify, swings:0, next:0, strike:-10 };
   p.impact=wasDown ? t-.33 : t;
   p.down=t+(wasDown ? 1.06 : counter ? .75 : 1.95);
   p.recover=p.down+.36;
@@ -103,24 +112,37 @@ export function reactionPose(w,a,P,t,dt) {
     lift=.21+Math.sin((1-u)*Math.PI)*(r.ground ? .11 : .27);
   } else if(t>p.recover) {
     const elapsed=t-p.recover;
-    if(r.counter && elapsed<3.1 && !P.flying && !P.ride && !P.board &&
-        distance(P,r)<5.7 && Math.abs(P.y-r.y)<1.2) {
-      if(distance(P,r)>1.12) moving=walk(w,p,r,P.x,P.z,3.25,dt);
-      if(distance(P,r)<1.55 && t>=r.next && r.swings<2) {
-        r.next=t+.86; r.strike=t; r.connected=false; r.swings++;
+    if(r.counter && elapsed<5.2 && !P.flying && !P.ride && !P.board &&
+        distance(P,r)<9 && Math.abs(P.y-r.y)<1.2) {
+      const prev=r.move, active=prev && t-r.strike<prev.time;
+      const chosen=counterMoves[r.swings%counterMoves.length];
+      if(!active && distance(P,r)>chosen.reach-.21)
+        moving=walk(w,p,r,P.x,P.z,p.guard?5.05:4.25,dt);
+      if(!active && distance(P,r)<chosen.reach && t>=r.next && r.swings<5) {
+        r.move=chosen;
+        r.next=t+chosen.wait; r.strike=t; r.connected=false; r.swings++;
         cue('swing');
       }
-      const phase=t-r.strike;
-      if(phase<.37) {
-        p.combo=r.swings%2;
-        p.punch=Math.sin(Math.PI*phase/.37);
-        if(!r.connected && phase>=.095 && distance(P,r)<1.75 &&
-           !w.solid((P.x+r.x)/2,(P.z+r.z)/2,.08,false,P.y+1)) {
+      const move=r.move,phase=t-r.strike;
+      if(move && phase>=0 && phase<move.time) {
+        const aim=Math.atan2(P.x-r.x,P.z-r.z);
+        yaw=aim;
+        p.combo=move.pose;
+        p.punch=Math.sin(Math.PI*phase/move.time);
+        if(!r.connected && phase>=move.hit) {
           r.connected=true;
-
-          P.shove={x:Math.sin(dir)*3.6,z:Math.cos(dir)*3.6,until:t+.16};
-          cue('impact');
-          tone(142,68,0,.13,.13);
+          const dx=P.x-r.x,dz=P.z-r.z,d=Math.hypot(dx,dz);
+          let clear=d<move.reach+.09;
+          for(let i=.18;clear&&i<d-.09;i+=.16)
+            if(w.solid(r.x+dx*i/d,r.z+dz*i/d,.08,false,P.y+1))clear=false;
+          if(clear){
+            const guard=p.guard?1.14:1;
+            P.shove={x:Math.sin(aim)*move.force*guard,z:Math.cos(aim)*move.force*guard,
+              until:t+(move.pose===2?.25:.17)};
+            if(r.swings<=3) r.notify?.(p.name+' 还手：'+move.name,1.25);
+            cue('impact');
+            tone(142,68,0,.13,.13);
+          }
         }
       }
     } else if(r.run && elapsed<2.9) {

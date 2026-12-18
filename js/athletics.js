@@ -20,6 +20,11 @@ export const fields = [
   { x:-791,z:556,a:10,b:18,n:'网球场',kind:'tennis' },
   { x:-767,z:556,a:9,b:15,n:'排球场',kind:'volley' },
   mainStadium,
+  // Jia II: owner confirms west=volleyball, east=basketball. Count and positions are gameplay estimates.
+  ...Array.from({length:15},(_,i)=>({
+    x:-973+(i%3)*19,z:598+Math.floor(i/3)*20.5,a:8.6,b:9.85,
+    n:'嘉园二区西侧排球场 · '+(i+1)+' 号场（布局示意）',kind:'volley',jiaVolley:true,
+  })),
   ...southTennisPads,
   {x:35,z:1346,a:5.8,b:11,n:'主体育场 · 羽毛球练习场',kind:'badminton'},
   {x:-96.4,z:1348.4,a:8.05,b:2.8,n:'主体育场 · 单杠区',kind:'bars'},
@@ -58,49 +63,35 @@ function net(g,width,height,depth) {
   } else panel(width,Math.min(1,height),0,height-Math.min(1,height)/2,0,0);
 }
 
-// Admissions gallery and the 2024 campus sports meet both show one prominent
-// projecting canopy with open colour-block seating to either side. Its relative
-// position is kept on the existing west game stand; the full survey is pending.
-function mainStandFacade(g) {
-  const concrete=0xddd8c8, pale=0xeee8d8, dark=0x384242, glazing=0x46606a;
-  const roof=group(g,-51,7.37,0);
-  roof.rotation.z=-.083;
-  box(roof,0x787d76,-.45,.20,0,11.6,.31,50.5);
-  box(roof,pale,5.39,.11,0,.31,.31,50.75);
-  box(roof,0x555d5b,5.49,-.085,0,.15,.09,50.62);
-  for(let z=-24;z<=24;z+=2.4)
-    box(roof,0xc4c3b9,-.38,-.09,z,11.52,.095,.22);
-  // Distinct light/skylight panels visible beneath the dark roof in the photo.
-  for(const X of [-3.15,.10,3.15]) for(let Z=-20;Z<=20;Z+=4.0){
-    box(roof,0x374241,X,-.011,Z,1.71,.13,2.36);
-    box(roof,0xe2dfc8,X,-.085,Z,1.49,.020,2.12);
+// Field-facing photograph: broad raised stands on both sides of the central
+// canopy. The west aerial photograph shows its sloped glazed roof extending
+// back over the rear façade. Heights, seats and structural spans are estimates.
+function mainStandCanopy(g) {
+  const pale=0xdad5c5,dark=0x444641, roof=group(g,-54.5,9.06,0);
+  roof.rotation.z=.099;
+  box(roof,0xb4b3ab,0,.17,0,20.70,.30,39.7);
+  box(roof,pale,10.38,.06,0,.30,.66,39.82);
+  box(roof,dark,-10.31,.065,0,.31,.42,39.73);
+  for(const z of [-19.85,19.85]) box(roof,pale,0,.06,z,20.70,.57,.19);
+  for(let x=-9.6;x<=9.6;x+=1.45) box(roof,0x9e9b91,x,.328,0,.035,.026,39.6);
+  for(let z=-19.0;z<=19.0;z+=1.48) box(roof,0x9e9b91,0,.328,z,20.57,.026,.029);
+  for(let z=-15.7;z<=16;z+=6.28) for(let x=-7.9;x<4;x+=2.15){
+    box(roof,0x5b6567,x,.343,z,1.56,.04,4.94);
+    box(roof,0x737d7e,x,-.005,z,1.56,.08,4.94);
+    box(roof,0xadb7b1,x,-.061,z,1.40,.018,4.72);
   }
-  for(const z of [-20,-12,-4,4,12,20]){
-    const brace=box(g,dark,-51.4,6.40,z,8.2,.25,.25);
-    brace.rotation.z=-.17;
+  for(const z of [-18.7,-12.4,-6.2,0,6.2,12.4,18.7]){
+    box(roof,0x74746a,.10,-.12,z,20.16,.30,.31);
+    box(g,dark,-61.3,7.59,z,1.10,.34,.31);
   }
-  box(g,pale,-54.12,1.62,0,.34,3.24,88);
-  box(g,pale,-54.12,4.09,0,.34,1.7,44);
-  for(let z=-41;z<=41;z+=3.85) {
-    box(g,glazing,-54.32,1.71,z,.085,.92,2.71);
-    box(g,glazing,-53.929,1.90,z,.069,.78,2.48);
-    box(g,concrete,-54.38,.39,z+.97,.09,.63,1.7);
+  box(g,pale,-61.4,6.95,0,.38,2.86,38.9);
+  for(const z of [-18.7,-12.4,-6.2,0,6.2,12.4,18.7]){
+    box(g,0xa8a597,-61.15,7.66,z,1.0,2.14,.55);
   }
-  for(const z of [-20,-7,7,20]) {
-    box(g,concrete,-54.08,4.6,z,.68,4.40,.84);
-    box(g,pale,-54.04,6.94,z,1.03,.36,1.08);
+  for(let z=-15.5;z<16;z+=6.2) {
+    box(g,0x536369,-61.18,6.51,z,.19,1.29,4.77);
+    for(const i of [-1,0,1])box(g,0xb1ad9d,-61.07,6.52,z+i*1.36,.08,1.3,.055);
   }
-  box(g,dark,-54.10,5.56,0,.36,1.12,41);
-  box(g,0xc5c0ae,-53.84,5.56,0,.15,1.12,20);
-  for(let z=-9;z<=9;z+=2.25) box(g,glazing,-53.74,5.61,z,.10,.83,1.77);
-  box(g,pale,-53.70,4.10,0,.27,.23,17);
-  for(const s of [-1,1]) {
-    box(g,pale,-53.84,2.24,s*2.4,.24,1.12,2.1);
-    box(g,dark,-53.68,1.53,s*10.5,.16,2.58,3.1);
-  }
-  for(let z=-19;z<=19;z+=1.72)
-    box(g,concrete,-54.42,5.55,z,.14,1.17,.09);
-  box(g,pale,-54.4,5.0,0,.2,.15,41.4);
 }
 // Recent owner-supplied west elevation: pale square cladding, black-blue
 // glass, gold signage and a centered, covered public entrance. Distinct from
@@ -166,18 +157,21 @@ function westStadium(w,q,g) {
       }
       tileBlock(front+.12,2.74,z+1.82*side,.88,4.46,.33);
     }
-    tileBlock(front+.36,5.39,side*30.62,1.51,.63,25.15);
+    // Leave the uploaded end-flight opening clear of the rear fascia.
+    tileBlock(front+.36,5.39,side*28.05,1.51,.63,20.0);
+    tileBlock(front+.36,5.39,side*42.58,1.51,.63,1.14);
     tileBlock(front+.21,3.22,side*17.27,1.52,5.69,1.77);
     box(g,trim,front-.137,.60,side*17.27,.51,.40,1.84);
-    box(g,0xa4a49c,front+2.05,2.73,side*43.0,4.72,5.42,.68);
+    box(g,0xa4a49c,front+2.05,2.61,side*43.05,4.72,5.22,.32);
   }
   tileBlock(front+.22,6.86,0,2.01,1.55,37.15);
   box(g,0x717779,front-.44,7.88,0,.56,.59,36.89);
   for(let z=-17.6;z<=17.6;z+=1.1)box(g,0x555e61,front-.73,7.88,z,.029,.604,.028);
-  box(g,metal,front+.62,3.32,0,.38,5.19,32.87);
-  darkPane(front+.418,3.32,0,32.74,5.03);
-  for(let k=-11;k<=11;k++)box(g,0x243338,front+.344,3.337,k*1.46,.13,5.17,.061);
-  for(let k=0;k<5;k++)box(g,0x253037,front+.35,1.014+k*1.09,0,.105,.049,32.76);
+  // Two dark glazed storeys remain visible outside the structural seating volume.
+  box(g,metal,front+.02,3.32,0,.26,5.19,32.87);
+  darkPane(front-.122,3.32,0,32.74,5.03);
+  for(let k=-11;k<=11;k++)box(g,0x243338,front-.159,3.337,k*1.46,.066,5.17,.061);
+  for(let k=0;k<5;k++)box(g,0x253037,front-.152,1.014+k*1.09,0,.061,.057,32.76);
   for(const z of [-13,-7,-1,5,11]){
     box(g,pale,front-.06,6.04,z,1.78,.31,.27);
   }
@@ -225,12 +219,171 @@ function westStadium(w,q,g) {
   }
   plaza.computeVertexNormals();
   put(g,plaza,0x9d9c93,0,0,0).castShadow=false;
-  const xp=front-4.0;
-  box(g,0x9a786a,xp,-.155,0,5.14,.305,83);
-  tile(g,pavers,xp,.017,0,5.16,83,.61);
-  w.block(q.x+front+.34,q.z,.73,86,q.y+7.57,q.y-.4);
+  // Continuous brick forecourt on the west; the north/south stair bases and
+  // outer gate approaches share its grade instead of floating over grass.
+  const bricks=new T.PlaneGeometry(11.6,94.2,25,64);
+  bricks.rotateX(-Math.PI/2);
+  const bp=bricks.getAttribute('position'), bu=bricks.getAttribute('uv');
+  for(let i=0;i<bp.count;i++){
+    const x=-71.05+bp.getX(i),z=bp.getZ(i);
+    bp.setXYZ(i,x,w.land(q.x+x,q.z+z)-q.y+.029,z);
+    bu.setXY(i,x/.58,z/.58);
+  }
+  bricks.computeVertexNormals();
+  put(g,bricks,pavers,0,0,0).castShadow=false;
+  // Lower western exterior is solid, but its end stairs go over the wall
+  // onto the upper landing. Restrict only the center under the higher roof.
+  for(const [start,end,top] of [[-43,-42.1,5.19],[-42.1,-37.9,4.88],[-37.9,37.9,5.19],
+    [37.9,42.1,4.88],[42.1,43,5.19]])
+    w.block(q.x+front+.34,q.z+(start+end)*.5,.73,end-start,q.y+top,q.y-.4);
+  w.block(q.x+front+.34,q.z,.73,37.4,q.y+7.60,q.y+5.16);
   w.stadiumEntry={x:q.x+front-.94,z:q.z,y:q.y,west:q.x+front-10.4};
   w.routes.push({name:'体育学院 · 主体育场西立面',x:q.x+front-5.8,z:q.z-4.1,y:q.y,yaw:Math.PI/2});
+}
+const grandstandDeck=5.24, westRowFront=-48.95, westRowBack=-61.59, westStandEnd=43.1;
+function westStadiumSeating(w,q,g) {
+  const seats=group(g), pale=0xc9c5b7, lip=0xaaa89c, wall=0xd5d0bf, dark=0x465c5a;
+  const riser=(x,z,W,D,y)=>{
+    box(seats,pale,x,y*.5,z,W,y,D);
+    box(seats,lip,x+W*.5-.027,y-.018,z,.054,.035,D);
+    w.steps.push([q.x+x,q.z+z,W*.5,D*.5,y]);
+  };
+  const boundary=(x,z,W,D,lo,hi)=>w.block(q.x+x,q.z+z,W,D,q.y+hi,q.y+lo);
+  const railing=(a,b,Y,lo=Y-1)=>{
+    rod(seats,dark,[a[0],Y,a[1]],[b[0],Y,b[1]],.043);
+    rod(seats,dark,[a[0],Y-.36,a[1]],[b[0],Y-.36,b[1]],.025);
+    const span=Math.hypot(b[0]-a[0],b[1]-a[1]), n=Math.max(1,Math.round(span/1.43));
+    for(let j=0;j<=n;j++){
+      const x=a[0]+(b[0]-a[0])*j/n,z=a[1]+(b[1]-a[1])*j/n;
+      box(seats,dark,x,(Y+lo)*.5,z,.076,Y-lo,.076);
+    }
+    const yaw=Math.atan2(a[1]-b[1],b[0]-a[0]);
+    w.oriented(q.x+(a[0]+b[0])*.5,q.z+(a[1]+b[1])*.5,yaw,span+.065,.10,q.y+Y+.052,q.y+lo-.03);
+  };
+  // Rear promenade carries through behind the center platform and ties the
+  // two outside end stairs to both seating wings. No service-room interiors.
+  riser(-62.722,0,2.26,westStandEnd*2,grandstandDeck);
+  railing([-63.88,-westStandEnd],[-63.88,-41.95],6.27,grandstandDeck);
+  railing([-63.88,-38.05],[-63.88,-18.68],6.27,grandstandDeck);
+  railing([-63.88,18.68],[-63.88,38.05],6.27,grandstandDeck);
+  railing([-63.88,41.95],[-63.88,westStandEnd],6.27,grandstandDeck);
+  // Covered red upper rows behind the ceremony dais. Both aisles meet
+  // the rear promenade; the front balustrade protects the raised edge.
+  const front=-56.68, centerSpan=21.5, centerRows=8, pitch=(front-westRowBack)/centerRows;
+  for(const [a,b] of [[-10.75,-6.52],[-4.30,4.3],[6.52,10.75]])
+    railing([westRowBack-.015,a],[westRowBack-.015,b],6.26,5.24);
+  box(seats,wall,front-.05,1.29,0,.15,2.58,centerSpan);
+  boundary(front-.05,0,.16,centerSpan,-.19,2.56);
+  railing([front+.034,-10.73],[front+.034,10.73],3.86,2.76);
+  const centerSeatZ=Array.from({length:28},(_,i)=>(i-13.5)*.743)
+    .filter(z=>Math.min(Math.abs(z-5.41),Math.abs(z+5.41))>1.31);
+  for(let row=0;row<centerRows;row++){
+    const y=2.47+(grandstandDeck-2.47)*(row+1)/centerRows,x=front-(row+.5)*pitch;
+    riser(x,0,pitch+.003,centerSpan,y);
+    for(const z of centerSeatZ){
+      const red=row<4?0xa75553:0x9c4b4a;
+      box(seats,0x515352,x-.073,y+.19,z,.192,.38,.217);
+      box(seats,red,x-.069,y+.40,z,.344,.102,.577);
+      box(seats,red,x-.227,y+.588,z,.052,.40,.577);
+      boundary(x-.069,z,.367,.575,y-.021,y+.79);
+    }
+    for(const z of [-5.41,5.41]){
+      box(seats,0xdcc47d,x+pitch*.42,y+.009,z,.065,.015,2.13);
+      const chairZ=centerSeatZ.reduce((u,v)=>Math.abs(u-z*1.27)<Math.abs(v-z*1.27)?u:v);
+      station(w,q.x+x,q.y+y,q.z+z,'开元主体育场 · 罩棚下后排 '+(row+1)+' 排观赛','grandstand',{
+        radius:.88,chairX:q.x+x-.071,chairZ:q.z+chairZ,yaw:Math.PI/2,site:'开元主体育场 · 西看台',
+      });
+    }
+    for(const z of [-10.74,10.74]){
+      boundary(x,z,pitch+.002,.20,-.16,y);
+      railing([x+pitch*.5,z],[x-pitch*.5,z],y+1.02,y);
+    }
+  }
+  w.routes.push({name:'开元主体育场 · 西看台罩棚后排',x:q.x-62.67,z:q.z-5.41,y:q.y+grandstandDeck,yaw:Math.PI/2});
+  for(const side of [-1,1]){
+    const L=11.15,R=westStandEnd, length=R-L, center=side*(L+R)/2;
+    const aisleCenters=[side*18.20,side*28.10,side*39.96];
+    const aisleHalf=1.09;
+    const aisles=aisleCenters.map(z=>[z-aisleHalf,z+aisleHalf]).sort((a,b)=>a[0]-b[0]);
+    const bounds=[Math.min(side*L,side*R),...aisles.flat(),Math.max(side*L,side*R)];
+    const sectors=Array.from({length:bounds.length/2},(_,i)=>[bounds[2*i],bounds[2*i+1]]);
+    const name='开元主体育场 · 西看台 '+(side<0?'A':'B')+' 区';
+    railing([-63.86,side*R],[-61.55,side*R],6.27,grandstandDeck);
+    // The deck itself supports movement; the underside is shown as a closed
+    // concrete wall with glazing. Only concrete stair bays are traversable.
+    for(const [a,b] of sectors){
+      const span=b-a,z=(a+b)*.5;
+      box(seats,wall,westRowFront-.1,.52,z,.36,1.08,span);
+      box(seats,0xa9a69a,westRowFront+.09,1.08,z,.12,.095,span);
+      boundary(westRowFront-.10,z,.38,span,-.16,1.24);
+      if(span>2){
+        const windows=Math.max(1,Math.floor(span/1.75));
+        for(let i=0;i<windows;i++)
+          box(seats,0x53666a,westRowFront+.098,.60,a+(i+.5)*span/windows,.022,.38,Math.min(1.03,span/windows-.14));
+        railing([westRowFront+.15,a+.065],[westRowFront+.15,b-.065],2.24,1.15);
+      }
+    }
+    for(const z of aisleCenters){
+      for(let i=0;i<7;i++){
+        const x=-47.20-(i+.5)*.25,h=(i+1)*.142;
+        riser(x,z,.251,2.16,h);
+      }
+      w.routes.push({name:name+' · 场边上行',x:q.x-46.96,z:q.z+z,y:q.y,yaw:-Math.PI/2});
+    }
+    for(let row=0;row<16;row++){
+      const y=1+(.265*(row+1)),x=westRowFront-(row+.5)*.79;
+      riser(x,center,.792,length,y);
+      for(const z of aisleCenters)box(seats,0xe3c681,x+.339,y+.009,z,.068,.016,2.11);
+      const rowSeats=[];
+      for(let j=0;j<42;j++){
+        const Z=side*(L+.38+j*.745);
+        if(Z*side>R-.40||aisleCenters.some(az=>Math.abs(az-Z)<1.34))continue;
+        const color=Z*side<22?0x6389a9:Z*side<33?(row<7?0x527da1:0x91a4ac):row%3?0xb9b4a7:0x929b9b;
+        box(seats,0x525452,x-.078,y+.181,Z,.21,.365,.235);
+        box(seats,color,x-.09,y+.39,Z,.426,.12,.577);
+        box(seats,color,x-.305,y+.576,Z,.055,.41,.577);
+        boundary(x-.095,Z,.463,.574,y-.035,y+.789);
+        rowSeats.push(Z);
+      }
+      for(const z of aisleCenters){
+        const wanted=z+side*1.65;
+        const chairZ=rowSeats.reduce((a,b)=>Math.abs(a-wanted)<Math.abs(b-wanted)?a:b);
+        if(Math.abs(chairZ-z)>2.3)continue;
+        station(w,q.x+x,q.y+y,q.z+z+side*.66,name+' · 第'+(row+1)+'排坐下观赛','grandstand',
+          {site:name,radius:.87,chairX:q.x+x-.08,chairZ:q.z+chairZ,yaw:Math.PI/2});
+      }
+      const top=y+1.02;
+      for(const z of [side*L,side*R]) {
+        box(seats,wall,x,y*.5,z,.801,y,.24);
+        boundary(x,z,.797,.26,-.17,y+.024);
+        railing([x+.394,z],[x-.394,z],top,y);
+      }
+    }
+    w.routes.push({name:name+' · 顶排及后侧通道',x:q.x-62.66,z:q.z+side*29,y:q.y+grandstandDeck,yaw:Math.PI/2});
+    // Broad west exterior stair at the end of each wing. The surveyed-style
+    // small track gates remain farther out (|Z|=49.9) and are not moved.
+    const Z=side*40.0, base=-76.1, finish=-63.84, width=3.91;
+    const startY=w.land(q.x+base,q.z+Z)-q.y, span=finish-base;
+    const n=Math.ceil((grandstandDeck-startY)/.185), tread=span/n;
+    let prior=[base,startY];
+    for(let i=0;i<n;i++){
+      const X=base+(i+.5)*tread, Y=startY+(grandstandDeck-startY)*(i+1)/n;
+      const ground=w.land(q.x+X,q.z+Z)-q.y,nose=Y-.026;
+      const lower=Math.min(ground,Y-.05)-.108;
+      box(seats,pale,X,(Y+lower)*.5,Z,tread+.006,Y-lower,width);
+      box(seats,lip,X-tread*.5+.033,nose,Z,.058,.043,width-.025);
+      w.steps.push([q.x+X,q.z+Z,tread*.5+.004,width*.5,Y-ground]);
+      for(const drift of [-1,1]){
+        const z=Z+drift*(width*.5-.046);
+        const top=Y+1.02,x2=base+(i+1)*tread;
+        rod(seats,dark,[prior[0],prior[1]+1.02,z],[x2,top,z],.038);
+        if(i%4===0||i===n-1)box(seats,dark,X,Y+.51,z,.068,1.02,.065);
+        boundary(X,z,tread+.035,.12,lower-.12,top+.035);
+      }
+      prior=[base+(i+1)*tread,Y];
+    }
+    w.routes.push({name:name+' · 西侧外楼梯',x:q.x+base-.75,z:q.z+Z,y:w.land(q.x+base-.75,q.z+Z),yaw:Math.PI/2});
+  }
 }
 // The ceremony photographs show a field-facing dais under the broad canopy,
 // paired side access and railings. Platform dimensions/props are game art.
@@ -246,10 +399,11 @@ function ceremonyDais(w,q,g) {
   for(const s of [-1,1]){
     const z=s*8.92;
     for(let k=0;k<8;k++){
-      const X=-46.84-k*.355, Y=(k+1)*top/8;
-      box(podium,stone,X,Y/2,z,.355,Y,3.44);
-      box(podium,pale,X+.147,Y-.01,z,.057,.022,3.44);
-      w.steps.push([q.x+X,q.z+z,.178,1.72,Y]);
+      // Carry the final tread all the way into the platform without a seam.
+      const run=k===7?.52:.355, x=-46.84-k*.355, X=x-(run-.355)/2, Y=(k+1)*top/8;
+      box(podium,stone,X,Y/2,z,run,Y,3.44);
+      box(podium,pale,x+.147,Y-.01,z,.057,.022,3.44);
+      w.steps.push([q.x+X,q.z+z,run*.5+.001,1.72,Y]);
     }
     for(const o of [-1,1]){
       const zR=z+1.66*o;
@@ -336,19 +490,17 @@ function stadium(w,q,g) {
     }
   });
   if(q.primary){
-    mainStandFacade(g);
+    mainStandCanopy(g);
     westStadium(w,q,g);
+    westStadiumSeating(w,q,g);
     ceremonyDais(w,q,g);
     mainStadiumFence(w,q,g);
-    // Apron surface follows the existing grade; no water or roadway changes.
-    // Back façade is solid and cannot be mistaken for an accessible interior.
-    w.block(q.x-54.12,q.z,.36,88,q.y+3.25,q.y-.18);
   }
   for(const s of [-1,1]) {
     net(group(g,0,.03,51*s,s>0?0:Math.PI),7.32,2.44,2);
     for(const t of [-1,1]) w.block(q.x+t*3.66,q.z+s*52,.12,2);
     w.block(q.x,q.z+s*53,7.32,.10);
-    if(!q.primary||s<0) for(const end of [-1,1]) {
+    if(!q.primary) for(const end of [-1,1]) {
       // The university confirms the stands (cwyzcglb.haust.edu.cn/info/1461/40761.htm).
       // Seating blocks, aisle positions and colours are an in-game layout only.
       const offset=end*(q.primary?28:22);
@@ -602,7 +754,8 @@ function racquet(w,q,g) {
   });
   const width=tennis?12.8:bird?6.1:10;
   net(g,width,tennis?1.04:bird?1.55:2.43,0);
-  w.block(q.x,q.z,width,.09);
+  if(q.jiaVolley) w.block(q.x,q.z,width,.09,q.y+2.46,q.y);
+  else w.block(q.x,q.z,width,.09);
   for(const s of [-1,1]) {
     box(g,iron,s*(q.a-.8),.53,0,.82,.17,4.5);
     box(g,blue,s*(q.a-.51),.8,0,.13,.7,4.5);
@@ -612,10 +765,11 @@ function racquet(w,q,g) {
     fencedCourt(w,q,g,true);
     sign(g,'网球练习场',-5.8,2.75,-q.b-.07,4.15,.51,'#fff5d7','#305548');
   } else {
-    sign(g,q.n+'   /   对准另一侧发球',0,2.2,-q.b+.2,9,1);
+    sign(g,q.jiaVolley?'嘉园二区 · 排球 '+q.n.match(/\d+/)[0]+' 号':q.n+'   /   对准另一侧发球',0,2.2,-q.b+.2,9,1);
     for(const s of [-1,1]) box(g,iron,4.3*s,1.1,-q.b+.2,.11,2.2,.11);
   }
-  w.routes.push({name:q.n+' · 发球',x:q.x,z:q.z-b});
+  if(!q.jiaVolley) w.routes.push({name:q.n+' · 发球',x:q.x,z:q.z-b});
+  else if(q.n.includes(' 1 号')||q.n.includes(' 8 号')||q.n.includes(' 15 号')) w.routes.push({name:q.n+' · 发球',x:q.x,z:q.z-b+.65,y:q.y,yaw:0});
 }
 export function athletics(w) {
   w.fields=fields.map(p=>({...p,y:w.land(p.x,p.z)}));

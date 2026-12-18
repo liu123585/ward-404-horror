@@ -16,6 +16,7 @@ import { services } from './services.js';
 import * as sound from './sound.js';
 import { activity } from './play.js';
 import { inspection } from './inspection.js';
+import { playerStunts, stuntWheel, safeStuntState, stuntRoom } from './stunts.js';
 let game,wardrobe,staff,tasks,flight,progress;
 import { guide } from './guide.js';
 const $ = (id) => document.getElementById(id),
@@ -73,6 +74,25 @@ let view = 0.138,
       : Math.min(2, devicePixelRatio),
   lastView = 0,
   quality = 0;
+const stunts = playerStunts({
+  start:def=>sound.stuntSound(def),finish:def=>sound.stuntSound(def,true),
+});
+const actWheel = stuntWheel(hud,{
+  rotated:()=>turned,
+  begin(){
+    if(mode!=='play')return false;
+    if(!safeStuntState(P,time)){notify('请先站稳，再打开动作轮盘');return false;}
+    stunts.stop();resetInputs();return true;
+  },
+  choose(def){
+    if(mode!=='play'||!safeStuntState(P,time)||!stuntRoom(world,P,def.room)){
+      notify('这里空间不够，请到平坦空地再试');return;
+    }
+    P.vx=P.vz=P.windup=0;
+    stunts.start(def);
+    notify(def.title+(def.sub?' · '+def.sub:''),Math.min(2,def.seconds));
+  },
+});
 const spots = [
   { name: '开元北门', x: -8.5, z: -49, yaw: 0 },
   { name: '开元图书馆', x: -42, z: 14, yaw: -0.78 },
@@ -164,6 +184,13 @@ function play() {
   lock();
 }
 function openPanel(kind, title) {
+  actWheel.close(false);
+  if(stunts.active&&self){
+    self.root.rotation.set(0,P.yaw,0,'YXZ');
+    self.root.position.set(P.x,P.y+.057,P.z);
+    self.pose(step,false,false,P,time);
+  }
+  stunts.stop();
   if (mode === 'home' || mode === 'play') panelFrom = mode;
   mode = kind;
   panel.dataset.kind = kind;
@@ -242,6 +269,8 @@ function pause() {
   if (tasks.active) link('退出当前任务', () => { tasks.cancel(); play(); });
 }
 function jump(s) {
+  actWheel.close(false);
+  stunts.stop();
   facilities?.stand();
   P.escalator=null;
   const b=world.boyuan;
@@ -344,7 +373,7 @@ function shopDirectory() {
     b.onclick = () => jump(point);
     shops.push({ b, match: normalize(b.textContent), title: normalize(n) });
   }
-  for(const q of world.jiaCourts??[]){
+  for(const q of [...(world.jiaCourts??[]),...(world.fields??[]).filter(f=>f.jiaVolley)]){
     if(spots.some(s=>s.name===q.n)) continue;
     const b=document.createElement('button');
     b.className='shopResult';
@@ -609,6 +638,10 @@ function commandPanel() {
   field.focus();
 }
 function action(k) {
+  if(actWheel.visible){
+    if(k==='Escape')actWheel.close(false);
+    return;
+  }
   if (k === 'Escape') {
     if (mode === 'play') pause();
     else if (!panel.hidden) closePanel();
@@ -619,6 +652,7 @@ function action(k) {
     return;
   }
   if (mode !== 'play') return;
+  if(stunts.active&&['Space','KeyK','Punch','KeyF','KeyE','KeyG','Enter','NumpadEnter'].includes(k))stunts.stop();
   if(P.chargeUse && !['KeyV','KeyN'].includes(k)) return;
   if(k==='KeyN')return nextLight();
   if(k==='KeyJ')return progress.show();
@@ -648,6 +682,12 @@ function action(k) {
 }
 window.addEventListener('keydown', (e) => {
   if (e.target.matches?.('input') && e.code !== 'Escape') return;
+  if(e.code==='KeyX'&&mode==='play'){
+    e.preventDefault();
+    if(!e.repeat)actWheel.open('key');
+    return;
+  }
+  if(actWheel.visible){e.preventDefault();if(e.code==='Escape')actWheel.close(false);return;}
   if (mode === 'play' && ['Space','Enter','NumpadEnter','AltLeft','AltRight'].includes(e.code)) e.preventDefault();
   if (!e.repeat) {
     keys.add(e.code);
@@ -656,15 +696,19 @@ window.addEventListener('keydown', (e) => {
 });
 window.addEventListener('keyup', e => {
   keys.delete(e.code);
+  if(e.code==='KeyX'){actWheel.close(mode==='play','key');return;}
   if (e.code !== 'AltLeft' && e.code !== 'AltRight') return;
   if (orbit) e.preventDefault();
   if (!keys.has('AltLeft') && !keys.has('AltRight')) endOrbit();
 });
 window.addEventListener('blur', () => {
+  actWheel.close(false);
+  stunts.stop();
   resetInputs();
   if (mode === 'play' && !mobile) pause();
 });
 document.addEventListener('visibilitychange', () => {
+  if(document.hidden){actWheel.close(false);stunts.stop();}
   if (document.hidden && mode === 'play') pause();
 });
 document.addEventListener('pointerlockchange', () => {
@@ -709,6 +753,7 @@ function look(x, y, m) {
   lastView = time;
 }
 document.addEventListener('mousemove', (e) => {
+  if(actWheel.mouse(e.movementX||0,e.movementY||0))return;
   if (
     !mobile &&
     mode === 'play' &&
@@ -720,6 +765,7 @@ document.addEventListener('mousemove', (e) => {
 let finger;
 canvas.oncontextmenu = e => { if (mode === 'play') e.preventDefault(); };
 canvas.onpointerdown = (e) => {
+  if(actWheel.visible){e.preventDefault();return;}
   if (mode !== 'play') return;
   if (!mobile) {
     if ((e.button === 0 || e.button === 2) && document.pointerLockElement === canvas && !flight.landing && !P.seat && !P.escalator && !P.chargeUse)
@@ -752,6 +798,9 @@ function finiteView() {
 }
 function move(dt, draw = true) {
   if (!Number.isFinite(P.yaw + P.x + P.z + P.y + view + pitch)) finiteView();
+  if(stunts.active&&(!safeStuntState(P,time)||keys.has('KeyW')||keys.has('KeyA')||
+     keys.has('KeyS')||keys.has('KeyD')||Math.hypot(joyX,joyY)>.12))stunts.stop();
+  stunts.tick(dt);
   if(P.chargeUse){
     const b=P.chargeUse;
     traffic.chargeTransition(dt);
@@ -900,6 +949,7 @@ function move(dt, draw = true) {
     self.root.rotation.set(0, P.yaw, 0, 'YXZ');
     self.root.position.set(P.x, 0.057 + ground, P.z);
     self.pose(step, P.ride, walked > 0.00001, P, time);
+    stunts.paint(self,ground,P.yaw);
   }
   follow(ground, P.ride ? 1 : 0, traffic.active);
 }
@@ -1030,7 +1080,8 @@ function ui(castNow) {
     : 'WASD 移动　Shift 长跑　空格 跳跃　左键 连招　K / 右键 踢　Alt 环视　E 互动　V 拍照　M 地图　J 打卡册　N 昼夜';
   if(P.ride&&traffic.active?.kind==='skate') $('tips').textContent=mobile?'摇杆 滑行　互动 小跳　空格 刹车　F 下板':'WASD 滑行　T 小跳　Shift + T 翻板　空格 刹车　F 下板　V 拍照';
   if(P.ride&&traffic.active?.kind==='moto') $('tips').textContent='WASD 骑摩托　Shift 加速　空格 刹车　F 下车　H 鸣笛';
-  if (!P.ride && !mobile) $('tips').textContent += '　Esc 换装 / 暂停';
+  if (!P.ride && !mobile) $('tips').textContent += '　按住 X 动作轮盘　Esc 换装 / 暂停';
+  if(stunts.active) $('prompt').textContent = stunts.active.title+(mobile?' · 移动取消':' · WASD 移动取消');
   if(P.passenger) $('tips').textContent='副驾驶　鼠标环顾　F 下车';
   if(P.seat) $('tips').textContent=P.seat.kind==='monitor'?'游戏内画面　E 切换镜头　F 起身':
     P.seat.kind==='grandstand'?'看台观赛　E / F 起身':'E 互动　F 起身';

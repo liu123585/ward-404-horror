@@ -1159,3 +1159,48 @@ article h2 {
   pointer-events: auto;
   touch-action: none;
 }
+
+/* Hold-to-select player action wheel. The HUD overlay itself never steals the pointer. */
+.stunt-wheel {
+  position:absolute;z-index:16;left:50%;top:50%;transform:translate(-50%,-50%);
+  width:min(370px,89vw,85vh);color:#eef9fa;text-align:center;pointer-events:none;
+  font-family:"Microsoft YaHei",sans-serif;
+}
+.stunt-wheel[hidden]{display:none}
+.stunt-ring {
+  position:relative;width:100%;aspect-ratio:1;
+  border-radius:50%;background:#081d30be;
+  box-shadow:0 0 0 1px #abdce374,0 14px 55px #00121ab3;
+}
+.stunt-ring svg {position:absolute;inset:0;width:100%;height:100%;overflow:visible}
+.stunt-ring path {fill:#15374be8;stroke:#a4cdd386;stroke-width:1.05;transition:fill .09s ease}
+.stunt-ring path.active {fill:#237986;stroke:#f8e39d;stroke-width:1.85}
+.stunt-label {
+  position:absolute;transform:translate(-50%,-50%);white-space:nowrap;
+  color:#e0f5fb;font-size:clamp(10px,3.2vmin,16px);font-weight:700;
+  letter-spacing:.015em;text-shadow:0 1px 2px #012536;
+}
+.stunt-label.active {color:#fff4ba}
+.stunt-label small {display:block;margin-top:2px;font-size:.65em;font-weight:500;color:inherit}
+.stunt-center {
+  position:absolute;left:50%;top:50%;width:28%;aspect-ratio:1;
+  display:grid;place-items:center;transform:translate(-50%,-50%);
+  color:#d6eef2;font-size:clamp(9px,2.5vmin,13px);
+}
+.stunt-cursor {
+  position:absolute;width:7px;height:7px;border-radius:50%;
+  transform:translate(-50%,-50%);background:#f6d87d;box-shadow:0 0 0 2px #2c473c99,0 0 12px #f6d87d;
+}
+.stunt-hint {
+  position:absolute;left:50%;top:100%;margin:8px 0 0;white-space:nowrap;
+  transform:translateX(-50%);padding:4px 10px;border-radius:18px;background:#092436db;
+  color:#e9f5f3;font-size:clamp(9px,2.6vmin,13px);
+}
+.stunt-trigger {display:none}
+.mobile .stunt-trigger {
+  position:absolute;z-index:2;left:50%;bottom:max(14px,env(safe-area-inset-bottom));
+  transform:translateX(-50%);display:block;pointer-events:auto;touch-action:none;
+  color:#e5f8f7;background:#143a4bdc;border:1px solid #93c6d4;
+  padding:6px 13px;border-radius:18px;font-size:12px;font-weight:700;
+}
+.mobile .rotate .stunt-wheel {width:min(340px,83vw,78vh)}

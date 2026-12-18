@@ -356,3 +356,66 @@ export function hornSound(kind) {
 export function wallBump(speed) {
   if(Math.abs(speed)>=1.25) cue('wallCrash',Math.min(.8,Math.abs(speed)/12),.9,.32);
 }
+
+// Local original rhythm and applause clips for the player's action wheel.
+// No timer or queued audio survives a canceled animation or a new choice.
+const moveAudio=new Map(), moveTempo={bounce:109,shuffle:125,wave:99,flare:117,airflare:131,mill:114,spin:126};
+const moveNotes={bounce:[48,55,58,55],shuffle:[45,52,57,55],wave:[50,57,60,57],
+  flare:[43,50,53,55],airflare:[47,54,59,62],mill:[41,48,51,48],spin:[52,55,59,64]};
+const moveClap={bounce:[0,.21,.47],shuffle:[0,.13,.28,.48],wave:[.05,.29,.54],
+  flare:[0,.036,.16,.23,.35,.54],airflare:[0,.084,.17,.49,.57,.67],
+  mill:[0,.12,.24,.36,.48,.60,.75],spin:[.04,.14,.24,.32]};
+function actionBuffer(def,applause){
+  const key=def.id+':'+Number(applause);
+  if(moveAudio.has(key))return moveAudio.get(key);
+  const rate=ctx.sampleRate, cadence=moveClap[def.id], pattern=moveNotes[def.id], bpm=moveTempo[def.id];
+  const seconds=applause?cadence.at(-1)+.20:def.seconds;
+  const b=ctx.createBuffer(1,Math.ceil(rate*seconds),rate), d=b.getChannelData(0);
+  let seed=113981+pattern[0]*19231, low=0,mid=0;
+  const strong=['flare','airflare','mill','spin'].includes(def.id);
+  const wave=(f,t)=>Math.sin(Math.PI*2*f*t);
+  for(let i=0;i<d.length;i++){
+    const t=i/rate;
+    seed=(Math.imul(seed,1664525)+1013904223)>>>0;
+    const noise=seed/2147483648-1;
+    low+=(noise-low)*.025;mid+=(noise-mid)*.25;
+    const band=mid-low, grit=noise-mid;
+    const decay=(x,f)=>x<0?0:Math.min(1,x*560)*Math.exp(-x*f);
+    let v=0;
+    if(applause){
+      for(const [j,offset] of cadence.entries()){
+        const a=t-offset;
+        v+=(.46*band+.2*grit+.18*wave(724+j*31,a))*decay(a,42)+
+          (.38*band+.12*grit)*decay(a-.017,37);
+      }
+    } else {
+      const i=Math.floor(t*bpm/60*4), p=t-i*(15/bpm);
+      const bass=440*2**((pattern[Math.floor(i/4)%pattern.length]-69)/12);
+      v+=(i%4===0?.65:.26)*wave(bass,p)*decay(p,17);
+      if(i%4===0)v+=.49*wave(96-p*180,p)*decay(p,22);
+      if(i%4===2)v+=.25*band*decay(p,35);
+      v+=(i%2===0?.12:.08)*grit*decay(p,50);
+      if(i%4===1||i%4===3)v+=.22*(wave(bass*2,p)+.30*wave(bass*4,p))*decay(p,15);
+      const a=t-seconds*(def.id==='spin'?.70:.35);
+      v+=(.36*band+.2*grit)*decay(a,38);
+      if(strong){
+        const b=t-seconds*.68;
+        v+=(.40*band+.18*grit)*decay(b,42)+.35*band*decay(b-.061,43);
+      }
+    }
+    d[i]=Math.max(-.92,Math.min(.92,v*Math.min(1,t*94,(seconds-t)*24)));
+  }
+  moveAudio.set(key,b);return b;
+}
+export function stuntSound(def,applause=false){
+  if(!ctx||ctx.state==='closed')return;
+  const node=ctx.createBufferSource(), gain=ctx.createGain();
+  node.buffer=actionBuffer(def,applause);
+  gain.gain.value=applause?.72:.39;
+  node.connect(gain).connect(bus);
+  let ended=false;
+  const dispose=()=>{if(ended)return;ended=true;node.disconnect();gain.disconnect();};
+  node.onended=dispose;
+  node.start();
+  return ()=>{if(ended)return;node.stop();dispose();};
+}

@@ -15,7 +15,7 @@ const westPad={x:westX,z:westZ,a:westC*westA+westS*westB,b:westS*westA+westC*wes
 export const courtPads = [
   { x: -761, z: 713, a: 10, b: 16.5, n: '菁园附近篮球场' },
   { x: -737, z: 713, a: 10.5, b: 15, n: '风雨球场' },
-  { x: -904, z: 639, a: 79.5, b: 53.9, n: '嘉园二区篮球场' },
+  { x: -904, z: 639, a: 79.5, b: 53.9, n: '嘉园二区球场' },
   ...annexBasketPads,
   westPad,
 ];
@@ -92,9 +92,8 @@ function basketPair(g,photo=false) {
   }
 }
 
-// School numbering: ty.haust.edu.cn/info/1216/5609.htm, section II.2.
-// 35 courts confirmed by cwyzcglb.haust.edu.cn/info/1441/32871.htm.
-// In-game pad and orientation are schematic; preserve the track and gym forecourt.
+// Retain basketball on the east side; the owner confirmed volleyball to the west.
+// The exact division and current real-world court counts are not surveyed.
 function jiayuan(w, pad) {
   const {x,y,z,a,b,n}=pad, g=group(w.scene,x,y,z);
   g.name=n+' · 布局示意';
@@ -111,10 +110,10 @@ function jiayuan(w, pad) {
   const labels=group(g), sites=[];
   const list=w.jiaCourts=[];
   box(labels,0xb15c42,0,-.14,0,a*2,.32,b*2);
-  for(let row=0;row<7;row++) for(let col=0;col<5;col++) {
+  for(let row=0;row<7;row++) for(let col=2;col<5;col++) {
     const u=(col-2)*2*a/5, v=(row-3)*2*b/7, number=5*row+(row%2 ? col+1 : 5-col);
-    const q={x:x+u,y,z:z+v,a:15.48,b:7.58,n:'嘉园篮球场 · 二区 '+number+' 号场（示意）',number,yaw:Math.PI/2};
-    list[number-1]=w.courts['jia'+number]=q;
+    const q={x:x+u,y,z:z+v,a:15.48,b:7.58,n:'嘉园二区东侧篮球场 · '+number+' 号场（布局示意）',number,yaw:Math.PI/2};
+    list.push(w.courts['jia'+number]=q);
     sites.push([u,v,q.yaw]);
     for(const s of [-1,1]) w.block(q.x+14.94*s,q.z,.4,.4);
     const patch=new T.PlaneGeometry(2.65,2.65), uv=patch.attributes.uv;
@@ -123,7 +122,7 @@ function jiayuan(w, pad) {
     const decal=put(labels,patch,ink,u,.06,v);
     decal.rotation.x=-Math.PI/2;
     decal.castShadow=false;
-    if([1,18,35].includes(number)) w.routes.push({...q,name:q.n});
+    if([1,18,33].includes(number)) w.routes.push({...q,name:q.n});
   }
   for(const s of [-1,1]) {
     const postX=s*(a+1);
@@ -133,7 +132,7 @@ function jiayuan(w, pad) {
       box(labels,lamp,postX-.62*s,11,postZ,1.42,.25,2.75);
       w.block(x+postX,z+postZ,.26,.26);
     }
-    sign(labels,'嘉园二区篮球场   /   01–35   ·   场地布局示意',postX,2.75,0,11.5,1.1,
+    sign(labels,s<0?'嘉园二区西侧排球场 · 场地布局示意':'嘉园二区东侧篮球场 · 场地布局示意',postX,2.75,0,13,1.1,
       '#fff6d7','#174968',s*Math.PI/2);
     for(const t of [-1,1]){
       box(labels,iron,postX,1.37,5.49*t,.1,2.74,.1);
@@ -143,6 +142,7 @@ function jiayuan(w, pad) {
   bake(labels);
   // Batch identical courts into one set of shared meshes instead of 35 models.
   instances(g,template,sites);
+  list.sort((a,b)=>a.number-b.number);
   w.chunks.push([g,x,z,465]);
 }
 

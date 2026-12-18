@@ -24,7 +24,7 @@ function locationBook(w) {
     ['flag','国旗广场',[w.flag.x,w.flag.z-34]],['taixue','太学桥',[-13,len+4]],
     ['ding','世纪广场 · 大鼎',[0,w.dingZ-29]],['meeting','会议中心下沉广场',zone('会议中心')?.outside(-2.1,14.5)],
     ['gym','体育馆',entry('体育馆')],['track','主体育场',pick('开元主体育场 · 西看台外广场')],
-    ['court','嘉园二区篮球场',w.jiaCourts?.[0]],['clinic','校医院 · 开元门诊',pick('校医院 · 开元门诊（布局示意）')],
+    ['court','嘉园二区东侧篮球场',w.jiaCourts?.[0]],['clinic','校医院 · 开元门诊',pick('校医院 · 开元门诊（布局示意）')],
     ['gong1','公教1号楼',((p)=>[p[0]+9.2,p[1]])(entry('公教1号楼'))],['gong5','公教5号楼',entry('公教5号楼')],
     ['engineer','工科3号楼',entry('工科3号楼')],['med','农医教学楼',entry('农医教学楼')],
     ['arts1','文科一号楼',entry('文科一号楼','东门')],['arts2','文科二号楼',entry('文科二号楼','南门西')],
