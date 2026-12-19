@@ -9,7 +9,39 @@
 // glass/relief pavilion, and a discrete courtyard curtain wall. Opening count,
 // hidden sides and exact panel artwork remain estimates. Separate exterior
 // approaches below own their own movement and do not change indoor access.
-import { T, box, canvas, glaze, group, put, sign, TAU, rod, tile, bake } from './kit.js';
+import { T, box, canvas, glaze, group, put, sign, TAU, rod, tile, bake, asset } from './kit.js';
+
+import { GLTFLoader } from '../vendor/GLTFLoader.js';
+
+// Load original Blender stonework only near the stair. Far away (or if the
+// optional asset fails), the baked tread shell stays visible and walkable.
+let northStoneLoad;
+function northStoneDetail(w, fallback, originX, originZ, centerZ) {
+  const slot=group(w.scene);
+  slot.position.set(originX,0,originZ);
+  slot.name='开元图书馆 · 北侧石阶近景';
+  slot.visible=false;
+  let requested=false, ready=false;
+  w.anim.push((x,z)=>{
+    const d=Math.hypot(x-originX,z-centerZ,Math.max(0,(w.eye??0)-5));
+    if(!requested&&d<82){
+      requested=true;
+      northStoneLoad??=new GLTFLoader().loadAsync(asset('./assets/models/library-north-stair.glb'))
+        .then(g=>g.scene).catch(()=>null);
+      northStoneLoad.then(scene=>{
+        if(!scene)return;
+        const model=scene.clone(true);
+        model.traverse(o=>{if(o.isMesh){o.receiveShadow=true;o.castShadow=true;}});
+        slot.add(model);
+        ready=true;
+      });
+    }
+    // Hysteresis prevents toggling at the boundary. Exactly one shell is visible.
+    slot.visible=ready && d<(slot.visible?65:53);
+    fallback.visible=!slot.visible && Math.abs(x-originX)<328+(w.surveyRange||0)
+      && Math.abs(z-centerZ)<328+(w.surveyRange||0);
+  });
+}
 
 const reveal = 0x443e34;
 const bronze = 0x424b49;
@@ -354,17 +386,20 @@ export function libraryNorth(w,paving){
   clear.name='开元图书馆 · 北侧嵌入式大楼梯';
   const pale=0xc3beb1, edge=0x9f9c91, trim=0xc9c5b9, side=0xadaba3, dark=0x677475;
   const width=st.r-st.l,mid=(st.l+st.r)/2;
+  const stairs=group(w.scene);
+  stairs.name='开元图书馆 · 北侧石阶远景';
   for(let i=0;i<st.steps;i++){
     const z=st.n+(i+.5)*northRun,t=northTread(z);
-    box(clear,i%4===3?0xb9b5aa:pale,mid,t/2,z,width,t,northRun+.004);
-    if(i!==8&&i!==16)box(clear,edge,mid,t+.006,z-northRun*.44,width-.08,.014,.043);
+    box(stairs,i%4===3?0xb9b5aa:pale,mid,t/2,z,width,t,northRun+.004);
+    if(i!==8&&i!==16)box(stairs,edge,mid,t+.006,z-northRun*.44,width-.08,.014,.043);
     // Low stone lanes echo the dividers in the photo without projecting down the plaza.
     for(const x of [mid-width/6,mid+width/6]){
-      box(clear,trim,x,t+.105,z,.22,.21,northRun+.006);
+      box(stairs,trim,x,t+.105,z,.22,.21,northRun+.006);
       w.block(x,z,.22,northRun+.006,t+.27,t-.11);
     }
   }
   const zmid=(st.s+st.n)/2;
+  northStoneDetail(w,bake(stairs),mid,st.n,zmid);
   // The flank next to the drum begins farther back; keep the first steps
   // visible obliquely from the plaza, like the reference photo.
   for(const [edgeX,dir] of [[st.l,-1],[st.r,1]]){

@@ -1,6 +1,7 @@
-import {bake,box,group,rod,surface,tile} from './kit.js';
+import {T,bake,box,group,mat,rod,surface,tile} from './kit.js';
+import {FARM_PLANTER_MESH} from './farm-planter-baked.js';
 
-const stone=0xc8c2b5, edge=0xded8cb, soil=0x786b58, hand=0x74776f;
+const stone=0xc8c2b5, edge=0xded8cb, hand=0x74776f;
 const pavement=surface('#c6c1b6',128,128,13);
 
 // Player's photograph confirms the square front recess, tiered approaches,
@@ -62,27 +63,38 @@ export function renderFarmNorthStair(w,s){
   box(g,stone,0,(level-3)/2,vestibule/2,2*doorHalf,level+3,vestibule+.01);
   tile(g,pavement,0,level+.003,vestibule/2,2*doorHalf,vestibule+.01,2.1);
   set(insideTreads,insideStart,insideEnd,z=>insideStep(s,z),[[-doorHalf,doorHalf]],true);
-  const rake=(u,from,to,width,raised,edgeOnly=false)=>{
-    const dz=(to-from)/treads;
-    for(let i=0;i<treads;i++){
-      const z=from+(i+.5)*dz,y=stepAt(s,z),d=y-base;
-      if(!edgeOnly){
-        box(g,stone,u,d-.22,z-north,width,.97,dz+.02);
-        for(const side of [-1,1]){
-          box(g,edge,u+side*(width/2-.135),d+.284,z-north,.27,.27,dz+.023);
-          box(g,soil,u,d+.174,z-north,width-.49,.17,dz+.014);
-        }
-      } else box(g,stone,u,d+.15,z-north,width,.33,dz+.018);
-      block(u,z,width,dz+.02,y-.28,y+raised);
-    }
-  };
+  const stripLength=top-(start+.17);
+  const bedBase=t=>s.foot+(doorY-s.foot)*t-base;
   for(const u of beds){
-    rake(u,start+.17,top,bed,.55);
-    for(let k=0;k<7;k++){
-      const f=(k+.65)/7,z=start+(top-start)*f,y=stepAt(s,z)-base+.31;
-      // Thin stems in the photo's mostly bare concrete strips; leave both
-      // edges, soil and intermediate rows visible.
-      for(const a of [-1,1])rod(g,0x7b7763,[u+a*.09,y,z-north],[u+a*.23,y+.28+a*.05,z-north+.06],.016);
+    // Blender-baked long open trough replaces the stacked bed boxes. No
+    // change to visible step spans, the existing trim or player colliders.
+    for(const [color,verts,indices] of FARM_PLANTER_MESH){
+      const xyz=new Float32Array(verts.length);
+      for(let i=0;i<xyz.length;i+=3){
+        const t=verts[i+2];
+        xyz[i]=u+verts[i];
+        xyz[i+1]=bedBase(t)+verts[i+1];
+        xyz[i+2]=start+.17-north+stripLength*t;
+      }
+      const indexed=new T.BufferGeometry();
+      indexed.setAttribute('position',new T.BufferAttribute(xyz,3));
+      indexed.setIndex(indices);
+      const geo=indexed.toNonIndexed();
+      indexed.dispose();
+      geo.computeVertexNormals();
+      const mesh=new T.Mesh(geo,mat(color));
+      mesh.castShadow=mesh.receiveShadow=true;
+      g.add(mesh);
+    }
+    const dz=stripLength/treads;
+    for(let i=0;i<treads;i++){
+      const z=start+.17+(i+.5)*dz,y=stepAt(s,z);
+      block(u,z,bed,dz+.02,y-.28,y+.55);
+    }
+    for(const f of [.11,.32,.60,.82]){
+      const z=start+.17+stripLength*f,y=bedBase(f)-.014;
+      // A few dry stems, seated in the recessed soil rather than floating.
+      for(const a of [-1,1])rod(g,0x7b7763,[u+a*.09,y,z-north],[u+a*.23,y+.23+a*.05,z-north+.06],.013);
     }
     const z0=start+.46,z1=top+.08, y0=stepAt(s,z0)-base+.87,y1=level+.87;
     for(const side of [-1,1]){
@@ -95,7 +107,12 @@ export function renderFarmNorthStair(w,s){
     }
   }
   for(const side of [-1,1]) {
-    rake(side*(half-.15),start+.17,top,.30,.45,true);
+    const dz=stripLength/treads, outer=side*(half-.15);
+    for(let i=0;i<treads;i++){
+      const z=start+.17+(i+.5)*dz,y=stepAt(s,z);
+      box(g,stone,outer,y-base+.15,z-north,.30,.33,dz+.018);
+      block(outer,z,.30,dz+.02,y-.28,y+.45);
+    }
     const axial=side*(doorHalf-.05), D=(insideEnd-insideStart)/insideTreads;
     for(let i=0;i<insideTreads-1;i++){
       const z=insideStart+D*(i+.5),y=insideStep(s,z);

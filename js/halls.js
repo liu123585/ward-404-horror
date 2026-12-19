@@ -1,4 +1,5 @@
 import { T, box, cyl, group, sign, bake, clamp, canvas, put, tile, surface, glaze } from './kit.js';
+import { engineeringLouver } from './engineering-louver.js';
 import { farmPortalFloor } from './farm-buildings.js';
 import { dormProfile, dormWindows, furnishedDorm } from './dormitories.js';
 import { qianPassage, qianLinkFloor, renderQianDormLinks } from './qian-dorm-links.js';
@@ -387,7 +388,10 @@ export function engineeringThreeExterior(g,q,b) {
       }else if(j<6){
         const w=step-.24;
         p(south,eng3.reveal,mid,cy,.104,w,bayH,.043);
-        for(let k=.10;k<bayH;k+=.143)p(south,0x8f8d82,mid,sill+k,.146,w-.06,.028,.023);
+        // Sloped slat sections catch the light without putting another box or
+        // texture layer in front of the recess. Keep the existing batch.
+        for(let k=.10;k<bayH;k+=.143)
+          put(south,engineeringLouver,0x8f8d82,mid,sill+Math.min(k,bayH-.024),.158,w-.06,.047,.064);
       }else field(south,x,x+step,sill,roof);
       field(south,x,x+.13,sill,roof);
       const edge=x+step;
