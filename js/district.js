@@ -332,7 +332,7 @@ export function watchCampus(w,renderer,p,camera,time) {
   const seat=p.seat;
   if(seat?.kind!=='monitor') return;
   const feeds=w.feeds??= {
-    viewpoints:[[0,7,16,0,0,75],[-46,11,24,-102,2,87],[0,10,706,0,3,w.dingZ]],
+    viewpoints:[[0,7,16,0,0,75],[-46,11,24,-102,2,87],[0,10,w.dingZ-34,0,3,w.dingZ]],
     lens:new T.PerspectiveCamera(57,1.64,.3,275),
     buffers:w.displays.map(()=>new T.WebGLRenderTarget(400,244)),
     last:-1,count:0,

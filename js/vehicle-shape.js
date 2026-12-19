@@ -20,6 +20,42 @@ export function footprintGap(first,second) {
   return gap;
 }
 
+// Spatial quick reject before exact oriented vehicle-part tests. The
+// player/NPC pose is checked at each movement substep; legal distances away
+// from the visible rim and other levels do not become air walls.
+export function planterContact(planters,v,x,z,y,yaw,fromX=x,fromZ=z,fromYaw=null) {
+  if(!planters?.length||v.flying)return;
+  let moving, previous, height;
+  for(const planter of planters) {
+    const {pose,bottom,top}=planter;
+    const [px,pz,a,b,c,s]=pose;
+    if(y+.02>=top||Math.abs(x-px)>7.2||Math.abs(z-pz)>7.2)continue;
+    height??=rolledBody(v).height;
+    if(y+height-.03<=bottom)continue;
+    moving??=vehiclePose(v,x,z,yaw);
+    const obstacle=[pose],gap=footprintGap(moving,obstacle);
+    if(gap>.001)continue;
+    if(fromYaw!=null){
+      previous??=vehiclePose(v,fromX,fromZ,fromYaw);
+      // Let a vehicle left intersecting by an old save back out.
+      if(gap>footprintGap(previous,obstacle)+.0001)continue;
+    }
+    const u=(fromX-px)*c-(fromZ-pz)*s, f=(fromX-px)*s+(fromZ-pz)*c;
+    const side=Math.abs(u)-a>Math.abs(f)-b, sign=Math.sign(side?u:f)||1;
+    const sideU=side?sign*a:Math.min(a,Math.max(-a,u));
+    const sideF=side?Math.min(b,Math.max(-b,f)):sign*b;
+    return {planter,x:px+c*sideU+s*sideF,z:pz-s*sideU+c*sideF,
+      y:Math.min(top-.065,Math.max(bottom+.10,y+.27)),
+      nx:sign*(side?c:s),nz:sign*(side?-s:c)};
+  }
+}
+
+export function planterImpact(hit,speed,yaw) {
+  if(!Number.isFinite(speed))return 0;
+  const normal=-speed*(Math.sin(yaw)*hit.nx+Math.cos(yaw)*hit.nz);
+  return normal>=.85?normal:0;
+}
+
 // Shared vehicle-body footprints for traffic and gate movement. Each part is
 // [side offset, forward offset, half width, half length, steering angle].
 // Keep wheels/handlebars distinct: empty corners are not a solid rectangle.
@@ -99,12 +135,12 @@ export function footGap(v,x,z,vx=v.root.position.x,vz=v.root.position.z,a=v.root
 function sameLayer(v,footY,carY=v.root.position.y) {
   return footY+.78>carY-.11 && footY<carY+rolledBody(v).height-.04;
 }
-export function findFootCar(vehicles,x,z,y,r=.3,skip=null,fx=x,fz=z,leave=true) {
+export function findFootCar(vehicles,x,z,y,r=.3,skip=null,fx=x,fz=z,leave=true,overHood=false) {
   for(const v of vehicles){
     const q=v.root.position;
     if(v===skip||v.flying||Math.abs(q.x-x)>3.4+r||Math.abs(q.z-z)>3.4+r||!sameLayer(v,y)) continue;
     const gap=footGap(v,x,z);
-    if(gap>=r+pad) continue;
+    if(gap>=r+pad||(overHood&&hoodClearsFoot(v,x,z,y,r))) continue;
     // A save or an interrupted boarding animation can leave an overlap.
     // Accept outward motion, never a deeper step through the cabin.
     if(leave&&gap>footGap(v,fx,fz)+.00025) continue;
@@ -134,9 +170,9 @@ const roofPanel=(top,rear,r,len)=>[
   [1.24,len/2,.985,.985,.91,.91],
 ];
 const roofModels={
-  sedan:{panels:roofPanel(1.55,-1.55,-.96,4.48),hop:1.621},
-  suv:{panels:roofPanel(1.8,-1.85,-1.53,4.62),hop:1.871},
-  truck:{panels:[[-2.785,.945,2.69,2.69,1.07,1.07],[1.015,2.805,2.64,2.64,1.06,1.06]],hop:2.69},
+  sedan:{panels:roofPanel(1.55,-1.55,-.96,4.48),hood:true},
+  suv:{panels:roofPanel(1.8,-1.85,-1.53,4.62),hood:true},
+  truck:{panels:[[-2.785,.945,2.69,2.69,1.07,1.07],[1.015,2.805,2.64,2.64,1.06,1.06]]},
 };
 function roofMatrix(v) {
   const {x,y,z,w}=v.root.quaternion;
@@ -149,6 +185,16 @@ function roofMatrix(v) {
 function eligibleRoof(v,w){
   const p=v.root.position;
   return roofModels[v.kind]&&!v.tip&&!v.fallen&&!v.flying&&!w.parkingAt?.(p.x,p.z,p.y);
+}
+// The full-height cabin box must not extend in front of the windshield.
+// While jumping, feet can cross the bumper's radius before their center is
+// inside carTopAt's actual surface footprint, but not through the windshield.
+function hoodClearsFoot(v,x,z,feet,r){
+  if(!roofModels[v.kind]?.hood||v.tip||v.fallen)return false;
+  const {u,f}=frame(v,x,z),[frontStart,frontEnd,h]=roofModels[v.kind].panels.at(-1);
+  if(f<frontStart+r)return false;
+  const m=roofMatrix(v),y=v.root.position.y+m[3]*u+m[4]*h+m[5]*Math.min(f,frontEnd);
+  return feet>=y-.004;
 }
 export function carTopAt(w,vehicles,x,z,feet,attached=null){
   let best=null;
@@ -183,18 +229,26 @@ export function carryCarTop(w,s){
   };
 }
 export function carRoofJump(w,vehicles,P){
-  let target, nearest=Infinity;
+  let rise,nearest=Infinity;
   for(const v of vehicles){
     const p=v.root.position;
-    if(Math.abs(p.x-P.x)>3.8||Math.abs(p.z-P.z)>3.8||Math.abs(P.y-p.y)>.43||
-      !eligibleRoof(v,w)||footGap(v,P.x,P.z)>1.25)continue;
-    const x=p.x-P.x,z=p.z-P.z,dist=Math.hypot(x,z);
-    if(dist>=nearest||(x*Math.sin(P.yaw)+z*Math.cos(P.yaw)<dist*.18&&footGap(v,P.x,P.z)>.56))continue;
-    nearest=dist;
-    target=p.y+roofModels[v.kind].hop-P.y;
+    if(!roofModels[v.kind]?.hood||Math.abs(p.x-P.x)>3.8||Math.abs(p.z-P.z)>3.8||
+      Math.abs(P.y-p.y)>.43||!eligibleRoof(v,w))continue;
+    const local=frame(v,P.x,P.z);
+    if(local.f<1.12)continue;
+    const [,last,hoodY]=roofModels[v.kind].panels.at(-1);
+    const u=Math.max(-.83,Math.min(.83,local.u)),
+      f=Math.max(1.31,Math.min(last-.08,local.f));
+    const m=roofMatrix(v),
+      x=p.x+m[0]*u+m[1]*hoodY+m[2]*f,z=p.z+m[6]*u+m[7]*hoodY+m[8]*f;
+    const dx=x-P.x,dz=z-P.z,d=Math.hypot(dx,dz);
+    if(d>=nearest||d>1.02||dx*Math.sin(P.yaw)+dz*Math.cos(P.yaw)<d*.18)continue;
+    // Aim for just above the visible front panel, never the cabin-roof height.
+    // The walk/jump from an already mounted hood remains available.
+    nearest=d;
+    rise=p.y+m[3]*u+m[4]*hoodY+m[5]*f-P.y;
   }
-  // Boost only the deliberately nearby roof hop, leaving the normal jump alone.
-  return target>0?Math.max(5.6,Math.sqrt(24.8*(target+.79))):5.6;
+  return rise>0?Math.sqrt(24.8*(rise+.13)):5.6;
 }
 export function separateFoot(vehicles,x,z,y,r=.3,allow=()=>true,skip=null) {
   const v=findFootCar(vehicles,x,z,y,r-.006,skip,x,z,false);

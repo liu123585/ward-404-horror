@@ -9,6 +9,17 @@ const styles = [
   [0x9e3044, 0xf4e4c9, 0x313956, 0xf4d498, 0x294038],
   [0x80aed0, 0x92bcda, 0x394658, 0xf7f2e5, 0x9e5236],
   [0x216064, 0x56bbaa, 0x223346, 0xc5f687, 0x443958],
+  // NPC-only clothing. Preserve the player’s original four outfits.
+  [0x28324c, 0x28324c, 0x303b55, 0x90374a, 0x8b6348], // navy blazer
+  [0x616377, 0x616377, 0x30303d, 0x253a57, 0x637b73], // dove-grey blazer
+  [0xb29276, 0xf6ead7, 0x615345, 0x713239, 0x4f665f], // camel sweater vest
+  [0x454a64, 0xeceef8, 0x434454, 0x6e8156, 0x976d5c], // slate sweater vest
+  [0x6d3e53, 0x6d3e53, 0x323342, 0xd0b29b, 0xb58e64], // plum cardigan
+  [0x687656, 0x687656, 0x45413b, 0xd4cdac, 0x705b45], // olive cardigan
+  [0x2d4861, 0x2d4861, 0x675b45, 0xdbbd8c, 0x3e5147], // navy chore jacket
+  [0x756d8b, 0x756d8b, 0x363749, 0xddd6e2, 0x575477], // lavender chore jacket
+  [0xcfc3a9, 0xcfc3a9, 0x47535d, 0x8d4652, 0x3f584e], // cream rugby knit
+  [0x895957, 0x895957, 0x3f4855, 0xe1c6a0, 0x433e62], // rust rugby knit
 ];
 const uniforms = {
   secretary:[0xe0dbc7,0xe0dbc7,ink,0x375861],
@@ -26,6 +37,17 @@ const uniforms = {
   owner: [0xe5bb72, 0xe5bb72, 0x354151, 0x6e352a],
 };
 const patterns = new Map();
+const uniformOutfit = outfit => outfit >= 4 && outfit <= 7;
+
+/** NPC-only looks; slots stay bounded so visible meshes can reuse their rig and outfit. */
+export function studentLook(slot) {
+  const choices = [4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 5, 4, 7, 6, 1, 2];
+  const i = ((slot % choices.length) + choices.length) % choices.length;
+  const female = i % 2 === 0;
+  const outfit = choices[i];
+  const prop = ['book', null, 'pack', null, 'cup', 'pack', null, 'pack'][i % 8];
+  return { female, outfit, prop, skirt: female && (outfit === 4 || outfit === 6 || outfit === 1) };
+}
 export function playerHandPalette({role,outfit=0,female=false}={}) {
   const [,sleeve,,accent]=uniforms[role]??styles[outfit]??styles[0];
   return {skin:female?0xffd2b6:0xf3ba98,sleeve,accent:role?sleeve:accent};
@@ -142,7 +164,54 @@ function jacket(g, look, palette, skin) {
   cut(g, skin, [[1.397,.071,.063,.019],[1.495,.052,.058,.024],[1.568,.052,.058,.039]]);
   cut(g, top, [[hem,.177,.122],[hem+.044,.183,.129],[1.123,waist+.014,.116],
     [1.35,shoulder,.126,.004],[1.428,shoulder,.103],[1.473,.113,.079,.005],[1.48,.076,.074,.009]]);
-  if (!staff && outfit === 0) {
+  if (!staff && uniformOutfit(outfit)) {
+    const vest = outfit >= 6;
+    // Contrast shirt opening, shaped lapels or knitted edging, and a narrow tie.
+    put(g, new T.ShapeGeometry(new T.Shape([
+      new T.Vector2(-.078,1.465),new T.Vector2(-.055,1.39),new T.Vector2(0,1.235),
+      new T.Vector2(.055,1.39),new T.Vector2(.078,1.465),
+    ])), cream, 0, 0, .128);
+    for (const side of [-1,1]) {
+      const path = [[.077*side,1.466,.14],[.054*side,1.4,.15],[.009*side,1.251,.137]];
+      trim(g, vest ? accent : top, path, vest ? .008 : .014);
+      rod(g,0xd9d8cb,[0,1.417,.154],[.042*side,1.447,.142],.008);
+      if (!vest) {
+        trim(g,accent,[[.12*side,1.12,.101],[.069*side,1.12,.12]],.004);
+        trim(g,0x8e8676,[[.132*side,1.447,.04],[.173*side,1.414,.078]],.002);
+      }
+    }
+    const tie=box(g,accent,.002,1.362,.154,.037,.152,.014);
+    tie.rotation.z=-.075;
+    orb(g,accent,0,1.439,.153,.032,.026,.012);
+    for(let i=0;i<3;i++) box(g,0xe6c38f,.003,1.33+.031*i,.163,.026,.004,.004).rotation.z=.42;
+    if (vest) {
+      for(const y of [.971,.988])
+        cut(g,accent,[[y,.18,.131],[y+.006,.182,.132]]);
+    } else {
+      for (let i=0;i<3;i++) orb(g,0xba9b67,-.012,1.035+.065*i,.13,.009,.009,.006);
+      const badge=box(g,0xbfa975,.095,1.327,.119,.03,.037,.011);
+      badge.rotation.y=.24;
+      orb(g,0x53627b,.095,1.329,.124,.011,.013,.005);
+    }
+  } else if (!staff && outfit >= 8) {
+    if (outfit <= 9) {
+      trim(g,cream,[[-.084,1.463,.089],[-.056,1.405,.118],[0,1.273,.142],
+        [.056,1.405,.118],[.084,1.463,.089]],.010);
+      for(let i=0;i<4;i++) orb(g,accent,0,1.025+.068*i,.134,.007,.007,.006);
+    } else if (outfit <= 11) {
+      for(const side of [-1,1]){
+        const pocket=box(g,top,.091*side,1.243,.126,.086,.097,.018);
+        pocket.rotation.y=.22*side;
+        trim(g,accent,[[.053*side,1.285,.131],[.127*side,1.285,.119]],.004);
+        rod(g,accent,[.089*side,1.448,.095],[.037*side,1.381,.135],.014);
+      }
+      for(let i=0;i<5;i++) orb(g,accent,0,1.001+.073*i,.135,.007,.007,.006);
+    } else {
+      cut(g,accent,[[1.125,waist+.015,.118],[1.168,waist+.026,.122],[1.202,waist+.037,.128]]);
+      cut(g,cream,[[1.452,.094,.087,.013],[1.512,.08,.075,.018]]);
+      box(g,cream,0,1.397,.135,.025,.114,.012);
+    }
+  } else if (!staff && outfit === 0) {
     orb(g, top,0,1.398,-.074,.193,.117,.13);
     orb(g,0xc5cfdb,0,1.468,-.055,.134,.046,.101);
     for(const s of [-1,1]){
@@ -243,7 +312,7 @@ export function fitLook(body, height, look) {
   // Keep the skinned source untouched for unstyled actors; animation still solves its bone chains.
   body.traverse(o => { if (o.isSkinnedMesh) o.visible = false; });
   const {role, outfit = 0, female = false} = look;
-  const palette = uniforms[role] ?? styles[outfit];
+  const palette = uniforms[role] ?? styles[outfit] ?? styles[0];
   const [,sleeve,bottom,accent] = palette;
   const skin = female ? 0xffd2b6 : 0xf3ba98, scale = height/1.76;
   const pattern = [role||'student',female,outfit,look.hero,look.skirt,look.prop].join(':');
@@ -276,7 +345,7 @@ export function fitLook(body, height, look) {
     segment('ForeArm','Hand',g=>{
       cut(g,sleeve,[[-.14,.056,.056],[.24,.068,.068],[.84,.055,.055],[1,.042,.042]]);
       cut(g,role ? sleeve : accent,[[.86,.057,.057],[.995,.047,.047]]);
-      if(!role&&outfit===1)cut(g,cream,[[.9,.055,.055],[.935,.053,.053]]);
+      if(!role&&(outfit===1 || uniformOutfit(outfit)))cut(g,cream,[[.9,.055,.055],[.935,.053,.053]]);
       if(!look.hero){
         cut(g,skin,[[.99,.034,.034],[1.21,.043,.037],[1.42,.032,.029],[1.47,.012,.012]]);
         orb(g,skin,0,1.19,.031,.021,.132,.024);
@@ -305,8 +374,8 @@ export function fitLook(body, height, look) {
     const ankle = at(side+'Foot');
     attach('shoe',side+'Foot',ankle,g=>{
       orb(g,ink,0,-.074,.05,.064,.028,.144);
-      orb(g,cream,0,-.047,.05,.064,.046,.141);
-      orb(g,cream,0,-.017,0,.062,.065,.085);
+      orb(g,!role && uniformOutfit(outfit) ? 0x33313a : cream,0,-.047,.05,.064,.046,.141);
+      orb(g,!role && uniformOutfit(outfit) ? 0x37343c : cream,0,-.017,0,.062,.065,.085);
       box(g,accent,0,-.025,-.08,.065,.036,.012);
       for(let j=0;j<3;j++) box(g,accent,0,.014-j*.012,.044+j*.021,.071,.009,.009);
     });

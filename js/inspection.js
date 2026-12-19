@@ -8,7 +8,7 @@ function landingSpot(w, fleet, P) {
   function open(x, z) {
     if (x < limits[0] || x > limits[1] || z < limits[2] || z > limits[3]) return false;
     if (w.entry(x,z) || w.arcade(x,z,0) || w.ramp(x,z) || w.linkGap(x,z) ||
-        w.solid(x,z,.78) || (w.lake(x,z) != null && w.deck(x,z) == null)) return false;
+        w.solid(x,z,P.heli?3.15:.78) || (w.lake(x,z) != null && w.deck(x,z) == null)) return false;
     if (w.zones.some(q => Math.abs(x-q.x) < q.a+1 && Math.abs(z-q.z) < q.b+1)) return false;
     if (w.doors.some(d => Math.hypot(x-d.cx,z-d.cz) < 3.1)) return false;
     return !fleet.list.some(v => Math.hypot(v.root.position.x-x,v.root.position.z-z) <
@@ -33,7 +33,7 @@ export function inspection(world, fleet, P, camera, notify) {
   function stop() {
     if (!P.flying) return;
     landing = null;
-    P.flying = P.air = false;
+    P.flying = P.air = P.heli = false;
     P.vx = P.vz = P.vy = P.speed = 0;
     world.surveyRange = 0;
     fog.density = normalFog;
@@ -42,7 +42,7 @@ export function inspection(world, fleet, P, camera, notify) {
     camera.updateProjectionMatrix();
     info.hidden = true;
   }
-  function toggle() {
+  function toggle(helicopter=false) {
     if (landing) return;
     if (P.flying) {
       const target = landingSpot(world, fleet, P);
@@ -51,10 +51,13 @@ export function inspection(world, fleet, P, camera, notify) {
       return;
     }
     if (P.board || P.braking) return notify('请等上下车动作结束', 1.6);
+    if(helicopter&&(world.solid(P.x,P.z,3.15,false,P.y+2)||
+      world.zones.some(q=>Math.abs(q.x-P.x)<q.a+2&&Math.abs(q.z-P.z)<q.b+2)))
+      return notify('到室外开阔地再起飞');
     fleet.leave();
-    Object.assign(P, { flying:true, air:true, climb:null, swim:false, swimBlend:0,
+    Object.assign(P, { flying:true, heli:helicopter, air:true, climb:null, swim:false, swimBlend:0,
       vx:0, vy:0, vz:0, gait:0, windup:0, crouch:0, punch:0, speed:0 });
-    P.y = Math.max(P.y, world.land(P.x,P.z)+3);
+    P.y = Math.max(P.y, world.land(P.x,P.z)+(helicopter?8:3));
     camera.far = 5000;
     camera.near = .18;
     camera.updateProjectionMatrix();
@@ -72,19 +75,26 @@ export function inspection(world, fleet, P, camera, notify) {
       if (t === 1) stop();
       return;
     }
-    const speed = (fast ? 150 : 29)*dt / Math.max(1, Math.hypot(forward, strafe));
+    const speed = (P.heli ? 17 : fast ? 150 : 29)*dt / Math.max(1, Math.hypot(forward, strafe));
     const s = Math.sin(yaw), c = Math.cos(yaw);
-    P.x = clamp(P.x+(s*forward-c*strafe)*speed, limits[0],limits[1]);
-    P.z = clamp(P.z+(c*forward+s*strafe)*speed, limits[2],limits[3]);
-    const base = Math.max(world.land(P.x,P.z),world.lake(P.x,P.z) ?? -Infinity);
-    P.y = clamp(P.y+rise*dt*(fast ? 160 : 25),base+.6,2100);
+    const x=clamp(P.x+(s*forward-c*strafe)*speed,limits[0],limits[1]);
+    const z=clamp(P.z+(c*forward+s*strafe)*speed,limits[2],limits[3]);
+    const open=(a,b,y)=>!world.solid(a,b,3.05,false,y)&&!world.solid(a,b,3.05,false,y+2.3);
+    if(!P.heli||open(x,z,P.y)){P.x=x;P.z=z;}
+    const base=Math.max(world.land(P.x,P.z),world.lake(P.x,P.z)??-Infinity);
+    const y=clamp(P.y+rise*dt*(P.heli?8:fast?160:25),base+(P.heli?5:.6),P.heli?450:2100);
+    if(!P.heli||y>=P.y||open(P.x,P.z,y))P.y=y;
   }
-  function follow(yaw,pitch) {
+  function follow(yaw,pitch,first=false) {
     const h = Math.max(0,P.y-world.land(P.x,P.z));
     // Terrain and building shells have their own draw radii; don't inflate indoor detail.
     world.surveyRange = Math.min(3200, h*2.4);
     fog.density = normalFog / (1 + h/65);
-    const back = 6.6 + Math.min(h*.052, 12);
+    if(P.heli&&first){
+      camera.position.set(P.x+Math.sin(yaw)*1.65,P.y+1.15,P.z+Math.cos(yaw)*1.65);
+      camera.rotation.set(pitch,Math.PI+yaw,0,'YXZ');return;
+    }
+    const back = (P.heli?10:6.6) + Math.min(h*.052, 12);
     const dist = back*Math.cos(pitch);
     camera.position.set(P.x-Math.sin(yaw)*dist,
       Math.max(world.land(P.x,P.z)+.45, P.y+1.18-back*Math.sin(pitch)),P.z-Math.cos(yaw)*dist);
@@ -92,7 +102,7 @@ export function inspection(world, fleet, P, camera, notify) {
   }
   function display() {
     const height = P.y-world.bridgeHeight(P.x,P.z);
-    info.textContent = (landing ? '平稳降落' : '飞天巡查') + ' · 离地 ' + Math.max(0,height).toFixed(1) +
+    info.textContent = (landing ? '平稳降落' : P.heli?'观光直升机':'飞天巡查') + ' · 离地 ' + Math.max(0,height).toFixed(1) +
       ' m　X ' + P.x.toFixed(1) + '　Y ' + P.y.toFixed(1) + '　Z ' + P.z.toFixed(1);
   }
   return {toggle,step,follow,display,stop,get landing(){return !!landing;}};

@@ -19,7 +19,11 @@ import * as sound from './sound.js';
 import { activity } from './play.js';
 import { inspection } from './inspection.js';
 import { playerStunts, stuntWheel, safeStuntState, stuntRoom } from './stunts.js';
-let game,wardrobe,staff,tasks,flight,progress;
+import { campusWeather } from './campus-weather.js';
+import { campusTour } from './campus-tour.js';
+import { campusCompanion } from './campus-companion.js';
+import { sightseeingHeli } from './sightseeing-heli.js';
+let game,wardrobe,staff,tasks,flight,progress,weather,tour,companion,heli;
 import { guide } from './guide.js';
 const $ = (id) => document.getElementById(id),
   app = $('app'),
@@ -39,6 +43,9 @@ const renderer = new T.WebGLRenderer({
   antialias: !isIOS,
   powerPreference: isIOS ? 'default' : 'high-performance',
 });
+// Keep bright stone and window highlights from clipping to flat white.
+renderer.toneMapping = T.NeutralToneMapping;
+renderer.toneMappingExposure = .91;
 renderer.shadowMap.enabled = !isIOS;
 renderer.shadowMap.type = T.PCFSoftShadowMap;
 const scene = new T.Scene(),
@@ -278,9 +285,12 @@ function pause() {
     playing = false;
   });
   if (mobile) link('一键横屏', landscape);
+  link(P.heli?'观光直升机 · 自动降落':'观光直升机 · 起飞',()=>{play();toggleHeli();});
   if (tasks.active) link('退出当前任务', () => { tasks.cancel(); play(); });
 }
 function jump(s) {
+  tour?.relocated();
+  companion?.clear();
   facilities?.wash?.cancel();
   P.serviceUse=null;
   actWheel.close(false);
@@ -434,9 +444,28 @@ function mount() {
 
   latest = 0;
 }
+function companionMenu() {
+  const invited=companion?.active;
+  const actor=invited?.actor??near?.actor;
+  if(!actor?.owner||actor.owner.guard||actor.owner.reaction)return false;
+  openPanel('social',actor.owner.name+' · 同学互动');
+  const wheel=document.createElement('div');wheel.className='social-wheel';$('options').append(wheel);
+  if(invited){
+    option('继续约定',play,wheel);
+    option('取消约定',()=>{companion.clear('已取消约定');play();},wheel);
+  } else {
+    const add=(kind,label)=>option(label,()=>{play();if(!companion.invite(actor,kind))notify('这次没约成，换个位置再试');},wheel);
+    add('basketball','篮球单挑');add('badminton','羽毛球');add('dance','一起跳舞');
+    option('聊两句',()=>{play();game.talk(actor,time);},wheel);
+  }
+  option('返回',play,wheel).className='wheel-center';
+  return true;
+}
 function interact() {
   if(P.board||P.chargeUse||P.washUse||P.braking||P.escalator) return;
-  if(P.seat) return facilities.nearby().enter();
+  if(P.seat) return facilities.nearby()?.enter();
+  if(companion?.inMatch && companion.action())return;
+  if(companion?.active && near?.actor===companion.active.actor&&!P.ride&&!P.flying)return companionMenu();
   const vehicleAction=traffic.extra?.();
   if(vehicleAction) return vehicleAction.enter();
   const L=nearbyLift(world,P);
@@ -499,6 +528,7 @@ function interact() {
   }
   if (near.dialog) {
     if (!near.actor.owner) return;
+    if((!companion?.active||near.actor===companion.active.actor)&&companionMenu()) return;
     game.talk(near.actor, time);
     facilities.gesture('greet',near);
     return;
@@ -627,6 +657,20 @@ function snap(portrait = true, guest = null) {
     camera.updateProjectionMatrix();
   }
 }
+function nextWeather(){
+  if(!weather||mode!=='play')return;
+  const label=weather.next();
+  $('weatherToggle').textContent=label;
+  notify('天气 · '+label,1.5);
+}
+$('weatherToggle').onclick=nextWeather;
+function toggleHeli(){
+  if(!flight||P.board||P.braking||P.seat||P.escalator)return;
+  if(P.flying){if(P.heli)flight.toggle();return;}
+  companion?.clear();
+  flight.toggle(true);
+  if(P.heli) { pitch=-.28;notify('观光直升机 · WASD 平移，空格升，C 降，U 自动降落'); }
+}
 function commandPanel() {
   openPanel('command', '输入指令');
   const field = document.createElement('input');
@@ -640,6 +684,7 @@ function commandPanel() {
     const value = field.value.trim().toUpperCase();
     field.value = '';
     play();
+    if(value==='HELI')return toggleHeli();
     if (value !== 'FLY') {
       if (value) notify('未识别的指令', 1.2);
       return;
@@ -676,6 +721,9 @@ function action(k) {
     return;
   }
   if (mode !== 'play') return;
+  if(k==='KeyL')return tour?.toggle();
+  if(k==='KeyY')return nextWeather();
+  if(k==='KeyU')return toggleHeli();
   if(k==='KeyV'){
     firstPerson=!firstPerson;
     const button=$('viewSwitch');
@@ -686,6 +734,8 @@ function action(k) {
   }
   if(k==='KeyP')return snap();
   if(stunts.active&&['Space','KeyK','Punch','KeyF','KeyE','KeyG','Enter','NumpadEnter'].includes(k))stunts.stop();
+  if ((k === 'AltLeft' || k === 'AltRight') && !P.board && !flight.landing)
+    orbit ??= { view, pitch };
   if((P.chargeUse||P.washUse) && k!=='KeyN') return;
   if(k==='KeyN')return nextLight();
   if(k==='KeyJ')return progress.show();
@@ -698,12 +748,11 @@ function action(k) {
     return;
   }
   if (k === 'Enter' || k === 'NumpadEnter') return commandPanel();
-  if ((k === 'AltLeft' || k === 'AltRight') && !P.board && !flight.landing)
-    orbit ??= { view, pitch };
-  if (P.flying && !['KeyM','Punch'].includes(k)) return;
+  if (P.flying && (P.heli ? k!=='KeyM' : !['KeyM','Punch'].includes(k))) return;
   if(P.ride&&traffic.active?.kind==='skate'&&(k==='KeyT'||(mobile&&k==='KeyE'))){
     traffic.trick(keys.has('ShiftLeft')||keys.has('ShiftRight'));return;
   }
+  if(companion?.inMatch && ['KeyK','Punch'].includes(k))return;
   if (k === 'KeyK') game.punch(time, true);
   if (k === 'Space') game.leap();
   if (k === 'Punch') game.punch(time);
@@ -831,11 +880,7 @@ function finiteView() {
 function move(dt, draw = true) {
   if(P.washUse){
     facilities.wash.tick(dt,time);
-    if(!orbit){
-      const side=P.yaw-.69-view;
-      view+=Math.atan2(Math.sin(side),Math.cos(side))*(1-Math.exp(-dt*6.2));
-      pitch=T.MathUtils.damp(pitch,-.235,7,dt);
-    }
+    // Only the avatar faces the faucet. The camera keeps the player's look input.
     step+=P.gait*dt*4.35;
     if(draw){
       self.root.visible=true;
@@ -891,7 +936,7 @@ function move(dt, draw = true) {
     flight.step(dt, orbit?.view ?? view, forward, turn, axis('Space','KeyC'), fast);
     game.updateSwing(time);
     if (draw) {
-      self.root.visible = true;
+      self.root.visible = !P.heli;
       self.root.position.set(P.x, P.y+.057, P.z);
       self.root.rotation.set(0,P.yaw,0,'YXZ');
       self.pose(step, false, false, P, time);
@@ -910,7 +955,7 @@ function move(dt, draw = true) {
     }
     return;
   }
-  if (keys.has('KeyK')) game.punch(time, true);
+  if (keys.has('KeyK')&&!companion?.inMatch) game.punch(time, true);
   const fromYaw = P.yaw;
   let dx = 0,
     dz = 0;
@@ -956,6 +1001,11 @@ function move(dt, draw = true) {
   for (let i = 0; i < n; i++) {
     if (P.ride) {
       const x = P.x + dx / n, z = P.z + dz / n;
+      if ((len || P.yaw!==fromYaw) && traffic.blockPlanterMove(traffic.active, x, z, P.yaw, P.speed, i ? P.yaw : fromYaw)) {
+        if (!i) { view += fromYaw - P.yaw; P.yaw = fromYaw; }
+        P.speed = 0;
+        break;
+      }
       if (!game.allowed(x, z, r, traffic.active)) {
         traffic.hitBarrier(traffic.active,dx,dz,P.speed);
         sound.wallBump(P.speed);
@@ -1026,7 +1076,7 @@ function follow(ground, blend, v) {
     return;
   }
   viewHands.hide();
-  if (P.flying) return flight.follow(view,pitch);
+  if (P.flying) return flight.follow(view,pitch,firstPerson);
   blend = Number.isFinite(blend) ? clamp(blend,0,1) : 0;
   const lenCam = nearbyLift(world,P)?.inside(P)
     ? 1.15
@@ -1035,7 +1085,7 @@ function follow(ground, blend, v) {
   // Seated camera stays third-person. Test behind the player at lens height,
   // not avatar feet, so chair backs and desks cannot force a close-up.
   const eye=seatedView?1.19:1.34;
-  const cameraProbeY=distance=>seatedView?ground+Math.max(1.12,eye-distance*Math.sin(pitch)):P.y;
+  const cameraProbeY=distance=>seatedView||P.washUse?ground+Math.max(1.12,eye-distance*Math.sin(pitch)):P.y;
   let back = 0.42;
   while (
     back < lenCam &&
@@ -1133,7 +1183,8 @@ function ui(castNow) {
   }
   $('ride').textContent = P.seat?'起身':P.ride?'下车':'上车';
   if (mobile) {
-    document.querySelector('[data-code="Space"]').textContent = P.ride ? '刹车' : P.swim ? '上岸' : '跳跃';
+    document.querySelector('[data-code="Space"]').textContent = P.flying ? '上升' : P.ride ? '刹车' : P.swim ? '上岸' : '跳跃';
+    $('heliSink').hidden=!P.flying;
   }
   const drinkLabel=facilities.drink.hint(), drinkControl=$('drinkControl');
   drinkControl.hidden=!drinkLabel;
@@ -1153,9 +1204,11 @@ function ui(castNow) {
   if(P.seat) $('tips').textContent=P.seat.kind==='monitor'?'游戏内画面　E 切换镜头　F 起身':
     P.seat.kind==='grandstand'?'看台观赛　E / F 起身':'E 互动　F 起身';
   if(P.escalator) $('prompt').textContent=P.escalator.s.title+' · 自动上行';
+  if(near?.dialog&&!near.role&&!near.actor.owner?.guard&&!near.facility) $('prompt').textContent=(mobile?'':'[E] ')+near.name+' · 同学互动';
   if (P.flying) {
     flight.display();
     $('tips').textContent = 'WASD 巡航　空格 上升　C 下降　Shift 加速　鼠标 转向　Alt 环视　左键 空中连拳　M 地图';
+    if(P.heli) $('tips').textContent='WASD 平移　空格 上升　C 下降　U 自动降落　V 视角';
     $('prompt').textContent = '';
     $('nameplate').hidden = true;
     near = null;
@@ -1182,6 +1235,8 @@ function advance(dt) {
 function frame(now) {
   const dt = Math.min(0.25, Math.max(0, (now - prev) / 1000));
   prev = now;
+  tour?.tick(dt,mode==='play');
+  if(mode!=='play')companion?.tick(0,time,false);
   if (mode === 'play' || mode === 'home') {
     if (mode === 'home') time += dt;
     if (mode === 'home') {
@@ -1193,6 +1248,8 @@ function frame(now) {
     world.update(mode === 'home' ? 0 : P.x, mode === 'home' ? 0 : P.z, time);
     if (now >= nextLighting) { lighting(); nextLighting = now + 1000; }
     sun(camera.position, night);
+    weather?.tick(dt,P,night,camera.position);
+    heli?.tick(dt,P,mode==='play'&&P.heli&&!firstPerson);
     let castNow = crowd(mode === 'home' ? { x: 0, z: -30 } : P, time, dt);
     if (mode === 'play') {
       castNow = castNow.concat(staff.update(dt, time));
@@ -1212,7 +1269,8 @@ function frame(now) {
     camera.updateMatrixWorld();
     if (mode === 'play') {
       tasks.tick(dt, time);
-      facilities.tick(dt,time);
+      facilities.tick(dt,time,companion?.inMatch);
+      companion?.tick(dt,time,true);
       facilities.drink.tick(dt);
       progress.tick(dt,time,traffic);
     }
@@ -1352,6 +1410,16 @@ async function init() {
     $('places').append(b);
   }
   shopDirectory();
+  weather=campusWeather(scene,world,{mobile});
+  heli=sightseeingHeli(scene);
+  tour=campusTour(world,P,{notify,spots});
+  companion=campusCompanion(world,P,traffic,{
+    notify,view:()=>view,hud,dancing:()=>!!stunts.active,
+    dance:def=>{
+      if(!safeStuntState(P,time)||!stuntRoom(world,P,def.room))return false;
+      P.vx=P.vz=0;stunts.start(def);return true;
+    },
+  });
   await stage(97, '正在渲染开元北门…');
   frame(performance.now());
   await stage(100, '准备就绪');

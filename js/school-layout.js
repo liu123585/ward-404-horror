@@ -2,6 +2,7 @@ import { T, box, group, bake, tile, sign, rod, clamp } from './kit.js';
 import { station } from './venues.js';
 import { lessons } from './offices.js';
 import { buildClassSeats } from './class-seats.js';
+import { capacityFloor, roomDesign, classroomFormat } from './classroom-formats.js';
 
 const ivory=0xe2ded1, warm=0xb9a792, iron=0x324c57, chalk=0x1d4a43, wood=0x986643;
 const rails=0x48626a, steps=0xd8cdbf, strip=0xb79763;
@@ -92,10 +93,11 @@ export function updateClassDoors(w){
 }
 
 const palette=[0xcfbaa1,0xd0c7b9,0xc8d0bc,0xd9c4a4,0xd6c2be];
-function classroom(w,q,short,roomU,roomV,width,depth,face,floor,order){
+function classroom(w,q,short,roomU,roomV,width,depth,face,floor,order,format){
   const y=q.teachLevels[floor], x=q.x+roomU,z=q.z+roomV, yaw=face==='N'?Math.PI:0;
   const r={x,y,z,yaw,width,depth,site:q.n,floor:floor+1,
     code:String(floor+1)+String(order+1).padStart(2,'0'),roomU,roomV};
+  if(format){r.design=roomDesign(format,width,depth);if(r.design){r.format=format;(q.capacityRooms??=[]).push(r);}}
   // Each room is independently culled/baked. Signs are deliberately compact.
   const g=group(w.scene,x,y,z,yaw);
   const info=lessons(q.n,{floor:floor+1,order}), lesson=info.featured;
@@ -114,9 +116,18 @@ function classroom(w,q,short,roomU,roomV,width,depth,face,floor,order){
       sign(g,guideBoard,s*width*.32,1.26,zfront-.216,Math.min(1.92,width*.27),.22,'#f7ecd6','#536c6d');
     }
   }
-  sign(g,r.code+' 教室',0,3.01,zfront-.125,2.36,.48,'#fff6d8','#284b57');
-  const board=group(g,0,0,depth/2-.15);
-  writeBoard(board,lesson[0],Math.min(width-1.15,5.45));
+  sign(g,r.code+' '+(r.design?.f.title??'教室'),0,3.01,zfront-.125,r.design?3.80:2.36,.48,'#fff6d8','#284b57');
+  if(r.format==='tiered'){
+    for(const side of [-1,1]){
+      const roomWidth=Math.min(6.95,width*.36);
+      const board=group(g,side*(roomWidth/2+1.85),0,-depth/2+.24,Math.PI);
+      writeBoard(board,lesson[0],roomWidth);
+    }
+    r.stageZ=-depth/2+.90;
+  }else{
+    const board=group(g,0,0,depth/2-.15);
+    writeBoard(board,lesson[0],Math.min(width-1.15,r.design?6.78:5.45));
+  }
   buildClassSeats(w,g,r);
   const turn=q.n==='农医教学楼' ? 1 : .9;
   const innerZ=z+(yaw?-1:1)*(-depth/2+turn);
@@ -132,6 +143,7 @@ function classroom(w,q,short,roomU,roomV,width,depth,face,floor,order){
 }
 export function classroomRows(w,g,q,forbidden){
   q.classrooms=[];
+  q.capacityRooms=[];
   const n=Number((/^公教([1-5])/.exec(q.n)||[])[1]||0), targets=q.teachLevels;
   for(let i=0;i<targets.length;i++){
     let order=0;
@@ -156,11 +168,41 @@ export function classroomRows(w,g,q,forbidden){
       if(!best)break;
       best.count++;
     }
-    for(const s of available){
-      const {face,l,count}=s, width=size(s), d=face==='N'?-1:1;
+    const plans=available.map(s=>({...s,width:size(s),used:new Set(),groups:new Map()}));
+    // Split/merge only contiguous bays left legal by the corridor, stair and
+    // restroom clearances. Unmerged room numbers and existing course points
+    // retain their original order. The largest room lives on the third floor.
+    if(n&&far-near>=6.4){
+      const formats=i===2?['tiered','flat']:i===0?['round','flat']:['flat'];
+      for(const format of formats){
+        const f=classroomFormat(format);
+        let pick=null;
+        for(const s of plans){
+          const count=Math.ceil((f.min+.12)/(s.width+.12));
+          for(let start=0;start+count<=s.count;start++){
+            if(Array.from({length:count},(_,k)=>s.used.has(start+k)).some(Boolean))continue;
+            if(format==='tiered'&&(s.face!=='N'||Math.abs(s.l+(start+count/2)*(s.width+.12))+count*(s.width+.12)/2>q.a-2.6))continue;
+            // Prefer an interior run away from ground entry and the stair-end door.
+            const middle=Math.abs(s.l+(start+count/2)*(s.width+.12));
+            if(!pick||count<pick.count||(count===pick.count&&middle<pick.middle))pick={s,start,count,middle};
+          }
+        }
+        if(pick){
+          const {s,start,count}=pick;s.groups.set(start,{format,count});
+          for(let k=0;k<count;k++)s.used.add(start+k);
+        }
+      }
+    }
+    for(const s of plans){
+      const {face,l,count,width}=s,d=face==='N'?-1:1;
       for(let k=0;k<count;k++){
-        const center=l+width/2+k*(width+.12);
-        classroom(w,q,n,center,d*(near+far)/2,width,far-near,face,i,order++);
+        const special=s.groups.get(k), steps=special?.count??1;
+        const span=steps*width+(steps-1)*.12;
+        const center=l+span/2+k*(width+.12);
+        const doorLine=special?.format==='tiered'?-1.17:near;
+        classroom(w,q,n,center,
+          d*(doorLine+far)/2,span,far-doorLine,face,i,order,special?.format);
+        order+=steps;k+=steps-1;
       }
     }
   }
@@ -220,6 +262,8 @@ export function switchback(w,g,q,u0) {
     w.routes.push(up);
   }
   q.floorAt=(p,x,z)=>{
+    const terraced=capacityFloor(q,p,x,z);
+    if(terraced!=null)return terraced;
     const u=x-q.x,v=z-q.z,h=p.y-q.y;
     if(u>=a-.022&&u<=c+.02&&v>frontRail&&v<backRail){
       const along=clamp((u-a)/run,0,1);

@@ -118,7 +118,7 @@ function peonies(w) {
   // Owner field reference: 牡丹园 and 牡丹广场 are one place, east of
   // 大鼎 across road 58 and north of 博园 across road 56. The exact planting
   // outline is not surveyed; the school-reported real area is not our footprint.
-  const x=91,z=w.dingZ+7,a=16,b=12,g=group(w.scene),path=group(w.scene);
+  const x=91,z=747,a=16,b=12,g=group(w.scene),path=group(w.scene);
   const name='牡丹广场（牡丹园）';
   const west={x:x-a+1,z}, south={x,z:z+b-1};
   const garden=w.garden=w.peonySquare={x,z,a,b,name,west,south,
@@ -145,6 +145,7 @@ function peonies(w) {
     box(g,0xa99687,u,y+.078,v,4.36,.21,3.06);
     box(g,0x5e5944,u,y+.169,v,4.15,.19,2.82);
     w.block(u,v,4.36,3.06,y+.275,y-.16);
+    (w.planters??=[]).push({pose:[u,v,2.18,1.53,1,0],bottom:y-.027,top:y+.275});
     garden.beds++;
     for(let j=-3;j<=3;j++) for(let k=-2;k<=2;k++) {
       const X=u+j*.53,Z=v+k*.49,n=sites[index].length;

@@ -1,5 +1,7 @@
 import { box, sign, group } from './kit.js';
 import { person } from './people.js';
+import { studentLook } from './wardrobe.js';
+import { renderClassroomFormat } from './classroom-formats.js';
 
 const deskWood=0xbc9369, woodEdge=0x846248, chairWood=0xa97d54, metal=0x405663;
 const cell=5, roomPoint=(r,x,z)=>{
@@ -19,14 +21,15 @@ function registerRoom(w,r){
   r.seed=(Math.imul(Math.round(r.x*41),1103515245)^Math.imul(Math.round(r.z*61),1597334677)^Math.round(r.y*1301))>>>0;
 }
 
-export function addClassSeat(w,r,u,v,aisle){
-  const [chairX,chairZ]=roomPoint(r,u,v),[x,z]=roomPoint(r,u+aisle,v);
+export function addClassSeat(w,r,u,v,aisle,anchor){
+  const [chairX,chairZ]=roomPoint(r,u,v),[x,z]=anchor?roomPoint(r,anchor.u,anchor.v):roomPoint(r,u+aisle,v);
   const seats=r.seats??=[], all=w.classSeats??=[], cells=w.classSeatCells??=new Map();
   w.classSeats=all; w.classSeatCells=cells;
   if(!seats.length)registerRoom(w,r);
   const n=seats.length+1, label=r.code?r.code+' 教室':'教室';
   const s={kind:'classSeat',name:label+' · '+n+'号座位 · 坐下',
-    x,y:r.y,z,chairX,chairZ,yaw:r.yaw,site:r.site,floor:r.floor,radius:.65,room:r};
+    x,y:r.y+(anchor?.h??0),z,chairX,chairZ,yaw:r.yaw+(anchor?.yaw??0),site:r.site,floor:r.floor,
+    radius:anchor?.radius??.65,room:r};
   seats.push(s); all.push(s);
   const k=key(Math.floor(x/cell),Math.floor(z/cell));
   if(!cells.has(k))cells.set(k,[]);
@@ -41,6 +44,14 @@ export function blockModelProp(w,x,y,z,yaw,u,v,width,depth,top,bottom=0){
 }
 
 export function buildClassSeats(w,g,r) {
+  if(r.design){
+    r.seats=[];
+    renderClassroomFormat(g,r,(u,v,x,z,h,yaw)=>
+      addClassSeat(w,r,u,v,0,{u:x,v:z,h,yaw,radius:.56}),
+      (u,v,a,b,top,bottom)=>blockModelProp(w,r.x,r.y,r.z,r.yaw,u,v,a,b,top,bottom));
+    sign(g,r.design.f.title+' · '+r.seats.length+' 个座位',0,2.84,r.depth/2-.335,3.70,.30,'#f9f5e0','#30545b');
+    return;
+  }
   // Put one bank on each side of the middle aisle. Only fit outer banks when
   // a real side aisle and a usable stand point fit between the seats and walls.
   const wide=r.width>=7.8, row0=-r.depth*.265;
@@ -108,10 +119,12 @@ export function classroomLife(w,models,low){
     const a=pools[role];
     if(!a[i]){
       const k=(i*3+(role==='teacher'?1:0))%models.length;
-      const model=models[k];
-      const t=a[i]=person(root,model,role==='teacher'?1.7:1.61+i%3*.043,{
-        ...model.userData.student,role:role==='teacher'?'teacher':undefined
-      });
+      const look=role==='teacher' ? {...models[k].userData.student,role:'teacher'}
+        : {...studentLook(i),prop:null,skirt:false};
+      // The classroom supplies its own pose overlays/books, and the seated rig
+      // uses trousers so an unskinned pleated hem cannot cross the desk.
+      const model=role==='teacher' ? models[k] : models[+look.female];
+      const t=a[i]=person(root,model,role==='teacher'?1.7:1.61+i%3*.043,look);
       t.root.name='classroom-'+role;
     }
     return a[i];
@@ -134,7 +147,7 @@ export function classroomLife(w,models,low){
         return Math.sin(r.yaw)*x+Math.cos(r.yaw)*z;
       }));
       const side=(r.seed&1)?1:-1;
-      const [tx,tz]=roomPoint(r,side*Math.min(1.52,r.width*.28),Math.max(chairEnd+1.46,boardZ));
+      const [tx,tz]=roomPoint(r,side*Math.min(1.52,r.width*.28),r.format==='tiered'?boardZ:Math.max(chairEnd+1.46,boardZ));
       plan=r.peoplePlan={
         teacher,tz,tx,side,order:order.map(j=>r.seats[j]),count
       };
@@ -146,7 +159,7 @@ export function classroomLife(w,models,low){
     const nearby=[];
     if(p&&!p.flying){
       for(const r of w.classroomCells?.get(key(Math.floor(p.x/roomCell),Math.floor(p.z/roomCell)))??[]){
-        if(Math.abs(p.y-r.y)>.72)continue;
+        if(Math.abs(p.y-r.y)>(r.format==='tiered'?1.02:.72))continue;
         const x=p.x-r.x,z=p.z-r.z,c=Math.cos(r.yaw),s=Math.sin(r.yaw);
         const u=c*x-s*z,v=s*x+c*z;
         const du=Math.max(0,Math.abs(u)-r.width/2);
@@ -170,7 +183,7 @@ export function classroomLife(w,models,low){
       if(plan.teacher){
         const a=actor('teacher',tc++), clock=now+seed, phase=clock%12;
         const turn=phase<1?(1-phase)**2:phase>9?Math.min(1,((phase-9)/.92)**2):0;
-        const face=r.yaw+Math.PI*(1-turn);
+        const face=r.yaw+Math.PI*(r.format==='tiered'?turn:1-turn);
         a.root.position.set(plan.tx,r.y+.025,plan.tz);
         a.root.rotation.y=face;
         a.root.userData={room:r.code??r.site,activity:turn>.65?'blackboard':'lecture'};
@@ -185,7 +198,7 @@ export function classroomLife(w,models,low){
         const s=picks[i], clock=now+seed+i*.617;
         const kind=(plan.teacher?['listen','note','read']:['read','note','read'])[i%3];
         const a=actor('student',sc++);
-        a.root.position.set(s.chairX,r.y+.050,s.chairZ);
+        a.root.position.set(s.chairX,s.y+.050,s.chairZ);
         a.root.rotation.y=s.yaw;
         a.root.userData={room:r.code??r.site,activity:kind};
         a.pose(0,false,false,{seat:classroomEntry,learning:poseOverlay[kind]},clock);

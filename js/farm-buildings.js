@@ -96,7 +96,23 @@ function recess(g,x,y,w,h,wide=false) {
   if(wide) for(let i=1;i<5;i++)box(g,frame,x+w*(i/5-.5),y,-.15,.054,h-.06,.052);
   box(g,gable,x,y-h*.5+.055,.043,w+.15,.14,.43);
 }
-function smallWindows(g,from,to,lo,hi,spacing=2.93,ribbon=false){
+// In the 00:39 exterior reference the pale condensers and projecting
+// top-hung panes sit below the stone reveals. These are façade meshes only.
+function acUnit(g,x,y,z,width=.72){
+  box(g,0xcacbc3,x,y,z,width,.39,.25);
+  box(g,0x9babae,x-width*.17,y,z+.128,width*.49,.31,.018);
+  for(let j=0;j<4;j++)box(g,0x596367,x-width*.17,y+(j-1.5)*.061,z+.139,width*.43,.025,.012);
+  for(const k of [-1,1])box(g,frame,x+k*width*.30,y-.211,z-.04,.052,.05,.29);
+}
+function awning(g,x,y,z,w,h){
+  const leaf=group(g,x,y+h/2,z);
+  leaf.rotation.x=-.49;
+  const panel=group(leaf,0,-h/2,0);
+  box(panel,0x40535e,0,0,0,w,h,.046);
+  box(panel,0x7898ac,0,0,.027,w-.09,h-.086,.018);
+  box(panel,0xc4d6d9,0,h*.43,.038,w-.09,.022,.012);
+}
+function smallWindows(g,from,to,lo,hi,spacing=2.93,ribbon=false,services=false){
   const w=to-from,H=hi-lo;
   if(w<1.7){panel(g,(from+to)/2,lo+H/2,w,H);return;}
   const n=Math.max(1,Math.round(w/(ribbon?11.5:spacing))), step=w/n, cap=H*(ribbon?.28:.18);
@@ -107,6 +123,10 @@ function smallWindows(g,from,to,lo,hi,spacing=2.93,ribbon=false){
     const t=from+(i+.5)*step, W=step*(ribbon?.86:.58);
     panel(g,(p+t-W/2)/2,lo+H/2,t-W/2-p,H-2*cap);
     recess(g,t,lo+H/2,W,H-2*cap,ribbon);
+    if(services && !ribbon && W>1.1){
+      if(i%3===1)awning(g,t,lo+H*.49,-.093,Math.min(W-.17,1.27),Math.min(.57,H*.22));
+      else acUnit(g,t+Math.min(.23,W*.14),lo+cap+.19,.205);
+    }
     p=t+W/2;
   }
   panel(g,(p+to)/2,lo+H/2,to-p,H-2*cap);
@@ -144,21 +164,60 @@ function curtain(g,center,y,w,h,columnScale) {
   }
   box(g,frame,center,top-.028,2.2,w,.072,.086);
 }
+// Three deep blue-glass bays terminate at the porch doors. The continuous
+// glass rain hood is hung above the entrance, not a walkable slab.
+function animalCurtain(g,center,w,h){
+  const doorH=h*.325, canopyY=doorH+.40, pierW=.66, cols=5;
+  const bay=(w-2*pierW)/3, rows=6, dx=bay/cols, dy=(h-doorH)/rows;
+  box(g,dark,center,h/2,-.43,w,h,.20);
+  for(let i=0;i<3;i++){
+    const x=center+(i-1)*(bay+pierW);
+    box(g,curtainGlass,x,h/2,-.28,bay-.078,h-.11,.077);
+    for(let j=0;j<=cols;j++)
+      box(g,frame,x+(j-cols/2)*dx,h/2,-.226,.052,h,.058);
+    for(let j=0;j<=rows;j++)
+      box(g,frame,x,doorH+j*dy,-.224,bay,.066,.071);
+    for(let j=0;j<cols;j++){
+      const u=x+(j+.5-cols/2)*dx;
+      box(g,0x273840,u,doorH*.31,-.201,dx-.12,doorH*.58,.014);
+      box(g,0x637071,u+dx*.18,doorH*.305,-.151,.043,.36,.12);
+      for(const r of [1,3,5]) if((i+j+r)%3===0)
+        awning(g,u,doorH+(r+.53)*dy,-.162,dx-.135,Math.min(dy*.53,.66));
+    }
+    acUnit(g,x+bay*.22,doorH+dy*2.93,.005);
+    acUnit(g,x+bay*.32,doorH+dy*4.92,.005);
+    if(i<2){
+      const p=x+(bay+pierW)/2;
+      box(g,limestone,p,h/2,.006,pierW,h,.65);
+      edgeFinish(g,p,h/2,.338,pierW,h);
+    }
+  }
+  const n=cols*3, a=w/n;
+  for(let j=0;j<n;j++){
+    const x=center+(j+.5-n/2)*a;
+    const pane=glaze(g,x,canopyY,1.05,a-.037,2.34,.047,{frame:false});
+    pane.rotation.x=-Math.PI/2+.075;
+    if(j%2===0)box(g,frame,x,canopyY-.09,1.04,.052,.06,2.34);
+  }
+  box(g,0x788d92,center,canopyY-.08,2.20,w,.083,.088);
+  for(const s of [-.329,0,.329])rod(g,frame,[center+w*s,canopyY+.63,.16],[center+w*s,canopyY-.075,2.16],.034);
+}
 function heroWall(g,L,H,id) {
   const A=L*.5, windowH=H*(id===2?.604:.52), wide=L*(id===2?.59:.525), mullion=2.14;
   const left=id===3?-L*.06:0, a=left-wide/2, b=left+wide/2;
-  const stack=(from,to,lo,hi,count)=>{
-    for(let i=0;i<count;i++)smallWindows(g,from,to,lo+(hi-lo)*i/count,lo+(hi-lo)*(i+1)/count,3.08);
+  const stack=(from,to,lo,hi,count,services=false)=>{
+    for(let i=0;i<count;i++)smallWindows(g,from,to,lo+(hi-lo)*i/count,lo+(hi-lo)*(i+1)/count,3.08,false,services);
   };
-  stack(-A,a-mullion,0,windowH,3);
-  stack(b+mullion,A,0,windowH,3);
+  stack(-A,a-mullion,0,windowH,3,id===2);
+  stack(b+mullion,A,0,windowH,3,id===2);
   panel(g,a-mullion/2,windowH/2,mullion,windowH);
   panel(g,b+mullion/2,windowH/2,mullion,windowH);
-  curtain(g,left,windowH/2,wide,windowH,.48);
   if(id===2){
+    animalCurtain(g,left,wide,windowH);
     verticalName(g,'动物科技学院',a-mullion/2,windowH*.58,windowH*.78);
     verticalName(g,'动物医学院',b+mullion/2,windowH*.60,windowH*.71);
   } else {
+    curtain(g,left,windowH/2,wide,windowH,.48);
     verticalName(g,id===3?'园艺与植物保护学院':'农学院·牡丹学院',A-1.48,windowH+1.47,Math.min(H-3,10.8));
   }
   stack(-A,A,windowH,H-3.7,Math.max(1,Math.round((H-windowH-3.7)/3.25)));
@@ -320,7 +379,9 @@ export function farmPortal(w) {
   box(g,sill,0,h-.15,-4.64,L+.20,.42,.43);
   for(let i=0;i<18;i++)box(g,0xaaa8a0,-L*.47+L*.94*i/17,h-.34,-2.33,.29,.47,4.82);
   const pier=-1.00;
-  for(const s of [-1,1])for(const f of [.25,.44]){
+  // Three visible piers per wing flank the wider central opening;
+  // written names remain on the two inner piers. Dimensions are illustrative.
+  for(const s of [-1,1])for(const f of [.25,.345,.44]){
     const p=s*L*f;
     box(g,limestone,p,(h+platform)/2,pier,1.37,h-platform,1.54);
     edgeFinish(g,p,(h+platform)/2,pier+.773,1.37,h-platform);

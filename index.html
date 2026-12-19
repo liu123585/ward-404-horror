@@ -10,7 +10,7 @@
     <link rel="manifest" href="manifest.json" />
     <script>
       // Single release ID for the entry point, relative imports, CSS and runtime assets.
-      const release = '20261218-art-u';
+      const release = '20261219-art-v';
       const page = new URL(location.href);
       const retry = page.searchParams.get('assetRetry');
       const suffix = '?v=' + release + (retry ? '&retry=' + encodeURIComponent(retry) : '');
@@ -20,8 +20,8 @@
       document.head.append(css);
       const imports = {};
       for (const [dir, names] of Object.entries({
-        js: 'main athletics auditorium boarding campus-monuments campus-life campus-detail campus-progress charging-action conference-crescent civic courts crossings details dial dining district dormitories drink-menu drinks farm-buildings farm-entry-stairs first-person fleet guide halls inspection jing-charging jing-dorm-new jing-hot-water-volley jing-tennis kit ' +
-            'landmarks landscape library-facade lifts market mission-routes missions parking people perimeter play portals qian-charging qian-dorm-links offices reactions rest-benches school-layout class-seats services service-action wash-action sound south-closure stunt-power stunt-standing stunts streets teaching terrain traffic-flow vehicle-shape vehicle-wear vehicles venues wardrobe world',
+        js: 'main athletics campus-weather campus-tour campus-companion campus-match-rules sightseeing-heli auditorium boarding campus-monuments campus-life campus-detail campus-progress charging-action conference-crescent civic courts crossings details dial dining district dormitories drink-menu drinks farm-buildings farm-entry-stairs first-person fleet guide halls inspection jing-charging jing-dorm-new jing-hot-water-volley jing-tennis kit ' +
+            'landmarks landscape library-facade lifts market mission-routes missions parking people perimeter play portals qian-charging qian-dorm-links offices reactions rest-benches school-layout classroom-formats class-seats services service-action wash-action sound south-closure stunt-power stunt-standing stunts streets teaching terrain traffic-flow vehicle-shape vehicle-wear vehicles venues wardrobe world',
         vendor: 'BufferGeometryUtils GLTFLoader meshopt_decoder.module SkeletonUtils three.module.min',
       })) {
         for (const name of names.split(' ')) {
@@ -60,12 +60,13 @@
       </section>
       <div id="hud" hidden>
         <div id="place">
-          <i></i><time id="wallClock" title="本地时间"></time><strong id="location">开元北门</strong><span id="cash">¥ 100</span
-          ><span id="count">印记 0/4</span><button id="albumCount" title="地标打卡册 · J" aria-label="地标打卡册">0/30</button>
+          <i></i><time id="wallClock" title="本地时间"></time><strong id="location">开元北门</strong><span id="cash">¥ 100</span>
+          <button type="button" id="weatherToggle" title="切换天气 · Y">晴天</button>
+          <span id="count">印记 0/4</span><button id="albumCount" title="地标打卡册 · J" aria-label="地标打卡册">0/30</button>
         </div>
         <div id="flightInfo" hidden></div>
         <div id="radar">
-          <button data-map><canvas id="mini"></canvas></button><b>N</b>
+          <button data-map aria-label="打开地图，小地图上北下南"><canvas id="mini"></canvas></button>
         </div>
         <div id="pace"><canvas id="dial" width="512" height="512"></canvas><span id="limit"></span></div>
         <div id="board"></div>
@@ -82,7 +83,7 @@
           <div id="stick"><i></i></div>
           <div id="pad">
             <button data-code="KeyF" id="ride">上车</button><button data-code="KeyE">互动</button
-            ><button data-code="KeyP">拍照</button><button data-code="Space">跳跃</button
+            ><button data-code="KeyP">拍照</button><button data-code="Space">跳跃</button><button data-code="KeyC" id="heliSink" hidden>下降</button
             ><button data-code="Punch">拳头</button><button data-code="ShiftLeft">加速</button>
           </div>
         </div>

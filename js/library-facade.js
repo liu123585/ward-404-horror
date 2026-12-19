@@ -3,6 +3,8 @@
 // https://www.haust.edu.cn/images/tsg.jpg
 // https://k.sina.cn/article_7063875421_p1a50a2f5d00100wmbv.html
 // https://www.eduego.com/school280/tuji/1413.html
+// https://www.douyin.com/video/7720302956348169851 (opening library shot;
+// compare to the user-provided north facade photo, not a dimensional source).
 // Known visual vocabulary: pale stone masses, broad projecting cornice, a curved
 // glass/relief pavilion, and a discrete courtyard curtain wall. Opening count,
 // hidden sides and exact panel artwork remain estimates. Separate exterior
@@ -156,14 +158,22 @@ function pavilion(g,F,floors,step) {
     if(relief){
       const angle=-Math.PI*.975, span=Math.PI*.89, ph=step*.69;
       arc(g,F.relief,x,b+step*.55,z,r+.13,ph,angle,span,36,2);
-      for(const k of [-1,1]) arc(g,precast,x,b+step*.55+k*ph/2,z,r+.21,.137,angle,span,36);
+      // The real relief is set off by dark wraparound bands, with a small
+      // light lip at each panel boundary. Keep both offsets inside the cap.
+      for(const k of [-1,1]){
+        const rim=b+step*.55+k*ph/2;
+        arc(g,bronze,x,rim+k*.12,z,r+.178,step*.052,angle,span,36);
+        arc(g,precast,x,rim,z,r+.21,.106,angle,span,36);
+      }
       for(let panel=0;panel<=9;panel++){
         const a=angle+span*panel/9;
         const p=box(g,soffit,x+(r+.14)*Math.cos(a),b+step*.55,z+(r+.14)*Math.sin(a),.046,ph,.105);
         p.rotation.y=-a+Math.PI/2;
       }
     }
-    arc(g,floor%2?cap:bronze,x,b+.17,z,r+.205,.20,-Math.PI,TAU,64);
+    // Continuous horizontal glazing breaks read clearly from the road.
+    arc(g,bronze,x,b+.17,z,r+.205,.20,-Math.PI,TAU,64);
+    arc(g,steel,x,b+.306,z,r+.163,.065,-Math.PI,TAU,64);
   }
   for(let i=0;i<num;i++){
     const a=i*TAU/num,ax=x+(r+.035)*Math.cos(a),az=z+(r+.035)*Math.sin(a);
@@ -192,7 +202,9 @@ function silhouette(g,F,height,top) {
   // In the front and lake views, daylight separates the upper body from the
   // projecting fascia. Use a slender colonnade rather than a giant flat block.
   const spring=top-2.17, underside=height-1.22;
-  roofRing(g,soffit,height-1.14,.16,136,130);
+  roofRing(g,0x555652,height-1.14,.16,136,130);
+  // Layered dark reveal under the pale edge, within the existing roof envelope.
+  roofRing(g,0x3f4443,height-.997,.055,137.8,132.0);
   roofRing(g,limestone,height-.91,.30,139.2,133.6);
   roofRing(g,0x665f55,height-.72,.095,141,135.2);
   roofRing(g,0xa8a69e,height-.58,.19,142.4,136.6);
@@ -203,9 +215,11 @@ function silhouette(g,F,height,top) {
       box(g,limestone,u,(spring+underside)/2,side*59.28,.76,underside-spring,.89);
       box(g,limestone,side*63.45,(spring+underside)/2,u,.89,underside-spring,.76);
     }
-    for(const u of [-48,-24,0,24,48]){
-      box(g,0x8a8579,u,height-.985,side*65.12,.72,.36,1.65);
-      box(g,0x8a8579,side*67.9,height-.985,u,1.65,.36,.72);
+    // The exposed, regularly paced bracket ends under the outer fascia
+    // are visible from the forecourt. Reuse the existing bay rhythm.
+    for(const u of columnCenters){
+      box(g,0x8c897e,u,height-1.034,side*65.12,.72,.24,1.65);
+      box(g,0x8c897e,side*67.9,height-1.034,u,1.65,.24,.72);
     }
     box(g,limestone,0,height-.44,side*id/2,iw,.25,.56);
     box(g,limestone,side*iw/2,height-.44,0,.56,.25,id);
@@ -382,7 +396,12 @@ export function libraryNorth(w,paving){
     box(clear,0xbeb9ae,mid,band+.15,recessRibbon,width,.58,.86);
     box(clear,0x9f9b92,mid,band-.19,recessRibbon-.12,width,.095,.81);
     if(k===4)continue;
-    box(clear,0x394d50,mid,band+1.96,recessRibbon+.26,width-.62,2.32,.12);
+    const recessGlass=0x394d50;
+    box(clear,recessGlass,mid,band+1.96,recessRibbon+.26,width-.62,2.32,.12);
+    // Photograph shows deeply shadowed window heads across the back of
+    // the stair recess, while the lower flight remains out in daylight.
+    box(clear,0x66645b,mid,band+3.09,recessRibbon+.08,width-.62,.095,.21);
+    box(clear,0xafaa9f,mid,band+.82,recessRibbon+.08,width-.62,.085,.21);
     for(let i=0;i<=6;i++)box(clear,trim,st.l+.25+(width-.5)*i/6,band+1.96,recessRibbon+.11,.126,2.34,.18);
     box(clear,0xb9b4ab,mid,band+3.32,recessRibbon,width,.36,.67);
     w.block(mid,recessRibbon,width,.21,band+3.41,band+.37);

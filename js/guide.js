@@ -137,6 +137,15 @@ export function guide(w, points) {
     p.drawImage(map, cx - width / 2, cz - width / 2, width, width, 0, 0, size, size);
     const used = [],
       fs = zoomed ? 26 : Math.max(25, Math.min(32, size * 0.091));
+    const compassRadius = Math.min(27, Math.max(17, size * 0.077));
+    const compassInset = compassRadius + 5;
+    const compass = zoomed ? [] : [
+      ['北', r, compassInset], ['东', size - compassInset, r],
+      ['南', r, size - compassInset], ['西', compassInset, r],
+    ];
+    const nearCompassText = (x, y, len) => compass.some(([, a, b]) =>
+      Math.hypot(Math.max(0, Math.abs(x - a) - len / 2),
+        Math.max(0, Math.abs(y - b) - fs * 0.53)) < compassRadius + 4);
     p.font = '700 ' + fs + 'px Microsoft YaHei';
     p.textAlign = 'center';
     p.textBaseline = 'middle';
@@ -158,8 +167,9 @@ export function guide(w, points) {
         p.fill();
         y -= fs*(1+(zoomed?(q.labelRise??0):0));
       }
-      if (!zoomed && Math.abs(x - r) < len / 2 + 20 && Math.abs(y - r) < fs + 10) y = r + fs * 1.42;
+      if (!zoomed && Math.abs(x - r) < len / 2 + 20 && Math.abs(y - r) < fs + 20) y = r + fs * 1.67;
       if (!zoomed && Math.hypot(Math.abs(x - r) + len * 0.5, Math.abs(y - r) + fs * 0.51) > r - 3) continue;
+      if (nearCompassText(x, y, len)) continue;
       if (used.some(([a, b, l]) => Math.abs(x - a) < (len + l) / 2 + 8 && Math.abs(y - b) < fs * 1.32))
         continue;
       used.push([x, y, len]);
@@ -179,6 +189,11 @@ export function guide(w, points) {
       if (!zoomed && d > r - radius - 5) {
         if (!q.active && q !== nearest) continue;
         const k = (r - radius - 5) / d;
+        dx *= k;
+        dz *= k;
+      }
+      if (!zoomed && compass.some(([, a, b]) => Math.hypot(r + dx - a, r + dz - b) < compassRadius + radius + 5)) {
+        const k = Math.max(0, Math.min(1, (r - compassInset - compassRadius - radius - 5) / Math.hypot(dx, dz)));
         dx *= k;
         dz *= k;
       }
@@ -204,20 +219,32 @@ export function guide(w, points) {
       p.fillText(q.index, r + dx, r + dz + 1);
     }
     p.restore();
+    if (!zoomed) {
+      p.save();
+      p.font = '800 ' + Math.round(compassRadius * 1.09) + 'px Microsoft YaHei, sans-serif';
+      p.textAlign = 'center'; p.textBaseline = 'middle'; p.lineWidth = 2.6;
+      for (const [dir, x, y] of compass) {
+        p.beginPath(); p.arc(x, y, compassRadius, 0, Math.PI * 2);
+        p.fillStyle = dir === '北' ? '#71340f' : '#172b3b';
+        p.strokeStyle = dir === '北' ? '#ffe7a9' : '#f6fbff';
+        p.fill(); p.stroke();
+        p.fillStyle = dir === '北' ? '#ffe7a9' : '#f6fbff';
+        p.fillText(dir, x, y + 1);
+      }
+      p.restore();
+    }
     p.save();
     p.translate(r + (rx - cx) * u, r + (rz - cz) * u);
     p.rotate(Math.PI - player.yaw - tilt);
-    p.beginPath();
-    p.moveTo(0, -23);
-    p.lineTo(16, 17);
-    p.lineTo(0, 10);
-    p.lineTo(-16, 17);
-    p.closePath();
-    p.strokeStyle = '#fff';
-    p.lineWidth = 5;
-    p.stroke();
-    p.fillStyle = '#004ecd';
-    p.fill();
+    const arrowScale = zoomed ? 0.73 : Math.min(1.22, Math.max(0.82, size / 340));
+    p.scale(arrowScale, arrowScale);
+    p.beginPath(); p.moveTo(0, -34); p.lineTo(18, 18);
+    p.lineTo(0, 10); p.lineTo(-18, 18); p.closePath();
+    p.lineJoin = 'round'; p.strokeStyle = '#122538'; p.lineWidth = 10; p.stroke();
+    p.strokeStyle = '#fff'; p.lineWidth = 6; p.stroke();
+    p.fillStyle = '#0561d4'; p.fill();
+    p.beginPath(); p.moveTo(0, -24); p.lineTo(0, 4);
+    p.strokeStyle = '#83eeff'; p.lineWidth = 3.5; p.lineCap = 'round'; p.stroke();
     p.restore();
     if (zoomed && selected) {
       const px = r + (X(selected.x, selected.z) - cx) * u,

@@ -9,25 +9,36 @@ import { classroomRows, switchback, updateClassDoors } from './school-layout.js'
 // widths, floor plans and the reading loop are playable estimates, not a survey.
 const cream=0xe5dfd1, stone=0xc6baaa, steel=0x394e59, blue=0x24576c, brass=0xb38051;
 const N=0,E=-Math.PI/2,S=Math.PI,W=Math.PI/2;
+// World +Z points south. The 2F route follows the supplied topology;
+// dimensions and intermediate offsets are fitted to the existing game footprints.
+const SKY_HALF=2.85;
+const westJunction={name:'公教2 · 连廊转角',x:-177,z:772,owner:2,open:['N','E']};
+const tJunction={name:'公教1—5 · T字连廊',x:-139,z:772,owner:5,open:['N','S','W']};
+const junctions=[westJunction,tJunction];
 const links=[
   {name:'公教2—1',a:[-170,660],b:[-143,660],from:2,to:1},
   {name:'公教2—4',a:[-247,670],b:[-247,710],from:2,to:4},
   {name:'公教1—3',a:[-100,670],b:[-100,714],from:1,to:3},
   {name:'公教4—5',a:[-224,730],b:[-224,783],from:4,to:5},
   {name:'公教3—5',a:[-128,734],b:[-128,783],from:3,to:5},
-  {name:'公教2—5',a:[-207,670],b:[-207,783],from:2,to:5,ground:true},
-].map(l=>({...l,half:2.85,alongX:l.a[1]===l.b[1],levels:[4,8,12,16,20].filter(h=>h<4*Math.min(publicFloorsValue(l.from),publicFloorsValue(l.to)))}));
+  {name:'公教2—5',a:[-207,670],b:[-207,783],from:2,to:5,ground:true,levels:[]},
+  {name:'公教1—5北段',a:[tJunction.x,670],b:[tJunction.x,tJunction.z-SKY_HALF],from:1,endB:tJunction,levels:[4]},
+  {name:'公教1—5南段',a:[tJunction.x,tJunction.z+SKY_HALF],b:[tJunction.x,783],endA:tJunction,to:5,levels:[4]},
+  {name:'公教2南向连廊',a:[westJunction.x,670],b:[westJunction.x,westJunction.z-SKY_HALF],from:2,endB:westJunction,levels:[4]},
+  {name:'公教2—T字横廊',a:[westJunction.x+SKY_HALF,westJunction.z],b:[tJunction.x-SKY_HALF,tJunction.z],endA:westJunction,endB:tJunction,levels:[4]},
+].map(l=>({...l,half:SKY_HALF,alongX:l.a[1]===l.b[1],levels:l.levels??[4,8,12,16,20].filter(h=>h<4*Math.min(publicFloorsValue(l.from),publicFloorsValue(l.to)))}));
 const publicNumber=q=>+(/^公教([1-5])号楼$/.exec(q.n)?.[1]||0);
 function publicFloorsValue(number){return [0,6,6,5,5,6][number];}
 const linkIn=(l,x,z,margin=0)=>x>=l.a[0]-(l.alongX?margin:l.half+margin) &&
   z>=l.a[1]-(l.alongX?l.half+margin:margin) && x<=l.b[0]+(l.alongX?margin:l.half+margin) &&
   z<=l.b[1]+(l.alongX?l.half+margin:margin);
-export const linkGap=(x,z)=>links.some(l=>linkIn(l,x,z,.015));
+const junctionIn=(j,x,z,margin=0)=>Math.abs(x-j.x)<=SKY_HALF+margin&&Math.abs(z-j.z)<=SKY_HALF+margin;
+export const linkGap=(x,z)=>links.some(l=>linkIn(l,x,z,.015))||junctions.some(j=>junctionIn(j,x,z,.015));
 export const isAcademic=n=>/^(?:公教|工科|文科|农医|农、林、动科学院|医学院|工程试验)/.test(n);
 
 function linkFace(q,l){
   const i=publicNumber(q);
-  if(i!==l.from&&i!==l.to) return null;
+  if(!i||(i!==l.from&&i!==l.to)) return null;
   const [x,z]=i===l.from?l.a:l.b;
   if(l.alongX)return {face:x>q.x?'E':'W',at:z-q.z,half:l.half};
   return {face:z>q.z?'S':'N',at:x-q.x,half:l.half};
@@ -326,15 +337,16 @@ function classroomClearance(q,face,i){
     if(e.face==='W' && d*e.at+e.half>=near-.44)ranges.push([-q.a,-q.a+reach]);
   }
   if(plant && i>0)for(const l of links) {
+    if(!l.levels.includes(i*4)) continue;
     const f=linkFace(q,l);
     if(f?.face===face){
       // The north portal of building 4 faces the atrium. Keep a level
       // turning apron and a west bypass instead of opening its fall barrier.
-      const apron=plant===4&&face==='N' ? q.atrium.u-q.atrium.a-3.35 : f.at;
+      const apron=plant===4&&face==='N' ? q.atrium.u-q.atrium.a-4.65 : f.at;
       ranges.push([Math.min(apron,f.at-f.half)-.62,f.at+f.half+.62]);
     }
   }
-  for(const [u,v,f] of toiletPlan(q)) if(v*d+2.57>near) {
+  for(const [u,v,f] of toiletPlan(q,i)) if(v*d+2.57>near) {
     // Side-facing rooms need a real corridor at the open doorway, not just
     // the restroom's wall footprint carved out of the classroom row.
     ranges.push([u-(f==='W'?5.13:3.34),u+(f==='E'?5.13:3.34)]);
@@ -452,22 +464,22 @@ function toilet(w,g,q,i,u,v,face,sex,wing='') {
   (w.academicToilets??=[]).push({name,site:q.n,sex,face,wing,floor:i+1,x,z,y,outX,outZ,inX,inZ,wx,wz,fx,fz,yaw});
 }
 
-function toiletPlan(q){
+function toiletPlan(q,floor=0){
   const n=publicNumber(q);
   const U=-q.a+4.55, V=Math.min(q.b-2.7,5.8);
   let layout=[[U,V,'E','男'],[U,-V,'E','女']];
   // Match 1's western pair and inward doors to 2 relative to each footprint.
-  // Both retain the paired western toilets with inward doors. Only
-  // building 2 needs to shift them off its south skywalk throat.
+  // Keep the paired western toilets; at skywalk level clear
+  // the new connector throat as well as the existing south approach.
   if(n===1||n===2){
-    const west=U+(n===2?11.90:2.60);
+    const west=U+(n===2?11.90:floor===1?9.70:2.60);
     layout=[[west,V,'E','男'],[west,-V,'E','女']];
   }
   if(n===3) layout=[[U+8.75,V,'E','男'],[U+8.75,-V,'E','女']];
   if(n===4) layout=[[q.a-15.70,V,'W','男'],[q.a-15.70,-V,'W','女']];
   if(n===5) {
     layout=[
-      [q.a-17,-5.55,'N','男','东侧'],[q.a-10.7,-5.55,'N','女','东侧'],
+      [q.a-(floor===1?28:17),-5.55,'N','男','东侧'],[q.a-(floor===1?21.7:10.7),-5.55,'N','女','东侧'],
       [U+2.45,5.55,'N','男','西侧'],[U+8.65,-5.55,'N','女','西侧'],
     ];
   }
@@ -476,10 +488,10 @@ function toiletPlan(q){
 }
 export function academicToilets(w,g,q){
   if(!q.academic || !(q.teachLevels??q.lifts?.[0]?.levels)?.length)return;
-  const floors=q.teachLevels??q.lifts[0].levels, layout=toiletPlan(q);
+  const floors=q.teachLevels??q.lifts[0].levels;
   for(let i=0;i<floors.length;i++){
     const G=group(w.scene,q.x,q.y,q.z);
-    for(const a of layout) toilet(w,G,q,i,...a);
+    for(const a of toiletPlan(q,i)) toilet(w,G,q,i,...a);
     G.userData.floor=floors[i];
     G.userData.range=Math.min(4.8, q.step*1.10);
     w.chunks.push([bake(G),q.x,q.z,126]);
@@ -489,9 +501,13 @@ export function academicToilets(w,g,q){
 
 const linkSpan=(l,x,z)=>clamp((l.alongX?x-l.a[0]:z-l.a[1])/(l.alongX?l.b[0]-l.a[0]:l.b[1]-l.a[1]),0,1);
 function linkLevel(l,x,z,h){
-  return l.base+h+(l.toZone.y-l.base)*linkSpan(l,x,z);
+  return l.base+h+(l.targetBase-l.base)*linkSpan(l,x,z);
 }
 export function academicBridgeFloor(w,p,x,z){
+  for(const j of w.academicJunctions??[]){
+    const y=j.base+4;
+    if(junctionIn(j,x,z,.047)&&p.y>=y-.36&&p.y<=y+1.52)return y;
+  }
   for(const l of w.academicLinks??[]){
     if(!linkIn(l,x,z,.10))continue;
     for(const level of l.levels){
@@ -543,14 +559,37 @@ function gradedWalk(w,g,l,h,len,rise) {
 }
 
 export function academicBridges(w) {
+  const zones=new Map(w.zones.map(q=>[publicNumber(q),q]).filter(([i])=>i));
   w.academicLinks=[];
+  w.academicJunctions=[];
   updateClassDoors(w);
+  for(const j of junctions){
+    const {x,z}=j, base=zones.get(j.owner).y, g=group(w.scene,x,base,z);
+    const h=4, width=2*SKY_HALF;
+    box(g,stone,0,h-.16,0,width+.04,.32,width+.04);
+    box(g,0xd9ceb9,0,h+.012,0,width-.04,.020,width-.04);
+    for(const face of ['N','E','S','W']){
+      if(j.open.includes(face))continue;
+      const alongX=face==='N'||face==='S', edge=face==='N'||face==='W'?-SKY_HALF:SKY_HALF;
+      const u=alongX?0:edge, v=alongX?edge:0;
+      const point=(p,y)=>alongX?[p,y,v]:[u,y,p];
+      for(const [lift,radius] of [[1.12,.045],[.24,.029]])
+        rod(g,steel,point(-SKY_HALF,h+lift),point(SKY_HALF,h+lift),radius);
+      for(let p=-SKY_HALF+.12;p<SKY_HALF;p+=.71)
+        box(g,steel,...point(p,h+.67),.049,1.01,.049);
+      w.block(x+u,z+v,alongX?width+.035:.12,alongX?.12:width+.035,base+h+1.43,base+h-.15);
+    }
+    if(j===tJunction)sign(g,'公教2 ←  │  公教1 ↑  公教5 ↓',SKY_HALF-.11,h+.90,0,4.55,.39,'#fff3d2','#2e5a60',-Math.PI/2);
+    w.academicJunctions.push({...j,base});
+    w.routes.push({name:j.name+' · 2F',x,y:base+h,z,yaw:0});
+    w.chunks.push([bake(g),x,z,215]);
+  }
   for(const l of links) {
-    const q=w.zones.find(q=>publicNumber(q)===l.from), t=w.zones.find(q=>publicNumber(q)===l.to);
-    const [ax,az]=l.a,[bx,bz]=l.b,x=(ax+bx)/2,z=(az+bz)/2, base=q.y, len=Math.hypot(bx-ax,bz-az);
+    const q=zones.get(l.from), t=zones.get(l.to), base=(q??zones.get(l.endA.owner)).y, targetBase=(t??zones.get(l.endB.owner)).y;
+    const [ax,az]=l.a,[bx,bz]=l.b,x=(ax+bx)/2,z=(az+bz)/2,len=Math.hypot(bx-ax,bz-az);
     const g=group(w.scene,x,base,z);
     for(const h of l.levels) {
-      const rise=t.y-base;
+      const rise=targetBase-base;
       gradedWalk(w,g,l,h,len,rise);
       const yaw=l.alongX?Math.PI/2:0;
       const trail={name:l.name+' · '+(h/4+1)+'F露天连廊',x,y:base+h+rise/2,z,yaw};
@@ -567,7 +606,7 @@ export function academicBridges(w) {
       sign(g,'公教2 ←  一楼通中路  → 公教5',0,w.land(x,z)-base+2.4,0,7.6,.63,'#fff5d3','#276366',Math.PI/2);
       w.routes.push({name:'公教2—5 · 一楼通中路',x,y:w.land(x,z),z,yaw:0});
     }
-    w.academicLinks.push({...l,base,fromZone:q,toZone:t});
+    if(l.levels.length)w.academicLinks.push({...l,base,targetBase,fromZone:q,toZone:t});
     w.chunks.push([bake(g),x,z,215]);
   }
 }

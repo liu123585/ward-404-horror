@@ -69,6 +69,19 @@ export function gateway(w) {
   g.name='开元北门 · 航拍外装参考';
   tile(g, paving, 0, 0.033, -19, 118, 67, 5);
   for (let i = -6; i <= 6; i++) tile(g, trim, i * 8, 0.036, -20, 0.18, 63);
+  // The closing flyover shows three narrow rows of recessed square grilles
+  // on each pier. Represent the stone and inset shadows without new colliders.
+  const grille = canvas(112,1152,(ctx,W,H)=>{
+    ctx.fillStyle='#bfc0b8'; ctx.fillRect(0,0,W,H);
+    const cw=W/5, ch=H/48;
+    for(let y=0;y<48;y++)for(let x=0;x<5;x++){
+      ctx.fillStyle=(x*7+y*3)%11<4?'#68716e':'#58625f';
+      ctx.fillRect((x+.19)*cw,(y+.23)*ch,.62*cw,.58*ch);
+      ctx.fillStyle='#9a9e96'; ctx.fillRect((x+.19)*cw,(y+.23)*ch,.62*cw,.10*ch);
+    }
+  });
+  const grilleMat=new T.MeshLambertMaterial({map:grille});
+  const grilleFace=new T.PlaneGeometry();
   for (let s of [-1, 1]) {
     granite(g, s * 27, 7.55, 0, 14, 15.1, 6);
     w.block(s * 27, 0, 14, 6);
@@ -79,8 +92,9 @@ export function gateway(w) {
         box(g,0x939b9d,x,7.52,f*3.032,1.28,13.80,.065);
         box(g,0x788187,x-.58,7.52,f*3.074,.12,13.81,.049);
         box(g,0xb4bec0,x+.59,7.52,f*3.071,.105,13.81,.049);
-        for(let y=1.22;y<14.0;y+=1.10)
-          box(g,0x858e91,x,y,f*3.07,1.18,.041,.037);
+        const face=put(g,grilleFace,grilleMat,x,7.52,f*3.073,1.10,13.54);
+        face.rotation.y=f<0?Math.PI:0;
+        face.castShadow=false;
       }
       for(let i=0;i<6;i++){
         const x=s*(15.3+i*3.20), y=18.70;
@@ -273,7 +287,9 @@ export function plaza(w) {
     for (const t of [-1,1]) {
       box(g, 0xada599, s*24, .23, t*24, 4, .46, 4);
       box(g, 0x48673a, s*24, .53, t*24, 3.6, .52, 3.6);
-      w.block(s*24,z+t*24,4,4);
+      const deck=g.position.y;
+      w.block(s*24,z+t*24,4,4,deck+.46,deck-.12);
+      (w.planters??=[]).push({pose:[s*24,z+t*24,2,2,1,0],bottom:deck,top:deck+.46});
     }
   }
   const jade = 0x37473f,

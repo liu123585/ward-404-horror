@@ -123,7 +123,8 @@ export class Campus {
     this.pois = pois;
     this.flag = pois.find((p) => p.name.endsWith('-国旗广场'));
     this.tea = pois.find((p) => p.zone === 'tea');
-    this.dingZ = 740;
+    // Small owner-directed northward adjustment, not a surveyed coordinate.
+    this.dingZ = 732;
     this.roads = d.roads.map((r) => ({ ...r, w: r.w * scale, pts: r.pts.map(project) }));
     // Preserve the source flag pin. The task specifies an island, but this
     // radius and the approach geometry are a game layout, not a survey.
@@ -415,8 +416,8 @@ export class Campus {
     // haust_verification.json: match the campus guide by skywalk topology, not array order.
     // Footprints are estimates. NW/NE pair, west/east wings, then the long south range.
     const sites = [
-      [-213, 660, '公教2号楼', 6], // NW, linked to 1 and 4
-      [-100, 660, '公教1号楼', 6], // NE, linked to 2 and 3
+      [-213, 660, '公教2号楼', 6], // NW, west-end link to 4 and south branch of the 1–5 junction
+      [-100, 660, '公教1号楼', 6], // NE, west wing connects south to 5
       [-261, 720, '公教4号楼', 5, 43, -18], // west of courtyard
       [-90, 724, '公教3号楼', 5], // east of courtyard
       [-177, 793, '公教5号楼', 6, 53], // south, linked to both wings

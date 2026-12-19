@@ -3,10 +3,11 @@ const rim = 0xd0cec3,
   green = 0x497643,
   iron = 0x303c43,
   wood = 0x9d6841;
+const rimWidth=6.7, rimDepth=1.87, rimTop=.58;
 function planter() {
   const g = new T.Group();
   box(g, 0xa6a69c, 0, 0.23, 0, 6.5, 0.46, 1.7);
-  box(g, rim, 0, 0.5, 0, 6.7, 0.16, 1.87);
+  box(g, rim, 0, 0.5, 0, rimWidth, 0.16, rimDepth);
   box(g, green, 0, 0.72, 0, 6.35, 0.4, 1.57);
   const bud = new T.IcosahedronGeometry(1, 0);
   for (let i = 0; i < 72; i++) {
@@ -81,6 +82,7 @@ export function details(w) {
   }
   for (let pt of [...plants, ...rests]) pt[4] = w.land(pt[0], pt[1]);
   const proto = planter();
+  w.planters??=[];
   for (let j = -1; j < 7; j++) {
     const points = plants.filter((p) => Math.floor(p[1] / 100) === j);
     if (!points.length) continue;
@@ -90,11 +92,15 @@ export function details(w) {
     // when approaching either end, including rows west of the central road.
     const xs = points.map(([x]) => x), left = Math.min(...xs), right = Math.max(...xs);
     w.chunks.push([g, (left + right) / 2, 50 + 100 * j, 195 + (right - left) / 2]);
-    for (const [x, z, a = 0, k = 1] of points)
+    for (const [x, z, a = 0, k = 1, y = 0] of points) {
+      // Only hard masonry, not foliage, blocks the vehicle hull. Frame and
+      // height come straight from the mesh's instance transform.
+      w.planters.push({pose:[x,z,rimWidth*k/2,rimDepth*k/2,Math.cos(a),Math.sin(a)],bottom:y,top:y+rimTop*k});
       w.steps.push([
         x, z, k * (0.9 + 2.4 * Math.abs(Math.cos(a))),
         k * (0.9 + 2.4 * Math.abs(Math.sin(a))), 0.95 * k,
       ]);
+    }
   }
   instances(w.scene, bench(), rests);
   w.ambientBenches=rests;

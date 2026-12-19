@@ -175,7 +175,9 @@ export function activity(w, P, models, notify) {
     let h = floor(w, P, x, z);
     const elevated=!P.ride&&!P.swim&&P.y>h+.54;
     const top=elevated?w.carTopAt?.(x,z,P.y,P.carTop?.v):null;
-    if(!P.ride&&w.footTraffic?.(x,z,P.swim||elevated?P.y:h,r,top?.v??P.carTop?.v??null,P.x,P.z))return false;
+    const overHood=P.air&&elevated&&!w.parkingAt?.(x,z,h);
+    if(!P.ride&&w.footTraffic?.(x,z,P.swim||elevated?P.y:h,r,top?.v??P.carTop?.v??null,
+      P.x,P.z,true,overHood))return false;
     if (h > P.y + 0.36 && !P.swim && w.lake(P.x, P.z) == null) return false;
     if (P.climb) return false;
     if (P.swim && w.lake(x, z) == null && h - P.y > 1.22) return false;

@@ -110,6 +110,23 @@ export function foliage(w, treeSites, lightSites) {
     for (let j = 0; j < 3; j++) put(willow, geo, leaves, x + j * 0.4, 4, z, 1.35, 5.6).rotation.y = a + j;
   }
   bake(willow);
+  // Batched volumetric crowns remain legible from the overhead reference shots.
+  const crown = new T.IcosahedronGeometry(1, 0);
+  const lowTree = (lakeEdge) => {
+    const low = new T.Group();
+    cyl(low, white, 0, .68, 0, .24, 1.42, 5);
+    cyl(low, 0x655448, 0, lakeEdge ? 2.55 : 3.15, 0, .22, lakeEdge ? 4.4 : 5.4, 5);
+    for (let i = 0; i < 5; i++) {
+      const a = i * 2.4, r = i === 4 ? 0 : lakeEdge ? 2.1 : 1.65;
+      const p = put(low, crown, [0x648e46,0x57823e,0x71974e,0x5f8942,0x789d50][i],
+        Math.sin(a)*r, lakeEdge ? 4.65+(i===4?1.15:0) : 7.25+(i===4?1.75:0),
+        Math.cos(a)*r, 2.95, lakeEdge ? 2.2 : 2.8, 2.65);
+      p.rotation.y = a;
+      p.castShadow = false;
+    }
+    return bake(low);
+  };
+  const farStreet = lowTree(false), farWillow = lowTree(true);
   w.anim.push((x, z, t) => (clock.value = t));
   const chunks = new Map();
   const add = (id, site) => {
@@ -140,15 +157,17 @@ export function foliage(w, treeSites, lightSites) {
     sites.forEach((ls, i) => {
       if (ls.length) instances(g, [t, l, willow][i], ls);
     });
-    let far = group(w.scene),
-      low = new T.Group();
-    cyl(low, bark, 0, 2.5, 0, 0.26, 5, 4);
-    for (let j = 0; j < 2; j++) put(low, geo, leaves, 0, 7.4, 0, 8.5, 7.7).rotation.set(0, j * 1.57, j * 2.3);
-    instances(far, low, [...sites[0], ...sites[2]]);
+    const far = group(w.scene);
+    if(sites[0].length) instances(far, farStreet, sites[0]);
+    if(sites[2].length) instances(far, farWillow, sites[2]);
     w.anim.push((u, v) => {
-      let d = Math.hypot(u - x * 115 - 57, v - z * 115 - 57);
-      g.visible = d < 166;
-      far.visible = d >= 166 && d < 345;
+      const d = Math.hypot(u - x * 115 - 57.5, v - z * 115 - 57.5);
+      const survey = w.surveyRange || 0;
+      // Keep the same rows visible across a flyover; only the mesh detail changes.
+      // At altitude render the crown as a volume, not two edge-on billboards.
+      const detail = survey < 135 ? 166 : 0;
+      g.visible = d < detail;
+      far.visible = d >= detail && d < 345 + Math.min(survey, 1800);
     });
   }
 }

@@ -564,8 +564,9 @@ export function services(w, P, staff, api) {
     if (!best) return null;
     return { name: best.name, enter: () => use(best), station: best };
   }
-  function tick(dt, time) {
-    sport.tick(dt, time);
+  function tick(dt, time, match=false) {
+    if(match) sport.hidePractice();
+    else sport.tick(dt,time);
     tickService(P,dt);
     const b=w.boyuan;
     // A fictional visitor pass applies to one visit only; no personal data is recorded.

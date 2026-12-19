@@ -1,7 +1,7 @@
 import {actorServiceProps,serviceLocked,serviceMotion} from './service-action.js';
 import {cupPose} from './drinks.js';
 import { reactionPose } from './reactions.js';
-import { fitLook } from './wardrobe.js';
+import { fitLook, studentLook } from './wardrobe.js';
 import { T, group, tile, shadow, clamp, asset } from './kit.js';
 import { GLTFLoader } from '../vendor/GLTFLoader.js';
 import { MeshoptDecoder } from '../vendor/meshopt_decoder.module.js';
@@ -361,6 +361,10 @@ export function person(parent, model, height = 1.76, look = model.userData.stude
         const i=s<0?0:1,k=wash.weights[i],h=wash.wrist[i],lerp=T.MathUtils.lerp;
         l.reach(l.arm,l.elbow,lerp(s*.24,h[0],k),lerp(.765,h[1],k),lerp(.04,h[2],k),body.position.y-bindY);
       }
+      if(!ride&&act.defensePose>0){
+        const strength=act.defensePose;
+        l.reach(l.arm,l.elbow,s*(.40+.25*strength),1.16+.33*strength,.22,body.position.y-bindY);
+      }
       if(plugWeight>0&&s>0){
         const h=plugReach,k=plugWeight,mix=T.MathUtils.lerp;
         l.reach(l.arm,l.elbow,mix(.24,h.x-.075,k),mix(.74,h.y-.082,k),mix(.02,h.z+.085,k),body.position.y-bindY);
@@ -533,11 +537,8 @@ export function walkers(w, models, low, vehicles = []) {
   }
   roadsAt.clear();
   for (let i = 0; i < (low ? 8 : 16); i++) {
-    const female = i % 2 === 0;
-    const outfit = (Math.floor(i / 2) + (female ? 1 : 0)) % 4;
-    const prop = ['book','pack','cup','pack',null][i % 5];
-    pool.push(person(w.scene, models[female ? 1 : 0], (female ? 1.65 : 1.74) + (i % 3) * .027,
-      { female, outfit, prop, skirt: female && outfit === 1 }));
+    const look = studentLook(i), { female } = look;
+    pool.push(person(w.scene, models[female ? 1 : 0], (female ? 1.65 : 1.74) + (i % 3) * .027, look));
   }
   let next = 0,
     nearby = [];
@@ -545,10 +546,12 @@ export function walkers(w, models, low, vehicles = []) {
     if (t >= next) {
       next = t + 0.28;
       const distance2 = p => (p.x - player.x) ** 2 + (p.z - player.z) ** 2;
-      nearby = people
-        .filter(p => distance2(p) < 56 ** 2)
+      const pinned = pool.filter(a=>a.owner?.companion).map(a=>a.owner);
+      const free = people
+        .filter(p => !p.companion && distance2(p) < 56 ** 2)
         .sort((a, b) => distance2(a) - distance2(b))
-        .slice(0, pool.length);
+        .slice(0, pool.length-pinned.length);
+      nearby = [...pinned, ...free];
       for (let a of pool)
         if (!nearby.includes(a.owner)) {
           a.owner = null;
@@ -558,7 +561,7 @@ export function walkers(w, models, low, vehicles = []) {
     }
     for (let a of pool) {
       const p = a.owner;
-      if (!p) continue;
+      if (!p || p.companion) continue;
       if (reactionPose(w,a,player,t,dt)) continue;
       const l = Math.hypot(p.dx, p.dz),
         u = (((t - (p.pause || 0)) * 1.31) / (l || 1) + p.k * 1.51) % 4,

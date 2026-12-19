@@ -408,5 +408,9 @@ export function sports(w, P, view, notify) {
       }
     } else bird.position.set(P.x, P.y + 1.32, P.z);
   }
-  return { nearby, tick };
+  return { nearby, tick, hidePractice(){
+    dribble=false; shot=null; rally=null;
+    ball.visible=bird.visible=bat.visible=false;
+    P.hoopPose=P.racketPose=null;
+  } };
 }
