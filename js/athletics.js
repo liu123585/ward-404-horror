@@ -299,8 +299,18 @@ function westStadiumSeating(w,q,g) {
   const boundary=(x,z,W,D,lo,hi)=>w.block(q.x+x,q.z+z,W,D,q.y+hi,q.y+lo);
   const railing=(a,b,Y,lo=Y-1)=>{
     rod(seats,dark,[a[0],Y,a[1]],[b[0],Y,b[1]],.043);
-    rod(seats,dark,[a[0],Y-.36,a[1]],[b[0],Y-.36,b[1]],.025);
-    const span=Math.hypot(b[0]-a[0],b[1]-a[1]), n=Math.max(1,Math.round(span/1.43));
+    const span=Math.hypot(b[0]-a[0],b[1]-a[1]);
+    // The field-facing photograph shows several thin, closely spaced
+    // horizontal rails. Keep the existing posts, openings and collision.
+    if(span>=1.05){
+      for(const fraction of [.22,.42,.62,.82]){
+        const y=lo+(Y-lo)*fraction;
+        rod(seats,0x66706c,[a[0],y,a[1]],[b[0],y,b[1]],.019);
+      }
+    }else{
+      rod(seats,dark,[a[0],Y-.36,a[1]],[b[0],Y-.36,b[1]],.025);
+    }
+    const n=Math.max(1,Math.round(span/1.43));
     for(let j=0;j<=n;j++){
       const x=a[0]+(b[0]-a[0])*j/n,z=a[1]+(b[1]-a[1])*j/n;
       box(seats,dark,x,(Y+lo)*.5,z,.076,Y-lo,.076);
@@ -481,6 +491,8 @@ function ceremonyDais(w,q,g) {
     }
     const outer=s*10.98;
     box(podium,railing,x,top+1.02,outer,7.20,.074,.069);
+    for(const y of [.22,.42,.62,.82])
+      box(podium,railing,x,top+y,outer,7.20,.037,.038);
     for(let j=-3;j<=3;j++) cyl(podium,railing,x+j,top+.49,outer,.03,1.0);
     w.block(q.x+x,q.z+outer,7.20,.083,q.y+top+1.10,q.y-.22);
   }
