@@ -520,6 +520,7 @@ export function crossings(w) {
   };
   w.bridgeClearance = (x,z) => taixue.area(x,z,2.8) || built.some(b=>b.within(x,z,2.8)) || old(x,z) != null;
   qinSquare(w);
+  qinWaterJets(w);
   westWeir(w);
   // Confirmed names are registered separately from still-unknown bridges.
   const g = group(w.scene, -21.5,w.land(-21.5,228),228);
@@ -531,6 +532,66 @@ export function crossings(w) {
   w.block(-21.5,228,4.5,0.18);
   w.chunks.push([g,-21.5,228,155]);
   w.routes.push({name:'桥名导览 · 太学桥、琴湖桥；金水桥、明湖桥待核实',x:-21.5,z:224});
+}
+
+// Two low radial sprays are visible in the 2024 Henan Daily photo labelled
+// 琴湖 (HAUST news 97672). Placement and reach are game estimates from that
+// view, not surveyed fixture coordinates. Pure rendering, no deck/collider.
+export const qinJetSites=[[-421,950],[-391,955]];
+function qinWaterJets(w) {
+  const rays=24, grains=9, reach=3.8;
+  const mist=new T.PointsMaterial({color:0xd8f3ef,size:.16,transparent:true,opacity:.72,
+    depthWrite:false,sizeAttenuation:true});
+  for (const [n,[x,z]] of qinJetSites.entries()) {
+    const y=w.lake(x,z);
+    if(y==null||!Number.isFinite(y)||Math.abs(y-qinLevel)>.05) continue;
+    const g=group(w.scene,x,y+.038,z);
+    g.name='琴湖 · 低喷泉 '+(n+1)+'（位置示意）';
+    const geometry=new T.BufferGeometry();
+    const cloud=new Float32Array(rays*grains*3);
+    const positions=new T.BufferAttribute(cloud,3).setUsage(T.DynamicDrawUsage);
+    geometry.setAttribute('position',positions);
+    geometry.boundingSphere=new T.Sphere(new T.Vector3(0,.72,0),reach+.7);
+    const drops=new T.Points(geometry,mist);
+    drops.renderOrder=4;
+    g.add(drops);
+    const rings=[];
+    for(let i=0;i<3;i++){
+      const ringGeo=new T.BufferGeometry().setFromPoints(Array.from({length:52},(_,k)=>{
+        const a=k*Math.PI/26, r=1+.017*Math.sin(5*a)+.010*Math.cos(9*a+n);
+        return new T.Vector3(r*Math.cos(a),0,r*Math.sin(a));
+      }));
+      const line=new T.LineLoop(ringGeo,new T.LineBasicMaterial({color:0xccede7,
+        opacity:.32,transparent:true,depthWrite:false}));
+      line.position.y=.012+i*.004;
+      line.renderOrder=4;
+      rings.push(line);
+      g.add(line);
+    }
+    const rayDirs=Array.from({length:rays},(_,i)=>{
+      const a=2*Math.PI*i/rays+(n*.16);
+      return [Math.cos(a),Math.sin(a),i%2?.77:1];
+    });
+    const animate=t=>{
+      let at=0;
+      for(let i=0;i<rays;i++)for(let k=0;k<grains;k++){
+        const f=(t*.79+k/grains+i*.241+n*.31)%1;
+        const [c,s,factor]=rayDirs[i],r=.12+reach*factor*f;
+        cloud[at++]=c*r;
+        cloud[at++]=.015+4*(.88+(i%2)*.28)*f*(1-f);
+        cloud[at++]=s*r;
+      }
+      positions.needsUpdate=true;
+      rings.forEach((line,i)=>{
+        const phase=(t*.48+i/3+n*.23)%1;
+        line.scale.setScalar(2.45+phase*1.65);
+        line.material.opacity=.28*(1-phase)**1.3;
+      });
+    };
+    animate(0);
+    w.chunks.push([g,x,z,350]);
+    w.anim.push((px,pz,t)=>{if(Math.abs(px-x)<350&&Math.abs(pz-z)<350)animate(t);});
+  }
 }
 
 // Music Square is the tiled half-circle seen from the southern bank. Low

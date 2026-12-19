@@ -44,7 +44,7 @@ function linkFace(q,l){
   return {face:z>q.z?'S':'N',at:x-q.x,half:l.half};
 }
 
-export function academicWalls(w,g,q,b) {
+export function academicWalls(w,g,q,b,frontStyle) {
   if(!q.academic) return;
   const number=publicNumber(q), base=q.y, floors=q.teachLevels??q.lifts[0].levels;
   for(let i=1;i<floors.length;i++) {
@@ -58,7 +58,8 @@ export function academicWalls(w,g,q,b) {
         if(end-last<.02) return;
         const m=(last+end)/2, len=end-last;
         const u=side?dir*q.a:m, v=side?m:dir*q.b, A=side?.20:len, B=side?len:.20;
-        schoolFront(w,g,q,number,u,v,A,B,local,pitch);
+        const draw=(x,z,wide,depth)=>schoolFront(w,g,q,number,x,z,wide,depth,local,pitch);
+        if(!frontStyle?.(u,v,A,B,draw))draw(u,v,A,B);
         w.block(q.x+u,q.z+v,A,B,y+pitch-.33,y-.33);
       }
       for(const d of cut.filter(d=>d.face===face).sort((a,b)=>a.at-b.at)){
@@ -139,11 +140,12 @@ const palette={
   orange:['#bd7953','#9d745e',.25,.070,15],
   gray:['#c6c9c6','#a6aaa7',.58,.255,9],
   tile:['#d2cfc4','#b6b3ae',.54,.31,10],
+  paver:['#b3a58f','#867d72',.20,.10,11],
 };
 const media=new Map(), facadePlane=new T.PlaneGeometry();
 function courseMaterials(key){
   if(media.has(key)) return media.get(key);
-  const [tone,mortar,jointW,jointH,grain]=palette[key], brick=key==='clay'||key==='orange', across=8, tall=16;
+  const [tone,mortar,jointW,jointH,grain]=palette[key], brick=key==='clay'||key==='orange'||key==='paver', across=8, tall=16;
   let state=33949+key.length*33;
   const noise=()=>((state=(Math.imul(state,1664525)+1013904223)>>>0)/4294967296);
   const map=canvas(256,256,(ctx,W,H)=>{
@@ -533,12 +535,23 @@ function gradedWalk(w,g,l,h,len,rise) {
   beam(0xd9ceb9,0,.012,len+.035,.020,width-.27);
   for(const side of [-1,1]){
     const edge=side*(half-.075), rail=side*half;
-    beam(0xb9bab2,edge,-.17,len,.36,.29);
-    for(const offset of [.49,.73,.94])beam(0x52636a,edge,offset,len,.034,.047);
-    for(const [lift,radius] of [[1.12,.045],[.24,.029]])
-      rod(g,steel,point(-len/2,rail,lift),point(len/2,rail,lift),radius);
-    for(let a=-len/2+.12;a<len/2;a+=.71)
-      box(g,steel,...point(a,rail,.67),.049,1.01,.049);
+    // The official public-teaching photo supports exposed concrete fascias,
+    // shadowed soffits and fine horizontal steel infill, not a surveyed link.
+    // The T routes still have precisely their existing deck and rail bounds.
+    beam(0xb3b3a7,edge,-.235,len,.48,.32);
+    beam(0x949a95,edge,-.46,len,.055,.27);
+    beam(0xd0cdc0,edge,.008,len,.036,.31);
+    for(const offset of [.28,.46,.64,.82,.98])
+      beam(0x596465,rail,offset,len,.022,.031);
+    rod(g,0x414e51,point(-len/2,rail,1.12),point(len/2,rail,1.12),.041);
+    // Repeat the photo's paired visual rhythm without changing the posts'
+    // effective collision envelope or filling the open gallery.
+    const bays=Math.ceil(len/2.35), bay=len/bays;
+    for(let j=0;j<bays;j++){
+      const start=-len/2+j*bay;
+      for(const [k,wide] of [[.08,.057],[bay*.52,.028]])
+        box(g,0x526062,...point(start+k,rail,.572),wide,1.106,.042);
+    }
     const sections=Math.ceil(len/.8),run=len/sections;
     // A standing hop rises 1.26 m. Keep the guard solid through its apex:
     // otherwise a player can enter the thin rail from above and get trapped
@@ -548,13 +561,58 @@ function gradedWalk(w,g,l,h,len,rise) {
       const a=-len/2+(i+.5)*run,[u,y,v]=point(a,rail,0),edgeRise=Math.abs(slope)*run/2;
       w.block(x+u,z+v,alongX?run+.008:.12,alongX?.12:run+.008,base+y+edgeRise+guardTop,base+y-edgeRise-.15);
     }
-    if(!l.ground&&l.levels.includes(h+4)){
-      const n=Math.max(3,Math.round(len/9));
-      for(let j=1;j<n;j++){
-        const a=len*(j/n-.5);
-        box(g,0xb6b6ae,...point(a,side*(half+.16),1.92),alongX?.43:.24,3.83,alongX?.24:.43);
+    // Neutral mineral frame on links that already have stacked decks.
+    // Keep details outside the guard line and don't create a ground pillar,
+    // extra floor, or solid roof where one has not been confirmed.
+    if(l.levels.length>1){
+      const edgeFrame=side*(half+.25);
+      const bays=Math.max(2,Math.ceil(len/9.4));
+      for(let j=0;j<=bays;j++){
+        const a=Math.max(-len/2+.38,Math.min(len/2-.38,len*(j/bays-.5)));
+        if(l.levels.includes(h+4)){
+          box(g,0xadada3,...point(a,edgeFrame,1.74),alongX?.55:.39,3.9,alongX?.39:.55);
+          box(g,0xa1a49b,...point(a,edgeFrame,-.235),alongX?.65:.45,.43,alongX?.45:.65);
+        }else{
+          box(g,0xadada3,...point(a,edgeFrame,1.73),alongX?.55:.39,3.46,alongX?.39:.55);
+        }
+      }
+      if(h===l.levels.at(-1)){
+        beam(0xb1b1a7,edgeFrame,3.46,len,.47,.43);
+        beam(0x969e98,edgeFrame,3.209,len,.038,.39);
       }
     }
+  }
+}
+
+// Procurement GC2023-0017 specifies 200×100 pavers and stone
+// framing matching the other plaza. The finished extent, colors, tree-pit
+// and bollard positions are not known: show only a small, non-solid paving
+// sample at each existing game entrance rather than inventing a surveyed plaza.
+function publicPavingSamples(w,zones){
+  const p=courseMaterials('paver');
+  for(const [number,side] of [[3,1],[4,-1]]){
+    const q=zones.get(number), entry=q?.entries?.find(e=>e.dx===side);
+    if(!entry)continue;
+    const width=4.72, depth=Math.max(7.6,2*entry.half+.72);
+    const near=entry.x+side*.42,x=near+side*width*.5,z=entry.z;
+    let clear=true;
+    for(let i=0;i<=10&&clear;i++)for(let j=0;j<=16;j++){
+      const px=near+side*i*width/10,pz=z+(j/16-.5)*depth,py=w.land(px,pz);
+      if(w.onRoad(px,pz,.48)||w.lake(px,pz)!=null||w.solid(px,pz,.12,false,py)){
+        clear=false;break;
+      }
+    }
+    if(!clear)continue;
+    const root=group(w.scene);root.name=q.n+' · 透水砖入口铺装（示意）';
+    const surface=tile(root,p.material,x,.047,z,width,depth,p.w);
+    // 8×16 brick repeat is 1.6 m on each axis for the 200×100 pavers.
+    surface.receiveShadow=true;
+    const frame=0x8f9087, edge=.14;
+    for(const s of [-1,1]){
+      tile(root,frame,x+s*(width*.5-edge*.5),.051,z,edge,depth);
+      tile(root,frame,x,.051,z+s*(depth*.5-edge*.5),width-edge*2,edge);
+    }
+    w.drape(bake(root));w.chunks.push([root,x,z,128]);
   }
 }
 
@@ -609,6 +667,7 @@ export function academicBridges(w) {
     if(l.levels.length)w.academicLinks.push({...l,base,targetBase,fromZone:q,toZone:t});
     w.chunks.push([bake(g),x,z,215]);
   }
+  publicPavingSamples(w,zones);
 }
 
 export function buildFarm(w,b,entrance,detail){

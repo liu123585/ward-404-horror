@@ -958,15 +958,63 @@ article h2 {
   backdrop-filter: blur(1px);
   -webkit-backdrop-filter: blur(1px);
 }
+#options .wardrobe-preview {
+  margin: 0;
+  flex-basis: 100%;
+  color: #31496a;
+  font-size: 13px;
+  font-weight: 700;
+}
+#options .wardrobe-preview canvas {
+  display: block;
+  height: min(24vh, 174px);
+  width: auto;
+  max-width: 100%;
+  margin: 0 auto 5px;
+  border-radius: 13px;
+  border: 1px solid #ccdced;
+}
 #options .wardrobe {
   flex-basis: 100%;
+  min-width: 0;
   display: grid;
-  grid-template-columns: repeat(2, 1fr);
-  gap: 8px;
+  gap: 7px;
+}
+#options .player-body-picker,
+#options .player-outfit-picker {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 6px;
+}
+#options .player-outfit-picker {
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+}
+#panel[data-kind="pause"] #options .wardrobe button {
+  font-size: 13px;
+  min-height: 44px;
+  line-height: 1.18;
+  padding: 5px 4px;
 }
 #options .wardrobe button[aria-pressed="true"] {
   background: #1d5fa7;
   color: white;
+  border-color: #16508f;
+}
+#options .wardrobe button:focus-visible {
+  outline: 2px solid #d79632;
+  outline-offset: 1px;
+}
+#options .outfit-swatch {
+  display: inline-block;
+  vertical-align: -1px;
+  width: .72em;
+  height: .72em;
+  border: 1px solid currentColor;
+  border-radius: 50%;
+  margin-right: 4px;
+}
+@media (max-width: 520px), (max-height: 520px) {
+  #options .player-outfit-picker { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 }
 #options nav {
   flex-basis: 100%;
@@ -1030,7 +1078,9 @@ article h2 {
     max-width: none;
     align-items: center;
   }
-  #panel[data-kind="pause"] canvas { align-self: center; justify-self: center; }
+  #panel[data-kind="pause"] .wardrobe-preview { align-self: center; justify-self: center; }
+  #panel[data-kind="pause"] .wardrobe-preview canvas { height: auto; width: 100%; }
+  #panel[data-kind="pause"] .wardrobe button { min-height: 44px; }
   #panel[data-kind="pause"] #options nav { border: 0; padding: 0; gap: 7px; }
   #panel[data-kind="pause"] #options button { min-height: 46px; padding: 6px 3px; }
   #panel[data-kind="pause"] #options nav button {
@@ -1208,5 +1258,9 @@ article h2 {
 .social-wheel button:nth-child(2){grid-area:2/3;}
 .social-wheel button:nth-child(3){grid-area:3/2;}
 .social-wheel button:nth-child(4){grid-area:2/1;}
+/* Five activities still leave the center control unobstructed on touch. */
+.social-wheel--activities button:nth-child(3){grid-area:3/3;}
+.social-wheel--activities button:nth-child(4){grid-area:3/1;}
+.social-wheel--activities button:nth-child(5){grid-area:2/1;}
 .social-wheel .wheel-center{grid-area:2/2!important;}
 #heliSink[hidden]{display:none!important;}

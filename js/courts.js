@@ -410,6 +410,7 @@ export function sports(w, P, view, notify) {
   }
   return { nearby, tick, hidePractice(){
     dribble=false; shot=null; rally=null;
+    outdoor.hidePractice?.();
     ball.visible=bird.visible=bat.visible=false;
     P.hoopPose=P.racketPose=null;
   } };

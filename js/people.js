@@ -2,11 +2,26 @@ import {actorServiceProps,serviceLocked,serviceMotion} from './service-action.js
 import {cupPose} from './drinks.js';
 import { reactionPose } from './reactions.js';
 import { fitLook, studentLook } from './wardrobe.js';
-import { T, group, tile, shadow, clamp, asset } from './kit.js';
+import { T, group, tile, shadow, clamp, asset, cyl, box, put } from './kit.js';
 import { GLTFLoader } from '../vendor/GLTFLoader.js';
 import { MeshoptDecoder } from '../vendor/meshopt_decoder.module.js';
 import { clone } from '../vendor/SkeletonUtils.js';
 const loader = new GLTFLoader().setMeshoptDecoder(MeshoptDecoder);
+function playerRacket(parent) {
+  const g=group(parent);g.name='网球拍';
+  cyl(g,0x263642,0,.065,0,.019,.13);
+  cyl(g,0x485c69,0,.16,0,.015,.13);
+  const rim=put(g,new T.TorusGeometry(.15,.011,7,28),0x43889c,0,.36,0);
+  rim.scale.set(.76,1.11,1);
+  const weave=0xb6cbd4;
+  for(let i=-3;i<=3;i++){
+    const u=i*.027,v=i*.037;
+    box(g,weave,u,.36,0,.0028,.308*Math.sqrt(1-(u/.114)**2),.0032);
+    box(g,weave,0,.36+v,0,.215*Math.sqrt(1-(v/.1665)**2),.0028,.0034);
+  }
+  return g;
+}
+
 export async function cast(onLoad = () => {}) {
   return Promise.all(
     ['li', 'zhang', 'zhao', 'chen'].map(async (key, index) => {
@@ -97,6 +112,7 @@ export function person(parent, model, height = 1.76, look = model.userData.stude
     neck = head?.quaternion.clone(),
     hand = body.getObjectByName('RightHand');
   const mouth = new T.Vector3(), grip = new T.Vector3();
+  let racket;
   const wrists=[hand,body.getObjectByName('LeftHand')], wristRest=look?.hero?wrists.map(w=>w?.quaternion.clone()):null;
   let serviceProps;
   function pose(t = 0, ride = false, moving = false, act = {}, now = 0) {
@@ -347,7 +363,10 @@ export function person(parent, model, height = 1.76, look = model.userData.stude
           l.reach(l.arm, l.elbow, 0.13 * s, 1.44 + 0.37 * act.hoopPose.release, 0.42, offset);
         } else if (s > 0 && act.hoopPose?.bounce != null) {
           l.reach(l.arm, l.elbow, 0.39, 0.8 + 0.3 * act.hoopPose.bounce, 0.06, offset);
-        } else if (s > 0 && act.racketPose) {
+        } else if (s < 0 && act.racketPose?.tennis) {
+          const swing=clamp(act.racketPose.swing||0,0,1);
+          l.reach(l.arm,l.elbow,-.43+.25*swing,1.04+.27*swing,.26+.36*swing,offset);
+        } else if (s > 0 && act.racketPose && !act.racketPose.tennis) {
           l.reach(l.arm, l.elbow, 0.43, 1.02, 0.23, offset);
         } else if (act.mealPose) {
           l.reach(l.arm, l.elbow, s * 0.26, 0.965, 0.43, offset);
@@ -395,6 +414,14 @@ export function person(parent, model, height = 1.76, look = model.userData.stude
       cup.rotation.set(drinkTarget[3],0,0);
       cup.visible=true;
     } else if(drink?.cup?.parent===root) drink.cup.visible=false;
+    if(act.racketPose?.tennis&&hand&&!ride){
+      racket??=playerRacket(root);
+      root.worldToLocal(hand.getWorldPosition(grip));
+      racket.position.copy(grip);
+      const swing=clamp(act.racketPose.swing||0,0,1);
+      racket.rotation.set(.36+swing*.64,.09+swing*.54,.44-swing*1.12,'YXZ');
+      racket.visible=true;
+    }else if(racket)racket.visible=false;
     const studyProp=study&&act.seat ? (learning.kind==='read'?{prop:'book',anchor:'both',angle:-.37,visible:true}:
       {prop:'board',anchor:'left',angle:-.27,visible:true}) : null;
     const propPose=service??studyProp;

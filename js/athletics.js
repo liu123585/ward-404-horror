@@ -81,27 +81,49 @@ function net(g,width,height,depth) {
   } else panel(width,Math.min(1,height),0,height-Math.min(1,height)/2,0,0);
 }
 
-// Field-facing photograph: broad raised stands on both sides of the central
-// canopy. The west aerial photograph shows its sloped glazed roof extending
-// back over the rear façade. Heights, seats and structural spans are estimates.
+// September 2026 university photo, from the field: a panelled cantilever
+// in front of narrow rear daylight slots, interrupted by deep aligned ribs.
+// Retain the existing roof outline and supports; spans are game estimates.
 function mainStandCanopy(g) {
   const pale=0xdad5c5,dark=0x444641, roof=group(g,-54.5,9.06,0);
   roof.rotation.z=.099;
-  box(roof,0xb4b3ab,0,.17,0,20.70,.30,39.7);
-  box(roof,pale,10.38,.06,0,.30,.66,39.82);
+  const span=39.7, split=-2.15, edge=10.35, panelDepth=edge-split;
+  const ribs=Array.from({length:8},(_,i)=>(i-3.5)*5.58);
+  box(roof,0xb4b3ab,(split+edge)*.5,.17,0,panelDepth,.30,span);
+  box(roof,0xc4c2b7,edge+.03,.06,0,.30,.66,39.82);
   box(roof,dark,-10.31,.065,0,.31,.42,39.73);
   for(const z of [-19.85,19.85]) box(roof,pale,0,.06,z,20.70,.57,.19);
-  for(let x=-9.6;x<=9.6;x+=1.45) box(roof,0x9e9b91,x,.328,0,.035,.026,39.6);
-  for(let z=-19.0;z<=19.0;z+=1.48) box(roof,0x9e9b91,0,.328,z,20.57,.026,.029);
-  for(let z=-15.7;z<=16;z+=6.28) for(let x=-7.9;x<4;x+=2.15){
-    box(roof,0x5b6567,x,.343,z,1.56,.04,4.94);
-    box(roof,0x737d7e,x,-.005,z,1.56,.08,4.94);
-    box(roof,0xadb7b1,x,-.061,z,1.40,.018,4.72);
+
+  const soffit=canvas(64,64,(c,W,H)=>{
+    c.fillStyle='#777978';c.fillRect(0,0,W,H);
+    c.fillStyle='#bdc0bc';c.fillRect(1,1,W-1,H-1);
+    c.fillStyle='#d1d2cc';c.fillRect(2,2,W-3,1);
+  });
+  const plane=new T.PlaneGeometry(panelDepth,span), uv=plane.getAttribute('uv');
+  for(let i=0;i<uv.count;i++) uv.setXY(i,uv.getX(i)*9,uv.getY(i)*29);
+  const liner=put(roof,plane,soffit,(split+edge)*.5,.017,0);
+  liner.rotation.x=Math.PI/2; liner.castShadow=false;
+  for(let x=-.85;x<edge-.1;x+=1.42) box(roof,0x9e9b91,x,.328,0,.027,.023,39.6);
+  for(let z=-19.0;z<=19.0;z+=1.48) box(roof,0x9e9b91,(split+edge)*.5,.328,z,panelDepth,.023,.029);
+  for(const x of [2.1,6.05]) for(const z of [-10.55,0,10.55]){
+    box(roof,0x90938e,x,.012,z,.83,.044,1.09);
+    box(roof,0xdad1b0,x,-.014,z,.70,.018,.96);
+  }
+  // The three narrow interruptions admit real sky between the back panels;
+  // the forward tiled plane stays continuous, as in the field-facing photo.
+  for(let i=0;i<ribs.length-1;i++){
+    const z=(ribs[i]+ribs[i+1])*.5;
+    for(const [rear,front] of [[-10.35,-9.97],[-9.66,-7.72],[-7.40,-5.46],[-5.14,split+.006]]){
+      box(roof,0x8b9090,(rear+front)*.5,.14,z,front-rear,.26,5.59);
+    }
+  }
+  for(const z of ribs){
+    box(roof,0x555b5b,(-edge+split)*.5,-.145,z,edge+split,.35,.48);
   }
   for(const z of [-18.7,-12.4,-6.2,0,6.2,12.4,18.7]){
-    box(roof,0x74746a,.10,-.12,z,20.16,.30,.31);
     box(g,dark,-61.3,7.59,z,1.10,.34,.31);
   }
+  box(g,0x444b49,-60.97,7.87,0,.62,.69,36.4);
   box(g,pale,-61.4,6.95,0,.38,2.86,38.9);
   for(const z of [-18.7,-12.4,-6.2,0,6.2,12.4,18.7]){
     box(g,0xa8a597,-61.15,7.66,z,1.0,2.14,.55);
@@ -144,6 +166,14 @@ function frontageMaterials(){
     }
   });
   return {grid,glass:new T.MeshPhongMaterial({map:glass,color:0xc2c6c8,shininess:68,specular:0x536572}),pavers};
+}
+// Reuse the cladding grid on the field side without adding collision.
+function standFieldCladding(g,x,y,z,width,height) {
+  const {grid}=westMats??=frontageMaterials();
+  const plane=new T.PlaneGeometry(width,height), uv=plane.getAttribute('uv');
+  for(let i=0;i<uv.count;i++) uv.setXY(i,uv.getX(i)*width/.72,uv.getY(i)*height/.58);
+  const m=put(g,plane,grid,x,y,z);
+  m.rotation.y=Math.PI/2; m.castShadow=false;
 }
 function westStadium(w,q,g) {
   const {grid,glass,pavers}=westMats??=frontageMaterials();
@@ -260,7 +290,7 @@ function westStadium(w,q,g) {
 }
 const grandstandDeck=5.24, westRowFront=-48.95, westRowBack=-61.59, westStandEnd=43.1;
 function westStadiumSeating(w,q,g) {
-  const seats=group(g), pale=0xc9c5b7, lip=0xaaa89c, wall=0xd5d0bf, dark=0x465c5a;
+  const seats=group(g), pale=0xd8d6ca, lip=0xb5b6ac, wall=0xe1ddd0, dark=0x525f5d;
   const riser=(x,z,W,D,y)=>{
     box(seats,pale,x,y*.5,z,W,y,D);
     box(seats,lip,x+W*.5-.027,y-.018,z,.054,.035,D);
@@ -332,6 +362,7 @@ function westStadiumSeating(w,q,g) {
     for(const [a,b] of sectors){
       const span=b-a,z=(a+b)*.5;
       box(seats,wall,westRowFront-.1,.52,z,.36,1.08,span);
+      standFieldCladding(seats,westRowFront+.084,.52,z,span,1.08);
       box(seats,0xa9a69a,westRowFront+.09,1.08,z,.12,.095,span);
       boundary(westRowFront-.10,z,.38,span,-.16,1.24);
       if(span>2){
@@ -356,7 +387,9 @@ function westStadiumSeating(w,q,g) {
       for(let j=0;j<42;j++){
         const Z=side*(L+.38+j*.745);
         if(Z*side>R-.40||aisleCenters.some(az=>Math.abs(az-Z)<1.34))continue;
-        const color=Z*side<22?0x6389a9:Z*side<33?(row<7?0x527da1:0x91a4ac):row%3?0xb9b4a7:0x929b9b;
+        // The middle flank banks in the official view are mostly blue;
+        // the cropped outer edges show a little red. Seat boundaries are illustrative.
+        const color=Z*side>41?0xb3484c:(row+j)%7?0x3c83bb:0x4c96c8;
         box(seats,0x525452,x-.078,y+.181,Z,.21,.365,.235);
         box(seats,color,x-.09,y+.39,Z,.426,.12,.577);
         box(seats,color,x-.305,y+.576,Z,.055,.41,.577);
@@ -406,10 +439,16 @@ function westStadiumSeating(w,q,g) {
 // The ceremony photographs show a field-facing dais under the broad canopy,
 // paired side access and railings. Platform dimensions/props are game art.
 function ceremonyDais(w,q,g) {
-  const top=1.52, x=-53.25, stone=0xc2baaa, pale=0xe5dbca, railing=0x677b7d;
+  const top=1.52, x=-53.25, stone=0xd1cec2, pale=0xe4e1d7, railing=0x677b7d;
   const podium=group(g); podium.name='开元主体育场 · 主席台';
   box(podium,stone,x,top/2,0,7.2,top,22);
-  box(podium,pale,x,top-.05,0,7.24,.10,22.1);
+  box(podium,pale,x,top-.12,0,7.24,.24,22.1);
+  standFieldCladding(podium,x+3.625,top*.5,0,22,top);
+  for(let z=-8.8;z<9;z+=2.2){
+    box(podium,0x424b4b,x+3.631,.78,z,.028,.36,1.52);
+    for(const dz of [-.50,-.25,0,.25,.50])
+      box(podium,0x5c6562,x+3.649,.78,z+dz,.018,.35,.023);
+  }
   w.steps.push([q.x+x,q.z,3.60,11,top]);
   // The center face is a wall, not an invisible staircase. Two real routes
   // go up from the field through the stairs at either side of the dais.
@@ -453,8 +492,10 @@ function ceremonyDais(w,q,g) {
     rod(podium,iron,[-53.11,top+1.03,i*1.04],[-52.92,top+1.30,i*1.04],.018);
     cyl(podium,0x292e32,-52.92,top+1.31,i*1.04,.024,.047);
   }
-  box(podium,0x641f21,-56.03,top+2.45,0,.14,2.08,17.8);
-  sign(podium,'开元主体育场 · 主席台',-55.93,top+2.47,0,15.5,1.12,'#fbe4a8','#7e2525',Math.PI/2);
+  // Keep the established dais boundary as a low-key neutral backdrop,
+  // not a recreation of the temporary September ceremony banner.
+  box(podium,0x60686a,-56.03,top+2.45,0,.14,2.08,17.8);
+  sign(podium,'开元主体育场 · 主席台',-55.93,top+2.48,0,6.7,.40,'#eee9d7','#41494b',Math.PI/2);
   w.block(q.x-56.03,q.z,.21,17.8,q.y+top+3.51,q.y+top-.08);
   for(let i=-6;i<=6;i++){
     const Z=i*1.13;
@@ -939,5 +980,5 @@ export function fieldGames(w,P,view,notify) {
       bell(hit);shot=null;
     }
   }
-  return {nearby,tick};
+  return {nearby,tick,hidePractice(){shot=null;for(const game of games) game.ball.visible=false;}};
 }

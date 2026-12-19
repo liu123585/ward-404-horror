@@ -1,24 +1,18 @@
 import { reactionPose } from './reactions.js';
 import { T } from './kit.js';
 import { person } from './people.js';
-import { outfits } from './wardrobe.js';
+import { playerOutfits, playerLook, playerLookKey, readPlayerLook } from './wardrobe.js';
 import { speak } from './sound.js';
 
 // Keep the gameplay transform (including the current vehicle) when changing a rig.
 export function dressingRoom(scene, models, renderer) {
-  const key = 'kaiyuan.look.v2', cache = new Map();
-  let current;
-  let chosen = 0;
-  try {
-    // v1 stored four outfits per character. Never turn an old female save into a male one.
-    const old = Number(localStorage.getItem('kaiyuan.look.v1'));
-    const n = Number(localStorage.getItem(key) ?? (old >= 4 ? 2 + old % 2 : old % 2));
-    if (Number.isInteger(n) && n >= 0 && n < outfits.length * 2) chosen = n;
-  } catch {}
-  function select(n) {
-    const female = n >= outfits.length, outfit = n % outfits.length;
+  const cache = new Map();
+  let current, chosen;
+  function select(look) {
+    const { female, outfit } = look;
+    const n = (female?'f:':'m:')+outfit;
     if (!cache.has(n))
-      cache.set(n, person(scene, models[+female], female ? 1.68 : 1.8, { female, outfit, hero: true }));
+      cache.set(n, person(scene, models[+female], female ? 1.68 : 1.8, look));
     const a = cache.get(n);
     if (current && current !== a) {
       a.root.position.copy(current.root.position);
@@ -78,39 +72,71 @@ export function dressingRoom(scene, models, renderer) {
     }
   }
   function menu(parent, onChange) {
+    const figure = document.createElement('figure');
+    figure.className = 'wardrobe-preview';
     const photo = document.createElement('canvas');
     photo.width = 444;
     photo.height = 300;
-    photo.style.cssText = 'height:min(22vh,165px);border-radius:16px;max-width:90%;';
-    const row = document.createElement('div');
+    photo.setAttribute('role','img');
+    const caption = document.createElement('figcaption');
+    caption.setAttribute('role','status');
+    figure.append(photo,caption);
+
+    const row = document.createElement('section');
     row.className = 'wardrobe';
-    row.setAttribute('role', 'group');
-    row.setAttribute('aria-label', '人物与套装');
-    parent.append(photo, row);
-    const buttons = ['帅气男主', '靓丽女主', ...outfits].map((name, i) => {
-      const b = document.createElement('button');
-      b.textContent = name;
-      b.onclick = () => {
-        const index = i < 2 ? i * outfits.length + current.look.outfit :
-          i - 2 + Number(current.look.female) * outfits.length;
-        select(index);
-        try { localStorage.setItem(key, String(index)); } catch {}
+    row.setAttribute('aria-label', '主角衣柜');
+    parent.append(figure,row);
+    const group = (className,label) => {
+      const el=document.createElement('div');
+      el.className=className;
+      el.setAttribute('role','group');
+      el.setAttribute('aria-label',label);
+      row.append(el);
+      return el;
+    };
+    const bodyPicker=group('player-body-picker','选择主角');
+    const outfitPicker=group('player-outfit-picker','选择套装');
+    const choice = (parent,label,change) => {
+      const b=document.createElement('button');
+      b.type='button';
+      b.textContent=label;
+      b.onclick=()=>{
+        select(change());
+        try {
+          const { female,outfit }=current.look;
+          localStorage.setItem(playerLookKey,JSON.stringify({female,outfit}));
+        }catch{}
         update();
       };
-      row.append(b);
+      parent.append(b);
       return b;
+    };
+    const bodies=['男主','女主'].map((label,i)=>
+      choice(bodyPicker,label,()=>playerLook(Boolean(i),current.look.outfit)));
+    const buttons=playerOutfits.map(({id,label,swatch})=>{
+      const button=choice(outfitPicker,label,()=>playerLook(current.look.female,id));
+      const color=document.createElement('span');
+      color.className='outfit-swatch';
+      color.setAttribute('aria-hidden','true');
+      color.style.backgroundColor=swatch;
+      button.prepend(color);
+      return button;
     });
     function update() {
-      buttons.forEach((b, i) => {
-        const pressed = i < 2 ? +current.look.female === i : i - 2 === current.look.outfit;
-        b.setAttribute('aria-pressed', String(pressed));
-      });
+      const { female,outfit }=current.look,selected=playerOutfits.find(o=>o.id===outfit);
+      bodies.forEach((b,i)=>b.setAttribute('aria-pressed',String(Number(female)===i)));
+      buttons.forEach((b,i)=>b.setAttribute('aria-pressed',String(playerOutfits[i]===selected)));
+      const label=(female?'女主':'男主')+' · '+selected.label;
+      caption.textContent=label;
+      photo.setAttribute('aria-label',label+'，正反面试穿预览');
       preview(photo);
       onChange(current);
     }
     update();
   }
-  return { initial: select(chosen), menu };
+  let initial;
+  try { initial=readPlayerLook(localStorage); } catch { initial=playerLook(false,0); }
+  return { initial: select(initial), menu };
 }
 
 const jobs = {

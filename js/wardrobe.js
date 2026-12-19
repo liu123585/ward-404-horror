@@ -2,7 +2,38 @@
 // All geometry is authored in metres at 1.76 m; shared outfits reuse the same batches.
 import { T, TAU, box, orb, cyl, rod, put, group, bake } from './kit.js';
 
-export const outfits = ['一套衣服', '另一套衣服'];
+// Stable outfit IDs are independent of picker order and of student NPC slots.
+export const playerOutfits = Object.freeze([
+  { id:0, label:'经典连帽衫', swatch:'#eee8d9' },
+  { id:1, label:'经典棒球服', swatch:'#9e3044' },
+  { id:14, label:'海军蓝西装', swatch:'#253a52', cut:'blazer', skirt:true, pack:false },
+  { id:15, label:'炭灰学院服', swatch:'#52535b', cut:'blazer', pack:true },
+  { id:16, label:'奶油针织背心', swatch:'#d5b98f', cut:'vest', skirt:true, pack:false },
+  { id:17, label:'酒红针织开衫', swatch:'#734055', cut:'cardigan', pack:false },
+  { id:18, label:'松绿棒球外套', swatch:'#356555', cut:'varsity', pack:true },
+  { id:19, label:'雾蓝牛仔夹克', swatch:'#587e97', cut:'denim', pack:true },
+].map(Object.freeze));
+const playerOutfit = id => playerOutfits.find(o=>o.id===id);
+export const playerLook=(female,id)=>{
+  const outfit=playerOutfit(id)??playerOutfits[0];
+  return {female:!!female,outfit:outfit.id,hero:true,...(outfit.skirt&&female?{skirt:true}:{})};
+};
+export const playerLookKey='kaiyuan.look.v3';
+export function readPlayerLook(storage) {
+  try {
+    let saved;
+    try { saved=JSON.parse(storage.getItem(playerLookKey)); } catch {}
+    if (saved && typeof saved.female==='boolean' && playerOutfit(saved.outfit)) return playerLook(saved.female,saved.outfit);
+    const prev=storage.getItem('kaiyuan.look.v2');
+    if(prev!==null){
+      const n=Number(prev);
+      if(Number.isInteger(n)&&n>=0&&n<4)return playerLook(n>=2,n%2);
+    }
+    const old=Number(storage.getItem('kaiyuan.look.v1'));
+    if(Number.isInteger(old)&&old>=0&&old<8)return playerLook(old>=4,old%2);
+  }catch{}
+  return playerLook(false,0);
+}
 const cream = 0xfff8e8, ink = 0x243049, brass = 0xfbb64c, mint = 0x48cbb0;
 const styles = [
   [0xf7f4e9, 0xf7f4e9, 0x41577b, 0x406693, 0x36507a],
@@ -20,6 +51,13 @@ const styles = [
   [0x756d8b, 0x756d8b, 0x363749, 0xddd6e2, 0x575477], // lavender chore jacket
   [0xcfc3a9, 0xcfc3a9, 0x47535d, 0x8d4652, 0x3f584e], // cream rugby knit
   [0x895957, 0x895957, 0x3f4855, 0xe1c6a0, 0x433e62], // rust rugby knit
+  // Player-only. Keep the NPC palette indices untouched.
+  [0x253a52, 0x253a52, 0x3c4858, 0xa66666, 0x455970],
+  [0x52535b, 0x52535b, 0x34363d, 0xb7a076, 0x282d3c],
+  [0xd5b98f, 0xf6f0e3, 0x746251, 0x385956, 0xa37653],
+  [0x734055, 0x734055, 0x39435d, 0xd1aa9e, 0xbdac8e],
+  [0x356555, 0xf1e1ba, 0x3a4c48, 0x335749, 0x654e43],
+  [0x587e97, 0x587e97, 0x454a58, 0xaf8c62, 0x6c5951],
 ];
 const uniforms = {
   secretary:[0xe0dbc7,0xe0dbc7,ink,0x375861],
@@ -155,6 +193,71 @@ function portrait(g, { female, role, outfit }, skin, accent) {
     for(const s of [-1,1]) orb(g,accent,.109*s,-.016,.012,.009,.014,.009);
   }
 }
+// Hero-only details, built into the bind-pose shell instead of screen decals.
+function playerTailoring(g,look,cutType,[top,,,accent]){
+  const tailored=cutType==='blazer'||cutType==='vest';
+  const patch=(color,points,z)=>{
+    put(g,new T.ShapeGeometry(new T.Shape(points.map(p=>new T.Vector2(...p)))),color,0,0,z);
+  };
+  const ring=(color,y,x,z)=>cut(g,color,[[y,x,z],[y+.009,x+.001,z+.001]]);
+  if(tailored||cutType==='cardigan'){
+    const v=cutType==='cardigan'?1.245:1.22;
+    patch(cream,[[-.095,1.466],[.095,1.466],[.063,1.393],[0,v],[-.063,1.393]],.135);
+    for(const side of [-1,1]){
+      patch(0xdedbd4,[[0,1.423],[.058*side,1.469],[.081*side,1.452],[.040*side,1.383]],.153);
+      if(cutType==='blazer'){
+        patch(look.outfit===14?0x344863:0x666671,[[.091*side,1.464],[.131*side,1.421],[.084*side,1.394],
+          [.102*side,1.386],[.014*side,1.237],[.057*side,1.4]],.137);
+        trim(g,accent,[[.147*side,1.095,.092],[.084*side,1.094,.126]],.004);
+      }else{
+        trim(g,accent,[[.091*side,1.466,.145],[.059*side,1.39,.145],[.007*side,v,.143]],.009);
+      }
+    }
+    if(look.female&&look.outfit===14){
+      patch(accent,[[-.059,1.429],[-.016,1.414],[0,1.423],[.059,1.429],[.051,1.383],[.015,1.399],
+        [0,1.394],[-.051,1.383]],.166);
+      orb(g,accent,0,1.409,.171,.015,.014,.009);
+    }else{
+      patch(accent,[[0,1.444],[.02,1.426],[.014,1.406],[.024,1.3],[0,1.272],
+        [-.024,1.3],[-.014,1.406],[-.02,1.426]],.166);
+      for(const y of [1.33,1.375])rod(g,0xdcc6a9,[-.014,y,.169],[.015,y+.012,.169],.0028);
+    }
+    if(cutType==='vest'||cutType==='cardigan'){
+      for(const y of [.962,.984])ring(accent,y,.182,.132);
+      if(cutType==='cardigan')for(let i=0;i<4;i++)orb(g,0xd7b68b,0,1.012+i*.068,.141,.008,.008,.006);
+    }else{
+      for(let i=0;i<3;i++)orb(g,0xc5a376,0,1.02+i*.075,.134,.008,.009,.007);
+      const shield=group(g,-.103,1.324,.119);
+      shield.rotation.y=-.22;
+      patch(accent,[[-.027,1.363],[-.074,1.367],[-.075,1.321],[-.056,1.309],[-.035,1.324]],.133);
+      rod(shield,cream,[-.005,.023,.018],[.025,.023,.021],.003);
+      rod(shield,cream,[.01,.035,.021],[.01,.011,.022],.003);
+    }
+  }else{
+    const denim=cutType==='denim';
+    cut(g,denim?top:accent,[[1.45,.106,.088,.013],[1.505,.081,.076,.018]]);
+    box(g,denim?0x3e6177:0x335346,0,1.202,.132,.014,.475,.018);
+    for(let i=0;i<5;i++)orb(g,0xd4c1a1,0,1.023+i*.083,.143,.007,.007,.005);
+    for(const side of [-1,1]){
+      if(denim){
+        const pocket=box(g,0x4c728c,.099*side,1.284,.111,.089,.096,.023);
+        pocket.rotation.y=.23*side;
+        rod(g,accent,[.053*side,1.326,.137],[.142*side,1.325,.115],.003);
+        rod(g,accent,[.09*side,1.44,.122],[.143*side,1.412,.105],.008);
+        trim(g,accent,[[.052*side,1.356,.135],[.079*side,1.17,.12],[.088*side,.994,.121]],.0032);
+      }else{
+        trim(g,cream,[[.059*side,1.094,.129],[.133*side,1.043,.097]],.008);
+        trim(g,cream,[[.131*side,1.444,.048],[.183*side,1.385,.071]],.0038);
+      }
+    }
+    if(!denim){
+      for(const y of [.962,.984])ring(cream,y,.182,.133);
+      for(const [a,b] of [[[-.124,1.352],[-.124,1.279]],[[-.078,1.352],[-.124,1.316]],[[-.124,1.316],[-.077,1.279]]]){
+        rod(g,cream,[...a,.125],[...b,.125],.007);
+      }
+    }
+  }
+}
 function jacket(g, look, palette, skin) {
   const { female, role, outfit, prop } = look, [top,,bottom,accent,bag] = palette;
   const staff = !!role, coat = role === 'doctor' || role === 'nurse';
@@ -164,7 +267,9 @@ function jacket(g, look, palette, skin) {
   cut(g, skin, [[1.397,.071,.063,.019],[1.495,.052,.058,.024],[1.568,.052,.058,.039]]);
   cut(g, top, [[hem,.177,.122],[hem+.044,.183,.129],[1.123,waist+.014,.116],
     [1.35,shoulder,.126,.004],[1.428,shoulder,.103],[1.473,.113,.079,.005],[1.48,.076,.074,.009]]);
-  if (!staff && uniformOutfit(outfit)) {
+  const tailored=look.hero&&playerOutfit(outfit)?.cut;
+  if (tailored) playerTailoring(g,look,tailored,palette);
+  else if (!staff && uniformOutfit(outfit)) {
     const vest = outfit >= 6;
     // Contrast shirt opening, shaped lapels or knitted edging, and a narrow tie.
     put(g, new T.ShapeGeometry(new T.Shape([
@@ -274,7 +379,7 @@ function jacket(g, look, palette, skin) {
     }
     box(g,0xfefefe,-.09,1.31,.122,.071,.045,.012);
     box(g,accent,-.09,1.32,.13,.055,.012,.004);
-  } else if (prop === 'pack' || look.hero) {
+  } else if (prop === 'pack' || look.hero && playerOutfit(outfit)?.pack!==false) {
     // Padded shoulder straps, rolled top, inset contrasting pocket and zipper pulls.
     const panel = group(g,0,1.189,-.178);
     cut(panel,bag,[[-.184,.125,.069],[-.153,.159,.095],[.102,.16,.091],[.161,.135,.087],[.191,.089,.055]]);
@@ -312,6 +417,7 @@ export function fitLook(body, height, look) {
   // Keep the skinned source untouched for unstyled actors; animation still solves its bone chains.
   body.traverse(o => { if (o.isSkinnedMesh) o.visible = false; });
   const {role, outfit = 0, female = false} = look;
+  const tailored=look.hero&&playerOutfit(outfit)?.cut;
   const palette = uniforms[role] ?? styles[outfit] ?? styles[0];
   const [,sleeve,bottom,accent] = palette;
   const skin = female ? 0xffd2b6 : 0xf3ba98, scale = height/1.76;
@@ -341,11 +447,15 @@ export function fitLook(body, height, look) {
       const rotation=new T.Quaternion().setFromUnitVectors(new T.Vector3(0,1,0),vec.normalize());
       attach(bone,side+bone,point,draw,rotation,length);
     };
-    segment('Arm','ForeArm',g=>cut(g,sleeve,[[-.26,.015,.015],[-.13,.069,.069],[.18,.08,.08],[.84,.065,.065],[1.1,.056,.056]]));
+    segment('Arm','ForeArm',g=>{
+      cut(g,sleeve,[[-.26,.015,.015],[-.13,.069,.069],[.18,.08,.08],[.84,.065,.065],[1.1,.056,.056]]);
+      if(tailored==='varsity')for(const h of [.24,.33])cut(g,accent,[[h,.081,.081],[h+.021,.081,.081]]);
+    });
     segment('ForeArm','Hand',g=>{
       cut(g,sleeve,[[-.14,.056,.056],[.24,.068,.068],[.84,.055,.055],[1,.042,.042]]);
       cut(g,role ? sleeve : accent,[[.86,.057,.057],[.995,.047,.047]]);
       if(!role&&(outfit===1 || uniformOutfit(outfit)))cut(g,cream,[[.9,.055,.055],[.935,.053,.053]]);
+      if(tailored==='denim')for(const h of [.89,.94])orb(g,accent,.047,h,.018,.006,.019,.006);
       if(!look.hero){
         cut(g,skin,[[.99,.034,.034],[1.21,.043,.037],[1.42,.032,.029],[1.47,.012,.012]]);
         orb(g,skin,0,1.19,.031,.021,.132,.024);
@@ -374,8 +484,9 @@ export function fitLook(body, height, look) {
     const ankle = at(side+'Foot');
     attach('shoe',side+'Foot',ankle,g=>{
       orb(g,ink,0,-.074,.05,.064,.028,.144);
-      orb(g,!role && uniformOutfit(outfit) ? 0x33313a : cream,0,-.047,.05,.064,.046,.141);
-      orb(g,!role && uniformOutfit(outfit) ? 0x37343c : cream,0,-.017,0,.062,.065,.085);
+      const formalShoe=!role&&(uniformOutfit(outfit)||tailored==='blazer'||tailored==='vest');
+      orb(g,formalShoe ? 0x33313a : cream,0,-.047,.05,.064,.046,.141);
+      orb(g,formalShoe ? 0x37343c : cream,0,-.017,0,.062,.065,.085);
       box(g,accent,0,-.025,-.08,.065,.036,.012);
       for(let j=0;j<3;j++) box(g,accent,0,.014-j*.012,.044+j*.021,.071,.009,.009);
     });

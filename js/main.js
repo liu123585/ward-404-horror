@@ -454,8 +454,10 @@ function companionMenu() {
     option('继续约定',play,wheel);
     option('取消约定',()=>{companion.clear('已取消约定');play();},wheel);
   } else {
+    wheel.classList.add('social-wheel--activities');
     const add=(kind,label)=>option(label,()=>{play();if(!companion.invite(actor,kind))notify('这次没约成，换个位置再试');},wheel);
-    add('basketball','篮球单挑');add('badminton','羽毛球');add('dance','一起跳舞');
+    add('basketball','篮球单挑');add('badminton','羽毛球');
+    add('tennis','网球单打');add('dance','一起跳舞');
     option('聊两句',()=>{play();game.talk(actor,time);},wheel);
   }
   option('返回',play,wheel).className='wheel-center';
@@ -721,6 +723,8 @@ function action(k) {
     return;
   }
   if (mode !== 'play') return;
+  if(k==='KeyE'&&companion?.active&&(keys.has('ShiftLeft')||keys.has('ShiftRight')))
+    return companion.clear('已取消约定');
   if(k==='KeyL')return tour?.toggle();
   if(k==='KeyY')return nextWeather();
   if(k==='KeyU')return toggleHeli();

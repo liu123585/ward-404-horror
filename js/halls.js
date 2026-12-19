@@ -279,6 +279,171 @@ function entrance(w, g, x, z, n, dorm = false, entry = null) {
       for (let i = -2; i < 3; i++) box(g, 0xfffce9, x + s * 5 + i * 0.48, 1.43, z + 1.86, 0.4, 0.65, 0.035);
   }
 }
+// 公教外观与工科不是同一套模板。人文学院 2022 工科组团照片可读到
+// 短边的“工科③”。长直外墙与南侧连续道路、带西端转角的轮廓相合。
+// 只处理这幅能对上的一长一短两个外立面；开门、楼层、室内和碰撞仍共用原模型。
+// The weathered ashlar at street level and the two different upper rhythms
+// are proportions sampled from the photograph, not construction measurements.
+const eng3={pale:0xe4e2d8,reveal:0x7a7970,frame:0x52626a,dark:0x2e414a,blue:0x497584};
+const engRough=[0xb3b0a3,0xc2beb0,0xd0cbbb,0xa6a398,0xc4c1b5];
+function engStone(g,panel,l,r,lo,hi,depth=.15) {
+  if(r-l<.016 || hi-lo<.016) return;
+  const height=hi-lo, count=Math.max(1,Math.round(height/.24)), pitch=height/count;
+  panel(0x949084,(l+r)/2,lo+height/2,depth-.03,r-l,height,.075);
+  for(let j=0;j<count;j++){
+    let x=l, k=0;
+    while(x<r-.010){
+      const x2=Math.min(r,x+((j+k)%4===0?.58:.41));
+      panel(engRough[(j*2+k*3)%engRough.length],(x+x2)/2,lo+(j+.5)*pitch,depth,
+        Math.max(.01,x2-x-.025),pitch-.021,.10+((j+k)%3)*.012);
+      x=x2;k++;
+    }
+  }
+}
+function eng3Frontage(w,g,q,u,v,A,B) {
+  const {a,b}=q,e=.001;
+  const side=A<B;
+  const south=!side&&Math.abs(v-b)<e, west=side&&Math.abs(u+a)<e;
+  if(!south&&!west)return academicGroundWall(w,g,q,u,v,A,B);
+  const l=south?u-A/2:v-B/2, r=south?u+A/2:v+B/2;
+  // Short-end evidence covers the end of the southern bar only.
+  const from=west?Math.max(l,b-20):l;
+  if(from>l) academicGroundWall(w,g,q,u,(from+l)/2,A,from-l);
+  if(r-from<.10)return;
+  const panel=south?(c,i,y,d,W,H,D)=>box(g,c,i,y,b+d,W,H,D)
+    :(c,i,y,d,W,H,D)=>box(g,c,-a-d,y,i,D,H,W);
+  const span=r-from, cols=Math.max(1,Math.round(span/7.2)), pitch=span/cols;
+  engStone(g,panel,from,r,0,.64);
+  engStone(g,panel,from,r,3.23,3.83);
+  for(let i=0;i<cols;i++){
+    const x=from+(i+.5)*pitch, W=Math.max(.02,pitch-.66);
+    if(W<.12) continue;
+    const framed={frame:eng3.frame,bar:.082,divisions:Math.max(2,Math.round(W/1.53))};
+    if(south)glaze(g,x,1.935,b+.056,W,2.59,.104,framed);
+    else glaze(g,-a-.055,1.935,x,.104,2.59,W,framed);
+    panel(0x948f85,x,.653,.14,W+.04,.105,.26);
+    const left=x-pitch/2,right=x+pitch/2;
+    engStone(g,panel,left,left+.33,.64,3.23);
+    engStone(g,panel,right-.33,right,.64,3.23);
+    panel(eng3.frame,x,1.97,.095,W,.037,.045);
+  }
+}
+// Keep the original academic-walls call and collisions. Only swap its
+// painter where the reference facade replaces the generic exterior template.
+function eng3UpperFront(q,u,v,A,B,paint) {
+  const side=A<B;
+  if(!side&&Math.abs(v-q.b)<.001)return true;
+  const end=q.b-20;
+  if(!side||Math.abs(u+q.a)>=.001||v+B/2<=end)return false;
+  const start=v-B/2;
+  if(start<end)paint(u,(start+end)/2,A,end-start);
+  return true;
+}
+export function engineeringThreeExterior(g,q,b) {
+  const {a,b:h}=q,H=b.h;
+  const south=group(g,0,0,h),west=group(g,-a,0,0,Math.PI/-2);
+  const p=(g0,c,x,y,d,w,v,th)=>box(g0,c,x,y,d,w,v,th);
+  // Keep the relief close to the existing wall plane; no new solid volumes,
+  // ceilings or walking surfaces. The darker backing makes projected piers read.
+  const field=(g0,l,r,lo,hi,depth=.245,c=eng3.pale)=>{
+    if(r-l>.008 && hi-lo>.008)p(g0,c,(l+r)/2,(lo+hi)/2,depth,r-l,hi-lo,.224);
+  };
+  const cap=1.31, floor=(H-4)/(b.floors-1);
+  const left=-a,right=a,joint=left+(right-left)*.43;
+  const A0=left+3.85,A1=joint-.64,B0=joint+.18,B1=right-1.41;
+  const trim=0xcecbbf;
+  // Join the two projected skins at the southwest arris rather than leave a
+  // camera-visible slit to the interior between perpendicular wall planes.
+  box(g,eng3.pale,-a-.10,(3.83+H+.14)/2,h+.10,.522,H+.14-3.83,.522);
+  box(g,0xb7b1a4,-a-.08,1.915,h+.08,.40,3.83,.40);
+  field(south,left,right,H-cap,H+.14,.255);
+  field(south,left,right,H-cap-.085,H-cap,.255,trim);
+  field(south,left,A0,3.83,H-cap);
+  field(south,A1,B0,3.83,H-cap);
+  field(south,B1,right,3.83,H-cap);
+  const end=h-20.0, endL=end+.72,endR=h-4.96;
+  field(west,end,h,H-cap,H+.14,.255);
+  field(west,end,h,H-cap-.085,H-cap,.255,trim);
+  field(west,end,endL,3.83,H-cap);
+  field(west,endR,h,3.83,H-cap);
+  for(let i=0;i<b.floors-1;i++){
+    const low=4+i*floor, top=low+floor;
+    // Left third: grouped steel sash windows broken by opaque narrow grilles.
+    const sill=low+.54, roof=Math.min(top-.52,H-cap);
+    if(roof<=sill)break;
+    const bayH=roof-sill, cy=(sill+roof)/2;
+    field(south,A0,A1,i?low:3.83,sill);
+    field(south,A0,A1,roof,Math.min(top,H-cap));
+    let x=A0;
+    for(const [j,f] of [.134,.075,.245,.073,.081,.255,.137].entries()){
+      const step=(A1-A0)*f, mid=x+step/2;
+      if(j===0||j===2||j===5){
+        const w=step-.34;
+        p(south,eng3.dark,mid,cy,.093,w,bayH,.044);
+        const count=j===0?2:3;
+        glaze(south,mid,cy,.132,w,bayH-.095,.076,{frame:eng3.frame,bar:.091,divisions:count});
+        p(south,eng3.frame,mid,cy+bayH*.18,.157,w,.07,.045);
+        p(south,trim,mid,sill-.015,.255,w+.11,.075,.28);
+      }else if(j<6){
+        const w=step-.24;
+        p(south,eng3.reveal,mid,cy,.104,w,bayH,.043);
+        for(let k=.10;k<bayH;k+=.143)p(south,0x8f8d82,mid,sill+k,.146,w-.06,.028,.023);
+      }else field(south,x,x+step,sill,roof);
+      field(south,x,x+.13,sill,roof);
+      const edge=x+step;
+      field(south,edge-.14,edge,sill,roof);
+      x=edge;
+    }
+    // Small opaque units occur in the left, punched-window bay, not every floor.
+    if(i===1||i===2){
+      const x=A0+(A1-A0)*(i===1?.54:.43);
+      p(south,0xb1ada2,x,sill-.12,.374,.76,.55,.39);
+      p(south,0x777c75,x,sill-.12,.579,.39,.36,.026);
+      for(let j=-2;j<=2;j++)p(south,0x96978d,x,sill-.12+j*.051,.595,.29,.021,.023);
+    }
+    // Right: groups of deep thin fins under a sheltered upper gallery. Not a
+    // second row of generic reflective windows. Recess backing is opaque.
+    const head=roof, bottom=low+.23, H0=head-bottom;
+    field(south,B0,B1,i?low:3.83,bottom);
+    field(south,B0,B1,head,Math.min(top,H-cap));
+    const groups=6,pitch=(B1-B0)/groups;
+    for(let j=0;j<groups;j++){
+      const mid=B0+(j+.5)*pitch;
+      p(south,i===b.floors-2?0x444d4b:eng3.reveal,mid,(head+bottom)/2,.106,pitch-.06,H0,.057);
+      const n=i===b.floors-2?2:5;
+      if(i===b.floors-2){
+        const w=pitch-.70;
+        p(south,eng3.dark,mid,bottom+H0*.42,.144,w,H0*.68,.068);
+        glaze(south,mid,bottom+H0*.42,.184,w,H0*.68,.058,{frame:eng3.frame,bar:.078,divisions:4});
+        for(let k=1;k<4;k++)p(south,eng3.pale,mid,head-k*.16,.319,pitch,.075,.11);
+      }
+      for(let k=1;k<n;k++)
+        p(south,eng3.pale,mid+(k/n-.5)*pitch,(head+bottom)/2,.263,.137,H0+.008,.29);
+      p(south,eng3.pale,mid-pitch/2,(head+bottom)/2,.278,.344,H0+.008,.342);
+      p(south,eng3.pale,mid,bottom,.238,pitch,.112,.307);
+    }
+    p(south,eng3.pale,B1,(head+bottom)/2,.278,.33,H0+.008,.342);
+    // Blue, low horizontal glazing ribbons on the west return. The original
+    // photo hides the bottom return, so only the three clearly visible bands
+    // are repeated rather than inventing a fourth.
+    const stripe=i>0, stripeTop=roof-.06,stripeBottom=stripeTop-.79;
+    if(stripe){
+      field(west,endL,endR,i?low:3.83,stripeBottom);
+      field(west,endL,endR,stripeTop,Math.min(top,H-cap));
+      p(west,0x30495a,(endL+endR)/2,(stripeBottom+stripeTop)/2,.144,endR-endL,.817,.086);
+      const N=9,W=(endR-endL)/N;
+      for(let k=0;k<N;k++)
+        p(west,k%3===0?0x538499:eng3.blue,endL+(k+.5)*W,(stripeBottom+stripeTop)/2,.198,W-.072,.737,.025);
+    }else field(west,endL,endR,3.83,Math.min(top,H-cap));
+  }
+  for(const [i,s] of ['工','科','3'].entries())
+    sign(west,s,h-2.84,H-2.98-i*1.54,.418,1.17,1.19,'#c9ad69',null,0,'Microsoft YaHei, sans-serif',600);
+  // The circle is geometry so the numeral works even without CJK enclosed
+  // numeral glyphs (some headless browsers draw a missing-character square).
+  const ring=put(west,new T.RingGeometry(.448,.481,28),new T.MeshBasicMaterial({color:0xc9ad69}),
+    h-2.84,H-6.06,.414);
+  ring.castShadow=ring.receiveShadow=false;
+}
 export function buildHall(w, b) {
   if (b.name === '会议中心') return conference(w, b, entrance, detail);
   if (dining(w, b, entrance) || buildPublic(w,b,entrance) || buildFarm(w,b,entrance)) return;
@@ -306,13 +471,14 @@ export function buildHall(w, b) {
     q.qianLink=b.qianLink;
     q.passageDoors=qianPassage(q,b.qianLink);
   }
-  const clad=academicFacadeEnabled(q);
+  const clad=academicFacadeEnabled(q), engineering3=n==='工科3号楼';
   frontageWalls(w,g,q,entrance,(u,v,A,B)=>{
     if(n==='博园'&&v===-h){
       // Fixed high windows and a stone sill: no false door on the north face.
       box(g,0xcfc6b3,u,.82,v,A,1.66,B+.08);
       glaze(g,u,2.73,v,A,2.05,B,{frame:iron,divisions:A/4.45});
-    } else if(clad) academicGroundWall(w,g,q,u,v,A,B);
+    } else if(engineering3) eng3Frontage(w,g,q,u,v,A,B);
+    else if(clad) academicGroundWall(w,g,q,u,v,A,B);
     else pane(g,u,1.96,v,A,B);
   },dorm);
   if(teach) publicApproaches(w,g,q);
@@ -335,7 +501,7 @@ export function buildHall(w, b) {
   const bottom = teach ? 12 : 4;
   upperLevels(w,b,g,q,teach,q.dormStyle?.skin??(teach?red:0xc7bfae));
   upperLearning(w,q);
-  academicWalls(w,g,q,b);
+  academicWalls(w,g,q,b,engineering3?(u,v,A,B,paint)=>eng3UpperFront(q,u,v,A,B,paint):null);
   publicAtrium(w,g,q);
   academicToilets(w,g,q);
   // The guide specifies floor counts, not measured metres. Keep all estimate windows below the roof.
@@ -351,6 +517,7 @@ export function buildHall(w, b) {
   }
   box(g, stone, 0, b.h, 0, 2 * a + 0.8, 0.42, 2 * h + 0.8);
   if(clad) academicExterior(w,g,q,b);
+  if(engineering3)engineeringThreeExterior(g,q,b);
   if (!teach) {
     sign(g, '直梯    ←     →    直梯',0,2.76,h-.15,5.9,.64);
   }

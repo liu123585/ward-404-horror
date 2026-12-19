@@ -111,3 +111,42 @@ export function createBadmintonMatch({first='player'} = {}) {
   }
   return Object.freeze({get state(){return snapshot(game);},serve,rally,cancel:()=>cancel(game)});
 }
+
+// Campus tennis is a standalone singles tiebreak, rather than a full set.
+// Service order is 1–2–2 and players change ends after each six total points.
+export function createTennisTiebreak({first='player'} = {}) {
+  const starter=isSide(first)?first:'player';
+  const game={
+    sport:'tennis',phase:'serve',score:{player:0,npc:0},server:starter,
+    serviceSide:'right',endsSwapped:false,pointsPlayed:0,faults:0,winner:null,last:null,
+  };
+  function serve(actor) {
+    if(game.phase!=='serve'||actor!==game.server)return null;
+    game.phase='rally';
+    return event(game,'serve',{actor,side:game.serviceSide});
+  }
+  function finishPoint(side) {
+    ++game.score[side]; ++game.pointsPlayed;
+    game.faults=0;
+    const n=game.pointsPlayed,swap=n%6===0;
+    if(game.score[side]>=7&&game.score[side]-game.score[other(side)]>=2) {
+      game.phase='complete';game.winner=side;
+    } else {
+      game.phase='serve';
+      game.server=Math.floor((n+1)/2)%2?other(starter):starter;
+      game.serviceSide=n%2?'left':'right';
+      if(swap)game.endsSwapped=!game.endsSwapped;
+    }
+    return {actor:side,points:1,swap:swap&&!game.winner,winner:game.winner,
+      server:game.winner?null:game.server,serviceSide:game.winner?null:game.serviceSide};
+  }
+  function fault(actor) {
+    if(game.phase!=='serve'||actor!==game.server)return null;
+    if(++game.faults===1)return event(game,'fault',{actor,secondServe:true});
+    return event(game,'doubleFault',finishPoint(other(actor)));
+  }
+  function rally(side) {
+    return game.phase==='rally'&&isSide(side)?event(game,'rally',finishPoint(side)):null;
+  }
+  return Object.freeze({get state(){return snapshot(game);},serve,fault,rally,cancel:()=>cancel(game)});
+}
