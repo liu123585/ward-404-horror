@@ -1,3 +1,4 @@
+import { travelPhase } from './character-gait.js';
 import {attachAtlas} from './atlas-controls.js';
 import { takeEscalator } from './portals.js';
 import { libraryFloors } from './campus-detail.js';
@@ -979,8 +980,7 @@ function move(dt, draw = true) {
     if (orbit) orbit.view += a;
     if (!orbit && time - lastView > 1.35 && Math.abs(P.speed) > 0.2)
       view += Math.atan2(Math.sin(P.yaw - view), Math.cos(P.yaw - view)) * Math.min(1, dt * 3.3);
-    dx = P.speed * Math.sin(P.yaw) * dt;
-    dz = P.speed * Math.cos(P.yaw) * dt;
+    [dx,dz]=traffic.rideMotion(dt);
   } else {
     if(!P.air&&!P.swim&&!P.climb&&!P.carTop){
       const clear=world.separateFoot?.(P.x,P.z,P.y,.3,(x,z)=>game.allowed(x,z,.3));
@@ -1013,11 +1013,13 @@ function move(dt, draw = true) {
     if (P.ride) {
       const x = P.x + dx / n, z = P.z + dz / n;
       if ((len || P.yaw!==fromYaw) && traffic.blockPlanterMove(traffic.active, x, z, P.yaw, P.speed, i ? P.yaw : fromYaw)) {
+        traffic.clearRecoil();
         if (!i) { view += fromYaw - P.yaw; P.yaw = fromYaw; }
         P.speed = 0;
         break;
       }
       if (!game.allowed(x, z, r, traffic.active)) {
+        traffic.clearRecoil();
         traffic.hitBarrier(traffic.active,dx,dz,P.speed);
         sound.wallBump(P.speed);
         P.speed = 0;
@@ -1030,6 +1032,9 @@ function move(dt, draw = true) {
         }
         P.speed = 0;
         break;
+      }
+      if (traffic.blockOccupiedFoot(x,z,P.yaw) || traffic.blockRecoilFoot(x,z,P.yaw)) {
+        traffic.clearRecoil(); P.speed=0; break;
       }
       if (game.contact(traffic.active, x, z, P.yaw, P.speed, time)) P.speed *= .94;
       P.x = x;
@@ -1050,16 +1055,15 @@ function move(dt, draw = true) {
     traffic.sync(walked * Math.sign(P.speed), draw);
   }
   P.gait = T.MathUtils.damp(P.gait || 0, P.ride ? 0 : walked / dt, 20, dt);
-  step += P.swim
-    ? dt * 1.65 + walked * 2.45
-    : ((walked * Math.PI) / (1.47 + Math.max(0, P.gait - 3.3) * 0.21)) * 2;
+  step = P.swim ? step+dt*1.65+walked*2.45 : travelPhase(step,walked,P.gait);
 
   if (!draw) return;
   if (P.ride) seated(self, traffic.active, time);
   else {
     self.root.visible = true;
     self.root.rotation.set(0, P.yaw, 0, 'YXZ');
-    self.root.position.set(P.x, ground + (P.carTop ? .008 : .057), P.z);
+    P.groundLift=P.carTop?.008:.057;
+    self.root.position.set(P.x,ground+P.groundLift,P.z);
     self.pose(step, P.ride, walked > 0.00001, P, time);
     stunts.paint(self,ground,P.yaw);
   }

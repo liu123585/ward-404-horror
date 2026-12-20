@@ -1,3 +1,4 @@
+import { fallStep } from './object-fall.js';
 import { farmPortalFootOnly } from './farm-buildings.js';
 import { librarySouthFootOnly, libraryNorthFootOnly } from './library-facade.js';
 import { T, box, group, cyl, sign, bake, clamp, put, orb } from './kit.js';
@@ -378,21 +379,16 @@ export function activity(w, P, models, notify) {
           b.vx *= -0.32;
           b.vz *= -0.32;
         }
-        b.vy -= 12 * h;
-        q.y += b.vy * h;
         m.rotation.z = Math.min(1.53, m.rotation.z + h * 5);
         const ground = w.bridgeHeight(q.x, q.z) + (v ? 0.28 : 0.2);
-        if (q.y <= ground && b.vy < 0) {
-          q.y = ground;
-          b.vy *= -0.27;
-          b.vx *= 0.56;
-          b.vz *= 0.56;
-          if (b.vy < 0.26) {
-            b.flight = false;
-            if (v) {
-              v.flying = false;
-              v.fallen = true;
-            }
+        const vertical=fallStep(q.y,b.vy,ground,h,v ? .18 : .34);
+        q.y=vertical.y;b.vy=vertical.vy;
+        if(vertical.hit){
+          b.vx*=v ? .48 : .68;
+          b.vz*=v ? .48 : .68;
+          if(vertical.rest){
+            b.flight=false;
+            if(v){v.flying=false;v.fallen=true;}
             break;
           }
         }

@@ -1,3 +1,4 @@
+import { previewFootGap, approachSpeed } from './pedestrian-yield.js';
 import { garageChargeBay } from './parking.js';
 import { passengerSide, startBoarding, advanceBoarding } from './boarding.js';
 import { gatePassage } from './district.js';
@@ -8,7 +9,7 @@ import { person } from './people.js';
 import { reactionPose } from './reactions.js';
 import { tone, speak, bell, nearEngine, vehicleCrash, brakeSound, hornSound, cue } from './sound.js';
 import { followLimit, districtRoadLanes, roadsideParking, localStreetNetwork, trafficOffsetPose, jamTiming } from './traffic-flow.js';
-import { findFootCar, separateFoot, carBlockedByFoot, steerPedestrian, rolledBody, carTopAt, carryCarTop, carRoofJump, vehicleHulls as hulls, vehiclePose, footprintGap, planterContact, planterImpact } from './vehicle-shape.js';
+import { findFootCar, separateFoot, carBlockedByFoot, steerPedestrian, rolledBody, carTopAt, carryCarTop, carRoofJump, vehicleHulls as hulls, vehiclePose, footprintGap, planterContact, planterImpact, vehicleContactNormal, vehicleRebound } from './vehicle-shape.js';
 import { gauge } from './dial.js';
 import { applyWear, clearWear, stepWear, crashBurst } from './vehicle-wear.js';
 // Some cached or game-supplied vehicle records predate the steering/energy fields.
@@ -27,7 +28,7 @@ function driveDefaults(v) {
   if (!Number.isFinite(v.lean)) v.lean = 0;
 }
 const acceleration = { cycle:3.6, moto:5.75, skate:3.7, sedan:6.8, suv:6.55, truck:4.65, parcel:5 };
-const reverseLimit = { cycle:3.3, moto:2.2, skate:2.2, ev:5, sedan:8, suv:8, truck:7, parcel:6 };
+const reverseLimit = { cycle:3.6, moto:2.45, skate:2.45, ev:5.5, sedan:9, suv:9, truck:7.75, parcel:6.65 };
 // Signed clearance between oriented game footprints, positive when separated.
 // Bounding tests in the caller eliminate the many mounts outside this tile.
 function clearance(x,z,c,s,shape,q,k,t,other) {
@@ -491,6 +492,7 @@ export function fleet(w, P, models, notify) {
       v.root.rotation.set(0, v.bankYaw ?? v.homeYaw, 0, 'YXZ');
     } else if (v.narrow) v.root.rotation.z = 0; // Only right the bike; P.yaw is now the pedestrian heading.
     v.lean = v.steer = 0;
+    v.recoil=null;
     resetTrick(v);
     animate(v, 0);
     current = null;
@@ -912,20 +914,31 @@ export function fleet(w, P, models, notify) {
     const y=w.bridgeHeight(x,z,q.y)+.055;
     const hit=separation(v,x,z,y,yaw,null,px,pz,previousYaw);
     if(!hit) return false;
+    const ay=hit.root.rotation.y, p=hit.root.position;
+    const normal=vehicleContactNormal(x,z,yaw,hulls[v.kind]||hulls.cycle,p.x,p.z,ay,hulls[hit.kind]||hulls.cycle);
+    const recoil=vehicleRebound(normal,speed,yaw,hit.traffic?.now??0,ay);
     if(Math.abs(speed)>.8)hitVehicles(v,hit,px,pz,speed,yaw);
-    // A firm bump stops the mover; parked props may give a little if the
-    // next position has room. Moving NPCs are never forced off their routes.
-    if(!v.tip&&!hit.tip&&!hit.fallen&&!hit.wrecked&&!hit.traffic && hit!==current && hit!==P.board?.v && Math.abs(speed)>.9) {
+    if(ours) {
+      P.speed=0;
+      if(!v.wrecked&&!v.tip&&!v.fallen&&recoil&&(v.recoilAt??-Infinity)+.14<lastTick){
+        v.recoilAt=lastTick;
+        v.recoil={x:recoil.x,z:recoil.z,time:.27};
+      }else v.recoil=null;
+    }
+    // Parked props may yield a small amount along the opposite contact normal,
+    // but never move into a road edge, stone planter, different layer or car.
+    if(!v.tip&&!hit.tip&&!hit.fallen&&!hit.wrecked&&!hit.traffic && hit!==current && hit!==P.board?.v && recoil && Math.abs(speed)>.9) {
       const p=hit.root.position, a=hit.root.rotation.y, shape=hulls[hit.kind]||hulls.cycle;
-      const dx=p.x-px,dz=p.z-pz,len=Math.max(.01,Math.hypot(dx,dz));
+      const {nx,nz}=normal;
       const weight=Math.min(1.35,(hulls[v.kind]||hulls.cycle)[2]/shape[2]);
       const d=Math.min(.24, Math.abs(speed)*.020*weight);
-      const u=p.x+d*dx/len,b=p.z+d*dz/len,h=w.bridgeHeight(u,b,p.y)+.055;
+      const u=p.x-d*nx,b=p.z-d*nz,h=w.bridgeHeight(u,b,p.y)+.055;
       const old=w.parkingAt?.(p.x,p.z,p.y);
       const foot=t=>!w.solid(u+Math.sin(a)*t,b+Math.cos(a)*t,shape[0],false,h);
       if(Math.abs(h-p.y)<.22 && old===w.parkingAt?.(u,b,h) &&
         (w.lake(u,b)==null || w.deck(u,b)!=null) && foot(0) && foot(shape[1]-.34) && foot(-shape[1]+.34) &&
         !planterContact(w.planters,hit,u,b,h,a,p.x,p.z,a) &&
+        !actors.some(actor=>actor.owner&&actor.root.visible&&!actor.riding&&carBlockedByFoot(hit,u,b,h,a,actor.root.position)) &&
         !separation(hit,u,b,h,a,v,p.x,p.z,a)) {
         disconnect(hit);
         p.set(u,h,b);
@@ -1003,6 +1016,13 @@ export function fleet(w, P, models, notify) {
     }
   }
 
+  function visibleFoot(a) {
+    return a?.owner&&a.root.visible&&!a.riding;
+  }
+  function blockOccupiedFoot(x,z,yaw) {
+    return !!current&&actors.some(a=>visibleFoot(a)&&carBlockedByFoot(current,x,z,
+      w.bridgeHeight(x,z,P.y)+.055,yaw,a.root.position,.32));
+  }
   function drive(dt, forward = 0, turn = 0, fast = false, stop = false) {
     if (!current || !Number.isFinite(dt) || dt <= 0) return 0;
     if(current.wrecked){P.speed=0;P.braking=false;return 0;}
@@ -1042,6 +1062,13 @@ export function fleet(w, P, models, notify) {
     if ((ev || v.electricCar) && v.energy <= 0) speed = 1.35;
     const reverse = reverseLimit[v.kind] || 3;
     const target = stop ? 0 : forward * (forward < 0 ? Math.min(reverse, speed) : speed);
+    const direction=Math.sign(Math.abs(P.speed)>.18?P.speed:target);
+    const approach=Math.max(1.2,Math.abs(P.speed)**2/15+2);
+    const clearance=direction?previewFootGap(vehiclePose(v,0,0,0).map(([x,z,a,b,c,s])=>
+      [x,z,a,b,Math.atan2(s,c)]),P,direction,actors.filter(visibleFoot).map(a=>a.root.position),approach):Infinity;
+    const yieldSpeed=approachSpeed(clearance);
+    const defensiveBrake=Math.abs(P.speed)>yieldSpeed+.13;
+    const capped=Math.sign(target)===direction?Math.sign(target)*Math.min(Math.abs(target),yieldSpeed):target;
     const rate = P.braking
       ? 36
       : stop
@@ -1051,7 +1078,11 @@ export function fleet(w, P, models, notify) {
           : target * P.speed < 0
             ? 9
             : v.accel;
-    P.speed += clamp(target - P.speed, -dt * rate, dt * rate);
+    if(defensiveBrake&&!v.pedestrianBraking&&Math.abs(P.speed)>2.7)brakeSound(v.kind,Math.abs(P.speed)*.65);
+    v.pedestrianBraking=defensiveBrake;
+    const brakeRate=defensiveBrake?Math.max(rate,8.6):rate;
+    const pedalBlend=v.recoil?.time>0&&!defensiveBrake?.20:1;
+    P.speed += clamp(capped - P.speed, -dt * brakeRate, dt * rate) * pedalBlend;
     if (P.braking && Math.abs(P.speed) < 0.05) {
       P.braking = false;
       P.speed = 0;
@@ -1073,6 +1104,24 @@ export function fleet(w, P, models, notify) {
     );
     if(skate)animateSkate(v,dt,forward,stop);
     return Number.isFinite(omega) ? omega * dt : 0;
+  }
+  function rideMotion(dt) {
+    let dx=P.speed*Math.sin(P.yaw)*dt,dz=P.speed*Math.cos(P.yaw)*dt;
+    const bump=!P.passenger&&!current?.wrecked&&current?.recoil;
+    if(bump){
+      const elapsed=Math.min(dt,bump.time), fade=Math.exp(-5.6*elapsed);
+      const integral=(1-fade)/5.6;
+      dx+=bump.x*integral; dz+=bump.z*integral;
+      bump.x*=fade; bump.z*=fade; bump.time-=elapsed;
+      if(bump.time<=0) current.recoil=null;
+    }
+    return [dx,dz];
+  }
+  function clearRecoil() { if(current)current.recoil=null; }
+  function blockRecoilFoot(x,z,yaw) {
+    if(!current?.recoil)return false;
+    const y=w.bridgeHeight(x,z,current.root.position.y)+.055;
+    return actors.some(p=>p.owner&&p.root.visible&&!p.riding&&carBlockedByFoot(current,x,z,y,yaw,p.root.position));
   }
   function sync(d, draw) {
     let v = current;
@@ -1246,6 +1295,23 @@ export function fleet(w, P, models, notify) {
     const q=v.root.position, state=v.traffic, {route}=state, shape=hulls[v.kind];
     const turn=route.sample(state.s,point).turning;
     const pass=state.bypass;
+    if(state.recoil){
+      const kick=state.recoil;
+      const d=Math.min(.125,kick.speed*dt);
+      const back=state.s-d;
+      const a=back>=0&&route.sample(back,point), y=a&&w.bridgeHeight(a.x,a.z);
+      const nearby=actors.filter(p=>p.owner&&p.root.visible&&!p.riding&&Math.abs(p.root.position.x-q.x)<8&&Math.abs(p.root.position.z-q.z)<8);
+      const safe=a&&!a.turning&&streets.safe(route,back,v.kind)&&Math.abs(y+.055-q.y)<.21&&
+        !obstruction(v,a,y,nearby,true);
+      kick.time-=dt;kick.speed*=Math.exp(-6.4*dt);
+      if(!safe||kick.time<=0||kick.speed<.10)state.recoil=null;
+      if(safe){
+        state.s=back;state.now=0;
+        q.set(a.x,y+.055,a.z);v.root.rotation.y=a.yaw;
+        animate(v,-d);
+        return 0; // Recoil is not progress along the autonomous route.
+      }
+    }
     let cap=Infinity, desired=state.speed*(turn ? .70 : 1), queued=null;
     if(pass)desired=Math.min(desired,2.15);
 
@@ -1319,6 +1385,16 @@ export function fleet(w, P, models, notify) {
       const problem=!(pass?streets.clear(a,v.kind):streets.safe(route,s,v.kind))?{kind:'wall'}:obstruction(v,a,y,pedestrians,atGate);
       if(problem){
         if(problem.planter)hitPlanter(v,problem.planter,state.now,a.yaw);
+        if(problem.kind==='vehicle'&&!pass&&!atGate&&!turn){
+          const other=problem.object,p=other.root.position,ay=other.root.rotation.y;
+          const n=vehicleContactNormal(a.x,a.z,a.yaw,shape,p.x,p.z,ay,hulls[other.kind]||hulls.cycle);
+          const recoil=vehicleRebound(n,state.now,a.yaw,other===current&&!P.passenger?P.speed:other.traffic?.now??0,ay);
+          const rear=recoil&&-(recoil.x*Math.sin(a.yaw)+recoil.z*Math.cos(a.yaw));
+          if(rear>.11){
+            state.recoil={speed:rear,time:.25};
+            if(!v.tip&&!v.fallen)v.bodyBounce=Math.sign(n.nx*Math.cos(a.yaw)-n.nz*Math.sin(a.yaw)||1)*Math.min(.033,rear*.025);
+          }
+        }
         blocked=problem;state.now=0;break;
       }
       if(!state.turning&&a.turning) state.turns++;
@@ -1368,7 +1444,7 @@ export function fleet(w, P, models, notify) {
       if (v.charging) {
         // A mission may reset its electric scooter to a starting point.
         if (q.distanceToSquared(v.socket.parkedAt) > .04) disconnect(v);
-      } else if (v === current && !P.board && P.speed === 0) park(v);
+      } else if (v === current && !P.board && !v.recoil && P.speed === 0) park(v);
       if(v.looseSocket&&P.chargeUse?.v!==v){
         const o=v.looseSocket;
         if(occupied.has(o.id)||q.distanceToSquared(o.parkedAt)>.04||
@@ -1419,13 +1495,13 @@ export function fleet(w, P, models, notify) {
     return carried;
   }
   return {
-    list, riders, trafficLanes, extra, passengerView, blockPlanterMove, blockVehicleMove, hitBarrier, trick,
+    list, riders, trafficLanes, extra, passengerView, blockPlanterMove, blockVehicleMove, hitBarrier, trick, blockOccupiedFoot,
     chargeTransition, cancelChargeUse,
     nearest,
     toggle,
     transition,
     drive,
-    sync,
+    sync, rideMotion, clearRecoil, blockRecoilFoot,
     update,
     leave,
     horn,

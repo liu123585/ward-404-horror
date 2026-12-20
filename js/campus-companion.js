@@ -1,3 +1,4 @@
+import { travelPhase } from './character-gait.js';
 import { T, group, orb, clamp, isMobile } from './kit.js';
 import { floor } from './halls.js';
 import { startBoarding, advanceBoarding, boardingPose } from './boarding.js';
@@ -49,7 +50,9 @@ export function campusCompanion(w, P, traffic, {notify, dance, dancing, view, hu
       const x=p.x+len*Math.sin(angle+da),z=p.z+len*Math.cos(angle+da), y=floor(w,p,x,z);
       if(!safe(x,z,y)||Math.abs(y-p.y)>.43)continue;
       p.set(x,y+.04,z);q.actor.root.rotation.set(0,angle+da,0,'YXZ');
-      q.actor.pose(t*9,false,true,{...pose,gait:dist>4?4.4:2.5},t);return true;
+      const gait=len/Math.max(dt,.001);
+      q.walkPhase=travelPhase(q.walkPhase??0,len,gait);
+      q.actor.pose(q.walkPhase,false,true,{...pose,gait,groundLift:.04},t);return true;
     }
     return false;
   }

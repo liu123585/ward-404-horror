@@ -3,6 +3,7 @@ import { asset } from './kit.js';
 let ctx,
   bus,
   output,
+  effectsBus,
   danceBus,
   playingDance,
   wind,
@@ -33,6 +34,20 @@ export function enable() {
   }
   ceiling.curve=curve;
   bus.connect(output).connect(ceiling).connect(ctx.destination);
+  // Keep effects separate from narration and music. Take the edge off the
+  // presence band and smooth clusters of horn/brake/impact events, rather
+  // than turning the whole game down.
+  effectsBus = ctx.createGain();
+  const softTop = ctx.createBiquadFilter(), cluster = ctx.createDynamicsCompressor();
+  softTop.type = 'highshelf';
+  softTop.frequency.value = 1750;
+  softTop.gain.value = -4.8;
+  cluster.threshold.value = -15;
+  cluster.knee.value = 15;
+  cluster.ratio.value = 2;
+  cluster.attack.value = .009;
+  cluster.release.value = .11;
+  effectsBus.connect(softTop).connect(cluster).connect(bus);
   danceBus = ctx.createGain();
   // The legacy shared shaper scales its linear range, so calibrate this send
   // against the final output and leave the established campus mix untouched.
@@ -77,9 +92,9 @@ export function tone(f, to, t, d, v) {
   o.frequency.setValueAtTime(f, s);
   o.frequency.exponentialRampToValueAtTime(to, s + d);
   g.gain.setValueAtTime(0.0001, s);
-  g.gain.linearRampToValueAtTime(v, s + 0.009);
+  g.gain.linearRampToValueAtTime(v, s + 0.014);
   g.gain.exponentialRampToValueAtTime(0.0001, s + d);
-  o.connect(g).connect(bus);
+  o.connect(g).connect(effectsBus);
   o.start(s);
   o.stop(s + d);
 }
@@ -96,13 +111,13 @@ function collisionBuffer(light) {
     seed=(Math.imul(seed,1664525)+1013904223)>>>0;
     const noise=seed/2147483648-1,t=i/sampleRate;
     slow+=(noise-slow)*.045;fast+=(noise-fast)*.24;
-    const attack=Math.min(1,t/.0018);
+    const attack=Math.sin(Math.min(1,t/.0045)*Math.PI/2);
     const body=(Math.sin(2*Math.PI*(85-t*72)*t)*.64+slow*.55)*Math.exp(-t*(light?28:19));
     const rings=(Math.sin(2*Math.PI*284*t)*.15+Math.sin(2*Math.PI*647*t)*.10+
       Math.sin(2*Math.PI*(light?1230:966)*t)*.074)*Math.exp(-t*32);
-    const contact=(noise*.49+fast*.35)*Math.exp(-t*93);
+    const contact=(noise*.22+fast*.46)*Math.exp(-t*84);
     const scrape=t>.056?(fast-slow*.6)*Math.sin(Math.min(1,(t-.056)*12)*Math.PI/2)*Math.exp(-(t-.056)*12)*(light ? .46:.22):0;
-    const plastic=light&&t>.071?(noise-fast)*.41*Math.exp(-(t-.071)*43):0;
+    const plastic=light&&t>.071?(noise-fast)*.22*Math.exp(-(t-.071)*43):0;
     samples[i]=Math.max(-.92,Math.min(.92,(body+rings+contact+scrape+plastic)*attack*Math.min(1,(seconds-t)*45)));
   }
   collisionBuffers.set(light,buffer);
@@ -115,14 +130,14 @@ export function vehicleCrash(level, light, distance) {
   src.buffer=collisionBuffer(!!light);
   src.playbackRate.value=(light?1.055:.92)+strength*.09;
   gain.gain.value=(.15+strength*.73)*Math.max(0,1-distance/58)**1.6;
-  src.connect(gain).connect(bus);
+  src.connect(gain).connect(effectsBus);
   src.onended=()=>{src.disconnect();gain.disconnect();};
   src.start(ctx.currentTime+.006);
 }
 
 export function bell(raised = true) {
-  tone(810, 815, 0, 0.19, 0.14);
-  tone(raised ? 1200 : 620, raised ? 1225 : 605, 0.09, 0.24, 0.12);
+  tone(740, 746, 0, 0.20, 0.13);
+  tone(raised ? 1030 : 590, raised ? 1043 : 574, 0.09, 0.24, 0.105);
 }
 export function nearEngine(distance,speed) {
   if(!ctx) return;
@@ -135,8 +150,8 @@ export function travel(active, ride, distance, speed, kind) {
   const v = active && ride ? Math.min(1, Math.abs(speed) / 15) : 0, motorcycle=kind==='moto'&&active&&ride;
   if(motor.type!==(motorcycle?'sawtooth':'sine')) motor.type=motorcycle?'sawtooth':'sine';
   windGain.gain.setTargetAtTime(v * .14, ctx.currentTime, .16);
-  motorFilter.frequency.setTargetAtTime(motorcycle ? 180+v*500 : 1700,ctx.currentTime,.15);
-  motorGain.gain.setTargetAtTime(motorcycle ? .042+v*.075 : kind==='skate'?v*.012:v*.042,ctx.currentTime,.14);
+  motorFilter.frequency.setTargetAtTime(motorcycle ? 155+v*380 : 1400,ctx.currentTime,.15);
+  motorGain.gain.setTargetAtTime(motorcycle ? .039+v*.063 : kind==='skate'?v*.012:v*.042,ctx.currentTime,.14);
   motor.frequency.setTargetAtTime(motorcycle ? 40+Math.abs(speed)*6.8 : kind==='skate'?92+v*95:110+v*235,ctx.currentTime,.11);
   if (!ride && active) {
     stepDistance += distance;
@@ -268,8 +283,8 @@ const effects = {
 const effectBuffers = new Map(), lastEffect = new Map();
 // Keep music, voices, and ambience at their existing levels.
 const cueGain = {
-  swing:1.22,impact:1.62,kickHit:1.68,personCrash:1.4,wallCrash:1.35,
-  hornCar:1.38,hornTruck:1.44,hornEv:1.34,hornBike:1.28,brake:1.38,
+  swing:1.14,impact:1.45,kickHit:1.45,personCrash:1.26,wallCrash:1.24,
+  hornCar:1.24,hornTruck:1.29,hornEv:1.15,hornBike:1.12,brake:1.18,
 };
 const tau = Math.PI * 2;
 function sampleFor(kind) {
@@ -286,7 +301,7 @@ function sampleFor(kind) {
     const wave=(f,dt=t,b=0)=>Math.sin(tau*(f*dt+b*dt*dt));
     const body=(f,decay,dt=t,b=0)=>dt<0?0:wave(f,dt,b)*Math.exp(-dt*decay);
     const burst=(v,decay,dt=t)=>dt<0?0:v*Math.min(1,dt*320)*Math.exp(-dt*decay);
-    const held=(a,b)=>Math.max(0,Math.min(1,(t-a)*90,(b-t)*62));
+    const held=(a,b)=>Math.max(0,Math.min(1,(t-a)*57,(b-t)*49));
     let out=0;
     switch(recipe){
       case 'doorOpen':
@@ -296,7 +311,7 @@ function sampleFor(kind) {
         out=.55*body(111,23,t,-95)+.21*body(292,35)+burst(.59*high,41)
           +burst(.61*grit,108,t-.042)+.1*body(624,91,t-.045);break;
       case 'footstep':
-        out=.42*body(128,34,t,-105)+burst(.78*band+.38*low,32)+burst(.3*grit,58,t-.028);break;
+        out=.49*body(120,32,t,-98)+burst(.68*band+.43*low,31)+burst(.16*grit+.13*high,52,t-.028);break;
       case 'waterEntry':
       case 'waterStroke': {
         const heavy=recipe==='waterEntry';
@@ -322,11 +337,11 @@ function sampleFor(kind) {
         out=.49*body(123,21,t,-78)+.23*body(521,32)+burst(.53*band+.3*grit,33)
           +burst(.3*high,15,t-.061);break;
       case 'braking':
-        out=(.6*band+.15*grit+.13*wave(1580,t,-700)+.085*wave(2220,t,-1100))
+        out=(.62*band+.07*grit+.105*wave(1250,t,-570)+.049*wave(1790,t,-900))
           *Math.sin(Math.PI*t/length)**2*(.79+.21*wave(22));break;
       case 'reader':
-        out=.54*(wave(1280)+.18*wave(2560))*held(.014,.081)
-          +.38*(wave(1730)+.16*wave(3460))*held(.105,.224);break;
+        out=.54*(wave(1115)+.10*wave(2230))*held(.014,.081)
+          +.38*(wave(1390)+.08*wave(2780))*held(.105,.224);break;
       case 'rollingOpen':
       case 'rollingClose':
         out=(.64*band+.19*wave(137))*Math.sin(Math.PI*t/length)**1.7
@@ -340,14 +355,14 @@ function sampleFor(kind) {
       case 'horn':
       case 'truckHorn': {
         const hz=recipe==='truckHorn'?131:256;
-        out=(.4*wave(hz)+.3*wave(hz*1.21)+.13*wave(hz*2)+.076*wave(hz*3)+.063*wave(hz*3.63))*held(0,length-.018);
+        out=(.4*wave(hz)+.3*wave(hz*1.21)+.12*wave(hz*2)+.050*wave(hz*3)+.026*wave(hz*3.63))*held(0,length-.018);
         break;
       }
       case 'evHorn':
-        out=(.57*wave(925)+.13*wave(1850))*(held(0,.127)+.8*held(.162,.307));break;
+        out=(.54*wave(780)+.085*wave(1560))*(held(0,.127)+.8*held(.162,.307));break;
       case 'bikeBell':
-        out=.43*body(1550,11)+.24*body(2488,15)+.15*body(3240,19)
-          +.32*body(1550,10,t-.115)+.19*body(2488,15,t-.115);break;
+        out=.47*body(1390,11)+.15*body(2110,15)+.072*body(2750,20)
+          +.33*body(1390,10,t-.115)+.12*body(2110,15,t-.115);break;
     }
     data[i]=Math.max(-.95,Math.min(.95,out))*Math.min(1,t*360,(length-t)*48);
   }
@@ -363,7 +378,7 @@ export function cue(kind, level=1, rate=1, gap=0) {
   src.buffer=sampleFor(kind);
   src.playbackRate.value=rate;
   gain.gain.value=Math.max(0,Math.min(1,level))*(cueGain[kind]??1);
-  src.connect(gain).connect(bus);
+  src.connect(gain).connect(effectsBus);
   src.onended=()=>{src.disconnect();gain.disconnect();};
   src.start(t+.004);
 }
@@ -579,7 +594,7 @@ export function washWater(){
   src.buffer=washBuffer;src.loop=true;
   filter.type='highpass';filter.frequency.value=530;
   gain.gain.setValueAtTime(0,t);gain.gain.linearRampToValueAtTime(.29,t+.075);
-  src.connect(filter).connect(gain).connect(bus);
+  src.connect(filter).connect(gain).connect(effectsBus);
   src.start(t);
   src.onended=()=>{src.disconnect();filter.disconnect();gain.disconnect();};
   return ()=>{

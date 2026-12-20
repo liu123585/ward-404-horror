@@ -1,3 +1,4 @@
+import { gaitStyle, footfall, travelPhase } from './character-gait.js';
 import {actorServiceProps,serviceLocked,serviceMotion} from './service-action.js';
 import {cupPose} from './drinks.js';
 import { reactionPose } from './reactions.js';
@@ -95,6 +96,7 @@ export function person(parent, model, height = 1.76, look = model.userData.stude
       second(d.x, d.y, d.z);
     };
   }
+  const restPoint=name=>body.getObjectByName(name).getWorldPosition(new T.Vector3());
   const limbs = ['Right', 'Left'].map((s, i) => ({
     side: i * 2 - 1,
     reach: chain(s, ['Arm', 'ForeArm', 'Hand'], new T.Vector3((i * 2 - 1) * 0.4, -1, -0.2)),
@@ -104,6 +106,10 @@ export function person(parent, model, height = 1.76, look = model.userData.stude
     thigh: joint(s, 'UpLeg', 'Leg'),
     knee: joint(s, 'Leg', 'Foot'),
     ankle: joint(s, 'Foot', 'ToeBase'),
+    shoeAxis: body.getObjectByName(s+'ToeBase').getWorldPosition(new T.Vector3()).sub(body.getObjectByName(s+'Foot').getWorldPosition(new T.Vector3())).normalize(),
+    fall:{},
+    hip:body.getObjectByName(s+'UpLeg'),
+    legReach:restPoint(s+'UpLeg').distanceTo(restPoint(s+'Leg'))+restPoint(s+'Leg').distanceTo(restPoint(s+'Foot')),
   }));
   const carry = look && fitLook(body, height, look);
   const shade = tile(root, shadow, 0, 0.025, 0, 1.06, 0.78, 1);
@@ -115,10 +121,16 @@ export function person(parent, model, height = 1.76, look = model.userData.stude
   let racket;
   const wrists=[hand,body.getObjectByName('LeftHand')], wristRest=look?.hero?wrists.map(w=>w?.quaternion.clone()):null;
   let serviceProps;
+  const nominal=height/1.76, shoeTurn=new T.Vector3(), hipSpace=new T.Vector3(), gaitPitchAxis=new T.Vector3(1,0,0);
   function pose(t = 0, ride = false, moving = false, act = {}, now = 0) {
     if(wristRest)wrists.forEach((w,i)=>{if(w&&wristRest[i])w.quaternion.copy(wristRest[i]);});
     const run = clamp(((act.gait || 0) - 3.25) / 3.35, 0, 1),
       stride = moving ? clamp((act.gait ?? 3) / 2.6, 0, 1) : 0;
+    const cleanGait=look&&!ride&&!act.boarding&&!act.vehicle&&!act.seat&&!act.swim&&!act.air&&!act.climb&&
+      !act.punch&&!(act.down>now)&&!(act.recover>now)&&!act.flying&&!act.escalator&&!act.chargeUse&&!act.washUse&&
+      !act.crouch&&!act.hoopPose&&!act.racketPose&&!act.defensePose;
+    const grounded=cleanGait&&Number.isFinite(act.groundLift);
+    const gait=grounded?gaitStyle(moving?act.gait||0:0):null;
     const b = act.boarding,
       vehicle = act.vehicle,
       plugReach = act.chargeUse?.reach,
@@ -135,7 +147,7 @@ export function person(parent, model, height = 1.76, look = model.userData.stude
       down = act.down > now,
       lean = b
         ? b.bend * (b.v.open ? 0.25 : 0.47)
-        : swim * 1.1 + run * 0.18 + dip * 0.18 + .24*plugWeight+.23*washLean + (act.climb?.age ? 0.48 : 0);
+        : swim * 1.1 + (gait?.run??run) * 0.145 + dip * 0.18 + .24*plugWeight+.23*washLean + (act.climb?.age ? 0.48 : 0);
     const skater=vehicle?.kind==='skate', sk=skater?(vehicle.skateMotion??{}):null;
     const scoot=sk?.push??0, carve=sk?.carve??0, load=sk?.preload??0, air=sk?.tuck??0, land=sk?.land??0;
     body.rotation.x = lean;
@@ -149,6 +161,26 @@ export function person(parent, model, height = 1.76, look = model.userData.stude
       (moving ? 0.036 * stride * Math.abs(Math.sin(t)) : -0.006 * Math.sin(now * 3)) -
       0.16 * dip - .15*plugWeight - .045*washLean -
       0.108 * swim;
+    if (gait) {
+      const q=gait.stride, phase=t*2;
+      // A small lateral weight shift and a soft roll, not a rigid whole-body bounce.
+      body.rotation.z=.026*Math.sin(t)*q*(1-.43*gait.run);
+      body.position.x=.027*Math.sin(t)*q;
+      body.position.y=bindY+.88*(1-Math.cos(lean))-
+        (.055+.023*gait.run)*q+(.027+.031*gait.run)*q*Math.sin(phase-1.05);
+      let correction=0;
+      for(const l of limbs){
+        const f=footfall(t,l.side,gait,l.fall), c=Math.cos(f.pitch), sin=Math.sin(f.pitch);
+        f.tx=l.side*(.101-.015*gait.run)*nominal;
+        f.ty=(.074*c+.05*sin+Math.hypot(.028*c,.144*sin))*nominal-act.groundLift+f.y;
+        f.tz=f.z-.023*nominal;
+        root.worldToLocal(l.hip.getWorldPosition(hipSpace));
+        const cross=(hipSpace.x-f.tx)**2+(hipSpace.z-f.tz)**2;
+        const reach=Math.sqrt(Math.max(.015,(l.legReach-.012)**2-cross));
+        correction=Math.max(correction,hipSpace.y-f.ty-reach);
+      }
+      body.position.y-=correction;
+    }
     if (vehicle) {
       if(skater){
         const weight=b?.seat??1;
@@ -185,6 +217,7 @@ export function person(parent, model, height = 1.76, look = model.userData.stude
     }
     for (const l of limbs) {
       let s = l.side,
+
         k = moving ? Math.cos(t - 0.17) * s * stride : 0;
       if(act.seat) {
         body.position.y=bindY-.36;
@@ -243,6 +276,14 @@ export function person(parent, model, height = 1.76, look = model.userData.stude
             body.position.y - bindY,
           );
         else l.pedal(l.thigh, l.knee, 0.147 * s, 0.36, 0.33, body.position.y - bindY);
+      } else if(gait) {
+        const q=l.fall, sway=Math.cos(t-.20)*s*gait.stride;
+        const armZ=-sway*(.30+.73*gait.run);
+        l.arm(s*(.115+.05*gait.run),-1+.32*gait.run,armZ);
+        l.elbow(-s*(.07+.06*gait.run),-1+.78*gait.run,.13+.88*gait.run+armZ*.65);
+        // Preserve the actual ankle reach: the hips were adjusted once for
+        // both legs before either supporting foot was posed.
+        l.pedal(l.thigh,l.knee,q.tx,q.ty,q.tz,0,true);
       } else {
         const amp = 0.55 + run * 0.63;
         l.arm(0.16 * s, -1, -0.12 - k * amp);
@@ -395,7 +436,10 @@ export function person(parent, model, height = 1.76, look = model.userData.stude
           lift?(board?1.46+.11*Math.sin(now*5.2):1.03+.26*emphasis):.85,
           lift?.41:.18,body.position.y-bindY);
       }
-      if(skater)l.ankle(.68*(1-(s<0?.84:.70)*scoot),-.42,.72+.24*scoot);
+      if(gait) {
+        shoeTurn.copy(l.shoeAxis).applyAxisAngle(gaitPitchAxis,l.fall.pitch);
+        l.ankle(shoeTurn.x,shoeTurn.y,shoeTurn.z);
+      } else if(skater)l.ankle(.68*(1-(s<0?.84:.70)*scoot),-.42,.72+.24*scoot);
       else l.ankle(0, -0.43, 1);
       const gestureTarget=s<0?service?.right:service?.left, wrist=wrists[s<0?0:1];
       if(gestureTarget&&wrist&&service.weight>0) {
@@ -584,7 +628,9 @@ export function walkers(w, models, low, vehicles = []) {
           a.owner = null;
           a.root.visible = false;
         }
-      for (let p of nearby) if (!pool.some((a) => a.owner === p)) pool.find((a) => !a.owner).owner = p;
+      for (let p of nearby) if (!pool.some((a) => a.owner === p)) {
+        const a=pool.find((a) => !a.owner); a.owner=p; a.gaitPhase=p.k; a.gaitNew=true;
+      }
     }
     for (let a of pool) {
       const p = a.owner;
@@ -624,12 +670,17 @@ export function walkers(w, models, low, vehicles = []) {
         (1 - Math.exp(-dt * 10));
       a.root.rotation.x = 0;
       a.root.rotation.z = 0;
+      const moved=a.gaitNew?0:Math.min(Math.hypot(x-ox,z-oz),dt*6);
+      a.gaitNew=false;
+      const factor=1-Math.exp(-Math.max(0,dt)*13);
+      p.gait=(p.gait||0)+(moved/Math.max(dt,.001)-(p.gait||0))*factor;
+      a.gaitPhase=travelPhase(a.gaitPhase??p.k,moved,p.gait);
+      p.groundLift=.051;
       if ((x - player.x) ** 2 + (z - player.z) ** 2 < 24 ** 2 || !a.last || t - a.last > 0.14) {
-        p.gait = p.flee > t ? 4 : l&&(step?.moved??true) ? 1.31 : 0;
         a.pose(
-          (t - (p.pause || 0)) * (p.flee > t ? 14 : 5.6) + p.k,
+          a.gaitPhase,
           false,
-          ((l > 0 && (step?.moved??true)) || p.flee > t || p.dodge > t + 1.45) && !(p.down > t || p.talk > t || p.recover > t),
+          p.gait>.04 && !(p.down > t || p.talk > t || p.recover > t),
           p,
           t,
         );

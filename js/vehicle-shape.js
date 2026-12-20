@@ -305,3 +305,32 @@ export function steerPedestrian(w,vehicles,actor,owner,x,z,y,dt,{anchor=false,r=
   }
   return{x:px,z:pz,moved:false};
 }
+
+// SAT normal from the struck vehicle toward the moving one. On an angled
+// contact it is a face normal rather than the line between the two centres.
+export function vehicleContactNormal(x,z,yaw,shape,qx,qz,otherYaw,other) {
+  const c=Math.cos(yaw),s=Math.sin(yaw),k=Math.cos(otherYaw),t=Math.sin(otherYaw);
+  const dx=x-qx,dz=z-qz;
+  const axes=[[c,-s],[s,c],[k,-t],[t,k]];
+  const span=(axis,a,b,u,v)=>a*Math.abs(axis[0]*u-axis[1]*v)+b*Math.abs(axis[0]*v+axis[1]*u);
+  let gap=-Infinity,nx=0,nz=0;
+  for(const axis of axes){
+    const dot=axis[0]*dx+axis[1]*dz;
+    const g=Math.abs(dot)-span(axis,...shape.slice(0,2),c,s)-span(axis,...other.slice(0,2),k,t);
+    if(g>gap){gap=g;const dir=dot<0?-1:1;nx=axis[0]*dir;nz=axis[1]*dir;}
+  }
+  return {nx,nz};
+}
+
+// Return a bounded recoil only after a genuine closing contact, not from
+// touching, rolling apart, or the longitudinal steering of a tangential hit.
+export function vehicleRebound(hit,speed,yaw,otherSpeed=0,otherYaw=0) {
+  const {nx,nz}=hit, vx=Math.sin(yaw)*speed,vz=Math.cos(yaw)*speed;
+  const rivalX=Math.sin(otherYaw)*otherSpeed,rivalZ=Math.cos(otherYaw)*otherSpeed;
+  const closing=(rivalX-vx)*nx+(rivalZ-vz)*nz;
+  if(!Number.isFinite(closing)||closing<.85)return null;
+  const bounce=Math.min(2.05,closing*.17);
+  const vn=vx*nx+vz*nz;
+  const tx=(vx-vn*nx)*.16,tz=(vz-vn*nz)*.16;
+  return {x:nx*bounce+tx,z:nz*bounce+tz,closing,bounce};
+}

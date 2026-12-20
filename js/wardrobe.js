@@ -38,8 +38,8 @@ const cream = 0xfff8e8, ink = 0x243049, brass = 0xfbb64c, mint = 0x48cbb0;
 const styles = [
   [0xf7f4e9, 0xf7f4e9, 0x41577b, 0x406693, 0x36507a],
   [0x9e3044, 0xf4e4c9, 0x313956, 0xf4d498, 0x294038],
-  [0x80aed0, 0x92bcda, 0x394658, 0xf7f2e5, 0x9e5236],
-  [0x216064, 0x56bbaa, 0x223346, 0xc5f687, 0x443958],
+  [0x6d8c9c, 0x7d9bac, 0x394658, 0xf7f2e5, 0x9e5236],
+  [0x355b57, 0x548577, 0x26353e, 0xb4b28c, 0x443958],
   // NPC-only clothing. Preserve the player’s original four outfits.
   [0x28324c, 0x28324c, 0x303b55, 0x90374a, 0x8b6348], // navy blazer
   [0x616377, 0x616377, 0x30303d, 0x253a57, 0x637b73], // dove-grey blazer
@@ -124,54 +124,117 @@ function glass(g) {
   }
   rod(g, ink, [-.015, .008, .11], [.015, .008, .11], .003);
 }
+// Continuous sculpted surface, rather than a collection of round facial parts.
+// The front of each ring is shaped by cheek, eye socket, nose and philtrum.
+const faceMaterial=new T.MeshStandardMaterial({vertexColors:true,roughness:.74,metalness:0});
+const gauss=(x,y,sx,sy)=>Math.exp(-(x*x/(sx*sx)+y*y/(sy*sy)));
+function cranialMesh(g,skin,look){
+  const f=!!look.female, age=look.role==='professor'||look.role==='president';
+  const variant=((look.outfit||0)%4-1.5)*.0028;
+  const sections=[
+    [-.106,.015,.022,.035],[-.097,.038,.045,.029],[-.080,.053,.065,.018],
+    [-.057,.065,.078,.010],[-.032,.073,.084,.004],[-.005,.079,.087,0],
+    [.023,.078,.087,-.004],[.051,.077,.082,-.006],[.080,.066,.073,-.010],
+    [.103,.049,.053,-.014],[.119,.013,.016,-.015],
+  ];
+  const point=(y,i)=>{
+    let k=sections.findIndex(p=>p[0]>=y);if(k<=0)k=k===0?1:sections.length-1;
+    const a=sections[k-1],b=sections[k],u=T.MathUtils.clamp((y-a[0])/(b[0]-a[0]),0,1);
+    return T.MathUtils.lerp(a[i],b[i],u);
+  };
+  const shape=(x,y,c)=>{
+    let z=point(y,3)+point(y,2)*c;
+    if(c>0){
+      const cheeks=Math.abs(x)-(.048+variant),ageFold=age?.002:0;
+      z+=Math.pow(c,.7)*(
+        .009*gauss(cheeks,y+.026,.026,.025)
+        -.008*gauss(Math.abs(x)-.035,y-.008,.025,.012)
+        +.025*gauss(x,y+.022,.015,.023)
+        +.013*gauss(x,y+.004,.010,.031)
+        +.008*gauss(Math.abs(x)-.011,y+.028,.008,.009)
+        +.008*gauss(x,y+.053,.031,.012)
+        -.003*gauss(x,y+.043,.006,.007)
+        +.004*gauss(x,y+.082,.030,.012)
+        -ageFold*gauss(Math.abs(x)-.025,y+.045,.007,.017)
+      );
+    }
+    return z;
+  };
+  const w=y=>point(y,1)+(f?-.002:.002)+variant;
+  const front=(x,y)=>shape(x,y,Math.sqrt(Math.max(0,1-(x/w(y))**2)));
+  const N=48,R=42,pos=[],rgb=[],idx=[],base=new T.Color(skin),shade=new T.Color();
+  for(let row=0;row<=R;row++){
+    const y=-.106+.225*row/R;
+    for(let j=0;j<N;j++){
+      const a=j*TAU/N,c=Math.cos(a),x=Math.sin(a)*w(y);
+      pos.push(x,y,shape(x,y,c));
+      const cheeks=Math.max(0,c)*gauss(Math.abs(x)-.046,y+.022,.025,.023);
+      const jaw=Math.max(0,c)*gauss(x,y+.08,.055,.024);
+      const tex=.014*Math.sin(j*12.31+row*77.79)+.008*Math.sin(row*9.2-j*4.4);
+      shade.copy(base).multiplyScalar(1+tex+.045*jaw);
+      shade.r+=cheeks*.031;shade.g-=cheeks*.017;shade.b-=cheeks*.012;
+      rgb.push(shade.r,shade.g,shade.b);
+      if(row){const l=(row-1)*N+j,r=(row-1)*N+(j+1)%N;idx.push(l,r,l+N,r,r+N,l+N);}
+    }
+  }
+  for(let j=1;j<N-1;j++)idx.push(0,j+1,j,R*N,R*N+j,R*N+j+1);
+  const geo=new T.BufferGeometry();
+  geo.setAttribute('position',new T.Float32BufferAttribute(pos,3));
+  geo.setAttribute('color',new T.Float32BufferAttribute(rgb,3));geo.setIndex(idx);geo.computeVertexNormals();
+  put(g,geo,faceMaterial,0,0,0);
+  return front;
+}
 function portrait(g, { female, role, outfit }, skin, accent) {
   const staff = !!role, formal = ['president', 'teacher', 'professor'].includes(role);
-  const hair = role === 'president' ? 0x373b44 : female ? 0x39212a : 0x212135;
-  const sheen = role === 'president' ? 0x677084 : female ? 0x5e3840 : 0x35334b;
-  cut(g, skin, [[-.12,.018,.025,.046],[-.106,.054,.065,.034],[-.063,.086,.092,.017],
-    [-.016,.102,.105,.002],[.044,.102,.105],[.088,.09,.088],[.114,.058,.058],[.124,.012,.016]]);
-  for (const s of [-1,1]) {
-    orb(g, skin, s*.1,-.019,0,.016,.025,.014);
-    orb(g, 0xd08b73, s*.108,-.019,.009,.006,.014,.006);
-    if (female) orb(g, brass, s*.11,-.041,.009,.006,.007,.006);
-    const eye = group(g, s*.041,.002,.096,s*.33);
-    const size = female ? .017 : .014;
-    orb(eye, 0x45252e, 0,.003,0,.022,size,.005);
-    orb(eye, 0xfffcf9, 0,0,.001,.021,size*.88,.005);
-    orb(eye, 0x563539, 0,.001,.004,.011,size*.84,.004);
-    orb(eye, 0x251f31, 0,.003,.006,.008,size*.63,.003);
-    orb(eye, 0xffffff, -.003,.008,.009,.0036,.0036,.002);
-    trim(eye, hair, [[-.02*s,.03,.002],[.004*s,.033,.001],[.024*s,.029,-.003]],female ? .003:.004);
-    if (female) {
-      orb(eye, 0xf09b8c, s*.015,-.025,-.001,.013,.004,.003);
-      rod(eye, hair, [.016*s,.008,.002],[.025*s,.015,.001],.0026);
-    }
+  const hair = role==='president'?0x343235:female?0x292421:0x222326;
+  const sheen=role==='president'?0x535053:female?0x41332b:0x343437;
+  const front=cranialMesh(g,skin,{female,role,outfit});
+  for(const s of [-1,1]){
+    const ear=orb(g,skin,s*.078,-.018,-.008,.012,.023,.012);
+    ear.rotation.z=-.18*s;
+    orb(g,0xa97966,s*.084,-.019,.002,.004,.012,.005);
+    if(female)orb(g,0xb49b75,s*.084,-.036,.001,.003,.004,.003);
+    const x=s*.036,y=.005,z=front(x,y);
+    const eye=group(g,x,y,z+.001,s*.19);
+    // Subtle sclera, small iris, upper/lower lids fitted over the eye socket.
+    orb(eye,0xd8cdc0,0,0,0,.014,.0052,.0043);
+    orb(eye,0x44382e,-s*.001,-.0004,.0035,.0055,.0053,.002);
+    orb(eye,0x261f1b,-s*.001,-.0004,.005,.0028,.0031,.001);
+    orb(eye,0xe3d7c4,-.0016,.0014,.006,.0013,.0013,.0008);
+    trim(eye,0x524039,[[-.014,0,0],[-.007,.0043,.0034],[.004,.0045,.0034],[.014,.0005,0]],.00105);
+    trim(eye,skin,[[-.014,0,0],[-.006,-.0042,.0029],[.005,-.004,.003],[.014,.0005,0]],.0014);
+    trim(g,hair,[[x-.014,.027,front(x-.014,.027)],[x,.030,front(x,.030)+.002],
+      [x+.014,.027,front(x+.014,.027)+.001]],female?.00155:.0022);
+    orb(g,0x825b4a,s*.009,-.030,front(s*.009,-.030)-.001,.0038,.0025,.0014);
   }
-  orb(g, skin, 0,-.032,.106,.011,.014,.009);
-  trim(g, female ? 0xb25258 : 0x854640, [[-.022,-.057,.105],[0,-.063,.109],[.022,-.057,.105]],.0027);
-  if (formal || role === 'warden') glass(g);
-  // Side-parted fringe with swept locks; the cap and ponytail move with the head.
-  orb(g, hair, 0,.057,-.029,.119,.098,.115);
-  orb(g, hair, 0,.002,-.067,.103,.1,.074);
-  for (const s of [-1,1]) {
-    orb(g,hair,.097*s,.044,-.003,.019,.068,.064).rotation.z = -.11*s;
-    if (female) orb(g,hair,.098*s,-.044,-.058,.03,.114,.046).rotation.x = .24;
+  const lip=female?0x9d5951:0x8a5348;
+  trim(g,lip,[[-.020,-.054,front(-.020,-.054)],[-.008,-.055,front(-.008,-.055)+.001],
+    [0,-.056,front(0,-.056)+.0015],[.010,-.055,front(.010,-.055)+.001],[.021,-.054,front(.021,-.054)]],.0014);
+  trim(g,female?0xb67768:0xa97260,[[-.013,-.059,front(-.013,-.059)],[0,-.061,front(0,-.061)+.001],
+    [.013,-.059,front(.013,-.059)]],.0019);
+  if(formal||role==='warden'){
+    const frames=group(g,0,0,0);frames.scale.set(.86,.78,.85);glass(frames);
   }
-  for (let i=-3; i<=3; i++) {
-    const q = group(g,.027*i,.087-.002*i*i,.064-.003*i*i);
-    q.rotation.z = (i < 2 ? -.66 : .45) + .065*i;
-    orb(q,i%3 ? hair : sheen,0,0,0,.033,.061-Math.abs(i)*.004,.038);
-    orb(q,hair,0,-.023,.014,.022,.037,.023);
+  // A layered close-fitting hair cap with a swept side part; no floating tufts.
+  orb(g,hair,0,.067,-.032,.084,.065,.083);
+  orb(g,hair,0,.018,-.060,.078,.092,.048);
+  for(const s of [-1,1]){
+    orb(g,hair,s*.067,.042,-.022,.020,.054,.062).rotation.z=-.15*s;
+    if(female)orb(g,hair,s*.072,-.030,-.057,.020,.083,.037).rotation.x=.21;
   }
-  if (female) {
-    orb(g,hair,0,.048,-.138,.072,.07,.059);
-    cyl(g,accent,0,.006,-.155,.048,.023);
-    if (!staff) {
-      const tail = cut(g,hair,[[-.233,.016,.018,-.19],[-.158,.048,.038,-.194],
-        [-.062,.065,.06,-.181],[-.007,.041,.034,-.158]]);
-      tail.rotation.z = .13;
-      trim(g,sheen,[[.019,-.01,-.18],[.023,-.087,-.235],[.035,-.177,-.217]],.006);
-    }
+  for(let i=0;i<10;i++){
+    const v=i/9,x=-.057+v*.111, fringe=female?-.018*(1-v):.008*Math.sin(v*Math.PI);
+    const e=orb(g,hair,x,.067+.023*Math.sin(v*Math.PI)+fringe,.030+.012*Math.sin(v*Math.PI),.020,(female?.041:.047)-.018*v,.044);
+    e.rotation.z=-.68+.34*v;
+    if(i>1&&i<8)trim(g,i%3===0?sheen:hair,[[x-.011,.102+fringe-.010*v,-.018],[x,.099+fringe-.010*v,.018],
+      [x+.011,.073+fringe-.010*v,.054]],.0011);
+  }
+  if(female){
+    orb(g,hair,0,.042,-.108,.052,.055,.032);
+    cyl(g,accent,0,.004,-.123,.028,.016);
+    const tail=cut(g,hair,[[-.217,.010,.013,-.149],[-.145,.030,.025,-.158],
+      [-.058,.035,.030,-.147],[-.003,.027,.025,-.127]]);
+    tail.rotation.z=.11;
   }
   // Dark duty jacket and peaked cap, based on the campus news photo (2026-02-16).
   if (role === 'guard') {
@@ -350,7 +413,7 @@ function jacket(g, look, palette, skin) {
       }
     }
   }
-  if (look.skirt) cut(g, bottom, [[.662,.245,.178],[.77,.216,.158],[.97,.169,.119]],true);
+
   if (staff) {
     if (role === 'guard') {
       for (const s of [-1,1]) {
@@ -413,6 +476,52 @@ function held(g, prop) {
   }
 }
 
+// A-line uniform skirt attached at the hips. Its lower rings follow the
+// dressed thighs instead of clipping through a static skirt on long steps.
+function movingSkirt(body,scale,color){
+  const N=28,R=5,p=new Float32Array(N*R*3), idx=[],g=new T.BufferGeometry();
+  for(let j=1;j<R;j++)for(let i=0;i<N;i++){
+    const a=(j-1)*N+i,b=(j-1)*N+(i+1)%N;idx.push(a,b,a+N,b,b+N,a+N);
+  }
+  const point=new T.BufferAttribute(p,3).setUsage(T.DynamicDrawUsage);
+  g.setAttribute('position',point);g.setIndex(idx);
+  const mesh=new T.Mesh(g,new T.MeshLambertMaterial({color,side:T.DoubleSide}));
+  mesh.name='pleatedUniformSkirt';mesh.frustumCulled=false;
+  mesh.castShadow=true;body.parent.add(mesh);
+  const vec=()=>new T.Vector3();
+  const hips=body.getObjectByName('Hips'), center=vec();
+  const legs=['Left','Right'].map(side=>({upper:body.getObjectByName(side+'UpLeg'),
+    lower:body.getObjectByName(side+'Leg'),a:vec(),b:vec()}));
+  return root=>{
+    root.worldToLocal(hips.getWorldPosition(center));
+    for(const l of legs){
+      root.worldToLocal(l.upper.getWorldPosition(l.a));
+      root.worldToLocal(l.lower.getWorldPosition(l.b));
+    }
+    for(let j=0;j<R;j++){
+      const t=j/(R-1), y=center.y+(.049-.315*t)*scale;
+      for(let i=0;i<N;i++){
+        const a=i*TAU/N,sin=Math.sin(a),cos=Math.cos(a),pleat=(i%2===0?1:.94);
+        let r=0;
+        const w=(.158+.067*t)*scale,d=(.125+.037*t)*scale;
+        const baseR=1/Math.hypot(sin/w,cos/d);
+        for(const l of legs){
+          const step=T.MathUtils.clamp((l.a.y-y)/(Math.max(.07,l.a.y-l.b.y)),0,.84);
+          const x=T.MathUtils.lerp(l.a.x,l.b.x,step)-center.x;
+          const z=T.MathUtils.lerp(l.a.z,l.b.z,step)-center.z;
+          const proj=x*sin+z*cos, lateral=x*cos-z*sin;
+          const radius=(.079-.022*step)*scale;
+          if(Math.abs(lateral)<radius&&proj>=0){
+            r=Math.max(r,proj+Math.sqrt(radius*radius-lateral*lateral)+.013);
+          }
+        }
+        const extent=Math.max(baseR*pleat,baseR+(r-baseR)*T.MathUtils.smoothstep(t,.02,.74));
+        point.setXYZ(j*N+i,center.x+sin*extent,y,center.z+cos*extent);
+      }
+    }
+    point.needsUpdate=true;g.computeVertexNormals();
+  };
+}
 export function fitLook(body, height, look) {
   // Keep the skinned source untouched for unstyled actors; animation still solves its bone chains.
   body.traverse(o => { if (o.isSkinnedMesh) o.visible = false; });
@@ -439,7 +548,7 @@ export function fitLook(body, height, look) {
     return model;
   }
   attach('torso','Spine2',new T.Vector3(),g=>jacket(g,look,palette,skin));
-  const eye = at('LeftEye'); eye.x=0; eye.z-=.078*scale;
+  const eye = at('LeftEye'); eye.x=0; eye.y-=.014*scale; eye.z-=.078*scale;
   attach('head','Head',eye,g=>portrait(g,look,skin,accent));
   for(const side of ['Left','Right']){
     const segment=(bone,next,draw)=>{
@@ -448,7 +557,7 @@ export function fitLook(body, height, look) {
       attach(bone,side+bone,point,draw,rotation,length);
     };
     segment('Arm','ForeArm',g=>{
-      cut(g,sleeve,[[-.26,.015,.015],[-.13,.069,.069],[.18,.08,.08],[.84,.065,.065],[1.1,.056,.056]]);
+      cut(g,sleeve,[[-.23,.027,.027],[-.10,.063,.062],[.13,.073,.071],[.48,.069,.067],[.82,.060,.060],[1.08,.056,.055]]);
       if(tailored==='varsity')for(const h of [.24,.33])cut(g,accent,[[h,.081,.081],[h+.021,.081,.081]]);
     });
     segment('ForeArm','Hand',g=>{
@@ -472,8 +581,12 @@ export function fitLook(body, height, look) {
       },rotation,length);
       palm.name='dancePalm'+side;
     }
-    segment('UpLeg','Leg',g=>cut(g,look.skirt?skin:bottom,
-      [[-.17,.072,.074],[.08,.084,.084],[.38,.078,.078],[.95,.059,.059],[1.09,.05,.05]]));
+    segment('UpLeg','Leg',g=>{
+      if(look.skirt) {
+        cut(g,bottom,[[-.17,.073,.074],[.08,.085,.084],[.45,.076,.077],[.54,.074,.075]]);
+        cut(g,skin,[[.47,.073,.074],[.56,.071,.072],[.95,.059,.059],[1.09,.05,.05]]);
+      }else cut(g,bottom,[[-.17,.072,.074],[.08,.084,.084],[.38,.078,.078],[.95,.059,.059],[1.09,.05,.05]]);
+    });
     segment('Leg','Foot',g=>{
       cut(g,look.skirt ? skin : bottom,[[-.09,.05,.05],[.17,.064,.064],[.81,.047,.047],[.98,.044,.044]]);
       if(look.skirt || !role && outfit===3) {
@@ -482,17 +595,19 @@ export function fitLook(body, height, look) {
       }
     });
     const ankle = at(side+'Foot');
-    attach('shoe',side+'Foot',ankle,g=>{
+    const shoe=attach('shoe',side+'Foot',ankle,g=>{
       orb(g,ink,0,-.074,.05,.064,.028,.144);
       const formalShoe=!role&&(uniformOutfit(outfit)||tailored==='blazer'||tailored==='vest');
-      orb(g,formalShoe ? 0x33313a : cream,0,-.047,.05,.064,.046,.141);
-      orb(g,formalShoe ? 0x37343c : cream,0,-.017,0,.062,.065,.085);
+      orb(g,formalShoe ? 0x33313a : cream,0,-.050,.046,.056,.038,.130);
+      orb(g,formalShoe ? 0x37343c : cream,0,-.021,-.003,.051,.055,.080);
       box(g,accent,0,-.025,-.08,.065,.036,.012);
       for(let j=0;j<3;j++) box(g,accent,0,.014-j*.012,.044+j*.021,.071,.009,.009);
     });
+    shoe.name='wardrobeShoe'+side;
   }
+  const settleSkirt=look.skirt?movingSkirt(body,scale,bottom):null;
   const prop = role === 'cook' ? 'ladle' : look.prop;
-  if (!['cup','book','ladle'].includes(prop)) return;
+  if (!['cup','book','ladle'].includes(prop)) return settleSkirt;
   const propModel = new T.Group();
   held(propModel,prop);
   bake(propModel);
@@ -500,6 +615,7 @@ export function fitLook(body, height, look) {
   body.parent.add(propModel);
   const hand=joint('RightHand');
   return root => {
+    settleSkirt?.(root);
     hand.getWorldPosition(propModel.position);
     root.worldToLocal(propModel.position);
     propModel.position.z+=prop==='book' ? .058:.04;

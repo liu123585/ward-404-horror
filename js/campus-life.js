@@ -1,3 +1,4 @@
+import { travelPhase } from './character-gait.js';
 import { reactionPose } from './reactions.js';
 import { T } from './kit.js';
 import { person } from './people.js';
@@ -246,6 +247,7 @@ export function campusLife(w, P, models, notify) {
           pool.push(a);
         }
         a.owner = p;
+        a.gaitPhase=0; p.gait=0;
         a.root.visible = true;
         a.root.position.set(p.x, p.y + 0.055, p.z);
         a.root.rotation.set(0,p.yaw,0);
@@ -254,12 +256,17 @@ export function campusLife(w, P, models, notify) {
     }
     for (const a of live) {
       if (reactionPose(w,a,P,time,dt)) continue;
-      const p=a.owner;
+      const p=a.owner, x=a.root.position.x, z=a.root.position.z;
       const pos=w.walkByTraffic?.(a,p,p.x,p.z,p.y,dt,{anchor:true});
       if(pos)a.root.position.set(pos.x,p.y+.055,pos.z);
-      const angle=(p.talk>time?Math.atan2(P.x-a.root.position.x,P.z-a.root.position.z):p.yaw)-a.root.rotation.y;
+      const dx=a.root.position.x-x,dz=a.root.position.z-z, travel=Math.hypot(dx,dz);
+      const angle=(p.talk>time?Math.atan2(P.x-a.root.position.x,P.z-a.root.position.z):
+        travel>.003?Math.atan2(dx,dz):p.yaw)-a.root.rotation.y;
       a.root.rotation.y += Math.atan2(Math.sin(angle), Math.cos(angle)) * (1 - Math.exp(-dt * 7));
-      a.pose(time*5.2,false,!!pos?.moved,p,time);
+      p.gait=T.MathUtils.damp(p.gait||0,Math.min(3,travel/Math.max(.001,dt)),14,dt);
+      p.groundLift=.055;
+      a.gaitPhase=travelPhase(a.gaitPhase||0,travel,p.gait);
+      a.pose(a.gaitPhase,false,travel>.001,p,time);
     }
     return live;
   }
