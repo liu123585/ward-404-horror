@@ -29,14 +29,24 @@ const observedDormFacade={
 const jing12Facade={wall:0xbcb9ac,trim:0xc9c5b7,shade:0x737978,rail:0x475b57,
   spacing:5.4,width:.73,pier:.36,recess:.34,groupby:2,division:2,balcony:true};
 
+// Student-maintained floor inventory: a lead for sample furniture and bathrooms,
+// never a verified assignment for every room on a floor.
+const residenceGuide={
+  嘉园:{1:'6L',2:'6B',3:'4L',4:'4L',5:'6L',6:'6B',7:'6B',8:'6B',9:'6B',10:'4L',11:'4L',12:'4L'},
+  菁园:{1:'6B',2:'6B',3:'4L',4:'6B',5:'6L',6:'4L',7:'6B',8:'6B',9:'6B',10:'4L',11:'4L',12:'6L',13:'6L',14:'6L'},
+};
 export function dormProfile(n) {
   const area=n.slice(0,2),i=Number(n.match(/\d+/)?.[0]||1),p=palettes[area]||palettes.嘉园;
-  const verified=area==='嘉园'&&i>=17&&i<=19;
-  const layout=verified?'paired':area==='乾园'?'bunks':area==='菁园'?'lofts':i%3===1?'bunks':'lofts';
+  const newJing=area==='菁园'&&[15,16].includes(i),newJia=area==='嘉园'&&i>=17&&i<=19;
+  const verified=newJing||newJia;
+  const ref=area==='乾园'?'6B':residenceGuide[area]?.[i];
+  const guests=verified?4:ref?Number(ref[0]):null;
+  const bathroom=verified||!ref?null:ref==='6B'||ref==='4L';
+  const layout=verified?'paired':ref==='6B'?'bunks':'lofts';
   // The later 嘉园17–19 blocks are not in the 2017 air photos; keep their
   // existing game facade pending separate as-built evidence.
-  const exterior=verified ? null : area==='菁园'&&i===12 ? jing12Facade : (observedDormFacade[area]??null);
-  return {...p,area,i,layout,verified,exterior,accent:p.accent[(i-1)%3],
+  const exterior=newJia ? null : area==='菁园'&&i===12 ? jing12Facade : (observedDormFacade[area]??null);
+  return {...p,area,i,layout,verified,guests,bathroom,source:verified?'procurement':ref?'student-guide':'pending',exterior,accent:p.accent[(i-1)%3],
     skin:exterior?.wall??p.brick[(i+1)%3],flip:i%2===0,curtain:sheets[(i+2)%sheets.length],finishes:(i*7)%11};
 }
 
@@ -154,8 +164,10 @@ export function furnishedDorm(w,q,g) {
   box(room,wall,0,3.62,dep-.3,2*half-.4,.16,.62);
   sign(room,q.n+' · 样板寝室',doorX,3.29,-dep-.108,4.07,.52,'#fff2d2',o.text);
   const label={paired:'步梯式上床下桌',lofts:'上床下桌',bunks:'上下铺 · 独立书桌'}[o.layout];
-  sign(room,label+' · 游戏示意',doorX,2.32,-dep-.105,opening*1.9,.31,'#fff6d9','#496356');
-  sign(room,o.verified?'家具类型据校方采购 · 间数及朝向待核':'家具组合仅为样板 · 本栋实况待核',
+  const people=o.guests?o.guests+'人间':'人数待核';
+  const bath=o.bathroom===null?'独卫待核':o.bathroom?'有独卫':'无独卫';
+  sign(room,people+' · '+label,doorX,2.32,-dep-.105,opening*1.9,.31,'#fff6d9','#496356');
+  sign(room,bath+' · '+(o.verified?'人数及家具据校方资料':o.source==='student-guide'?'学生指南参考 · 实况待核':'游戏示意'),
     0,3.18,dep-.19,5.28,.39,'#fff2d8',o.text,Math.PI);
   tile(room,0xd4c5a9,0,.031,0,2*half-.21,2*dep-.157,3.5);
   tile(room,o.accent,doorX,.035,-dep+1.17,1.7,.87,2.4);
@@ -165,7 +177,7 @@ export function furnishedDorm(w,q,g) {
   // Bedroom furniture: the silhouettes and circulation are different for the
   // two bed families. Colliders cover each piece, not the shared central aisle.
   function desk(s,U,V,shared=false) {
-    const W=shared?1.54:1.04,D=shared?1.52:1.66;
+    const W=shared?1.35:1.04,D=shared?1.01:1.66;
     solid('书桌',U-.03*s,.76,V,W,.087,D,o.oak);
     for(const m of [-1,1])box(room,o.steel,U+.33*m,.398,V+.63*m,.069,.77,.08);
     box(room,wall,U+s*.22,.868,V+.38,.37,.085,.36);
@@ -205,14 +217,33 @@ export function furnishedDorm(w,q,g) {
       for(let i=0;i<6;i++) box(room,0xa6b8b8,ladder,.18+i*.264,stair,.241,.043,.53);
     }
   }
+  const rear=dep-.12, ensuite=o.bathroom===true&&dep>=3.72;
+  if(ensuite){
+    const X=-2.28,fa=rear-1.76;
+    solid('独卫前墙',(X-half)/2,1.30,fa,X+half,2.6,.12,wall);
+    solid('独卫外墙',X,1.30,fa+.18,.11,2.6,.36,wall);
+    solid('独卫外墙',X,1.30,rear-.21,.11,2.6,.42,wall);
+    box(room,wall,X,2.36,fa+.86,.11,.48,1.03);
+    box(room,0xc6d7cf,-3.23,1.29,rear,1.90,2.58,.11);
+    tile(room,0xaac2b7,-3.24,.043,fa+.87,1.83,1.71);
+    solid('洗手盆',-3.73,.71,fa+.48,.68,.29,.49,0xe6ebe5);
+    box(room,0x8b9f9a,-3.88,1.36,fa+.19,.50,.63,.025);
+    solid('坐便器',-3.73,.44,rear-.37,.52,.64,.64,0xeff1e8);
+    box(room,0xf1f0e7,-3.73,.60,rear-.59,.50,.36,.16);
+    sign(room,'独立卫生间',X+.059,2.24,fa+.89,.70,.24,'#f9f6ed',o.text,Math.PI/2);
+  }
   for(const s of [-1,1]){
     const U=s*3.16;
     if(o.layout==='bunks') {
-      bed(s,U,o.flip?1.67:1.43,true);
-      desk(s,s*2.79,-1.13,true);
-      wardrobe(s,U,o.flip?-.12:3.22);
+      const pos=s<0?[-2.25,.34]:[-1.87];
+      for(const V of pos)bed(s,U,V,true);
+      if(s>0) {
+        for(const V of [.46,1.52,2.61])desk(s,s*3.17,V,true);
+        if(!ensuite)wardrobe(-1,-3.21,rear-.52);
+      }
     } else {
-      for(const V of [-1.43,1.36]) {
+      const pos=o.guests===6?[-2.42,0,2.42]:ensuite&&s<0?[-2.35,.07]:[-1.43,1.36];
+      for(const V of pos) {
         bed(s,U,V,false,o.verified);
         desk(s,U,V-.02);
       }
@@ -223,12 +254,12 @@ export function furnishedDorm(w,q,g) {
           box(room,o.steel,addr,H*.55,-.345,.2,.04,.028);
         }
       }
-      wardrobe(s,3.25*s,3.05);
+      if(o.guests!==6&&(!ensuite||s>0))wardrobe(s,3.25*s,3.05);
     }
   }
-  const sample={x:cx,z:cz,y,a:half,b:dep,door:{x:cx+doorX,z:cz-dep,half:opening},window:{x:cx,z:cz+dep},layout:o.layout,label,shapes};
+  const sample={x:cx,z:cz,y,a:half,b:dep,door:{x:cx+doorX,z:cz-dep,half:opening},window:{x:cx,z:cz+dep},layout:o.layout,label,guests:o.guests,bathroom:ensuite?true:o.bathroom===false?false:null,shapes};
   q.sampleDorm=sample;
   (w.dormSamples??=[]).push({q,...sample});
   // Main building entries never move; add a descriptive point outside the sample.
-  w.routes.push({name:q.n+' · '+label+'样板',x:sample.door.x,y,z:sample.door.z-.65,yaw:0});
+  w.routes.push({name:q.n+' · '+people+' '+label+'样板',x:sample.door.x,y,z:sample.door.z-.65,yaw:0});
 }

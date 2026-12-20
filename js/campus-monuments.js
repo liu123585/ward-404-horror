@@ -48,6 +48,94 @@ function pin(w,g,x,z,name,atX,atZ,yaw=0) {
   w.chunks.push([bake(g),x,z,430]);
   w.routes.push({name,x:atX,z:atZ,y:w.land(atX,atZ),yaw});
 }
+// Front and close-up campus photos show white stone, an asymmetric hanging
+// sleeve and a plain grey plinth. The rear silhouette is a sculptural estimate.
+export function sculptHuatuo(m) {
+  const stone=0xd9d1be, crease=0xc6beac, shadow=0xafa797, top=0xe2dac9;
+  const V=(v)=>new T.Vector3(...v);
+  const fold=(pts,r,color=stone)=>{
+    const curve=new T.CatmullRomCurve3(pts.map(V));
+    return put(m,new T.TubeGeometry(curve,15,r,8,false),color,0,0,0);
+  };
+  const loft=(rows,col=stone,sway=0)=>{
+    const s=44,p=[],ix=[];
+    const guide=new T.CatmullRomCurve3(rows.map(([y,x,rx,rz])=>new T.Vector3(x, y, rx)));
+    const depth=new T.CatmullRomCurve3(rows.map(([y,x,rx,rz,z])=>new T.Vector3(z||0,y,rz)));
+    for(let i=0;i<=40;i++){
+      const t=i/40,{x,y,z:rx}=guide.getPoint(t),d=depth.getPoint(t);
+      for(let j=0;j<=s;j++){
+        const a=2*Math.PI*j/s,u=Math.cos(a),v=Math.sin(a);
+        const f=sway*(.68*Math.cos(9*a+4*t+.6*Math.sin(t*7))+.32*Math.sin(17*a-5*t));
+        p.push(x+u*Math.max(.002,rx+f),y,d.x+v*Math.max(.002,d.z+f));
+        if(i&&j){const k=i*(s+1)+j;ix.push(k-s-2,k,k-s-1,k-s-2,k-1,k);}
+      }
+    }
+    const geo=new T.BufferGeometry();
+    geo.setAttribute('position',new T.Float32BufferAttribute(p,3));geo.setIndex(ix);geo.computeVertexNormals();
+    return put(m,geo,col,0,0,0);
+  };
+  tile(m,0xc3baa7,0,.018,0,1.75,1.56);
+  box(m,0x9a9690,0,.218,0,1.25,.400,1.04);
+  box(m,0xaaa69b,0,.433,0,1.255,.070,1.05);
+  sign(m,'华 佗',0,.218,.524,.72,.29,'#735a4b',null,0,font,700);
+  // Rough carved stone beneath the feet, same stone as the sculpture.
+  loft([[.466,0,.49,.37],[.50,-.015,.50,.36],[.58,.01,.44,.325],[.67,.018,.42,.31],[.70,.02,.36,.28]],crease,.020);
+  for(const s of [-1,1]){
+    orb(m,stone,s*.137,.701,.115,.133,.116,.216);
+    fold([[s*.115,.695,.254],[s*.151,.753,.202],[s*.115,.786,.103]],.020,crease);
+  }
+  // Floor-length wrap has a wider turned hem and a diagonal gathered waist.
+  loft([[.737,.01,.33,.225],[.79,.016,.385,.25],[.92,.019,.36,.237],[1.21,-.003,.32,.225],
+    [1.49,-.021,.285,.204],[1.73,-.016,.259,.191],[1.90,.006,.284,.193],[2.08,.022,.294,.196],
+    [2.20,.025,.255,.166],[2.28,.019,.169,.133],[2.30,.014,.103,.103]],stone,.021);
+  fold([[-.312,.79,.113],[-.239,.783,.214],[-.071,.774,.246],[.125,.779,.24],[.273,.784,.187],[.359,.80,.087]],.032,top);
+  for(const [end,mid,width] of [[-.19,-.17,.027],[-.07,-.103,.023],[.168,.081,.035],[.229,.169,.025],[.296,.225,.018]]){
+    fold([[-.062,1.728,.183],[mid*.49,1.50,.212],[mid,1.16,.235],[end,.824,.219]],width,stone);
+  }
+  fold([[-.236,1.771,.068],[-.159,1.746,.163],[-.017,1.746,.195],[.12,1.758,.169],[.215,1.771,.107]],.024,crease);
+  fold([[-.123,2.239,.093],[-.092,2.173,.158],[.002,2.091,.193],[.075,2.018,.180],[.073,1.994,.152]],.021,crease);
+  fold([[.128,2.239,.098],[.081,2.156,.164],[.031,2.095,.188],[.022,2.069,.178]],.019,top);
+  // The raised right wrist is reached through the deep left-in-image drape.
+  loft([[1.353,-.271,.018,.019,.097],[1.416,-.296,.056,.093,.102],
+    [1.507,-.308,.106,.154,.124],[1.661,-.322,.12,.178,.136],[1.811,-.316,.128,.156,.16],
+    [1.967,-.285,.113,.132,.183],[2.102,-.255,.099,.116,.177],[2.213,-.199,.113,.11,.089],
+    [2.255,-.159,.052,.054,.056]],stone,.013);
+  for(let i=0;i<4;i++){
+    fold([[-.22+i*.033,1.986+i*.035,.279],[-.357+i*.024,1.923+i*.032,.284],
+      [-.417+i*.019,1.75+i*.041,.253],[-.394+i*.017,1.55+i*.074,.209]],.024-i*.002,stone);
+  }
+  orb(m,stone,-.122,2.092,.239,.109,.11,.057);
+  for(let i=0;i<4;i++){
+    fold([[-.193,2.034+i*.022,.254],[-.098,2.079+i*.020,.291],[-.041,2.069+i*.022,.267]],.016,top);
+  }
+  fold([[-.174,2.053,.259],[-.165,2.136,.283],[-.095,2.165,.272]],.021,stone);
+  // Relaxed left sleeve follows the hip; a longer hand disappears into the robe.
+  loft([[1.376,.292,.023,.03,.035],[1.47,.326,.049,.055,.059],
+    [1.613,.34,.079,.092,.034],[1.78,.333,.09,.105,.016],[1.933,.325,.108,.113,.012],
+    [2.086,.286,.109,.102,.004],[2.222,.228,.104,.117,.002],[2.263,.18,.048,.052,0]],stone,.012);
+  for(let i=0;i<3;i++)
+    fold([[.292+i*.023,2.045,.076],[.351+i*.01,1.877,.115],[.378+i*.011,1.68,.082]],.018,stone);
+  orb(m,stone,.328,1.417,.068,.054,.105,.053);
+  for(let i=0;i<3;i++)fold([[.301+i*.026,1.463,.10],[.308+i*.019,1.378,.106],[.296+i*.02,1.344,.09]],.012,crease);
+  // Tight coiffure, distinct cheeks and brows, and a split flowing beard.
+  orb(m,stone,.022,2.319,.004,.112,.137,.101);
+  orb(m,stone,.018,2.492,.025,.166,.208,.147);
+  orb(m,stone,.011,2.609,-.014,.149,.086,.138);
+  for(const s of [-1,1]){
+    orb(m,crease,.018+s*.147,2.489,.024,.038,.067,.037);
+    orb(m,stone,.018+s*.079,2.475,.120,.047,.069,.045);
+    fold([[.018+s*.023,2.532,.157],[.018+s*.066,2.550,.167],[.018+s*.116,2.529,.143]],.015,crease);
+    fold([[.018+s*.034,2.512,.172],[.018+s*.072,2.507,.177],[.018+s*.109,2.505,.153]],.007,shadow);
+    fold([[.013+s*.035,2.432,.181],[.013+s*.071,2.413,.179],[.013+s*.09,2.382,.158]],.015,crease);
+  }
+  fold([[.015,2.544,.133],[.019,2.500,.173],[.025,2.463,.206]],.029,stone);
+  orb(m,top,.025,2.459,.185,.039,.023,.042);
+  loft([[2.227,-.014,.011,.013,.146],[2.278,-.019,.047,.039,.158],
+    [2.333,.001,.067,.054,.152],[2.388,.01,.085,.064,.123],[2.431,.02,.073,.043,.101]],stone,.008);
+  for(let i=0;i<5;i++)fold([[.013+(i-2)*.026,2.411,.158],[.002+(i-2)*.023,2.350,.201],
+    [-.016+(i-2)*.009,2.267+(i%2)*.027,.173]],.009, i%2?crease:stone);
+}
+
 export function campusMonuments(w) {
   // Ground-level median before the separate bridge decks, photo from north.
   const z=taixue.start-2.9, y=w.land(0,z);
@@ -96,46 +184,7 @@ export function campusMonuments(w) {
     if(position){
       const [x,Z]=position,Y=w.land(x,Z);
       const m=group(w.scene,x,Y,Z,face);
-      const plinth=0xc4bfb3, warm=0xd2cbbb, shaded=0xa9a192, light=0xe1d9c9;
-      tile(m,0xc6bda9,0,.022,0,2.02,1.8);
-      box(m,plinth,0,.16,0,1.7,.32,1.45);
-      box(m,0xbcb5a1,0,.53,0,1.4,.48,1.23);
-      box(m,light,0,.82,0,1.57,.13,1.37);
-      sign(m,'华佗',0,.56,.622,.73,.30,'#655843',null,0,font,700);
-      // Closer owner photo: pale stone beard, right hand to chest, left hand
-      // lowered by the waist, gathered diagonal mantle and long split robe.
-      const shape=new T.LatheGeometry([
-        [.37,0],[.37,.13],[.34,.32],[.30,.61],[.28,.94],[.29,1.15],
-        [.34,1.36],[.31,1.48],[.21,1.58],[.12,1.61],
-      ].map(([r,y])=>new T.Vector2(r,y)),36);
-      const pos=shape.attributes.position;
-      for(let i=0;i<pos.count;i++){
-        const x=pos.getX(i),z=pos.getZ(i),h=pos.getY(i),a=Math.atan2(z,x);
-        const s=1+.043*Math.sin(13*a+h)+.044*Math.cos(18*a-h*2.9);
-        pos.setXYZ(i,x*s+.047*Math.sin(h),h,z*s*.72);
-      }
-      shape.computeVertexNormals();
-      put(m,shape,warm,0,.88,0);
-      orb(m,warm,.033,2.57,.014,.19,.258,.176);
-      orb(m,light,.01,2.742,-.025,.177,.109,.172);
-      orb(m,light,.026,2.57,.169,.039,.058,.054);
-      orb(m,shaded,.026,2.53,.177,.069,.023,.025);
-      orb(m,light,.024,2.408,.136,.104,.145,.078);
-      rod(m,shaded,[.00,2.48,.194],[.028,2.31,.173],.012);
-      // The statue's own right is on the viewer's left.
-      rod(m,warm,[-.23,2.29,.05],[-.345,2.035,.17],.12);
-      rod(m,light,[-.345,2.035,.14],[-.16,2.17,.237],.089);
-      orb(m,light,-.123,2.195,.259,.082,.095,.051);
-      for(let i=0;i<3;i++)rod(m,light,[-.174+i*.036,2.15+i*.028,.256],[-.127+i*.034,2.212+i*.021,.262],.014);
-      rod(m,warm,[.227,2.293,.04],[.309,1.976,.135],.096);
-      rod(m,warm,[.309,1.976,.135],[.323,1.760,.172],.074);
-      orb(m,light,.342,1.730,.190,.083,.083,.061);
-      orb(m,warm,.337,1.609,.188,.091,.123,.077);
-      for(const [x,z] of [[-.15,.213],[-.08,.247],[.02,.253],[.13,.233]]){
-        rod(m,light,[x,1.73,z],[x+.111,1.36,z-.016],.018);
-        rod(m,shaded,[x+.111,1.36,z-.016],[x+.07,.994,z-.027],.010);
-      }
-      for(const s of [-1,1])orb(m,warm,s*.107,.923,.132,.112,.065,.177);
+      sculptHuatuo(m);
       w.block(x,Z,1.68,1.43,Y+2.93,Y-.17);
       const spot=[[dx*2.7,dz*2.7],[-dz*2.7,dx*2.7],[dz*2.7,-dx*2.7]]
         .find(([u,v])=>!w.onRoad(x+u,Z+v,.4)&&!w.solid(x+u,Z+v,.5,false,w.land(x+u,Z+v)))??[dx*2.2,dz*2.2];

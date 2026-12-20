@@ -1,3 +1,4 @@
+import {attachAtlas} from './atlas-controls.js';
 import { takeEscalator } from './portals.js';
 import { libraryFloors } from './campus-detail.js';
 import { watchCampus } from './district.js';
@@ -333,7 +334,12 @@ function safe(x, z, r = 0.7, y) {
     }
   return [P.x, P.z];
 }
+let atlasView,atlasSelection=null;
+function redrawAtlas() {
+  drawMap?.($('atlas'),P,true,atlasSelection,atlasView?.state);
+}
 function shopDirectory() {
+  atlasView=attachAtlas($('atlas'),{in:$('atlasIn'),out:$('atlasOut'),reset:$('atlasReset')},redrawAtlas);
   const places = $('places'),
     field = $('placeSearch'),
     defaults = [...places.children];
@@ -362,7 +368,7 @@ function shopDirectory() {
         (p.source==='OSM'?'原地图点位':p.hours||'高德未提供营业时间');
       b.append(caption);
       b.title = p.address || zone;
-      b.onfocus = b.onmouseenter = () => drawMap($('atlas'), P, true, p);
+      b.onfocus = b.onmouseenter = () => {atlasSelection=p;redrawAtlas();};
       b.onclick = () => jump(stop);
       return {
         b,
@@ -429,7 +435,8 @@ function shopDirectory() {
     places.replaceChildren(...list);
     if (!list.length) places.textContent = '没有找到匹配的地点';
     places.scrollTop = 0;
-    drawMap($('atlas'), P, true);
+    atlasSelection=null;
+    redrawAtlas();
   };
 }
 function showMap() {

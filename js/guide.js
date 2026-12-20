@@ -121,7 +121,7 @@ export function guide(w, points) {
       .filter((b) => b.name && b.labelPart !== false)
       .map((b) => ({ name: b.name, x: b.c[0], z: b.c[1] })),
   ];
-  return (el, player, zoomed = false, selected = null) => {
+  return (el, player, zoomed = false, selected = null, atlas = null) => {
     const size = zoomed ? 960 : Math.round(el.clientWidth * 2.35);
     if (!size) return;
     if (el.width !== size) el.width = el.height = size;
@@ -129,10 +129,10 @@ export function guide(w, points) {
       r = size / 2,
       rx = X(player.x, player.z),
       rz = Z(player.x, player.z);
-    const width = zoomed ? 3390 : 460,
+    const width = zoomed ? (atlas?.width??3390) : 460,
       u = size / width,
-      cx = zoomed ? 1800 : rx,
-      cz = zoomed ? 1680 : rz;
+      cx = zoomed ? (atlas?.cx??1800) : rx,
+      cz = zoomed ? (atlas?.cz??1680) : rz;
     p.fillStyle = '#b6d2a3';
     p.fillRect(0, 0, size, size);
     p.drawImage(map, cx - width / 2, cz - width / 2, width, width, 0, 0, size, size);
@@ -152,6 +152,8 @@ export function guide(w, points) {
     p.textBaseline = 'middle';
     p.lineWidth = fs * 0.21;
     p.lineJoin = 'round';
+    const coarse=zoomed&&width>2350, medium=zoomed&&width>1300, displayed=new Set();
+    const district=/^(开元北门|小北门|西门|南门|开元图书馆|图书馆|主体育场|开元主体育场|会议中心|国旗广场|世纪广场|太学桥|琴湖|明湖|金水桥|乾园餐厅|嘉园餐厅|菁园餐厅|农医教学楼|博园|牡丹广场|文科组团|工科组团|公教楼|公教[1-5]号楼)$/;
     for (const q of labels) {
       let x = r + (X(q.x, q.z) - cx) * u,
         y = r + (Z(q.x, q.z) - cz) * u;
@@ -160,7 +162,10 @@ export function guide(w, points) {
           ? q.name
           : q.name.replace('进入', '').replace('河南科技大学', '').split(' · ')[0],
         len = p.measureText(name).width;
-      if(q.checkpoint&&!zoomed)continue;
+      if(q.checkpoint&&(!zoomed||medium))continue;
+      if(coarse&&(!district.test(name)||displayed.has(name)||used.length>=23))continue;
+      if(medium&&!coarse&&(!district.test(name)&&!/[楼馆场桥园湖门路]$/.test(name)))continue;
+      if(medium&&displayed.has(name))continue;
       if(q.mark||q.checkpoint||points.includes(q)) {
         if(q.checkpoint||q.done) {
           p.fillStyle=q.checkpoint?(q.done?'#387c59':'#209685'):'#547874';
@@ -176,6 +181,7 @@ export function guide(w, points) {
       if (used.some(([a, b, l]) => Math.abs(x - a) < (len + l) / 2 + 8 && Math.abs(y - b) < fs * 1.32))
         continue;
       used.push([x, y, len]);
+      displayed.add(name);
       p.strokeStyle = '#fffef3';
       p.fillStyle = '#20383b';
       p.strokeText(name, x, y);
@@ -189,6 +195,7 @@ export function guide(w, points) {
     for (const q of pins) {
       let dx = (X(q.x, q.z) - cx) * u, dz = (Z(q.x, q.z) - cz) * u;
       const d = Math.hypot(dx, dz), radius = zoomed ? 17 : Math.max(17, fs * 0.85);
+      if(zoomed && (Math.abs(dx)>r+radius||Math.abs(dz)>r+radius))continue;
       if (!zoomed && d > r - radius - 5) {
         if (!q.active && q !== nearest) continue;
         const k = (r - radius - 5) / d;

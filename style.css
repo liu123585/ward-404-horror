@@ -1264,3 +1264,11 @@ article h2 {
 .social-wheel--activities button:nth-child(5){grid-area:2/1;}
 .social-wheel .wheel-center{grid-area:2/2!important;}
 #heliSink[hidden]{display:none!important;}
+
+/* Atlas input is isolated from the directory and the animated minimap. */
+.mapPaper {position:relative}
+#atlas {touch-action:none;cursor:grab}
+#atlas.dragging {cursor:grabbing}
+#atlas:focus-visible {outline:3px solid #2167bd;outline-offset:-3px}
+.atlasControls {position:absolute;top:9px;right:9px;z-index:2;display:grid;gap:5px}
+.atlasControls button {min-width:44px;min-height:40px;padding:4px 8px;color:#20383b;background:#fffefa;border:1px solid #a6b9ae;border-radius:8px;box-shadow:0 1px 3px #0002;font-size:15px;font-weight:700}
