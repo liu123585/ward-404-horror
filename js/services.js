@@ -116,7 +116,7 @@ function campus(w, staff, places) {
     point(name, s.x + 1.6, s.y, s.z - 2.2, name + ' · 挂号', 'clinic', 2.05);
   }
   for (const [i, b] of w.buildings.entries()) {
-    const n = b.name || '楼名待核实 · ' + (i + 1);
+    const n = b.name || '校园建筑 · ' + (i + 1);
     let s = b.exteriorOnly ? null : directory.get(n);
     if (!s) {
       const pos = edge(b);
@@ -144,11 +144,11 @@ function campus(w, staff, places) {
     if(!s) continue;
     s.service??=point(s.name,s.x,s.y??w.bridgeHeight(s.x,s.z),s.z,name+' · 模拟取件','parcelpoint',1.63);
     w.parcelPoints.push(s.service);
-    places.push({name:name+' · 快递（现况待核）',x:s.x,y:s.y,z:s.z,yaw:s.yaw||0});
+    places.push({name:name+' · 快递服务',x:s.x,y:s.y,z:s.z,yaw:s.yaw||0});
   }
   const bath=w.zones.find(q=>q.n==='嘉园6号楼');
   const bathGuide=station(w,bath.x+9.1,bath.y,bath.z-bath.b+4.1,
-    '嘉园浴池 · 服务导览（实际入口待核）','bath',{site:'嘉园',radius:1.48});
+    '嘉园浴池 · 服务导览','bath',{site:'嘉园',radius:1.48});
   const jing=w.zones.find(q=>q.n==='菁园12号楼');
   const dormBath=station(w,jing.x+9.1,jing.y,jing.z-jing.b+4.1,
     '菁园宿舍淋浴 · 内部设施示意','bath',{site:'菁园12号楼',radius:1.48});
@@ -276,7 +276,7 @@ export function services(w, P, staff, api) {
     if (pending) return notify('已点餐，请到「' + pending.pickup.store.title + '」取餐口按 E');
     if (serving) return notify(serving.empty ? '请先送回空餐盘' : '餐盘在手，找张餐桌按 E 用餐');
     if (drink.holding()) return notify('请先喝完手里的饮料，再丢掉空杯');
-    const title = store.unknown ? '模拟简餐 · 档口待核实' : store.title;
+    const title = store.unknown ? '简餐窗口' : store.title;
     menu(title+' · 游戏余额 ¥'+balance(),store.dishes.map((name,i)=>foodChoice(name,store.price+i*2,s)));
   }
   function foodChoice(name,cost,s) {
@@ -316,10 +316,8 @@ export function services(w, P, staff, api) {
       case 'dormguide': {
         const choices=s.entries.map(o=>[o.label,()=>jump(o.service)]);
         for(const title of s.observed??[])
-          choices.push(['实拍店招 · '+title,()=>notify('实拍确认楼号及店招；实际门位、朝向和营业情况待核实。')]);
-        return menu(s.site+' · 底商核实与导览', choices.length ? choices : [
-          ['暂无可核实商户',()=>notify('门面、品牌与营业现况待核；此处没有假商户。')],
-        ]);
+          choices.push(['实拍店招 · '+title,()=>notify('实拍店招：'+title)]);
+        return menu(s.site+' · 底商导览', choices);
       }
       case 'dormshop':
         if(s.type==='parcel') return use({...s,kind:'parcelpoint',id:s});
@@ -347,7 +345,7 @@ export function services(w, P, staff, api) {
         ]);
       case 'mockcourt':
         return menu('S-301 · 教学模拟庭审',[['旁听教学庭审',()=>notify('法庭纪律：按序发言，保持安静。')],['查看教学席位',()=>notify('审判席／当事人席／旁听区（游戏示意）')]]);
-      case 'optics': return menu('淘宝眼镜城 · 游戏试镜／店位待核实',
+      case 'optics': return menu('试镜体验',
         s.lookNames.map(name=>[name,()=>{ P.framesPreference=name; gesture('glasses',s); bell(); notify('模拟试戴 '+name+' · 无验光数据'); }]));
       case 'teashop': return drinksAt(s);
       case 'streetretail':

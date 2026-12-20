@@ -27,7 +27,7 @@ export function splitFarmGroup(b) {
     const x=pts.map(q=>q[0]),z=pts.map(q=>q[1]);
     const c=[(Math.min(...x)+Math.max(...x))/2,(Math.min(...z)+Math.max(...z))/2];
     return {...b,name,c,pts:[...pts,pts[0]],farmId,h,exteriorOnly:true,heightStatus:'estimate',
-      locationStatus:'校方图定位 · 游戏轮廓估算',interiorStatus:'待核实'};
+      locationStatus:'校方图定位 · 游戏轮廓估算',interiorStatus:'unverified'};
   };
   return [
     make(1,'农科1号楼 · 农学院（牡丹学院）',20.6,right),

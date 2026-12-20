@@ -33,12 +33,12 @@ const otherTea=Object.freeze([
 const cases=[
   [/蜜雪冰城/,mixue,'品牌公开菜单参考'],
   [/益禾堂/,yihe,'品牌公开菜单参考'],
-  [/美子的茶/,meizi,'游戏示例，门店实售待核实'],
-  [/小芳茶事部/,xiaofang,'游戏示例，门店实售待核实'],
-  [/库迪咖啡/,cotti,'游戏示例，门店实售待核实'],
-  [/^1点点|^一点点|鲜茶|奶茶|饮品店/,otherTea,'游戏示例，门店实售待核实'],
+  [/美子的茶/,meizi,'游戏菜单'],
+  [/小芳茶事部/,xiaofang,'游戏菜单'],
+  [/库迪咖啡/,cotti,'游戏菜单'],
+  [/^1点点|^一点点|鲜茶|奶茶|饮品店/,otherTea,'游戏菜单'],
 ];
 const match=label=>cases.find(([re])=>re.test(String(label||'')));
 const none=Object.freeze([]);
 export const drinkMenu=label=>match(label)?.[1]||none;
-export const drinkMenuNote=label=>match(label)?.[2]||'游戏示例，门店实售待核实';
+export const drinkMenuNote=label=>match(label)?.[2]||'游戏菜单';

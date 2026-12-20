@@ -41,7 +41,7 @@ function dormShopPhotoBoard(g, n, front, photos) {
     if(p.strip) sign(g,' ',x,2.351,z-.016,p.width,.063,'#ffffff',p.strip);
     edge-=p.width+.12;
   }
-  sign(g,'店招与楼号据实拍 · 实际门面朝向、门位待核',u,2.17,z-.016,width,.32,'#e7f5ed','#244346');
+  sign(g,'实拍店招',u,2.17,z-.016,width,.32,'#e7f5ed','#244346');
 }
 function retailType(name) {
   return /快递|驿站/.test(name)?'parcel':/超市/.test(name)?'market':/造型|沙龙/.test(name)?'hair':
@@ -59,7 +59,7 @@ export function dormFront(w,q,g) {
     if(!poi&&!(n==='嘉园18号楼'&&key==='便利超市')) continue;
     const u=[16,-18.7,23][i];
     if(Math.abs(u)+2.55>a) continue;
-    const label=poi?.name||'便利超市 · 店名待核实';
+    const label=poi?.name||'便利超市';
     const half=1.07, cx=x+u, cz=z+front;
     q.retailDoors.push({face:'N',at:u,half,x:cx,z:cz});
     const shop=group(g,u,0,front);
@@ -77,7 +77,7 @@ export function dormFront(w,q,g) {
     box(shop,cream,0,.019,2.91,4.7,.05,5.8);
     box(shop,col,0,3.12,-.26,5.14,.74,.24);
     sign(shop,label.split('(')[0],0,3.13,-.403,5.05,.68,'#fff4d5','#40575a');
-    sign(shop,poi?'名称据项目地图 · 门面示意':'招标规划业态 · 现况待核实',0,2.52,-.21,4.85,.32,'#ffedb5','#32494a');
+    sign(shop,poi?'名称据项目地图 · 门面示意':'游戏服务点',0,2.52,-.21,4.85,.32,'#ffedb5','#32494a');
     box(shop,lamp,0,3.41,2.83,2.55,.08,.28);
     for(const s of [-1,1]) {
       const leaf=group(shop,s*1.075,0,.082,s*.99);
@@ -110,7 +110,7 @@ export function dormFront(w,q,g) {
     entries.push({q,label,poi,service,door:{x:cx,z:cz,yaw:0}});
     w.routes.push({name:n+' · '+label,x:cx,y,z:cz-2.12,yaw:0});
   }
-  const note=list.length?'店名据地址；门面与营业待核':'暂无可核实商户';
+  const note=list.length?'商户索引':'校园服务';
   const observed=streetPhotos[n];
   if(observed) dormShopPhotoBoard(g,n,front,observed);
   else sign(g,'底商导览 · '+note,5.25,2.43,front+1.85,3.1,.55);
@@ -213,7 +213,7 @@ export function upperLearning(w,q) {
     box(g,warm,mid,.88,5.6,10.1,.12,1.62);
     w.block(q.x+mid,q.z+5.6,10,1.62,y+1.08,y-.3);
     signLabel(mid,-8.92,'S-301 模拟法庭');
-    sign(g,'教学场景 · 楼内位置待核实',mid,1.91,-8.94,8.8,.39);
+    sign(g,'教学区',mid,1.91,-8.94,8.8,.39);
     sign(g,'教学模拟法庭',mid,2.21,8.67,5,.74);
     const p=point(mid,3.43,'S-301 模拟法庭 · 参加模拟庭审','mockcourt',{label:'教学模拟'});
     w.routes.push({name:'文科 · S-301 模拟法庭（布局示意）',x:p.x,y,z:q.z-9.97,yaw:0});

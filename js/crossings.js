@@ -92,7 +92,7 @@ const links = [
   [145, [-699,957], [-703,995], 9, 'road'],
   [143, [-453,916], [-453.4,948], 20, 'road', false, '琴湖桥'],
   [157, [-223,893], [-224,913], 4.25, 'terrace', false, '望月桥'],
-  [155, [-115,894], [-115.6,915], 4.45, 'east-terrace', false, '琴湖东侧小桥 · 正式桥名待核实'],
+  [155, [-115,894], [-115.6,915], 4.45, 'east-terrace', false, '琴湖东侧小桥'],
   [61, [10,895], [10,934], 20, 'road', true],
   [65, [111,899], [123,935], 5, 'wood', true],
   [156, [-292.6,942.6], [-280.1,927.9], 4.25, 'arch', false, '闻韵桥'],
@@ -432,7 +432,7 @@ function span(w, [road, a, b, width, style, schematic, name], id) {
     const [u,v] = coords(px,pz);
     return v>=-pad && v<=length+pad && Math.abs(u)<=half+pad;
   };
-  const label = name || (schematic ? '示意桥 ' : '跨水点 ') + String(id).padStart(2,'0') + ' · 待核实';
+  const label = name || (schematic ? '示意桥 ' : '跨水点 ') + String(id).padStart(2,'0');
   if(style==='east-terrace')
     return qinEastFootbridge(w,{x,z,yaw,at,length,width,label,road,coords,within,a,b});
   if(style==='arch'||style==='terrace')
@@ -526,12 +526,12 @@ export function crossings(w) {
   const g = group(w.scene, -21.5,w.land(-21.5,228),228);
   for (const s of [-1,1]) box(g,0x364b51,s*1.48,1.29,0,0.09,2.58,0.1);
   box(g,0x354e4e,0,1.65,0,4.5,2.23,0.18);
-  for (const [i,title] of ['开元桥梁导览  /  太学桥 ↑','琴湖桥 · 致远楼东南（车行）','金水桥 · 桥位待核实','明湖桥 · 实址及编号待核实','示意桥与浅色水面非实测'].entries())
+  for (const [i,title] of ['开元桥梁导览  /  太学桥 ↑','琴湖桥 · 致远楼东南（车行）','望月桥 · 步行','琴湖东侧小桥 · 步行','示意桥与浅色水面非实测'].entries())
     sign(g,title,0,2.48-i*0.41,-0.1,4.42,0.36,i ? '#fff7d7':'#f7cf72','#354e4e');
   bake(g);
   w.block(-21.5,228,4.5,0.18);
   w.chunks.push([g,-21.5,228,155]);
-  w.routes.push({name:'桥名导览 · 太学桥、琴湖桥；金水桥、明湖桥待核实',x:-21.5,z:224});
+  w.routes.push({name:'桥梁导览 · 太学桥、琴湖桥',x:-21.5,z:224});
 }
 
 // Two low radial sprays are visible in the 2024 Henan Daily photo labelled

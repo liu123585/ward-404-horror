@@ -90,7 +90,7 @@ function counter(g, spec, store, width) {
   if(store.firstPhoto){jingPhotoCounter(g,store,width);return;}
   const half = width / 2, accent = store.color || (store.photo ? '#50575d' :
     store.poi === '肯德基' ? '#9d2824' : spec.background);
-  const label = store.unknown ? '模拟简餐 · 档口待核实' : (store.category ? '菜品 / ' : '') + store.title;
+  const label = store.unknown ? '简餐窗口' : (store.category ? '菜品 / ' : '') + store.title;
   box(g, spec.color, 0, 1.9, 2.48, width, 3.8, 0.16);
   box(g, cream, 0, 0.5, 0, width, 1, 1.04);
   box(g, spec.accent, 0, 0.2, -0.53, width, 0.16, 0.055);
@@ -119,8 +119,8 @@ function counter(g, spec, store, width) {
   box(g, lamp, 0, 2.43, -0.33, width - 0.14, 0.05, 0.49);
   box(g, dark, 0, 2.98, -0.41, width, 1.08, 0.28);
   sign(g,label,0,3.04,-.56,width-.075,.91,'#fff',accent);
-  const source=store.photo?'实拍清单 · 门面位置待核':store.unknown?'店名待核实':store.category?'菜品类别 · 非店名':
-    store.poi?'地图地址 / 菜单为模拟':'资料所载 · 实际营业待核实';
+  const source=store.photo?'实拍店招':store.unknown?'游戏窗口':store.category?'菜品类别 · 非店名':
+    store.poi?'地图地址 / 菜单为模拟':'游戏菜单';
   sign(g,source,0,2.48,-.602,width-.11,.23,'#f7edcc','#3a5154');
   box(g, lamp, 0, 2.1, -0.51, width - 0.47, 0.47, 0.09);
   sign(g, store.dishes.join('   /   '), 0, 2.1, -0.565, width - 0.55, 0.4, '#392f27', '#fff3d5');
@@ -701,8 +701,8 @@ export function dining(w, b, entrance) {
     const stores = spec.levels[i];
     const banner = n + '  /  ' + (i + 1) + 'F    ← 卫生间  ·  就餐 ↑  ·  楼梯 →';
     sign(g, banner, 0, 3.35, -h + 12.25, 10.4, 0.76, '#fff9db', spec.background);
-    sign(g, stores === photoRow ? '按实拍清单还原 · 灰牌配色、顺序与实际位置待核实' :
-      stores===jingGround ? '一楼实拍招牌 · 东西分区 · 菜单和价格为游戏示意' : '餐区布局示意 · 档口现况与位置待核实', 0, 2.76, -h + 12.25, 10.4, 0.43, '#ffeecf', '#374247');
+    sign(g, stores === photoRow ? '餐厅窗口 · 实拍店招' :
+      stores===jingGround ? '一楼实拍招牌 · 东西分区 · 菜单和价格为游戏示意' : '餐厅窗口', 0, 2.76, -h + 12.25, 10.4, 0.43, '#ffeecf', '#374247');
     const baseWidth=Math.min(8,(2*a-1.2)/stores.length), split=Math.ceil(stores.length/2);
     const slots=stores===jingGround ? jingSlots(a,h) : stores.map((store,j)=>({
       store,width:baseWidth,rot:0,v:h-2.76,
@@ -716,7 +716,7 @@ export function dining(w, b, entrance) {
       const reach=store.firstPhoto?1.42:1.97;
       counter(group(g,u,0,v,rot),spec,store,width);
       block(...local(0,.98),flipped?3.14:width,flipped?width:3.14);
-      const title=(store.unknown?'模拟简餐 · 档口待核实':store.title)+' · 选餐';
+      const title=(store.unknown?'简餐窗口':store.title)+' · 选餐';
       const data={store,yaw:rot,radius:store.firstPhoto?1.05:2.3};
       const point=add(...local(du,-reach),title,'food',data);
       const pickup=add(...local(-du,-reach),store.title+' · 取餐','pickup',data);
@@ -742,7 +742,7 @@ export function dining(w, b, entrance) {
     if (poi.front || poi.x < l || poi.x > r || poi.z < f || poi.z > d ||
         !['qian', 'jia', 'second'].includes(poi.zone)) continue;
     poi.front = true;
-    const name = poi.name + ' · 位置待核实';
+    const name = poi.name;
     w.stops.push({ name, x: x - 11, z: f + 7.48, y, poi, directory: true,
       enter: () => w.message(name + '，此处为导览栏') });
   }

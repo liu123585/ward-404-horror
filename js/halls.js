@@ -486,7 +486,6 @@ export function buildHall(w, b) {
     else pane(g,u,1.96,v,A,B);
   },dorm);
   if(teach) publicApproaches(w,g,q);
-  if(b.layoutPending) sign(g,'楼名据校方 · 单栋位置和门面待核实',0,2.55,-h+1.7,5.9,.38);
   for(let s of [-1,1]) for(let i=-a;!clad&&i<=a;i+=4) {
     if([...q.entries,...(q.retailDoors||[]),...(q.passageDoors||[])].some(d=>!d.side&&(d.dz??-1)===s&&Math.abs(i-d.at)<d.half+.6) ||
        (teach && w.linkGap(x+i,z+s*h))) continue;

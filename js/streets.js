@@ -25,7 +25,7 @@ export function exterior(g,b) {
   const [x,z,u,v]=edge;
   const yaw = Math.atan2(z-v,u-x) + (area < 0 ? Math.PI : 0);
   const wall = group(g,(x+u)/2,0,(z+v)/2,yaw);
-  const label=b.name || '楼名待核实';
+  const label=b.name || '校园建筑';
   if (b.labelPart !== false) {
     const width=Math.min(best*0.84,Math.max(4,label.length*0.74));
     box(wall,iron,0,3.1,-0.07,width+0.1,0.98,0.14);
@@ -233,7 +233,7 @@ export function wayfinding(w) {
     const key=cx+':'+cz;
     if(!bins.has(key)) bins.set(key,[group(w.scene),cx,cz]);
     const g=group(bins.get(key)[0],x,y,z,yaw);
-    const pending=name.includes('待核实'), dorm=/园.*\d/.test(name);
+    const pending=name==='校园建筑', dorm=/园.*\d/.test(name);
     const bg=pending?'#475561':dorm?'#7d3228':'#153e53';
     const ink=pending?'#f5f1df':'#ffefbb';
     const aim=pending?2.25:5.05;
@@ -281,7 +281,7 @@ export function wayfinding(w) {
       a=(Math.max(...X)-u)*.87;depth=(Math.max(...Z)-v)*.87;
     }
     const round=b.name==='会议中心';
-    board(b.name||'楼名待核实',x,z,b.level+b.h+(round?1:.22),a*(round ? .56:1),depth*(round ? .56:1),yaw);
+    board(b.name||'校园建筑',x,z,b.level+b.h+(round?1:.22),a*(round ? .56:1),depth*(round ? .56:1),yaw);
   }
   board('开元图书馆',-142,113,23.44,70,66);
   const hall=w.courts.hall;

@@ -362,8 +362,8 @@ function shopDirectory() {
       b.className = 'shopResult';
       b.textContent = p.name;
       const caption = document.createElement('small');
-      caption.textContent=stop.service?.kind==='optics'?'施工单名 · 地点和营业待核':
-        (stop.directory?'位置待核实 · 前往导览栏':zone)+
+      caption.textContent=stop.service?.kind==='optics'?'游戏试镜':
+        (stop.directory?'前往商户导览':zone)+
         (stop.number?' · '+stop.number+'号（项目POI）':'')+' · '+
         (p.source==='OSM'?'原地图点位':p.hours||'高德未提供营业时间');
       b.append(caption);
@@ -388,7 +388,7 @@ function shopDirectory() {
     b.className = 'shopResult';
     b.textContent = label;
     const caption = document.createElement('small');
-    caption.textContent = tag + (s.store?.firstPhoto ? ' · 一楼实拍' + (s.store.kind==='west'?' / 西侧':s.store.kind==='east'?' / 东侧':' / 店面') : s.store?.photo ? ' · 实拍清单' + (s.store.color ? '' : ' / 配色待核实') : s.store?.category ? ' · 游戏菜品区' : '');
+    caption.textContent = tag + (s.store?.firstPhoto ? ' · 一楼实拍' + (s.store.kind==='west'?' / 西侧':s.store.kind==='east'?' / 东侧':' / 店面') : s.store?.photo ? ' · 实拍店招' : s.store?.category ? ' · 游戏菜品区' : '');
     b.append(caption);
     const academic=s.kind==='flush'?(world.academicToilets??[]).find(t=>t.site===s.site&&t.floor===s.floor&&Math.abs(t.fx-s.x)<.025&&Math.abs(t.fz-s.z)<.025):null;
     const target=academic?{x:academic.outX,y:s.y,z:academic.outZ,yaw:academic.yaw}:

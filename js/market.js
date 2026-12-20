@@ -254,7 +254,7 @@ function street(w) {
             {site:'龙翔商业街',label:p.name,what,radius:1.62});
           w.stops.at(-1).service=point;
           featured.push(point);
-          sign(object,brand?'品牌官网／地图收录':'地图收录 · 现况待核',0,2.08,-.43,
+          sign(object,brand?'品牌官网／地图收录':'地图收录',0,2.08,-.43,
             Math.min(width-.16,3.6),.31,'#fff4c5','#59604a');
         }
       }
@@ -383,7 +383,6 @@ function eyewear(w,g,p) {
   glassEntry(room,7.64,-.07,2.18);
   for(const s of [-1,1]) blocks.push([X(554+s*2.44-1.32),917.93,X(554+s*2.44+1.32),918.11]);
   sign(room,title,0,2.99,-.17,6.15,.78,'#fff3d0','#235b60');
-  sign(room,'施工单名称 · 店位和营业待核实',0,2.33,-.17,6.15,.38,'#fdedd0','#385451');
   sign(room,'试镜（模拟） · 不验光',0,2.3,5.7,4.6,.61);
   const point=station(w,X(554),floor,914.82,title+' · 游戏试镜','optics',
     {site:'乾园地下商业街',radius:1.65});
@@ -391,7 +390,7 @@ function eyewear(w,g,p) {
   stop(w,p,X(554),floor,914.82,Math.PI);
   w.stops.at(-1).service=point;
   w.optics=point;
-  w.routes.push({name:'乾园地下街 · 淘宝眼镜城（待核实）',x:X(554),z:919.53,y:floor,yaw:Math.PI});
+  w.routes.push({name:'乾园地下街 · 试镜体验',x:X(554),z:919.53,y:floor,yaw:Math.PI});
 }
 
 function eastBay(w,g,d,poi) {
@@ -412,7 +411,7 @@ function eastBay(w,g,d,poi) {
   blocks.push([x-(width-.62)/2,cz-.405,x+(width-.62)/2,cz+.405]);
   box(unit,glow,0,3.54,2.38,width-.75,.068,.185);
   sign(unit,name,0,2.94,-.14,width-.15,.69,'#fff4db',color);
-  sign(unit,d.label?d.label+' · 入口示意':'具体门面和室内待核实',0,2.23,-.12,width-.52,.34,'#fff6de','#45534c');
+  sign(unit,d.label?d.label+' · 入口示意':'服务入口',0,2.23,-.12,width-.52,.34,'#fff6de','#45534c');
   if(kind==='parcelpoint') for(let j=-1;j<=1;j++) box(unit,j%2?0xc6a775:0xb68c55,j*.79,1.21,3.34,.42,.34,.4);
   const label=name+(d.label?' · '+d.label:'');
   const point=station(w,x,floor,z+side*1.68,label,
@@ -609,7 +608,7 @@ function passage(w) {
         blocks.push([u-wing/2,z-1.52*side-.063,u+wing/2,z-1.52*side+.063]);
       }
       const num=/乾园商业街\s*(\d+)号/.exec(p.address||'')?.[1];
-      sign(bay,num?num+' 号 · POI 地址':'编号待核实',0,2.03,-.51,
+      sign(bay,num?num+' 号 · POI 地址':'商铺入口',0,2.03,-.51,
         Math.min(width-.1,3.3),.34,'#fff0c2','#415b57');
       stop(w,p,slot,floor,925+side*3.92,yaw);
       if(num) w.stops.at(-1).number=num;
@@ -653,7 +652,7 @@ export function markets(w) {
       w.zones.find(q=>q.n===site[p.zone]);
     if(!q) continue;
     const x=q.x,z=q.z-q.b+3.4,y=q.y;
-    w.stops.push({name:p.name+' · 店址待核',x,y,z,yaw:0,poi:p,directory:true,
-      enter:()=>w.message(p.name+' · 地图收录，实际门面和营业待核实')});
+    w.stops.push({name:p.name,x,y,z,yaw:0,poi:p,directory:true,
+      enter:()=>w.message(p.name+' · 商户导览')});
   }
 }

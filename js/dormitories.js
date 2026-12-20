@@ -164,11 +164,11 @@ export function furnishedDorm(w,q,g) {
   box(room,wall,0,3.62,dep-.3,2*half-.4,.16,.62);
   sign(room,q.n+' · 样板寝室',doorX,3.29,-dep-.108,4.07,.52,'#fff2d2',o.text);
   const label={paired:'步梯式上床下桌',lofts:'上床下桌',bunks:'上下铺 · 独立书桌'}[o.layout];
-  const people=o.guests?o.guests+'人间':'人数待核';
-  const bath=o.bathroom===null?'独卫待核':o.bathroom?'有独卫':'无独卫';
-  sign(room,people+' · '+label,doorX,2.32,-dep-.105,opening*1.9,.31,'#fff6d9','#496356');
-  sign(room,bath+' · '+(o.verified?'人数及家具据校方资料':o.source==='student-guide'?'学生指南参考 · 实况待核':'游戏示意'),
-    0,3.18,dep-.19,5.28,.39,'#fff2d8',o.text,Math.PI);
+  const people=o.guests?o.guests+'人间':null;
+  const bath=o.bathroom===null?null:o.bathroom?'有独卫':'无独卫';
+  sign(room,[people,label].filter(Boolean).join(' · '),doorX,2.32,-dep-.105,opening*1.9,.31,'#fff6d9','#496356');
+  const roomInfo=[bath,o.verified?'人数及家具据校方资料':o.source==='student-guide'?'学生指南参考':null].filter(Boolean).join(' · ');
+  if(roomInfo) sign(room,roomInfo,0,3.18,dep-.19,5.28,.39,'#fff2d8',o.text,Math.PI);
   tile(room,0xd4c5a9,0,.031,0,2*half-.21,2*dep-.157,3.5);
   tile(room,o.accent,doorX,.035,-dep+1.17,1.7,.87,2.4);
   for(const t of [-1.8,1.78])box(room,lamp,0,3.53,t,2.37,.08,.216);
