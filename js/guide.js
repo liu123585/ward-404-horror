@@ -98,11 +98,12 @@ export function guide(w, points) {
     '#687d84',
     11,
   );
-  // Underground gameplay pins follow the playable storefronts; the raw
-  // source coordinates remain intact and are not asserted as a location survey.
+  // Keep the underground layer distinct without covering the campus with
+  // ordinary storefront dots. The directory still uses the full POI data.
   for (const p of w.pois) {
-    const place=(p.zone==='underground'||p.zone==='tea') ? w.market.sourcePin.get(p)??w.stops.find(s=>s.poi===p)??p : p;
-    g.fillStyle = p.zone === 'underground' ? '#60428e' : '#c46a30';
+    if (p.zone !== 'underground') continue;
+    const place=w.market.sourcePin.get(p)??w.stops.find(s=>s.poi===p)??p;
+    g.fillStyle = '#60428e';
     g.beginPath();
     g.arc(X(place.x, place.z), Z(place.x, place.z), 3.2, 0, Math.PI * 2);
     g.fill();
@@ -161,10 +162,12 @@ export function guide(w, points) {
         len = p.measureText(name).width;
       if(q.checkpoint&&!zoomed)continue;
       if(q.mark||q.checkpoint||points.includes(q)) {
-        p.fillStyle=q.checkpoint?(q.done?'#387c59':'#209685'):q.done?'#547874':'#cd582c';
-        p.beginPath();
-        p.arc(x, y, 7, 0, 7);
-        p.fill();
+        if(q.checkpoint||q.done) {
+          p.fillStyle=q.checkpoint?(q.done?'#387c59':'#209685'):'#547874';
+          p.beginPath();
+          p.arc(x, y, 7, 0, 7);
+          p.fill();
+        }
         y -= fs*(1+(zoomed?(q.labelRise??0):0));
       }
       if (!zoomed && Math.abs(x - r) < len / 2 + 20 && Math.abs(y - r) < fs + 20) y = r + fs * 1.67;
@@ -251,7 +254,7 @@ export function guide(w, points) {
         pz = r + (Z(selected.x, selected.z) - cz) * u;
       p.beginPath();
       p.arc(px, pz, 22, 0, Math.PI * 2);
-      p.fillStyle = '#eb5e28';
+      p.fillStyle = '#0561d4';
       p.fill();
       p.lineWidth = 6;
       p.strokeStyle = 'white';
