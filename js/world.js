@@ -1,6 +1,7 @@
 import { splitFarmGroup, splitFarmRoad, farmShell, farmPortal } from './farm-buildings.js';
 import { jingNewFootprints, renderJingNewDorm } from './jing-dorm-new.js';
 import { campusMonuments } from './campus-monuments.js';
+import { qinWaterfowl } from './qin-waterfowl.js';
 import { clinicWing } from './campus-detail.js';
 import { streets, exterior, wayfinding } from './streets.js';
 import { crossings, waterEdges } from './crossings.js';
@@ -281,6 +282,7 @@ export class Campus {
           this.cells.get(k).push(b);
         }
     restBenches(this);
+    qinWaterfowl(this);
   }
   block(x, z, w, d, top, bottom) {
     this.blocks.push([x - w / 2, z - d / 2, x + w / 2, z + d / 2, null, top, bottom]);

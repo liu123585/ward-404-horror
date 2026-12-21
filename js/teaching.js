@@ -59,7 +59,7 @@ export function academicWalls(w,g,q,b,frontStyle) {
         const m=(last+end)/2, len=end-last;
         const u=side?dir*q.a:m, v=side?m:dir*q.b, A=side?.20:len, B=side?len:.20;
         const draw=(x,z,wide,depth)=>schoolFront(w,g,q,number,x,z,wide,depth,local,pitch);
-        if(!frontStyle?.(u,v,A,B,draw))draw(u,v,A,B);
+        if(!frontStyle?.(u,v,A,B,draw,local,pitch))draw(u,v,A,B);
         w.block(q.x+u,q.z+v,A,B,y+pitch-.33,y-.33);
       }
       for(const d of cut.filter(d=>d.face===face).sort((a,b)=>a.at-b.at)){
@@ -670,6 +670,46 @@ export function academicBridges(w) {
   publicPavingSamples(w,zones);
 }
 
+// Owner's entrance photo shows a continuous dark glazed field inside the
+// pale stone recess. Keep the existing aperture and floor collision; no
+// additional openings or exact dimensions are implied by the reference.
+const farmEntranceRail=0x444c4c;
+const farmEntranceGlass=new T.MeshLambertMaterial({color:0x324952});
+const farmEntranceGlassAlt=new T.MeshLambertMaterial({color:0x3e5358});
+export function farmNorthGlazing(g,q){
+  const s=q.farmNorthStair, half=s.doorHalf, v=-q.b, cutY=3.59, top=7.57;
+  const frame=group(g,0,0,v);
+  frame.name='农医教学楼 · 北主门深色玻璃立面';
+  box(frame,0x515353,0,(cutY+top)/2,.025,2*half,top-cutY,.11);
+  const bays=8, pitch=2*half/bays;
+  const rows=[[cutY+.095,4.26],[4.33,5.82],[5.89,top-.09]];
+  for(let i=0;i<bays;i++){
+    const x=-half+(i+.5)*pitch;
+    for(const [row,[a,b]] of rows.entries())
+      box(frame,(i*3+row)%5===1?farmEntranceGlassAlt:farmEntranceGlass,x,(a+b)/2,-.044,pitch-.087,b-a,.048);
+  }
+  for(let i=0;i<=bays;i++)
+    box(frame,farmEntranceRail,-half+i*pitch,(cutY+top)/2,-.076,.067,top-cutY,.075);
+  for(const y of [cutY+.047,4.295,5.855,top-.04])
+    box(frame,farmEntranceRail,0,y,-.080,2*half+.065,.071,.082);
+  box(frame,0xcacbc4,0,top+.17,-.063,2*half+.08,.26,.22);
+  return (u,z,A,B,draw,level,pitchY)=>{
+    if(B>=A||Math.abs(z-v)>.01||Math.abs(level-4)>.01)return false;
+    // Only the center bay changes; north wings retain their existing windows.
+    const L=u-A/2,R=u+A/2;
+    if(L>=half||R<=-half)return false;
+    for(const [a,b] of [[L,Math.min(R,-half)],[Math.max(L,half),R]])
+      if(b-a>.02)draw((a+b)/2,z,b-a,B);
+    // Existing floor structure is unchanged. The pale lintel fills the strip
+    // above the dark-glass field instead of drawing windows behind the panes.
+    const y0=top+.30,y1=level+pitchY;
+    if(y1-y0>.018)
+      box(g,0xc3c6c3,(Math.max(L,-half)+Math.min(R,half))/2,(y0+y1)/2,z,
+        Math.min(R,half)-Math.max(L,-half),y1-y0,.20);
+    return true;
+  };
+}
+
 export function buildFarm(w,b,entrance,detail){
   if(b.name!=='农医教学楼') return false;
   const [l,f,r,d]=b.rect,q={x:(l+r)/2,z:(f+d)/2,a:(r-l)/2,b:(d-f)/2,y:b.level,n:b.name,academic:true};
@@ -684,7 +724,7 @@ export function buildFarm(w,b,entrance,detail){
   box(pad,stone,0,-.28,0,2*a,.55,2*h);
   frontageWalls(w,pad,q,entrance,(u,v,A,B)=>schoolFront(w,pad,q,0,u,v,A,B));
   upperLevels(w,b,pad,q,false,0xc6c5b7);
-  academicWalls(w,pad,q,b);
+  academicWalls(w,pad,q,b,farmNorthGlazing(pad,q));
   box(pad,cream,0,24,0,2*a+.72,.34,2*h+.72);
   academicExterior(w,pad,q,b);
   for(let i=0;i<28;i++){
