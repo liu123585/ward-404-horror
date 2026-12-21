@@ -228,7 +228,7 @@ export function streets(w) {
 export function wayfinding(w) {
   const bins=new Map();
   w.facadeLabels=[];
-  function board(name,x,z,y,a,b,yaw=0) {
+  function board(name,x,z,y,a,b,yaw=0,roofLift=0) {
     const cx=Math.round(x/170)*170, cz=Math.round(z/170)*170;
     const key=cx+':'+cz;
     if(!bins.has(key)) bins.set(key,[group(w.scene),cx,cz]);
@@ -254,8 +254,8 @@ export function wayfinding(w) {
     face(Math.PI/2,a,depth);face(-Math.PI/2,a,depth);
     const topW=Math.min(width*1.45,a*1.87),topH=Math.min(1.63*topW/name.length,b*1.62);
     ref.roof={width:topW,height:topH};
-    box(g,iron,0,.09,0,topW+.22,.28,topH+.22);
-    const roof=sign(g,name,0,.257,0,topW,topH,ink,bg,0);
+    box(g,iron,0,.09+roofLift,0,topW+.22,.28,topH+.22);
+    const roof=sign(g,name,0,.257+roofLift,0,topW,topH,ink,bg,0);
     roof.rotation.x=-Math.PI/2;
   }
   for(const b of w.buildings) {
@@ -281,7 +281,7 @@ export function wayfinding(w) {
       a=(Math.max(...X)-u)*.87;depth=(Math.max(...Z)-v)*.87;
     }
     const round=b.name==='会议中心';
-    board(b.name||'校园建筑',x,z,b.level+b.h+(round?1:.22),a*(round ? .56:1),depth*(round ? .56:1),yaw);
+    board(b.name||'校园建筑',x,z,b.level+b.h+(round?1:.22),a*(round ? .56:1),depth*(round ? .56:1),yaw,b.roofLabelLift??0);
   }
   board('开元图书馆',-142,113,23.44,70,66);
   const hall=w.courts.hall;

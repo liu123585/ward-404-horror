@@ -1,0 +1,6 @@
+Geometry: Ender, HAUST-Kaiyuan M7
+https://github.com/Enderingit/HAUST-Kaiyuan/releases/tag/sources-v1
+Credits: https://github.com/Enderingit/HAUST-Kaiyuan/blob/main/CREDITS.md
+Original author-controlled geometry: CC BY 4.0
+https://creativecommons.org/licenses/by/4.0/
+Changes: extracted only the Qianyuan canteen roof deck, skylight, metal edging and trim geometry; triangulated, normalized to campus axes, scaled to the existing playable building and assigned simplified materials. No third-party textures, signage, maps, sculptures, soundtrack or whole source file are included.

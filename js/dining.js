@@ -2,6 +2,7 @@ import { T, box, group, bake, sign, put, canvas, cyl, surface } from './kit.js';
 import { frontageWalls, escalator } from './portals.js';
 import { cabin } from './lifts.js';
 import { station, stairs } from './venues.js';
+import { qianRoofM7 } from './qian-roof-m7.js';
 
 // Source keys and the distinction between a sign, a food category and an
 // unknown tenant are documented in 餐厅窗口核实-dot.md. Prices are game values.
@@ -668,6 +669,8 @@ export function dining(w, b, entrance) {
   w.zones.push(q);
   const facade = group(w.scene, x, y, z);
   diningFacade(w, facade, q, entrance);
+  qianRoofM7(facade, q);
+  if (n === "乾园餐厅") b.roofLabelLift = .86;
   q.tile = new T.MeshPhongMaterial({ map: surface('#eee9e1', 64, 64, 4), shininess: 68, specular: 0x71716a });
   const stairU=jia?a-7.2:-a+3.6, stairV=jia?3:-h+6;
   if (!jing && !jia) {
