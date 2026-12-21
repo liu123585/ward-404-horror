@@ -179,7 +179,7 @@ export class CampusWorld {
     this.npcEntities = [];
     this.lampCoords = [];
     this.treeCoords = [];
-    this.eScooter = null; // 河科大校园共享小电驴（GTA 罪恶都市 F 键上下车！）
+    this.eScooter = null; // 河科大校园共享小电驴（F 键上下车）
 
     // 玩家出生在开元校区中心宽阔主干道（阳光明媚，正对开元广场与共享小电驴！）
     this.spawnPos = new THREE.Vector3(12, 0, -24);
@@ -537,7 +537,7 @@ export class CampusWorld {
   }
 
   /**
-   * 5. 河科大学生专属灵魂载具：「校园共享小电驴」（《罪恶都市》原汁原味 F 键上下车！）
+   * 5. 河科大学生专属灵魂载具：「校园共享小电驴」（F 键上下车）
    *    包含：精致电驴车架、车头圆大灯、前车筐、双车把、皮革坐垫、前后转动轮胎 + 骑行中的 3D 学生骑手模型！
    */
   buildCampusEScooter() {
@@ -592,7 +592,7 @@ export class CampusWorld {
     basket.position.set(0, 0.82, -0.72);
     bike.add(stem, handleBar, headLamp, basket);
 
-    // GTA 第三人称骑手角色（上车后显示，下车自动隐藏！）
+    // 第三人称骑手角色（上车后显示，下车自动隐藏！）
     const rider = new THREE.Group();
     rider.visible = false;
     const rCoat = new THREE.MeshStandardMaterial({ color: 0x2563eb, roughness: 0.72 });
@@ -632,7 +632,7 @@ export class CampusWorld {
     bike.add(hit);
     hit.userData.interactable = {
       type: 'car',
-      getPrompt: () => '[F] 骑上【河科大共享小电驴】（罪恶都市 GTA 飙车！）'
+      getPrompt: () => '[F] 骑上【河科大共享小电驴】'
     };
     this.interactables.push(hit);
 
@@ -698,9 +698,9 @@ export class CampusWorld {
         modelKey: 'npc_1', name: '保卫处 · 赵处长', title: '开元校区迎宾岗',
         x: this.spawnPos.x - 3.2, z: this.spawnPos.z - 4.2, rotY: 0.4, height: 1.79,
         dialog:
-          '欢迎来到【河南科技大学 · 开元校区 GTA 开放世界】！\n\n' +
+          '欢迎来到【开元风云 · 开元校区开放世界】！\n\n' +
           '这里 100% 按照真实卫星测绘地图还原了全校 192 栋大楼、437 条校园道路、琴湖水系、菁12/嘉园/乾园三家蜜雪冰城以及二食堂肯德基！\n\n' +
-          '玩法超简单（跟《罪恶都市》一样的键位！）：\n' +
+          '操作说明：\n' +
           '· 按 [F] 键（手机点 🛵 骑车）直接骑上旁边的【河科大共享小电驴】满校园自由飙车；\n' +
           '· 按 [V] 键（手机点 📷 拍照）拍下带「洛阳·开元大道263号」水印的高清实拍图直接存图发抖音！'
       },
