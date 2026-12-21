@@ -279,6 +279,28 @@ function silhouette(g,F,height,top) {
   }
 }
 
+// Six transverse skylights over the recessed north approach, seen in the
+// campus photo and confirmed in Ender's M7 library exterior. Model these
+// directly in game coordinates; the stair, door and roof outline are unchanged.
+function northEntranceSkylights(g,top) {
+  const span=17.25, pitch=2.18, opening=1.66, count=6;
+  const can=group(g,27.2,top-3.33,-54.05);
+  can.name='图书馆北入口 · 六道条形天窗';
+  const frame=0x575955, edge=0x9b9d93;
+  const daylight=new T.MeshLambertMaterial({color:0xc2d2d3, emissive:0x526267, emissiveIntensity:.46});
+  const length=(count-1)*pitch+opening;
+  for(let i=0;i<count;i++){
+    const z=(i-(count-1)/2)*pitch;
+    box(can,daylight,0,.12,z,span,.10,opening);
+    for(const s of [-1,1])box(can,edge,0,.035,z+s*(opening/2-.045),span,.10,.090);
+    if(i<count-1) box(can,frame,0,-.03,z+pitch/2,span,.28,pitch-opening);
+  }
+  for(const s of [-1,1]){
+    box(can,frame,s*(span/2+.16),-.02,0,.32,.33,length+.54);
+    box(can,frame,0,-.02,s*(length/2+.135),span,.33,.27);
+  }
+}
+
 function curtain(g,F,x,z,o,width,step,floors,{screen=false,bottom=0}={}) {
   const wall=group(g,x,0,z,o), columns=Math.max(4,Math.round(width/2.35)), h=(floors-bottom)*step;
   if(bottom>0) glaze(wall,0,bottom*step+h/2,.21,width,h,.12,{frame:false,divisions:columns});
@@ -358,6 +380,7 @@ export function libraryFacade(g,{ floors,height,step }) {
   const drumCap=put(g,new T.CylinderGeometry(13.56,13.56,.18,64),cap,52,main*step+.16,-48);
   drumCap.name='浮雕圆筒低屋盖';
   silhouette(g,F,height,top);
+  northEntranceSkylights(g,top);
 
   // A modest label above the public approach; route markers stay original.
   sign(g,'河南科技大学图书馆',-19,5.27,-60.63,18,.90,'#ded5c1',null,Math.PI);
