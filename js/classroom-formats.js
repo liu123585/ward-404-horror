@@ -76,7 +76,7 @@ export function renderClassroomFormat(g,r,add,solid){
         const x=tx+.90*dx,z=tz+.90*dz,yaw=angle+Math.PI;
         const chair=furnitureGroup(g,x,z,yaw);
         furniture(chair,0,0,0,j%2?0xb78b69:0x977958);
-        add(x,z,tx+1.26*dx,tz+1.26*dz,0,yaw);
+        add(x,z,tx+1.26*dx,tz+1.26*dz,0,yaw,{front:.57,top:.7935});
       }
     }
     return;
@@ -99,7 +99,7 @@ export function renderClassroomFormat(g,r,add,solid){
       for(let j=0;j<b.n;j++){
         const u=b.x+(j+.5)*seat;
         furniture(g,u,row.z,h,r.format==='tiered'?0x536e7f:i%2?0xb48662:0xc19777,direction);
-        add(u,row.z,u,row.z+direction*(.355-d.pitch*.5),h,direction<0?Math.PI:0);
+        add(u,row.z,u,row.z+direction*(.355-d.pitch*.5),h,direction<0?Math.PI:0,{front:.355,top:.7865});
       }
     }
   }

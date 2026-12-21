@@ -96,10 +96,7 @@ export function details(w) {
       // Only hard masonry, not foliage, blocks the vehicle hull. Frame and
       // height come straight from the mesh's instance transform.
       w.planters.push({pose:[x,z,rimWidth*k/2,rimDepth*k/2,Math.cos(a),Math.sin(a)],bottom:y,top:y+rimTop*k});
-      w.steps.push([
-        x, z, k * (0.9 + 2.4 * Math.abs(Math.cos(a))),
-        k * (0.9 + 2.4 * Math.abs(Math.sin(a))), 0.95 * k,
-      ]);
+      // Hero support and collision use the same rotated masonry rim.
     }
   }
   instances(w.scene, bench(), rests);

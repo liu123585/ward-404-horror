@@ -1,0 +1,8 @@
+# Classroom, walking and footing
+
+- Reference: publisher's Steam trailer for [我带过的最差一届](https://store.steampowered.com/app/5175310/Worst_Class_Ever/?l=schinese). At roughly 21–27 seconds, the paper, hands and physical desk stay aligned when looking down; the students and teacher are visible when looking ahead. No external game content has been bundled.
+- Wider distance-driven walking/running/sprinting support and arm swing; tested four rigs, five speeds, 3,072 planted foot samples on a straight level path. Maximum ankle target deviation 5.0 mm across both phases, including swing; max longitudinal slide in consecutive planted samples under 0.001 mm.
+- Surface footsteps use discrete heel/sole strikes tied to left/right gait contact rather than a repeating noise bed. Four surfaces plus cadence, stereo, no-contact silence and run-vs-walk were checked in Chromium.
+- Structure tests: existing planter and ordinary-height boom support, stable landing, leaving the edge, loss of support when the arm goes up, and fixed parking entrance lip. No general higher jump or unlocked gate; high clearance limiters are not promoted into walkable tops.
+- Original Mandarin classroom content: three topics with five recorded sentences each; delivery as standalone local assets, no remote speech service required to play. All fifteen files decoded as browser audio; segment duration 8.25–11.91 s and decoded absolute peak at most 0.824.
+- Separate NPC audit on the pre-classroom production release `fdb151e`: 44 exact complete recordings for 82 distinct currently spoken lines, 38 missing. This excludes intentional text-only extras, quizzes, the fifteen classroom lines and optional partial greetings.

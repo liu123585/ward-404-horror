@@ -1272,3 +1272,25 @@ article h2 {
 #atlas:focus-visible {outline:3px solid #2167bd;outline-offset:-3px}
 .atlasControls {position:absolute;top:9px;right:9px;z-index:2;display:grid;gap:5px}
 .atlasControls button {min-width:44px;min-height:40px;padding:4px 8px;color:#20383b;background:#fffefa;border:1px solid #a6b9ae;border-radius:8px;box-shadow:0 1px 3px #0002;font-size:15px;font-weight:700}
+
+/* The book and hands are world-space meshes. This narrow strip is controls only. */
+.classroom-controls,.classroom-lecture {
+  position:absolute;left:50%;transform:translateX(-50%);
+  max-width:calc(100vw - 24px); color:#fff9e8; background:#142f33ec;
+  border:1px solid #87a8a78c;border-radius:12px;padding:.34rem .42rem;
+  pointer-events:auto;box-shadow:0 3px 14px #0612184d;z-index:8;
+}
+.classroom-controls{bottom:54px;display:flex;gap:.30rem;align-items:center;white-space:nowrap;}
+.classroom-controls button,.classroom-lecture button{
+  color:#fff9e8;background:#2b5153;border:1px solid #759191a3;border-radius:7px;
+  padding:.30rem .40rem; font:inherit;white-space:nowrap; cursor:pointer;
+}
+.classroom-controls button:disabled{opacity:.46;cursor:default;}
+.classroom-page-status{font:600 .76rem system-ui,sans-serif;min-width:4.05em;text-align:center;}
+.classroom-lecture{top:75px;width:max-content;max-width:min(460px,calc(100vw - 28px)); font:.83rem/1.45 system-ui,sans-serif;}
+.classroom-lecture b{color:#e5d3a9;}
+.classroom-lecture button{font-size:.76rem;margin-left:.58rem;padding:.16rem .33rem;}
+.classroom-lecture-copy:not(:empty){display:block;margin:.18rem .08rem .04rem;}
+.classroom-controls[hidden],.classroom-lecture[hidden]{display:none;}
+.mobile .classroom-controls{bottom:max(80px,calc(env(safe-area-inset-bottom) + 74px));font-size:.76rem;}
+.mobile .classroom-lecture{top:max(105px,calc(env(safe-area-inset-top) + 100px));max-width:min(380px,72vw);}

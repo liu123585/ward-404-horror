@@ -186,7 +186,7 @@ function detail(w, x, y, z, type, yaw = 0, site = type) {
   for(const data of model.userData.furnitureBlocks??[]) blockModelProp(w,x,y,z,yaw,...data);
   if(type==='教室') {
     const r={x,y,z,yaw,width:17.18,depth:11.8,site,stageZ:3.75,seats:[]};
-    for(const side of [-1,1])for(let row=0;row<4;row++) addClassSeat(w,r,2.7*side,.13-row*1.5,-1.16*side);
+    for(const side of [-1,1])for(let row=0;row<4;row++) addClassSeat(w,r,2.7*side,.13-row*1.5,-1.16*side,{u:1.54*side,v:.13-row*1.5,desk:{front:.87,top:.825}});
   }
   g.position.set(x, y, z);
   g.rotation.y = yaw;

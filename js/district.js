@@ -248,6 +248,7 @@ function gateLeaves(d,p,vehicle) {
   const w=d.width,ground=d.arm.position.y;
   if(d.car){
     const leaf=d.leaves[0],t=leaf.rotation.z,up=Math.abs(Math.sin(t));
+    if(!p.ride&&up<1e-4&&p.y>=ground+1.03+(d.boomHalf??.070)-.002)return [];
     const height=p.ride&&vehicle?Math.max(vehicle.narrow?1.77:0,rolledBody(vehicle,0).height):1.76;
     const span=up>.001?Math.min(w,(p.y-ground+height-1.03+.072)/up):w;
     if(span<=0)return [];
@@ -279,7 +280,9 @@ export function gatePassage(w,p,x,z,vehicle) {
     const against=d.dir&&(v-prev)*d.dir<-.0001&&prev*d.dir>=-.002;
     // Only the aperture enforces access. Lane dividers, railings and posts
     // are solid where each is drawn, not along a continuous imaginary plane.
-    if((d.kind!==lane||against)&&blocksGate(parts,old,[0,0,d.width/2,.049,0])) return false;
+    const onClosedBoom=!p.ride&&d.car&&Math.abs(d.leaves[0].rotation.z)<1e-4&&
+      p.y>=d.arm.position.y+1.03+(d.boomHalf??.070)-.002;
+    if(!onClosedBoom&&(d.kind!==lane||against)&&blocksGate(parts,old,[0,0,d.width/2,.049,0])) return false;
     if(gateLeaves(d,p,vehicle).some(leaf=>blocksGate(parts,old,leaf)))return false;
   }
   const shut=w.southClosedGate;
@@ -569,7 +572,7 @@ export function deyuanAccess(w,gate,half) {
       const mark=sign(g,text,u,.076,side*1.68,width*.93,.47,'white','#2f5c65',side>0?0:Math.PI);
       mark.rotation.x=side>0?-Math.PI/2:Math.PI/2;
     }
-    w.doors.push({cx,cz,kind,width,arm,leaves,s:1,car,si,co,gate,dir,open:0});
+    w.doors.push({cx,cz,kind,width,arm,leaves,s:1,car,si,co,gate,dir,open:0,boomHalf:.0555});
   }
   if(edge<half){
     box(g,metal,(edge+half)/2,.57,0,half-edge,1.14,1.12);

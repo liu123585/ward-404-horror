@@ -144,6 +144,12 @@ export function parking(w) {
       box(g,metal,3.92*s,1.50,0,.21,3,.22);
     }
     box(g,yellow,0,.92,front,8,.16,.20);
+    const addLip=(v,a,b,y)=>{
+      const [u,z]=at(0,v);
+      (w.propTops??=[]).push({pose:[u,z,a,b,Math.cos(yaw),Math.sin(yaw)],top:y});
+    };
+    addLip(front,4,.10,grade+1);
+    // The high clearance stripe sits directly below the canopy; no headroom.
     w.oriented(...at(0,front),yaw,8,.20,grade+1,grade-.25);
     box(g,metal,0,3,2,9,.23,6);
     for(let j=-8;j<8;j++)box(g,j%2?yellow:metal,j*.5+.25,2.31,0,.5,.20,.14);

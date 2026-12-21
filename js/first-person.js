@@ -130,6 +130,23 @@ export function firstPersonHands(scene,camera){
         }
         return;
       }
+      // A seated reader reaches toward the actual tabletop/book in the scene.
+      // Turning the camera or pressing V does not reposition the desk or book.
+      if(p.classBook&&(!p.drinkPose?.show||p.classBook.phase!=='closed')){
+        root.userData.context='classroom';
+        for(const [i,s] of [-1,1].entries()){
+          const grip=p.classBook.hands(s,target,elbow,fx);
+          if(!grip){
+            const yaw=p.seat.yaw, c=Math.cos(yaw), a=Math.sin(yaw);
+            target.set(p.x+c*s*.135+a*.20,p.y+.698,p.z-a*s*.135+c*.20);
+            elbow.set(p.x+c*s*.207+a*.065,p.y+.749,p.z-a*s*.207+c*.065);
+            fx.set(a,-.24,c);
+          }
+          up.set(0,1,0);
+          arms[i].point(target,fx,up,elbow,grip?.64:.43,grip?.025:.05);
+        }
+        return;
+      }
       const gait=clamp((p.gait||0)/7.8,0,1),breathe=Math.sin(t*2.1),narrow=clamp(camera.aspect*.82,.55,1);
       const drink=!p.ride&&p.drinkPose?.show&&p.drinkPose?.cup?.visible?p.drinkPose:null;
       for(const [i,s] of [-1,1].entries()){

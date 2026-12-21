@@ -1,4 +1,4 @@
-import { travelPhase } from './character-gait.js';
+import { contactSide, travelPhase } from './character-gait.js';
 import {attachAtlas} from './atlas-controls.js';
 import { takeEscalator } from './portals.js';
 import { libraryFloors } from './campus-detail.js';
@@ -13,6 +13,7 @@ import { T, group, sky, clamp, orb, sign, box, bake, isIOS, asset } from './kit.
 import { Campus } from './world.js';
 import { cast, walkers } from './people.js';
 import { classroomLife } from './class-seats.js';
+import { classroomSession } from './classroom-session.js';
 import { campusLife, dressingRoom } from './campus-life.js';
 import { missions } from './missions.js';
 import { campusProgress } from './campus-progress.js';
@@ -61,7 +62,7 @@ let world,
   facilities,
   self,
   traffic,
-  crowd, classroomPeople,
+  crowd, classroomPeople, classroom,
   drawMap,
   mode = 'home',
   playing = false,
@@ -203,6 +204,7 @@ function play() {
   lock();
 }
 function openPanel(kind, title) {
+  classroom?.pause();
   actWheel.close(false);
   if(stunts.active&&self){
     self.root.rotation.set(0,P.yaw,0,'YXZ');
@@ -291,6 +293,7 @@ function pause() {
   if (tasks.active) link('退出当前任务', () => { tasks.cancel(); play(); });
 }
 function jump(s) {
+  classroom?.reset();
   tour?.relocated();
   companion?.clear();
   facilities?.wash?.cancel();
@@ -298,6 +301,7 @@ function jump(s) {
   actWheel.close(false);
   stunts.stop();
   facilities?.stand();
+  P.seat=null; // relocation never leaves a failed stand attached to an old chair
   P.escalator=null;
   const b=world.boyuan;
   const blocked=b&&!world.visitPass&&Math.abs(s.x-b.x)<b.a&&Math.abs(s.z-b.z)<b.b;
@@ -314,6 +318,7 @@ function jump(s) {
   P.gait = 0;
   P.swim = P.air = false;
   P.carTop = null;
+  P.propTop = null;
   P.roofHop = 0;
   traffic.leave();
   self.root.visible = true;
@@ -731,6 +736,7 @@ function action(k) {
     return;
   }
   if (mode !== 'play') return;
+  if(classroom?.command(k))return;
   if(k==='KeyE'&&companion?.active&&(keys.has('ShiftLeft')||keys.has('ShiftRight')))
     return companion.clear('已取消约定');
   if(k==='KeyL')return tour?.toggle();
@@ -781,6 +787,7 @@ window.addEventListener('keydown', (e) => {
     return;
   }
   if(actWheel.visible){e.preventDefault();if(e.code==='Escape')actWheel.close(false);return;}
+  if(mode==='play'&&classroom?.intercept(e.code))e.preventDefault();
   if (mode === 'play' && ['Space','Enter','NumpadEnter','AltLeft','AltRight'].includes(e.code)) e.preventDefault();
   if (!e.repeat) {
     keys.add(e.code);
@@ -982,7 +989,7 @@ function move(dt, draw = true) {
       view += Math.atan2(Math.sin(P.yaw - view), Math.cos(P.yaw - view)) * Math.min(1, dt * 3.3);
     [dx,dz]=traffic.rideMotion(dt);
   } else {
-    if(!P.air&&!P.swim&&!P.climb&&!P.carTop){
+    if(!P.air&&!P.swim&&!P.climb&&!P.carTop&&!P.propTop){
       const clear=world.separateFoot?.(P.x,P.z,P.y,.3,(x,z)=>game.allowed(x,z,.3));
       if(clear){P.x=clear[0];P.z=clear[1];}
     }
@@ -1045,6 +1052,7 @@ function move(dt, draw = true) {
     if (dz && game.allowed(P.x, P.z + dz / n, r)) P.z += dz / n;
   }
   const walked = Math.hypot(P.x - startX, P.z - startZ);
+  const footing=!P.air&&!P.swim;
   if (!P.air && !P.swim) sound.travel(true,P.ride,walked,traffic.active?.kind === 'cycle' ? 0 : P.speed,P.ride?traffic.active?.kind:fast?'run':'walk');
   else if (draw) sound.travel(false, false, 0, 0);
   if (P.swim && walked>.006) sound.cue('swim',fast ? .49 : .34,fast ? 1.16 : .96,fast ? .33 : .46);
@@ -1055,14 +1063,26 @@ function move(dt, draw = true) {
     traffic.sync(walked * Math.sign(P.speed), draw);
   }
   P.gait = T.MathUtils.damp(P.gait || 0, P.ride ? 0 : walked / dt, 20, dt);
+  const previousStep=step;
   step = P.swim ? step+dt*1.65+walked*2.45 : travelPhase(step,walked,P.gait);
+  if(!P.ride&&footing&&!P.air&&!P.swim&&!P.climb&&walked>1e-5&&P.gait>.25){
+    const side=contactSide(previousStep,step);
+    if(side){
+      const {x,y,z}=P;
+      const inside=P.carTop||world.zones.some(q=>q.contains?q.contains(x,z):
+        Math.abs(x-q.x)<q.a&&Math.abs(z-q.z)<q.b);
+      const surface=(P.carTop||P.propTop?.key?.car)?'metal':(P.propTop||inside)?'tile':world.onRoad(x,z)?'asphalt':
+        world.onRoad(x,z,3.25)||world.deck(x,z,y)!=null?'tile':'grass';
+      sound.footstep(surface,P.gait,side);
+    }
+  }
 
   if (!draw) return;
   if (P.ride) seated(self, traffic.active, time);
   else {
     self.root.visible = true;
     self.root.rotation.set(0, P.yaw, 0, 'YXZ');
-    P.groundLift=P.carTop?.008:.057;
+    P.groundLift=(P.carTop||P.propTop)?.008:.057;
     self.root.position.set(P.x,ground+P.groundLift,P.z);
     self.pose(step, P.ride, walked > 0.00001, P, time);
     stunts.paint(self,ground,P.yaw);
@@ -1097,7 +1117,7 @@ function follow(ground, blend, v) {
     ? 1.15
     : T.MathUtils.lerp(3.92, v?.narrow ? 5.05 : v?.kind === 'truck' ? 9 : 7.4, blend);
   const inGarage = world.ramp(P.x, P.z, P.y) < -3.7;
-  // Seated camera stays third-person. Test behind the player at lens height,
+  // In seated third-person, test behind the player at lens height,
   // not avatar feet, so chair backs and desks cannot force a close-up.
   const eye=seatedView?1.19:1.34;
   const cameraProbeY=distance=>seatedView||P.washUse?ground+Math.max(1.12,eye-distance*Math.sin(pitch)):P.y;
@@ -1186,7 +1206,7 @@ function ui(castNow) {
   }
   else if (near?.role === 'president' && !P.ride && near.actor.owner.photoUntil > time)
     $('prompt').textContent = (mobile ? '' : '[E] ') + '与校长合影';
-  $('location').textContent = world.below(P) ? '乾园地下商业街 B1' : [...spots].sort((a,b)=>distance(a)-distance(b))[0].name;
+  $('location').textContent = classroom?.location ?? (world.below(P) ? '乾园地下商业街 B1' : [...spots].sort((a,b)=>distance(a)-distance(b))[0].name);
   const L=nearbyLift(world,P);
   if (L) {
     const floor=L.index(L.y)+1;
@@ -1217,7 +1237,7 @@ function ui(castNow) {
   if(stunts.active) $('prompt').textContent = stunts.active.title+(mobile?' · 移动取消':' · WASD 移动取消');
   if(P.passenger) $('tips').textContent='副驾驶　鼠标环顾　F 下车';
   if(P.seat) $('tips').textContent=P.seat.kind==='monitor'?'游戏内画面　E 切换镜头　F 起身':
-    P.seat.kind==='grandstand'?'看台观赛　E / F 起身':'E 互动　F 起身';
+    P.seat.kind==='grandstand'?'看台观赛　E / F 起身':P.seat.kind==='classSeat'?'教室就座　B 拿书／放回　←／→ 翻页　V 视角　F 起身':'E 互动　F 起身';
   if(P.escalator) $('prompt').textContent=P.escalator.s.title+' · 自动上行';
   if(near?.dialog&&!near.role&&!near.actor.owner?.guard&&!near.facility) $('prompt').textContent=(mobile?'':'[E] ')+near.name+' · 同学互动';
   if (P.flying) {
@@ -1251,6 +1271,7 @@ function frame(now) {
   const dt = Math.min(0.25, Math.max(0, (now - prev) / 1000));
   prev = now;
   tour?.tick(dt,mode==='play');
+  classroom?.tick(dt,mode==='play');
   if(mode!=='play')companion?.tick(0,time,false);
   if (mode === 'play' || mode === 'home') {
     if (mode === 'home') time += dt;
@@ -1397,6 +1418,7 @@ async function init() {
 
   crowd = walkers(world, models, mobile, traffic.list);
   classroomPeople=classroomLife(world,models,mobile);
+  classroom=classroomSession(world,P,hud);
   for (const m of marks) {
     m.model = group(scene, m.x, 1.36 + world.bridgeHeight(m.x, m.z), m.z);
     orb(m.model, 0xffbd37, 0, 0, 0, 0.32, 0.32, 0.08);

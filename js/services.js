@@ -188,7 +188,7 @@ export function services(w, P, staff, api) {
     if(s.kind==='monitor') notify('游戏内校园画面 · 三屏总览，按 E 切换镜头');
     else if(s.kind==='grandstand') notify(s.name+' · E / F 起身');
     else if(s.kind==='auditoriumSeat') notify(s.name.replace(' · 坐下','')+' · E / F 起身');
-    else if(s.kind==='classSeat') notify('教室已就座 · E / F 起身');
+    else if(s.kind==='classSeat') notify('教室已就座 · B 拿书 · V 视角 · F 起身');
     else if(s.kind==='parkBench') notify('已在长凳上坐下 · E / F 起身');
     else notify(s.share?'同学：这边空着，坐吧！按 E 聊天或用餐':'已就座，按 E 用餐或起身');
   }

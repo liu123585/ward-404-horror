@@ -9,6 +9,34 @@ import { academicBridgeFloor } from './teaching.js';
 import { nearbyLift, moveLifts } from './lifts.js';
 import { gates, gatePassage } from './district.js';
 import { target, react } from './reactions.js';
+
+const propGap=([u,v,a,b,c,s],x,z)=>Math.max(Math.abs((x-u)*c-(z-v)*s)-a,Math.abs((x-u)*s+(z-v)*c)-b);
+export function propSurface(w,x,z,feet,next,ground) {
+  let best;
+  const probe=(key,pose,y)=>{
+    if(y<=ground+.012||y>feet+.008||y<next-.012||(best&&y<=best.y)||
+       propGap(pose,x,z)>.008)return;
+    // Don't snap players onto blocked tops or into a low solid ceiling.
+    if(w.solid(x,z,.10,false,y+.008)||w.solid(x,z,.12,false,y+.66)||
+       w.solid(x,z,.12,false,y+1.53))return;
+    best={key,y};
+  };
+  for(const p of w.planters??[])probe(p,p.pose,p.top);
+  for(const p of w.propTops??[])probe(p,p.pose,p.top);
+  for(const d of w.doors??[]){
+    if(!d.car||Math.abs(d.leaves[0].rotation.z)>=1e-4)continue;
+    probe(d,[d.cx,d.cz,d.width*.5,.0525,d.co,d.si],d.arm.position.y+1.03+(d.boomHalf??.070));
+  }
+  return best;
+}
+export function blocksPlanterFoot(w,p,x,z,r) {
+  for(const bed of w.planters??[]){
+    if(p.y>=bed.top-.002||p.y+1.56<=bed.bottom)continue;
+    const gap=propGap(bed.pose,x,z);
+    if(gap<r&&gap<=propGap(bed.pose,p.x,p.z)+.0002)return true;
+  }
+  return false;
+}
 export function activity(w, P, models, notify) {
   let scene = w.scene,
     actors = [],
@@ -163,6 +191,7 @@ export function activity(w, P, models, notify) {
     if(P.ride&&w.market.flights.some(({rect:[l,f,a,b]})=>x+r>l&&x-r<a&&z+r>f&&z-r<b)) return false;
     if(w.below(P)&&!w.arcade(x,z,r)) return false;
     if (w.solid(x, z, r, false, P.y)) return false;
+    if(!P.ride&&blocksPlanterFoot(w,P,x,z,r))return false;
     const lift=nearbyLift(w,P);
     if (lift?.inside(P) && lift.target!==lift.y && !lift.inside({ x,z })) return false;
     if (P.ride && w.shafts.get(Math.floor(x/16)+256*Math.floor(z/16))?.some(L=>L.inside({x,z}))) return false;
@@ -182,7 +211,7 @@ export function activity(w, P, models, notify) {
     if (h > P.y + 0.36 && !P.swim && w.lake(P.x, P.z) == null) return false;
     if (P.climb) return false;
     if (P.swim && w.lake(x, z) == null && h - P.y > 1.22) return false;
-    if (P.y - h > 2 && !P.air && !P.carTop && !P.swim && w.lake(x, z) == null) return false;
+    if (P.y - h > 2 && !P.air && !P.carTop && !P.propTop && !P.swim && w.lake(x, z) == null) return false;
     return true;
   }
   function integrate(dt, t, fleet) {
@@ -193,6 +222,7 @@ export function activity(w, P, models, notify) {
         P.vy = P.roofHop ?? 5.6;
         P.roofHop = 0;
         P.carTop = null;
+        P.propTop = null;
         tone(145, 258, 0, 0.09, 0.06);
       }
     }
@@ -219,6 +249,14 @@ export function activity(w, P, models, notify) {
     gates(w, P, dt, notify, fleet.active);
     let ground = floor(w, P, P.x, P.z),
       water = w.deck(P.x, P.z, P.y) == null ? w.lake(P.x, P.z) : null;
+    const leftProp=P.propTop;
+    const onFoot=!P.ride&&!P.board&&!P.swim&&!P.climb&&!P.flying;
+    const descending=!P.air||P.vy<=0;
+    const lead=P.air?P.y+P.vy*dt-6.2*dt*dt:P.y;
+    const prop=onFoot&&descending?propSurface(w,P.x,P.z,P.y,lead,ground):null;
+    P.propTop=null;
+    if(prop)ground=prop.y;
+    else if(onFoot&&leftProp&&P.y>ground+.025&&!P.air){P.air=true;P.vy=0;}
     const support=(!P.ride&&!P.board&&!P.swim&&!P.climb&&(!P.air||P.vy<=0)&&P.y>ground+.54)
       ?w.carTopAt?.(P.x,P.z,P.y,P.carTop?.v):null;
     P.carTop=null;
@@ -257,6 +295,7 @@ export function activity(w, P, models, notify) {
         P.air = false;
         P.y = ground;
         P.carTop = support?.y===ground ? support : null;
+        P.propTop = prop?.y===ground ? prop : null;
         P.vy = 0;
       }
     }

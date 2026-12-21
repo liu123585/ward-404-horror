@@ -1,0 +1,6 @@
+Original classroom lesson text by the project, synthesized locally with Piper
+using zh_CN-chaowen-medium (Rhasspy Piper Voices). No recordings of real
+university staff are used. The voice model is not distributed here.
+
+Voice model card: https://huggingface.co/rhasspy/piper-voices/blob/main/zh/zh_CN/chaowen/medium/MODEL_CARD
+Training data: OHF-Voice voice-datasets (CC0), as documented in the model card.

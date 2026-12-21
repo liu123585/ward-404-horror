@@ -12,8 +12,7 @@ let ctx,
   motorGain,
   motorFilter,
   passing,
-  passingGain,
-  stepDistance = 0;
+  passingGain;
 export function enable() {
   if (!window.AudioContext) return;
   if (ctx) {
@@ -145,7 +144,7 @@ export function nearEngine(distance,speed) {
   passingGain.gain.setTargetAtTime(falloff*(.017+.023*Math.min(1,speed/7)),ctx.currentTime,.22);
   passing.frequency.setTargetAtTime(40+Math.max(0,speed)*6.7,ctx.currentTime,.16);
 }
-export function travel(active, ride, distance, speed, kind) {
+export function travel(active, ride, _distance, speed, kind) {
   if (!ctx) return;
   const v = active && ride ? Math.min(1, Math.abs(speed) / 15) : 0, motorcycle=kind==='moto'&&active&&ride;
   if(motor.type!==(motorcycle?'sawtooth':'sine')) motor.type=motorcycle?'sawtooth':'sine';
@@ -153,14 +152,62 @@ export function travel(active, ride, distance, speed, kind) {
   motorFilter.frequency.setTargetAtTime(motorcycle ? 155+v*380 : 1400,ctx.currentTime,.15);
   motorGain.gain.setTargetAtTime(motorcycle ? .039+v*.063 : kind==='skate'?v*.012:v*.042,ctx.currentTime,.14);
   motor.frequency.setTargetAtTime(motorcycle ? 40+Math.abs(speed)*6.8 : kind==='skate'?92+v*95:110+v*235,ctx.currentTime,.11);
-  if (!ride && active) {
-    stepDistance += distance;
-    if (stepDistance >= .87) {
-      stepDistance %= .87;
-      const running=kind==='run';
-      cue('step',running?.53:.38,(running?1.08:.95)+(Math.random()-.5)*.16,.075);
-    }
-  } else stepDistance=0;
+
+}
+
+// Separate sole transients and sole roll. There is no continuous foot-noise
+// layer; each cached sample falls to silence within its own short envelope.
+const soleSurfaces={
+  tile:[142,288,506,.042,.24,.095,.18],
+  asphalt:[125,224,395,.045,.23,.049,.15],
+  grass:[99,165,275,.054,.19,.046,.12],
+  metal:[139,322,606,.041,.20,.079,.22],
+};
+const soleBuffers=new Map();
+let lastSole=-Infinity,soleSerial=0;
+function soleBuffer(surface,variant){
+  const key=surface+':'+variant;
+  if(soleBuffers.has(key))return soleBuffers.get(key);
+  const rate=ctx.sampleRate,duration=.165;
+  const buffer=ctx.createBuffer(1,Math.ceil(rate*duration),rate),out=buffer.getChannelData(0);
+  const [heelMid,toeMid,gripMid,roll,heelShape,gripShape,toeShape]=soleSurfaces[surface];
+  let seed=(432823+heelMid*9329+variant*19363)>>>0,lo=0,mid=0;
+  const filt=f=>1-Math.exp(-Math.PI*2*f/rate);
+  const lowCoeff=filt(250), midCoeff=filt(surface==='grass'?725:1330);
+  const tune=1+(variant-1)*.026;
+  const env=(u,ramp,drop)=>u<0?0:Math.min(1,u/ramp)**2*Math.exp(-u*drop);
+  for(let i=0;i<out.length;i++){
+    const t=i/rate,u=t-roll-variant*.003;
+    seed=(Math.imul(seed,1664525)+1013904223)>>>0;
+    const noise=seed/2147483648-1;
+    lo+=(noise-lo)*lowCoeff;mid+=(noise-mid)*midCoeff;
+    const w=(f,q,bend)=>Math.sin(tau*(f*tune*q+bend*q*q));
+    const heel=(heelShape*w(heelMid,t,-180)+.069*w(gripMid,t,-250)+lo*.72+(mid-lo)*gripShape)
+      *env(t,.005,77);
+    const soleRoll=(toeShape*w(toeMid,u,-205)+lo*.21+(mid-lo)*(gripShape+.07))
+      *env(u,.007,surface==='metal'?56:72);
+    out[i]=(heel+soleRoll)*Math.min(1,(duration-t)*74);
+  }
+  soleBuffers.set(key,buffer);
+  return buffer;
+}
+export function footstep(surface='tile',speed=2,side=1){
+  if(ctx?.state!=='running'||!Number.isFinite(speed)||speed<=0)return false;
+  const now=ctx.currentTime;
+  if(now-lastSole<.112)return false;
+  lastSole=now;
+  if(!Object.hasOwn(soleSurfaces,surface))surface='tile';
+  const variant=(soleSerial++)%3, run=Math.min(1,Math.max(0,(speed-3.2)/3.4));
+  const source=ctx.createBufferSource(),gain=ctx.createGain(),out=ctx.createStereoPanner?.();
+  source.buffer=soleBuffer(surface,variant);
+  source.playbackRate.value=.95+.20*run+(variant-1)*.034;
+  gain.gain.value=(.67+.31*run)*[.95,1.055,1][variant]*(surface==='grass'?1.07:1);
+  source.connect(gain);
+  if(out){out.pan.value=side>0?.11:-.11;gain.connect(out).connect(effectsBus);}
+  else gain.connect(effectsBus);
+  source.onended=()=>{source.disconnect();gain.disconnect();out?.disconnect();};
+  source.start(now+.004);
+  return true;
 }
 
 let serial = 0, manifest, currentVoice;
@@ -602,4 +649,63 @@ export function washWater(){
     gain.gain.cancelScheduledValues(at);
     gain.gain.setTargetAtTime(0,at,.028);src.stop(at+.14);
   };
+}
+
+// Classroom voice is independent of one-shot NPC dialogue and can be
+// cancelled synchronously even while the sample is still downloading.
+export function classroomVoice(url,{done,unavailable,volume=1}={}){
+  let stopped=false, source=null, gain=null, filter=null, level=volume;
+  const clear=()=>{
+    source?.disconnect();gain?.disconnect();filter?.disconnect();
+    source=gain=filter=null;
+  };
+  (async()=>{
+    try{
+      await Promise.resolve();
+      if(stopped)return;
+      if(!ctx)throw Error('Audio not initialized');
+      if(ctx.state==='suspended'||ctx.state==='interrupted')await ctx.resume();
+      const buffer=await recording(url);
+      if(stopped)return;
+      if(!buffer||ctx.state!=='running')throw Error('Classroom recording unavailable');
+      source=ctx.createBufferSource();gain=ctx.createGain();filter=ctx.createBiquadFilter();
+      filter.type='lowpass';filter.frequency.value=4200;
+      gain.gain.value=Math.max(0,level);
+      source.buffer=buffer;source.connect(filter).connect(gain).connect(output);
+      source.onended=()=>{clear();if(!stopped)done?.();};
+      source.start();
+    }catch{
+      clear();
+      if(!stopped)unavailable?.();
+    }
+  })();
+  return {
+    stop(){stopped=true;if(source)source.stop();clear();},
+    level(v){level=v;if(gain)gain.gain.setTargetAtTime(Math.max(0,v),ctx.currentTime,.06);}
+  };
+}
+let classroomPaper;
+export function bookPaper(kind){
+  if(ctx?.state!=='running')return;
+  const sr=ctx.sampleRate;
+  if(!classroomPaper||classroomPaper.sampleRate!==sr){
+    classroomPaper=ctx.createBuffer(1,Math.ceil(sr*.39),sr);
+    const data=classroomPaper.getChannelData(0);let smooth=0,sus=0,seed=258074011;
+    for(let i=0;i<data.length;i++){
+      const t=i/sr;
+      seed=(Math.imul(seed,1664525)+1013904223)>>>0;
+      const white=seed/2147483648-1;
+      smooth+=.185*(white-smooth);sus+=.033*(smooth-sus);
+      const fade=Math.sin(Math.PI*t/.39)**1.44;
+      const folds=.70+.30*Math.sin(t*137+.8*Math.sin(t*92));
+      data[i]=(.65*(smooth-sus)+.20*(white-smooth))*fade*folds;
+    }
+  }
+  const note=ctx.createBufferSource(),gain=ctx.createGain(),f=ctx.createBiquadFilter();
+  note.buffer=classroomPaper;note.playbackRate.value=kind==='turn'?1.10:.86;
+  f.type='lowpass';f.frequency.value=kind==='turn'?3600:2500;
+  gain.gain.value=kind==='turn'?.37:.23;
+  note.connect(f).connect(gain).connect(effectsBus);
+  note.onended=()=>{note.disconnect();f.disconnect();gain.disconnect();};
+  note.start();
 }

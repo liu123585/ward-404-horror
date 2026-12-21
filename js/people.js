@@ -118,6 +118,7 @@ export function person(parent, model, height = 1.76, look = model.userData.stude
     neck = head?.quaternion.clone(),
     hand = body.getObjectByName('RightHand');
   const mouth = new T.Vector3(), grip = new T.Vector3();
+  const bookElbow=new T.Vector3(),bookDirection=new T.Vector3();
   let racket;
   const wrists=[hand,body.getObjectByName('LeftHand')], wristRest=look?.hero?wrists.map(w=>w?.quaternion.clone()):null;
   let serviceProps;
@@ -147,7 +148,7 @@ export function person(parent, model, height = 1.76, look = model.userData.stude
       down = act.down > now,
       lean = b
         ? b.bend * (b.v.open ? 0.25 : 0.47)
-        : swim * 1.1 + (gait?.run??run) * 0.145 + dip * 0.18 + .24*plugWeight+.23*washLean + (act.climb?.age ? 0.48 : 0);
+        : swim * 1.1 + (gait?.run??run) * (gait ? .17+.03*gait.sprint : .145) + dip * 0.18 + .24*plugWeight+.23*washLean + (act.climb?.age ? 0.48 : 0);
     const skater=vehicle?.kind==='skate', sk=skater?(vehicle.skateMotion??{}):null;
     const scoot=sk?.push??0, carve=sk?.carve??0, load=sk?.preload??0, air=sk?.tuck??0, land=sk?.land??0;
     body.rotation.x = lean;
@@ -164,8 +165,9 @@ export function person(parent, model, height = 1.76, look = model.userData.stude
     if (gait) {
       const q=gait.stride, phase=t*2;
       // A small lateral weight shift and a soft roll, not a rigid whole-body bounce.
-      body.rotation.z=.026*Math.sin(t)*q*(1-.43*gait.run);
-      body.position.x=.027*Math.sin(t)*q;
+      body.rotation.z=.032*Math.sin(t)*q*(1-.43*gait.run);
+      body.rotation.y=.034*Math.sin(t+.38)*q*(1+.38*gait.run);
+      body.position.x=.031*Math.sin(t)*q;
       body.position.y=bindY+.88*(1-Math.cos(lean))-
         (.055+.023*gait.run)*q+(.027+.031*gait.run)*q*Math.sin(phase-1.05);
       let correction=0;
@@ -278,7 +280,7 @@ export function person(parent, model, height = 1.76, look = model.userData.stude
         else l.pedal(l.thigh, l.knee, 0.147 * s, 0.36, 0.33, body.position.y - bindY);
       } else if(gait) {
         const q=l.fall, sway=Math.cos(t-.20)*s*gait.stride;
-        const armZ=-sway*(.30+.73*gait.run);
+        const armZ=-sway*(.39+.78*gait.run+.08*gait.sprint);
         l.arm(s*(.115+.05*gait.run),-1+.32*gait.run,armZ);
         l.elbow(-s*(.07+.06*gait.run),-1+.78*gait.run,.13+.88*gait.run+armZ*.65);
         // Preserve the actual ankle reach: the hips were adjusted once for
@@ -448,7 +450,10 @@ export function person(parent, model, height = 1.76, look = model.userData.stude
         l.reach(l.arm,l.elbow,mix(grip.x,gestureTarget[0],t),mix(grip.y,gestureTarget[1],t),
           mix(grip.z,gestureTarget[2],t),body.position.y-bindY);
       }
-      if(drinkTarget&&s<0) l.reach(l.arm,l.elbow,...drinkTarget.slice(0,3),body.position.y-bindY);
+      if(act.seat&&act.classBook?.hands(s,grip,bookElbow,bookDirection)){
+        root.worldToLocal(grip.addScaledVector(bookDirection,.046));
+        l.reach(l.arm,l.elbow,grip.x,grip.y,grip.z,body.position.y-bindY);
+      } else if(drinkTarget&&s<0) l.reach(l.arm,l.elbow,...drinkTarget.slice(0,3),body.position.y-bindY);
     }
     if(drinkTarget&&drink.show) {
       const {cup}=drink;

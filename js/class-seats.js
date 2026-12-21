@@ -29,7 +29,7 @@ export function addClassSeat(w,r,u,v,aisle,anchor){
   const n=seats.length+1, label=r.code?r.code+' 教室':'教室';
   const s={kind:'classSeat',name:label+' · '+n+'号座位 · 坐下',
     x,y:r.y+(anchor?.h??0),z,chairX,chairZ,yaw:r.yaw+(anchor?.yaw??0),site:r.site,floor:r.floor,
-    radius:anchor?.radius??.65,room:r};
+    radius:anchor?.radius??.65,room:r,desk:anchor?.desk??{front:.92,top:.8055}};
   seats.push(s); all.push(s);
   const k=key(Math.floor(x/cell),Math.floor(z/cell));
   if(!cells.has(k))cells.set(k,[]);
@@ -46,8 +46,8 @@ export function blockModelProp(w,x,y,z,yaw,u,v,width,depth,top,bottom=0){
 export function buildClassSeats(w,g,r) {
   if(r.design){
     r.seats=[];
-    renderClassroomFormat(g,r,(u,v,x,z,h,yaw)=>
-      addClassSeat(w,r,u,v,0,{u:x,v:z,h,yaw,radius:.56}),
+    renderClassroomFormat(g,r,(u,v,x,z,h,yaw,desk)=>
+      addClassSeat(w,r,u,v,0,{u:x,v:z,h,yaw,radius:.56,desk}),
       (u,v,a,b,top,bottom)=>blockModelProp(w,r.x,r.y,r.z,r.yaw,u,v,a,b,top,bottom));
     sign(g,r.design.f.title+' · '+r.seats.length+' 个座位',0,2.84,r.depth/2-.335,3.70,.30,'#f9f5e0','#30545b');
     return;
@@ -106,6 +106,21 @@ export function closestClassSeat(w,p,limit=Infinity){
   return best;
 }
 
+// Voice is audible only on the player's actual floor and inside the classroom,
+// not while approaching the door or from a classroom separated by a wall.
+export function classroomAt(w,p){
+  if(!p||p.flying||p.ride||p.board)return null;
+  if(p.seat?.kind==='classSeat')return p.seat.room??null;
+  const k=key(Math.floor(p.x/roomCell),Math.floor(p.z/roomCell));
+  for(const r of w.classroomCells?.get(k)??[]){
+    const h=p.y-r.y;
+    if(h<-.56||h>(r.format==='tiered'?1.53:.64))continue;
+    const x=p.x-r.x,z=p.z-r.z,c=Math.cos(r.yaw),s=Math.sin(r.yaw);
+    if(Math.abs(c*x-s*z)<r.width/2-.10&&Math.abs(s*x+c*z)<r.depth/2-.08)return r;
+  }
+  return null;
+}
+
 // The same small actor pool is reassigned as the player approaches different
 // rooms. Pose only the current floor, never five floors through the ceiling.
 export function classroomLife(w,models,low){
@@ -159,7 +174,8 @@ export function classroomLife(w,models,low){
     const nearby=[];
     if(p&&!p.flying){
       for(const r of w.classroomCells?.get(key(Math.floor(p.x/roomCell),Math.floor(p.z/roomCell)))??[]){
-        if(Math.abs(p.y-r.y)>(r.format==='tiered'?1.02:.72))continue;
+        const h=p.y-r.y;
+        if(p.seat?.room!==r&&(h<-.55||h>(r.format==='tiered'?1.53:.72)))continue;
         const x=p.x-r.x,z=p.z-r.z,c=Math.cos(r.yaw),s=Math.sin(r.yaw);
         const u=c*x-s*z,v=s*x+c*z;
         const du=Math.max(0,Math.abs(u)-r.width/2);
