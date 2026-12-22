@@ -393,6 +393,61 @@ function eyewear(w,g,p) {
   w.routes.push({name:'乾园地下街 · 试镜体验',x:X(554),z:919.53,y:floor,yaw:Math.PI});
 }
 
+// Game dressing for the five recessed bays. The shop order follows the
+// owner's notes. Shelf contents and fittings are original visual props.
+// Keep every fixture on the existing counter or behind its collision line.
+function furnishBay(g,{kind,w,color,label,name}){
+  const accent=new T.Color(color).getHex(), span=w-.46;
+  box(g,0xeee3cf,0,1.75,4.71,span,3.4,.08);
+  box(g,accent,0,2.94,4.62,span,.53,.09);
+  box(g,glow,0,2.65,4.55,span,.035,.13);
+  box(g,accent,0,.59,2.966,w-.85,.74,.035);
+  box(g,0xdac9ab,0,.17,2.965,w-.85,.055,.04);
+  const title=label?name+' · '+label:name;
+  sign(g,title,0,2.94,4.55,span-.18,.44,'#fffdf1',color);
+  if(kind==='parcelpoint'){
+    const cols=label?8:6, pitch=span/cols;
+    for(let i=0;i<=cols;i+=2)box(g,iron,-span/2+i*pitch,1.47,4.32,.048,2.27,.53);
+    for(let row=0;row<4;row++){
+      const y=.45+row*.55;
+      box(g,iron,0,y,4.32,span,.055,.58);
+      for(let j=0;j<cols;j++){
+        const k=j+row*5+(label==='东间'?3:label?0:5);
+        if(k%7===0)continue;
+        const x=(j+.5-cols/2)*pitch,h=.20+(k%4)*.067;
+        box(g,[0xc69560,0xe1c08b,0xae7548,0xe7dbc5,0xb78a60][k%5],x,y+.03+h/2,4.29,pitch-.11,h,.415);
+        box(g,0x966f48,x,y+.03+h/2,4.075,.053,h,.017);
+        box(g,cream,x+.096,y+.024+h*.58,4.06,.132,.084,.012);
+      }
+    }
+    for(const s of [-1,1]){
+      box(g,0xd0a16e,s*.92,1.21,3.42,.52,.30,.38);
+      box(g,cream,s*.92,1.368,3.42,.27,.012,.16);
+    }
+  }else if(kind==='streetretail'){
+    sign(g,'浓缩咖啡    /    美式    /    拿铁',0,2.16,4.61,span-.12,.55,'#fff7dc','#283837');
+    box(g,iron,.68,1.4,3.39,1.02,.66,.47);
+    box(g,0xc6c9c7,.68,1.64,3.12,1.08,.22,.1);
+    for(const u of [.47,.89]){
+      cyl(g,0xa7afad,u,1.47,3.15,.075,.16);
+      cyl(g,cream,u,1.17,3.13,.09,.21);
+    }
+    for(let i=0;i<3;i++){
+      const u=-.54-i*.27;
+      cyl(g,cream,u,1.23,3.33,.098,.33);
+      for(let j=0;j<4;j++)cyl(g,accent,u,1.27+j*.044,3.33,.105,.018);
+    }
+  }else{
+    for(let j=-1;j<=1;j++){
+      box(g,wood,0,1.45+j*.57,4.39,span-.05,.045,.43);
+      for(let i=0;i<18;i++){
+        const h=.27+((i+2*j+4)%4)*.047;
+        box(g,[0x496878,0xb17849,0xe5ce98,0x92594c,0x50745d][(i+j+5)%5],(i-8.5)*.205,1.48+j*.57+h/2,4.37,.18,h,.29);
+      }
+    }
+    for(let i=0;i<3;i++)box(g,i===1?wood:cream,.79,1.1+i*.067,3.3,.53,.062,.35);
+  }
+}
 function eastBay(w,g,d,poi) {
   const {floor,y,blocks,parcels,eastShops,X}=w.market;
   const x=X(d.x), z=d.side>0?932:918, yaw=d.side>0?0:Math.PI;
@@ -411,8 +466,8 @@ function eastBay(w,g,d,poi) {
   blocks.push([x-(width-.62)/2,cz-.405,x+(width-.62)/2,cz+.405]);
   box(unit,glow,0,3.54,2.38,width-.75,.068,.185);
   sign(unit,name,0,2.94,-.14,width-.15,.69,'#fff4db',color);
-  sign(unit,d.label?d.label+' · 入口示意':'服务入口',0,2.23,-.12,width-.52,.34,'#fff6de','#45534c');
-  if(kind==='parcelpoint') for(let j=-1;j<=1;j++) box(unit,j%2?0xc6a775:0xb68c55,j*.79,1.21,3.34,.42,.34,.4);
+  sign(unit,d.label?d.label+' · 取件':kind==='parcelpoint'?'取件':kind==='streetretail'?'点单 / 取饮':'课程咨询',0,2.23,-.12,width-.52,.34,'#fff6de','#45534c');
+  furnishBay(unit,d);
   const label=name+(d.label?' · '+d.label:'');
   const point=station(w,x,floor,z+side*1.68,label,
     kind,{site:'乾园地下商业街',radius:1.38,label,what:kind==='streetretail'?'咖啡':undefined});
@@ -423,11 +478,11 @@ function eastBay(w,g,d,poi) {
   const no=/乾园商业街\s*(\d+)号/.exec(poi?.address||'')?.[1];
   if(no) {
     w.stops.at(-1).number=no;
-    sign(unit,no+'号 · 来源地址',0,1.53,3.04,width-.65,.33,'#fff4d2','#3d5a56');
+    sign(unit,no+' 号',0,.59,2.934,1.05,.32,'#fff4d2','#3d5a56');
   }
   const door={x,z,y:floor,half:gap/2,yaw,label,point};
   eastShops.push(door);
-  w.routes.push({name:'乾园地下街 · '+label,x,z:z-side*1.35,y:floor,yaw});
+  w.routes.push({name:'乾园地下街 · '+label,x,z:z-side*5.75,y:floor,yaw});
 }
 
 function teaFront(w) {
@@ -465,7 +520,7 @@ function teaFront(w) {
   box(shop,col,0,3.2,-.29,a*2+.3,.64,.4);
   box(shop,0xe0c296,0,3.545,-.75,a*2+.43,.075,1.42);
   sign(shop,'美 子 的 茶',0,3.2,-.51,8.8,.61,'#fff4d0','#225d53');
-  sign(shop,'北向入口 · 室内示意',doorU,2.51,-.13,4.75,.34,'#f9efc6','#294d4c');
+  sign(shop,'北门 · 点单取饮',doorU,2.51,-.13,4.75,.34,'#f9efc6','#294d4c');
   box(shop,wood,doorU,.56,4.68,8.05,1.12,.87);
   box(shop,cream,doorU,1.14,4.68,8.22,.12,1.05);
   w.block(x,z+4.68,8.25,1.05,y+1.22,y-.31);
@@ -608,7 +663,7 @@ function passage(w) {
         blocks.push([u-wing/2,z-1.52*side-.063,u+wing/2,z-1.52*side+.063]);
       }
       const num=/乾园商业街\s*(\d+)号/.exec(p.address||'')?.[1];
-      sign(bay,num?num+' 号 · POI 地址':'商铺入口',0,2.03,-.51,
+      sign(bay,num?num+' 号 · 商铺入口':'商铺入口',0,2.03,-.51,
         Math.min(width-.1,3.3),.34,'#fff0c2','#415b57');
       stop(w,p,slot,floor,925+side*3.92,yaw);
       if(num) w.stops.at(-1).number=num;
@@ -629,12 +684,27 @@ function passage(w) {
   }
   const board=(s,x,z,yaw,width=5.2)=>
     sign(g,s,X(x),roof-.55,z,width,.62,'#e8ffdc','#285856',yaw);
-  board('← 南门     北门 ↑     东侧门 →',575,922,Math.PI,9.4);
-  board('北门 ↑  ·  楼梯转角',575,914.2,0);
-  board('南门 ↓',flights[0].bottom[0]-w.market.dx,921.35,Math.PI);
-  board('东侧门 ↑',610.5,922.35,0);
+  // Local +X reads left when the viewer faces south. Give the opposite
+  // approach a separate face so east/west arrows stay correct.
+  board('← 东侧门     北门 ↓     南门 →',575,922,Math.PI,9.4);
+  board('← 南门     北门 ↑     东侧门 →',575,922.08,0,9.4);
+  board('← 北门  ·  楼梯转角',575,914.2,0);
+  board('南门 ↑',flights[0].bottom[0]-w.market.dx,921.35,Math.PI);
+  board('东侧门 ↑',610.5,922.35,Math.PI);
+  // At the bottom of the east flight the arcade continues only to the west.
+  sign(g,'←  快递驿站   /   咖啡   /   北门',X(609.6),base+1.87,918.11,7.4,.74,
+    '#fff8dc','#205751',0);
+  sign(g,'B1   乾园地下街',X(609.6),base+1.21,918.11,7.4,.52,
+    '#244945','#e2d6bb',0);
+  for(let i=0;i<3;i++){
+    const x=X(605.8-i*1.18);
+    for(const s of [-1,1]){
+      const stripe=box(g,0xf3cf75,x,base+.017,921+s*.17,.61,.015,.11);
+      stripe.rotation.y=-s*.63;
+    }
+  }
   board('B1  乾园地下街 · 东西通道',540,926.6,Math.PI,8);
-  board('入口按现场说明 · 位置与尺度为游戏估算',540,926.8,0,8);
+  board('B1  乾园地下街 · 东西通道',540,926.8,0,8);
   bake(g);
   w.chunks.push([g,X(553),923,144]);
   teaFront(w);
