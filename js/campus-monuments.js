@@ -117,6 +117,21 @@ export function sculptHuatuo(m) {
     fold([[.292+i*.023,2.045,.076],[.351+i*.01,1.877,.115],[.378+i*.011,1.68,.082]],.018,stone);
   orb(m,stone,.328,1.417,.068,.054,.105,.053);
   for(let i=0;i<3;i++)fold([[.301+i*.026,1.463,.10],[.308+i*.019,1.378,.106],[.296+i*.02,1.344,.09]],.012,crease);
+  // Visual study of Ender's M7 exterior, redrawn here with procedural folds.
+  // https://github.com/Enderingit/HAUST-Kaiyuan/blob/main/docs/huatuo.jpg
+  // https://creativecommons.org/licenses/by/4.0/ — no mesh or texture imported.
+  // Double sash, knotted tails and a medicine gourd suspended at the left hip.
+  for(const y of [1.725,1.767]){
+    fold([[-.246,y,.048],[-.163,y,.161],[-.036,y,.200],[.123,y,.174],[.239,y,.098]],.023,top);
+  }
+  orb(m,stone,-.037,1.728,.212,.057,.042,.037);
+  fold([[-.052,1.73,.221],[.033,1.683,.231],[.074,1.607,.225],[.046,1.603,.219],[-.04,1.71,.216]],.018,top);
+  fold([[-.05,1.725,.214],[-.012,1.547,.224],[.103,1.358,.224],[.219,1.301,.171],[.267,1.395,.112]],.027,stone);
+  fold([[-.073,1.72,.206],[-.057,1.517,.221],[.043,1.339,.236],[.162,1.255,.199],[.231,1.288,.156]],.021,crease);
+  fold([[.086,1.745,.189],[.203,1.688,.172],[.268,1.612,.171]],.016,crease);
+  orb(m,stone,.269,1.598,.178,.049,.061,.047);
+  orb(m,top,.269,1.547,.18,.039,.023,.038);
+  orb(m,stone,.269,1.486,.18,.075,.079,.073);
   // Tight coiffure, distinct cheeks and brows, and a split flowing beard.
   orb(m,stone,.022,2.319,.004,.112,.137,.101);
   orb(m,stone,.018,2.492,.025,.166,.208,.147);
@@ -130,10 +145,14 @@ export function sculptHuatuo(m) {
   }
   fold([[.015,2.544,.133],[.019,2.500,.173],[.025,2.463,.206]],.029,stone);
   orb(m,top,.025,2.459,.185,.039,.023,.042);
-  loft([[2.227,-.014,.011,.013,.146],[2.278,-.019,.047,.039,.158],
-    [2.333,.001,.067,.054,.152],[2.388,.01,.085,.064,.123],[2.431,.02,.073,.043,.101]],stone,.008);
-  for(let i=0;i<5;i++)fold([[.013+(i-2)*.026,2.411,.158],[.002+(i-2)*.023,2.350,.201],
-    [-.016+(i-2)*.009,2.267+(i%2)*.027,.173]],.009, i%2?crease:stone);
+  // Taper the beard into the raised hand, behind the fingers.
+  loft([[2.046,-.132,.009,.009,.225],[2.127,-.101,.046,.032,.235],
+    [2.241,-.051,.064,.042,.213],[2.333,.001,.072,.055,.158],
+    [2.388,.01,.085,.064,.123],[2.431,.02,.073,.043,.101]],stone,.006);
+  for(let i=-2;i<=2;i++){
+    fold([[.013+i*.026,2.411,.158],[.002+i*.024,2.350,.205-.005*i*i],
+      [-.051+i*.021,2.241,.254-.003*i*i],[-.108+i*.014,2.114,.258-.003*i*i]],.009,i%2?crease:stone);
+  }
 }
 
 export function campusMonuments(w) {
@@ -178,16 +197,27 @@ export function campusMonuments(w) {
       }
     }
     w.chunks.push([bake(fascia),bx,bz,310]);
-    const position=[7.2,5.9,4.6,9.6,11.4].flatMap(depth=>[0,-3.3,3.3,-6.2,6.2,-9.5,9.5].map(offset=>
+    // Prefer an unobstructed frontal view from the forecourt. Where the road
+    // crowds the plinth, try a shallower setback before a sidewalk side view.
+    const clear=(x,z,r,pad)=>!w.onRoad(x,z,pad)&&!w.solid(x,z,r,false,w.land(x,z));
+    const sites=[7.2,5.9,4.6,3.3,2.55,9.6,11.4].flatMap(depth=>
+      (depth<4 ? [-3.3,3.3,-6.2,6.2] : [0,-3.3,3.3,-6.2,6.2,-9.5,9.5]).map(offset=>
       [bx+dx*depth-dz*offset,bz+dz*depth+dx*offset]))
-      .find(([x,z])=>!w.onRoad(x,z,1.48)&&!w.solid(x,z,1,false,w.land(x,z)));
+      .filter(([x,z])=>clear(x,z,1,1.48));
+    const views=[[3.85,0],[3.35,0],[2.8,2.2],[2.8,-2.2],[2.1,3],[2.1,-3],
+      [1.4,3.45],[1.4,-3.45],[.9,3.7],[.9,-3.7],[0,3.7],[0,-3.7],[0,2.7],[0,-2.7]];
+    const view=views.map(([front,side])=>[dx*front-dz*side,dz*front+dx*side])
+      .map(([u,v])=>[u,v,sites.find(([x,z])=>clear(x+u,z+v,.55,.6)
+        && Math.abs(w.land(x+u,z+v)-w.land(x,z))<.3
+        && clear(x+u*.5,z+v*.5,.3,.3))])
+      .find(([,,site])=>site);
+    const position=view?.[2]??sites[0];
     if(position){
       const [x,Z]=position,Y=w.land(x,Z);
       const m=group(w.scene,x,Y,Z,face);
       sculptHuatuo(m);
       w.block(x,Z,1.68,1.43,Y+2.93,Y-.17);
-      const spot=[[dx*2.7,dz*2.7],[-dz*2.7,dx*2.7],[dz*2.7,-dx*2.7]]
-        .find(([u,v])=>!w.onRoad(x+u,Z+v,.4)&&!w.solid(x+u,Z+v,.5,false,w.land(x+u,Z+v)))??[dx*2.2,dz*2.2];
+      const spot=view??[dx*2.2,dz*2.2];
       pin(w,m,x,Z,'基础医学院 · 华佗像',x+spot[0],Z+spot[1],Math.atan2(-spot[0],-spot[1]));
     }
   }
