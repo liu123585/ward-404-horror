@@ -814,7 +814,49 @@ document.addEventListener('visibilitychange', () => {
 document.addEventListener('pointerlockchange', () => {
   if (!document.pointerLockElement && mode === 'play' && !mobile) pause();
 });
-$('start').onclick = play;
+let originView;
+const stillHome = matchMedia('(prefers-reduced-motion: reduce)');
+function prepareHome() {
+  const choices = [
+    [spots[0], '北门', 0, 0, 44, 84],
+    [spots[1], '图书馆', -161, 83, 86, 148],
+    [spots[2], '太学桥', 0, 268, 58, 87],
+    [spots.find(s=>s.name==='世纪广场 · 大鼎'), '世纪广场', 0, world.dingZ, 49, 78]
+  ];
+  const group = document.createElement('div');
+  group.id = 'origins';
+  group.setAttribute('role','group');
+  group.setAttribute('aria-label','选择出发地');
+  home.querySelector('.intro h1').after(group);
+  for (const [spot,label,x,z,height,radius] of choices) {
+    const button = document.createElement('button');
+    button.textContent = label;
+    button.type = 'button';
+    button.onclick = () => {
+      originView = {spot,x,z,height,radius,since:time};
+      for (const b of group.children) b.setAttribute('aria-pressed',String(b===button));
+      $('start').setAttribute('aria-label','从'+label+'进入校园');
+    };
+    group.append(button);
+  }
+  group.firstElementChild.click();
+  $('start').onclick = () => jump(originView.spot);
+}
+function aerial() {
+  const {x,z,height,radius,since} = originView;
+  // Slow approach along the campus axis, with a gentle stop above street level.
+  const t = stillHome.matches ? 0 : Math.min(1,(time-since)/12);
+  const eased = t*t*(3-2*t);
+  const angle = .36 - .23*eased;
+  const dx = Math.sin(angle), dz = Math.cos(angle);
+  const portrait = camera.aspect < .9;
+  const distance = radius * (1.15 - .39*eased) * (portrait ? 1.25 : 1);
+  const altitude = height * (1.4 - .99*eased);
+  camera.position.set(x+dx*distance,altitude,z-dz*distance);
+  const offset = camera.aspect>1.2 ? distance*.31 : 0;
+  camera.lookAt(x+dz*offset, height*.18, z+dx*offset);
+}
+
 $('pause').onclick = pause;
 $('drinkControl').onclick = ()=>action('KeyG');
 $('close').onclick = closePanel;
@@ -1277,16 +1319,16 @@ function frame(now) {
     if (mode === 'home') time += dt;
     if (mode === 'home') {
       viewHands.hide();
-      camera.position.set(3, 3.35, -(camera.aspect < 1.1 ? Math.max(68, 70 / camera.aspect) : 47));
-      camera.rotation.set(camera.aspect < 1.1 ? 0.038 : 0.094, Math.PI - 0.065, 0, 'YXZ');
+      aerial();
     } else advance(dt);
-    world.eye = P.y;
-    world.update(mode === 'home' ? 0 : P.x, mode === 'home' ? 0 : P.z, time);
+    const focus = mode === 'home' ? originView : P;
+    world.eye = mode === 'home' ? camera.position.y : P.y;
+    world.update(focus.x, focus.z, time);
     if (now >= nextLighting) { lighting(); nextLighting = now + 1000; }
     sun(camera.position, night);
     weather?.tick(dt,P,night,camera.position);
     heli?.tick(dt,P,mode==='play'&&P.heli&&!firstPerson);
-    let castNow = crowd(mode === 'home' ? { x: 0, z: -30 } : P, time, dt);
+    let castNow = crowd(mode === 'home' ? originView.spot : P, time, dt);
     if (mode === 'play') {
       castNow = castNow.concat(staff.update(dt, time));
       classroomPeople(P,time);
@@ -1457,7 +1499,8 @@ async function init() {
       P.vx=P.vz=0;stunts.start(def);return true;
     },
   });
-  await stage(97, '正在渲染开元北门…');
+  prepareHome();
+  await stage(97, '正在渲染校园全景…');
   frame(performance.now());
   await stage(100, '准备就绪');
   await new Promise((r) => setTimeout(r, 340));

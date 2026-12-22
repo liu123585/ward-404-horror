@@ -1294,3 +1294,24 @@ article h2 {
 .classroom-controls[hidden],.classroom-lecture[hidden]{display:none;}
 .mobile .classroom-controls{bottom:max(80px,calc(env(safe-area-inset-bottom) + 74px));font-size:.76rem;}
 .mobile .classroom-lecture{top:max(105px,calc(env(safe-area-inset-top) + 100px));max-width:min(380px,72vw);}
+
+#home.loading #origins {display:none}
+#home:not(.loading) {background:linear-gradient(30deg,#123456a6,transparent 48%)}
+#origins {display:flex;gap:5px;padding:5px;background:#f7fcfff2;width:max-content;border-radius:28px;margin:0 0 16px;box-shadow:0 5px 28px #153b5f24}
+#origins button {background:transparent;color:#183e60;padding:10px 16px;font-size:15px;text-shadow:none;box-shadow:none}
+#origins button:hover {background:#dceffe}
+#origins button[aria-pressed=true],#home #start {background:#1265b5;color:white}
+#origins button:focus-visible {outline:3px solid #65caff}
+#home:not(.loading) .brand .crest {width:42px;height:42px}
+#home:not(.loading) .brand {font-size:13px;gap:8px;letter-spacing:1px}
+#home:not(.loading) .brand b {display:none}
+@media(max-height:540px),(max-width:540px) {
+  #origins {gap:1px;margin-bottom:9px;padding:3px}
+  #origins button {font-size:13px;padding:10px 9px}
+  #home:not(.loading) .brand {top:4%;padding:4px 12px 4px 5px}
+  #home:not(.loading) .brand .crest {width:32px;height:32px}
+  #home:not(.loading) h1 {font-size:clamp(39px,11vh,58px)}
+  #home .row button {padding:10px 11px;font-size:13px;min-width:0}
+  #home .row {gap:5px}
+}
+@media(max-height:360px){#home:not(.loading) .latin{display:none}}
