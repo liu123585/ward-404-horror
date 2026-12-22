@@ -171,19 +171,19 @@ export function person(parent, model, height = 1.76, look = model.userData.stude
       body.rotation.y=.034*Math.sin(t+.38)*q*(1+.38*gait.run);
       body.position.x=.031*Math.sin(t)*q;
       body.position.y=bindY+.88*(1-Math.cos(lean))-
-        (.055+.023*gait.run)*q+(.027+.031*gait.run)*q*Math.sin(phase-1.05);
-      let correction=0;
+        (.061+.027*gait.run)*q+(.011+.003*gait.run)*q*Math.sin(phase-1.05);
+      // Limit fore-aft reach at heel strike instead of dragging the pelvis down.
       for(const l of limbs){
         const f=footfall(t,l.side,gait,l.fall), c=Math.cos(f.pitch), sin=Math.sin(f.pitch);
         f.tx=l.side*(.101-.015*gait.run)*nominal;
         f.ty=(.074*c+.05*sin+Math.hypot(.028*c,.144*sin))*nominal-act.groundLift+f.y;
         f.tz=f.z-.023*nominal;
         root.worldToLocal(l.hip.getWorldPosition(hipSpace));
-        const cross=(hipSpace.x-f.tx)**2+(hipSpace.z-f.tz)**2;
-        const reach=Math.sqrt(Math.max(.015,(l.legReach-.012)**2-cross));
-        correction=Math.max(correction,hipSpace.y-f.ty-reach);
+        const lateral=hipSpace.x-f.tx, leg=l.legReach-.004;
+        const dy=hipSpace.y-f.ty;
+        const span=Math.sqrt(Math.max(0,leg*leg-lateral*lateral-dy*dy));
+        f.tz=hipSpace.z+clamp(f.tz-hipSpace.z,-span,span);
       }
-      body.position.y-=correction;
     }
     if (vehicle) {
       if(skater){
@@ -205,6 +205,7 @@ export function person(parent, model, height = 1.76, look = model.userData.stude
       serviceMotion(act.serviceUse,{seat:act.seat,yaw:root.rotation.y,crouch:dip}) : null;
     if (head) {
       head.quaternion.copy(neck);
+      if(gait)head.rotateX(-lean*.66);
       if(act.fallPose){head.rotateY(.73*act.fallPose.flat);head.rotateX(-.18*act.fallPose.kneel);}
       head.rotateX(gesture * Math.sin(beat * 0.77) * 0.14 + (service?.head??0));
       if(learning){
@@ -301,12 +302,12 @@ export function person(parent, model, height = 1.76, look = model.userData.stude
           );
         else l.pedal(l.thigh, l.knee, 0.147 * s, 0.36, 0.33, body.position.y - bindY);
       } else if(gait) {
-        const q=l.fall, sway=Math.cos(t-.20)*s*gait.stride;
-        const armZ=-sway*(.39+.78*gait.run+.08*gait.sprint);
-        l.arm(s*(.115+.05*gait.run),-1+.32*gait.run,armZ);
-        l.elbow(-s*(.07+.06*gait.run),-1+.78*gait.run,.13+.88*gait.run+armZ*.65);
-        // Preserve the actual ankle reach: the hips were adjusted once for
-        // both legs before either supporting foot was posed.
+        const q=l.fall, sway=Math.cos(t-.16)*s*gait.stride;
+        // Counter-swing from the shoulder with a relaxed, flexed elbow.
+        const drive=gait.run, arm=-.09-.19*drive-sway*(.32+.38*drive+.055*gait.sprint);
+        const fore=arm+.26+drive*(1.06-.15*sway);
+        l.arm(s*(.095+.09*drive),-Math.cos(arm),Math.sin(arm));
+        l.elbow(-s*(.09+.19*drive),-Math.cos(fore),Math.sin(fore));
         l.pedal(l.thigh,l.knee,q.tx,q.ty,q.tz,0,true);
       } else {
         const amp = 0.55 + run * 0.63;
