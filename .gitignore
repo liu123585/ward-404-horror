@@ -5,3 +5,5 @@ Thumbs.db
 *.log
 *.zip
 
+# Blender automatic backups of campus models
+*.blend[0-9]*
