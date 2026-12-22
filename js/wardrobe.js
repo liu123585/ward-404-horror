@@ -12,6 +12,9 @@ export const playerOutfits = Object.freeze([
   { id:17, label:'酒红针织开衫', swatch:'#701731', cut:'cardigan', pack:false },
   { id:18, label:'松绿棒球外套', swatch:'#095844', cut:'varsity', pack:true },
   { id:19, label:'雾蓝牛仔夹克', swatch:'#326891', cut:'denim', pack:true },
+  { id:20, label:'紫曜小龙', swatch:'#7841cf', cut:'dragon', pack:false },
+  { id:21, label:'薄荷飞行员', swatch:'#54dec8', cut:'aviator', pack:false },
+  { id:22, label:'赤焰赛车服', swatch:'#d53020', cut:'race', pack:false },
 ].map(Object.freeze));
 const playerOutfit = id => playerOutfits.find(o=>o.id===id);
 export const playerLook=(female,id)=>{
@@ -56,6 +59,9 @@ const styles = [
   [0x701731,0x701731,0xf2e6d4,0xffce8f,0x452b1f],
   [0x095844,0xfff3d8,0xe2c999,0x15382f,0x492b21],
   [0x326891,0x326891,0xf0e8de,0xf6d198,0x293029],
+  [0x7841cf,0x4c238d,0x21133e,0xffce69,0x9c73ff],
+  [0x54dec8,0x183249,0x162535,0xffebae,0x265d59],
+  [0xd53020,0xf5efdf,0x191f28,0xffc94f,0x892322],
 ];
 const uniforms = {
   secretary:[0xf8e5b4,0xf8e5b4,ink,0x183644],
@@ -72,6 +78,12 @@ const uniforms = {
   tea:[cream,cream,0x112c26,0x10573d],
   owner:[0xf8c662,0xf8c662,0x152438,0x6e2117],
 };
+// Cloth badge on the front of the dragon hoodie. Load before the first
+// dressing-room render so the still preview and the animated rig agree.
+const crestTexture=new T.TextureLoader().load(new URL('../assets/haust_crest.png',import.meta.url).href);
+crestTexture.colorSpace=T.SRGBColorSpace;
+crestTexture.anisotropy=4;
+const crestPatch=new T.MeshBasicMaterial({map:crestTexture,alphaTest:.45,toneMapped:false});
 const patterns = new Map();
 const uniformOutfit = outfit => outfit >= 4 && outfit <= 7;
 
@@ -196,6 +208,20 @@ function portrait(g, { female, role, outfit=0 }, skin, accent) {
   const staff = !!role, formal = ['president', 'teacher', 'professor'].includes(role);
   const hair = role==='president'?0x343235:female?0x292421:0x222326;
   const sheen=role==='president'?0x535053:female?0x41332b:0x343437;
+  if(outfit===20){
+    // Open-faced hood, swept horns and two fin-shaped ears.
+    orb(g,0x512690,0,.026,-.057,.112,.137,.086);
+    for(const s of [-1,1]){
+      const ear=group(g,s*.091,.062,-.028);
+      ear.rotation.z=-s*.75;
+      cut(ear,0x7644cd,[[-.034,.024,.016],[.021,.034,.02],[.102,.002,.003]]);
+      orb(ear,0xe4b4ff,0,.023,.013,.018,.044,.007);
+      const horn=group(g,s*.061,.093,-.018);
+      horn.rotation.z=-s*.28;
+      cut(horn,accent,[[0,.035,.033],[.043,.029,.026],[.083,.019,.018,-.016],[.121,.002,.003,-.055]]);
+      cyl(horn,0xfff5cf,0,.048,-.004,.028,.008,16);
+    }
+  }
   const front=cranialMesh(g,skin,{female,role,outfit});
   for(const s of [-1,1]){
     const ear=orb(g,skin,s*.078,-.018,-.008,.012,.023,.012);
@@ -373,7 +399,48 @@ function jacket(g, look, palette, skin) {
     }
   }
   const tailored=look.hero&&playerOutfit(outfit)?.cut;
-  if (tailored) playerTailoring(g,look,tailored,palette);
+  if(tailored==='dragon'){
+    orb(g,top,0,1.435,-.047,.205,.104,.126);
+    orb(g,0xe3d0ff,0,1.219,.099,.127,.189,.046);
+    const badge=group(g,0,1.188,.148);
+    put(badge,new T.CircleGeometry(.092,48),accent,0,0,0);
+    put(badge,new T.CircleGeometry(.087,48),cream,0,0,.001);
+    put(badge,new T.PlaneGeometry(.17,.17),crestPatch,0,0,.002);
+    for(const s of [-1,1]){
+      const wing=group(g,s*.061,1.24,-.146,-s*.29);
+      const points=[[0,0],[.06,.166],[.264,.255],[.212,.135],[.238,.068],[.152,.074],[.131,-.016],[.058,.027]];
+      const shape=new T.Shape(points.map(([x,y])=>new T.Vector2(s*x,y)));
+      put(wing,new T.ExtrudeGeometry(shape,{depth:.018,bevelSize:.006,bevelThickness:.005,bevelSegments:2}),0xb594ff,0,0,-.02);
+      for(const j of [2,4,6]){
+        const [x,y]=points[j];
+        trim(wing,0x4b268c,[[0,0,-.023],[s*.062,.132,-.023],[s*x,y,-.023]],.01);
+      }
+      orb(wing,accent,s*.062,.132,-.032,.019,.019,.01);
+      trim(g,accent,[[s*.065,1.463,.095],[s*.069,1.411,.119],[s*.078,1.329,.14]],.005);
+    }
+    cut(g,top,[[.662,.009,.012,-.39],[.72,.037,.036,-.33],[.86,.063,.068,-.23],[1.04,.085,.081,-.125]]);
+    const tip=box(g,accent,0,.674,-.382,.054,.065,.055);tip.rotation.x=.71;
+    for(let j=0;j<4;j++)orb(g,accent,0,1.37-j*.104,-.171-j*.013,.025,.034,.029);
+  }else if(tailored==='aviator'||tailored==='race'){
+    const race=tailored==='race';
+    cut(g,bottom,[[1.444,.11,.092],[1.504,.077,.082,.015]]);
+    box(g,bottom,0,1.207,.132,.017,.49,.016);
+    for(const s of [-1,1]){
+      trim(g,race?cream:bottom,[[s*.18,1.392,.067],[s*.12,1.317,.112],[s*.012,1.247,.134]],.016);
+      trim(g,accent,[[s*.151,1.145,.067],[s*.096,1.118,.112],[s*.042,1.097,.131]],.006);
+    }
+    if(race){
+      for(let i=0;i<6;i++)for(let j=0;j<2;j++)
+        box(g,(i+j)%2?ink:cream,(i-2.5)*.042,1.28+j*.042,-.126,.042,.042,.017);
+    }else{
+      box(g,ink,0,1.228,-.142,.247,.317,.094);
+      box(g,0xb7fcf0,0,1.245,-.199,.182,.186,.036);
+      for(const s of [-1,1]){
+        cyl(g,0xe7eee8,s*.138,1.21,-.164,.043,.31);
+        cyl(g,accent,s*.138,1.065,-.164,.046,.035);
+      }
+    }
+  }else if (tailored) playerTailoring(g,look,tailored,palette);
   else if (!staff && uniformOutfit(outfit)) {
     const vest = outfit >= 6;
     // Contrast shirt opening, shaped lapels or knitted edging, and a narrow tie.
