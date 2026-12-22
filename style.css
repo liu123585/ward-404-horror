@@ -1311,3 +1311,12 @@ article h2 {
   #home .row {gap:5px}
 }
 @media(max-height:360px){#home:not(.loading) .latin{display:none}}
+
+.action-aim,.action-load,.action-swap{position:absolute;pointer-events:none;z-index:5;}
+.action-aim{left:50%;top:50%;transform:translate(-50%,-50%);width:15px;height:15px;border:1.5px solid white;border-radius:50%;box-shadow:0 0 3px #0b1523,inset 0 0 3px #0b1523;}
+.action-aim::after{content:"";position:absolute;inset:37%;background:white;border-radius:50%;box-shadow:0 0 2px black;}
+.action-aim.hit{border-color:#ffce64;transform:translate(-50%,-50%) scale(1.4);}
+.action-load{right:4%;bottom:17%;background:#101f2de6;border-left:3px solid #fac359;font:700 16px system-ui;color:white;padding:.55rem .9rem;white-space:pre;}
+.action-swap{display:none;}
+.mobile .action-swap{display:block;pointer-events:auto;left:calc(50% + 45px);bottom:max(14px,env(safe-area-inset-bottom));color:white;background:#102e41de;border:1px solid #8fb3bf;border-radius:18px;font:600 12px system-ui;padding:6px 12px;}
+.mobile .action-load{right:32%;bottom:18%;font-size:12px;}

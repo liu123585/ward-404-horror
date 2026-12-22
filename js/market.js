@@ -1,3 +1,4 @@
+import { bakeFrontage, panel } from './campus-action.js?v=20261222-41';
 import { T, group, box, cyl, sign, bake, tile, rod, clamp } from './kit.js';
 import { bell } from './sound.js';
 import { station } from './venues.js';
@@ -15,11 +16,11 @@ function glassEntry(g,width,z=0,opening=1.32) {
   const wing=(width-gap)/2;
   for(const s of [-1,1]){
     box(g,iron,half*s,1.51,z,.105,3.02,.19);
-    box(g,storefrontGlass,s*(gap/2+wing/2),1.38,z,Math.max(.12,wing-.08),2.66,.046);
+    panel(box(g,storefrontGlass,s*(gap/2+wing/2),1.38,z,Math.max(.12,wing-.08),2.66,.046),'窗玻璃');
     box(g,iron,s*gap/2,1.36,z,.047,2.72,.074);
     box(g,iron,s*(gap/2+wing/2),.31,z,Math.max(.12,wing-.08),.06,.105);
     const leaf=group(g,s*(gap*.5+.025),0,z+.06,-s*.99);
-    box(leaf,storefrontGlass,-s*.25,1.38,.01,.5,2.56,.044);
+    panel(box(leaf,storefrontGlass,-s*.25,1.38,.01,.5,2.56,.044),'窗玻璃');
     for(const k of [-1,1]) box(leaf,iron,-s*.25+k*.245,1.38,0,.037,2.59,.06);
     box(leaf,0xc49e65,-s*.45,1.21,-.054,.045,.24,.032);
   }
@@ -90,11 +91,11 @@ function front(g, p, width, i, street = false) {
   const food = p.type.startsWith('05'),
     parcel = /快递|驿站|菜鸟/.test(name);
   box(g, iron, 0, 1.55, 0.63, width, 3.1, 0.23);
-  box(g, food ? 0x93613a : 0x345669, 0, 1.48, 0.47, width - 0.22, 2.45, 0.08);
+  panel(box(g, food ? 0x93613a : 0x345669, 0, 1.48, 0.47, width - 0.22, 2.45, 0.08),'饰面板');
   for (let s of [-1, 1]) box(g, cream, s * (width / 2 - 0.075), 1.5, 0.22, 0.12, 3, 0.59);
   box(g, wood, 0, 0.52, 0, width - 0.18, 1.04, 0.78);
   box(g, cream, 0, 1.06, 0, width - 0.08, 0.07, 0.86);
-  sign(g, name, 0, 2.79, -0.18, width - 0.04, 0.78, 'white', c);
+  panel(sign(g, name, 0, 2.79, -0.18, width - 0.04, 0.78, 'white', c),'店招');
   box(g, glow, 0, 2.36, 0, width - 0.22, 0.055, 0.38);
   if (!street) {
     const drink = /咖啡|鲜茶|蜜雪|益禾堂|幸运咖/.test(name);
@@ -258,7 +259,7 @@ function street(w) {
             Math.min(width-.16,3.6),.31,'#fff4c5','#59604a');
         }
       }
-      bake(batch);
+      bakeFrontage(w,batch);
       w.chunks.push([batch, ...loc(side * 11, row[i].slot + 13), 112]);
     }
     for (let j = 0; j < 19; j++) {
@@ -507,8 +508,11 @@ function teaFront(w) {
   const facadeWidth=5.2, halfGap=1.13;
   for(const [lo,hi] of [[-a,doorU-facadeWidth/2],[doorU+facadeWidth/2,a]]) {
     const width=hi-lo,m=(lo+hi)/2;
-    box(shop,0xe3d7bc,m,.51,0,width,1.02,.23);
-    box(shop,storefrontGlass,m,1.97,.005,width-.1,1.89,.055);
+    box(shop,0x6a6154,m,.51,.035,width,1.02,.15);
+    panel(box(shop,0xe3d7bc,m,.51,-.08,width,1.02,.075),'饰面板');
+    const panes=Math.ceil(width/1.75), size=width/panes;
+    for(let i=0;i<panes;i++)
+      panel(box(shop,storefrontGlass,lo+size*(i+.5),1.97,.005,size-.035,1.89,.055),'窗玻璃');
     box(shop,col,m,2.96,-.015,width,.14,.19);
     for(let u=lo+.06;u<=hi;u+=Math.max(.95,width/Math.ceil(width/1.75)))
       box(shop,col,u,1.94,-.03,.095,2.03,.116);
@@ -519,7 +523,7 @@ function teaFront(w) {
   for(const s of [-1,1]) w.block(x+s*(halfGap+wing/2),z,wing,.13,y+2.79,y-.31);
   box(shop,col,0,3.2,-.29,a*2+.3,.64,.4);
   box(shop,0xe0c296,0,3.545,-.75,a*2+.43,.075,1.42);
-  sign(shop,'美 子 的 茶',0,3.2,-.51,8.8,.61,'#fff4d0','#225d53');
+  panel(sign(shop,'美 子 的 茶',0,3.2,-.51,8.8,.61,'#fff4d0','#225d53'),'店招');
   sign(shop,'北门 · 点单取饮',doorU,2.51,-.13,4.75,.34,'#f9efc6','#294d4c');
   box(shop,wood,doorU,.56,4.68,8.05,1.12,.87);
   box(shop,cream,doorU,1.14,4.68,8.22,.12,1.05);
@@ -541,7 +545,7 @@ function teaFront(w) {
   w.stops.at(-1).service=service;
   w.teaFront={x,y,z,cx,a,b,service};
   w.routes.push({name:'美子的茶 · 乾园地面店',x,y,z:z-1.52,yaw:0});
-  w.chunks.push([bake(shop),cx,z,187]);
+  w.chunks.push([bakeFrontage(w,shop),cx,z,187]);
 }
 
 function passage(w) {
@@ -705,7 +709,7 @@ function passage(w) {
   }
   board('B1  乾园地下街 · 东西通道',540,926.6,Math.PI,8);
   board('B1  乾园地下街 · 东西通道',540,926.8,0,8);
-  bake(g);
+  bakeFrontage(w,g);
   w.chunks.push([g,X(553),923,144]);
   teaFront(w);
 }

@@ -84,7 +84,7 @@ export function firstPersonHands(scene,camera){
   }
   return {
     root, hide(){root.visible=false;},
-    paint(p,actor,vehicle,step,t){
+    paint(p,actor,vehicle,step,t,slot=0){
       root.visible=true;root.userData.context=p.ride&&vehicle?(p.passenger&&!vehicle.open?'passenger':vehicle.kind):'foot';
       cupPivot.visible=false;
       const look=actor?.look;
@@ -93,6 +93,18 @@ export function firstPersonHands(scene,camera){
         const c=playerHandPalette(look);
         skin.color.set(c.skin);sleeve.color.set(c.sleeve);cuff.color.set(c.accent);
         nails.color.copy(skin.color).lerp(color.setHex(0xffe3d1),.42);
+      }
+      if(slot){
+        root.userData.context='equipment';
+        for(const [i,s] of [-1,1].entries()){
+          const right=s===1;
+          pos.set(right?.154:.024,right?-.207:-.203,right?-.283:slot===1?-.35:-.464);
+          elbow.set(s*.287,-.376,-.092);
+          fx.set(right?-.32:.56,.24,-1);up.set(0,1,0);
+          arms[i].point(worldFrom(camera,pos),worldDir(camera,fx),worldDir(camera,up),
+            worldFrom(camera,elbow),1.23,.011);
+        }
+        return;
       }
       const wheel=p.ride&&!p.passenger&&vehicle?.steeringWheel;
       const bar=p.ride&&vehicle?.handlebars;

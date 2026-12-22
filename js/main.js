@@ -8,6 +8,7 @@ import { boardingPose } from './boarding.js';
 import { treesReady } from './landscape.js';
 import { fleet } from './fleet.js';
 import { seated } from './vehicles.js';
+import { campusAction } from './campus-action.js?v=20261222-41';
 import { firstPersonHands } from './first-person.js';
 import { T, group, sky, clamp, orb, sign, box, bake, isIOS, asset } from './kit.js';
 import { Campus } from './world.js';
@@ -72,6 +73,24 @@ let world,
   time = 0,
   step = 0;
 let firstPerson=false;
+const gear=campusAction(scene,camera,hud,notify);
+const canEquip=()=>mode==='play'&&!P.ride&&!P.board&&!P.seat&&!P.chargeUse&&!P.washUse&&
+  !P.swim&&!P.flying&&!P.escalator&&!P.drinkPose?.show&&!P.mealPose&&!companion?.inMatch&&
+  !actWheel.visible&&!stunts.active&&!orbit;
+function equipment(n,delta=0){
+  if(n!==0&&!canEquip())return;
+  firstPerson=delta?gear.wheel(delta,firstPerson,performance.now()):gear.select(n,firstPerson);
+  $('viewSwitch').setAttribute('aria-pressed',String(firstPerson));
+  $('viewSwitch').textContent=firstPerson?'第三人称':'第一人称';
+  document.querySelector('[data-code="Punch"]').textContent=gear.slot?'射击':'拳头';
+}
+canvas.addEventListener('wheel',e=>{
+  if(!canEquip()||e.ctrlKey||!e.deltaY)return;
+  e.preventDefault();equipment(null,e.deltaY);
+},{passive:false});
+gear.swap.onclick=()=>equipment((gear.slot+1)%4);
+window.addEventListener('pointerup',()=>gear.release());
+window.addEventListener('pointercancel',()=>gear.release());
 let view = 0.138,
   pitch = -0.071,
   joyX = 0,
@@ -179,6 +198,7 @@ function endOrbit() {
   lastView = time;
 }
 function resetInputs() {
+  gear.release();
   endOrbit();
   keys.clear();
   joyX = joyY = 0;
@@ -205,6 +225,7 @@ function play() {
 }
 function openPanel(kind, title) {
   socialWheel?.close(false);
+  if(gear.slot)equipment(0);
   classroom?.pause();
   actWheel.close(false);
   if(stunts.active&&self){
@@ -751,6 +772,14 @@ function action(k,event) {
   }
   if (mode !== 'play') return;
   if(classroom?.command(k))return;
+  if(/^Digit[0-3]$/.test(k))return equipment(Number(k.at(-1)));
+  if(k==='KeyQ')return equipment((gear.slot+1)%4);
+  if(gear.slot){
+    if(k==='KeyR')return gear.refill(time);
+    if(k==='Punch')return gear.press(world,time);
+    if(k==='KeyV'){equipment(0);if(!firstPerson)return;}
+    if(['KeyF','KeyE','KeyG','KeyK','KeyP','AltLeft','AltRight','KeyU'].includes(k))equipment(0);
+  }
   if(k==='KeyE'&&companion?.active&&(keys.has('ShiftLeft')||keys.has('ShiftRight')))
     return companion.clear('已取消约定');
   if(k==='KeyL')return tour?.toggle();
@@ -797,6 +826,7 @@ window.addEventListener('keydown', (e) => {
   if (e.target.matches?.('input') && e.code !== 'Escape') return;
   if(e.code==='KeyX'&&mode==='play'){
     e.preventDefault();
+    if(gear.slot)equipment(0);
     if(!e.repeat)actWheel.open('key');
     return;
   }
@@ -937,6 +967,11 @@ canvas.onpointerdown = (e) => {
   if(actWheel.visible){e.preventDefault();return;}
   if (mode !== 'play') return;
   if (!mobile) {
+    if(gear.slot){
+      if(e.button===0&&canEquip())gear.press(world,time);
+      else if(e.button===2)equipment(0);
+      lock();return;
+    }
     if ((e.button === 0 || e.button === 2) && document.pointerLockElement === canvas && !flight.landing && !P.seat && !P.escalator && !P.chargeUse && !P.washUse)
       game.punch(time, e.button === 2);
     lock();
@@ -1179,7 +1214,7 @@ function follow(ground, blend, v) {
       camera.rotation.set(pitch,Math.PI+view,0,'YXZ');
     }
     if(P.flying||stunts.active)viewHands.hide();
-    else viewHands.paint(P,self,v,step,time);
+    else viewHands.paint(P,self,v,step,time,gear.slot);
     return;
   }
   viewHands.hide();
@@ -1305,7 +1340,8 @@ function ui(castNow) {
     : 'WASD 移动　Shift 长跑　空格 跳跃　左键 连招　K / 右键 踢　Alt 环视　E 互动　V 视角　P 拍照　M 地图　J 打卡册　N 昼夜';
   if(P.ride&&traffic.active?.kind==='skate') $('tips').textContent=mobile?'摇杆 滑行　互动 小跳　空格 刹车　F 下板':'WASD 滑行　T 小跳　Shift + T 翻板　空格 刹车　F 下板　V 视角　P 拍照';
   if(P.ride&&traffic.active?.kind==='moto') $('tips').textContent='WASD 骑摩托　Shift 加速　空格 刹车　F 下车　H 鸣笛　V 视角　P 拍照';
-  if (!P.ride && !mobile) $('tips').textContent += '　按住 X 动作轮盘　Esc 换装 / 暂停';
+  if (!P.ride && !mobile) $('tips').textContent += '　按住 X 动作轮盘　滚轮 切换装备　Esc 换装';
+  if(gear.slot&&!mobile)$('tips').textContent='滚轮 / 1–3 切换　左键 射击　R 换弹　0 / 右键 收起';
   if(stunts.active) $('prompt').textContent = stunts.active.title+(mobile?' · 移动取消':' · WASD 移动取消');
   if(P.passenger) $('tips').textContent='副驾驶　鼠标环顾　F 下车';
   if(P.seat) $('tips').textContent=P.seat.kind==='monitor'?'游戏内画面　E 切换镜头　F 起身':
@@ -1386,6 +1422,8 @@ function frame(now) {
       ui(castNow);
       latest = time + 0.078;
     }
+    if(gear.slot&&!canEquip())equipment(0);
+    gear.tick(world,dt,time,mode==='play');
     renderer.render(scene, camera);
     if (mode === 'play' && night && !nightSeen && typeof progress !== 'undefined' && progress) {
       nightSeen = true;
