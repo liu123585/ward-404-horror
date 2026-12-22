@@ -343,7 +343,7 @@ export function roads(w) {
       w.fields.some(q=>Math.abs(x-q.x)<q.a+1 && Math.abs(z-q.z)<q.b+2) ||
       w.jingWestBasketPad?.contains(x,z,2) ||
       (Math.abs(x+928)<29 && z>686 && z<712) ||
-      (Math.abs(x) < 55 && z > 400 && z < 668) || w.inApproach(x,z) ||
+      (Math.abs(x) < 55 && z > 400 && z < 668 && !(avenue && Math.abs(z-w.dingZ)<=w.dingSquare.b && Math.abs(x)>w.dingSquare.lane)) || w.inApproach(x,z) ||
       (x > 478 && x < 607 && z > 897 && z < 939) ||
       w.market.flights.some(({rect:[l,f,r,d]})=>x>l-2&&x<r+2&&z>f-2&&z<d+2) ||
       (z < 100 && Math.abs(x + 525 - 0.403 * (z - 64)) < 25) ||
@@ -439,7 +439,7 @@ export function roads(w) {
             tz = az + (dz * k) / L + nz * d;
           if (
             (Math.abs(tx) < 11 && tz < 579) ||
-            (Math.abs(tx) < 75 && Math.abs(tz - w.dingZ) < 70) ||
+            (Math.abs(tx) < w.dingSquare.lane+10 && Math.abs(tz - w.dingZ) < w.dingSquare.b+4) ||
             (Math.abs(tx) < 22 && tz < 45)
           )
             continue;
@@ -494,8 +494,8 @@ export function roads(w) {
   // Restore the outer verges on both sides of the square. Keep paving,
   // benches and sight lines on the central axis free of trunks.
   for (const [side,id] of [[-1,57],[1,58]]) {
-    const road=w.roads[id], x=side*(36+road.w/2+3.4);
-    for(let offset=-54;offset<=38;offset+=11.5){
+    const road=w.roads[id], x=side*(w.dingSquare.lane+road.w/2+3.4);
+    for(let offset=-w.dingSquare.b;offset<=w.dingSquare.b;offset+=11.5){
       const z=w.dingZ+offset;
       if(canPlant(x,z,true)) streetTree(x,z);
     }

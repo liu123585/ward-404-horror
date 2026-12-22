@@ -36,8 +36,8 @@ export function guide(w, points) {
     ]);
   const flag=w.flagRing;
   poly(circle(flag.x,flag.z,flag.inner-0.35),'#d5d7ae');
-  const zD=w.dingZ,aD=29;
-  poly([[-aD,zD-aD],[aD,zD-aD],[aD,zD+aD],[-aD,zD+aD]], '#decebc');
+  const zD=w.dingZ,{a:aD,b:bD}=w.dingSquare;
+  poly([[-aD,zD-bD],[aD,zD-bD],[aD,zD+bD],[-aD,zD+bD]], '#decebc');
   if(w.garden) {
     const {x,z,a,b}=w.garden;
     poly([[x-a,z-b],[x+a,z-b],[x+a,z+b],[x-a,z+b]],'#d9bfbb');

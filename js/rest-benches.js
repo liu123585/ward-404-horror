@@ -122,10 +122,8 @@ export function restBenches(w) {
     const a=k*Math.PI/4, r=ring.outer+6.7;
     route(ring.x+r*Math.sin(a),ring.z+r*Math.cos(a),a+Math.PI,'stone',5);
   }
-  for(const side of [-1,1])for(const z of [-22,0,22]){
-    route(side*25.1,w.dingZ+z,-side*Math.PI/2,'stone',5);
-    route(side*28.3,w.dingZ+z,-side*Math.PI/2,'stone',5);
-  }
+  for(const side of [-1,1])for(const z of [-15,15])
+    route(side*(w.dingSquare.a-1.5),w.dingZ+z,-side*Math.PI/2,'stone',5);
   for(const q of w.zones.filter(q=>/餐厅$|图书馆$/.test(q.n))){
     for(const s of [-1,1]){
       route(q.x+s*(q.a+7.2),q.z-Math.min(13,q.b*.55),s*Math.PI/2,'wood',3);

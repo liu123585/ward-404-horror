@@ -50,8 +50,6 @@ export function details(w) {
         plants.push([x, 32]);
         rests.push([x, 35, Math.PI]);
       }
-    for (const end of [-1,1]) for (const k of [12,18])
-      plants.push([s*k, w.dingZ + 26*end, 0]);
   }
   for (let q of w.stops) {
     let g = group(frame, q.x, 0, q.z);
@@ -72,7 +70,7 @@ export function details(w) {
     [22, 27, '太学桥   ↑'],
     [-21, 196, '文科楼   →'],
     [21, 305, '国旗广场   ↑'],
-    [21, 604, '世纪广场 · 大鼎   ↑'],
+    [w.dingSquare.a-2, w.dingZ-w.dingSquare.b-3, '世纪广场 · 大鼎   ↑'],
     [-365, 530, '嘉园   →'],
   ]) {
     box(frame, iron, x, 1.44, z, 0.112, 2.88, 0.115);

@@ -113,6 +113,7 @@ function shell(g, b) {
   roof.rotateX(-Math.PI / 2);
   put(g, roof, b.roofColor??0x969997, 0, h, 0);
 }
+const teachingOneZ = 660;
 export class Campus {
   constructor(scene, d, pois) {
     this.scene = scene;
@@ -124,8 +125,11 @@ export class Campus {
     this.pois = pois;
     this.flag = pois.find((p) => p.name.endsWith('-国旗广场'));
     this.tea = pois.find((p) => p.zone === 'tea');
-    // Small owner-directed northward adjustment, not a surveyed coordinate.
-    this.dingZ = 732;
+    // Ender HAUST-Kaiyuan M7, local N-S offsets: flag 0, ding +134.59,
+    // 公教1 +158.74. Fit between our flag pin and the first teaching hall.
+    // Game spacing allows a clear path alongside the stone terrace.
+    this.dingZ = Math.round(this.flag.z + (teachingOneZ - this.flag.z) * 134.59 / 158.74);
+    this.dingSquare = {a:10.5, b:36, lane:17};
     this.roads = d.roads.map((r) => ({ ...r, w: r.w * scale, pts: r.pts.map(project) }));
     // Preserve the source flag pin. The task specifies an island, but this
     // radius and the approach geometry are a game layout, not a survey.
@@ -145,15 +149,19 @@ export class Campus {
     this.roads[77].pts[0][1]=428;
     this.roads[76].pts.push([fx-6.8,448],north[0]);
     this.roads[77].pts.unshift(north[1],[fx+12.5,449]);
-    this.roads[374].pts=[south[0],[-35,547],[-40,556],[-40,626],[-36,666]];
-    this.roads[52].pts=[south[1],[24,554],[40,569],[40,626],[36,666]];
+    // Keep the existing flag loop, the road 68 junction and the eastern
+    // lakeside path. Narrow the drives before the planted median starts.
+    const {lane,b}=this.dingSquare, split=this.dingZ-b-4;
+    this.roads[374].pts=[south[0],[-35,547],[-40,556],[-lane,split]];
+    this.roads[52].pts=[south[1],[24,554],[40,569],[lane,split]];
     for(const side of [-1,1])
-      this.roads[side<0 ? 57 : 58].pts=[[36*side,666],[36*side,776]];
+      this.roads[side<0 ? 57 : 58].pts=[[lane*side,split],[lane*side,776]];
     this.roads[68].pts[this.roads[68].pts.length-1]=[-39.4,554.8];
     this.roads[276].pts[0][0]=40;
     this.roads[301].pts.shift();
-    this.roads[339].pts.push([-40,625]);
-    this.roads[303].pts.unshift([40,622]);
+    this.roads[339].pts.push([-lane,625]);
+    this.roads[303].pts.unshift([lane,622]);
+    this.roads[302].pts.push([lane,this.roads[302].pts.at(-1)[1]]);
     // Tie each gate to the nearest in-game road, rather than ending on a lawn.
     this.roads[25].pts = [[-525,120],[-525,152],[-525,234]];
     this.roads[26].pts.unshift([-525,152]);
@@ -419,7 +427,7 @@ export class Campus {
     // Footprints are estimates. NW/NE pair, west/east wings, then the long south range.
     const sites = [
       [-213, 660, '公教2号楼', 6], // NW, west-end link to 4 and south branch of the 1–5 junction
-      [-100, 660, '公教1号楼', 6], // NE, west wing connects south to 5
+      [-100, teachingOneZ, '公教1号楼', 6], // NE, west wing connects south to 5
       [-261, 720, '公教4号楼', 5, 43, -18], // west of courtyard
       [-90, 724, '公教3号楼', 5], // east of courtyard
       [-177, 793, '公教5号楼', 6, 53], // south, linked to both wings

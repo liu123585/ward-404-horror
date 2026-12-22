@@ -110,22 +110,23 @@ export function districtRoadLanes(w,nearParked,limit=3){
 // One easy-to-find, ready-to-drive game car per roadside stop. These are not
 // claimed campus parking locations. Search only outside the driving pavement
 // and leave the action/approach on the curb side.
-const curbAnchors=[
+const curbAnchors=w=>[
   ['北门内大路',14,109,0],['图书馆东侧大路',-12,168,0],['太学桥北侧大路',12,216,0],
-  ['国旗广场以南',-36,584,0],
+  ['国旗广场以南',-w.dingSquare.lane,w.dingZ-w.dingSquare.b+5,0],
   ['公教北侧大路',-360,226,Math.PI/2],['嘉园大路',-449,469,0],['嘉园南侧大路',-664,776,0],
   ['工科南段大路',293,850,0],['乾园大路',610,946,0],
   ['菁园北侧大路',-369,1194,Math.PI/2],['菁园南侧大路',-379,1407,0],['南段大路',-165,1354,0],
 ];
 export function roadsideParking(w,nearCar,limit=12) {
   const out=[];
-  for(const [label,x,z,yaw] of curbAnchors){
+  for(const [label,x,z,yaw] of curbAnchors(w)){
     const c=Math.cos(yaw),s=Math.sin(yaw);
     let chosen;
     for(const slide of [0,10,-10,19,-19]) for(const side of [1,-1]) for(const d of [6.4,8.1,10.2,12.8]){
       if(chosen)break;
       const u=x+s*slide+c*d*side,v=z+c*slide-s*d*side, y=w.bridgeHeight(u,v),a=side>0?yaw:yaw+Math.PI;
-      if(w.gates.some(([gx,gz])=>Math.hypot(gx-u,gz-v)<17)||
+      if((Math.abs(u)<w.dingSquare.a+2 && Math.abs(v-w.dingZ)<w.dingSquare.b+3)||
+        w.gates.some(([gx,gz])=>Math.hypot(gx-u,gz-v)<17)||
         w.zones.some(q=>Math.abs(u-q.x)<q.a+4.4&&Math.abs(v-q.z)<q.b+4.4)||
         w.sheds.some(([sx,sz,,,,row])=>Math.abs(u-sx)<(row?.length??12)*.5+3.7&&Math.abs(v-sz)<7.0)||
         w.chargeBays?.some(b=>Math.hypot(u-b.x,v-b.z)<5.2)||

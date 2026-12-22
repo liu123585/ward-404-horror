@@ -278,18 +278,27 @@ export function plaza(w) {
   flagSquare(w);
   const z = w.dingZ,
     g = group(w.scene, 0, w.land(0, z), z);
-  tile(g, paving, 0, .067, 0, 58, 58, 4);
-  for (const s of [-1,1]) {
-    for (const k of [15,26,27.5]) {
-      tile(g, 0x9d8460, s*k, .08, 0, .26, 2*k);
-      tile(g, 0x9d8460, 0, .08, s*k, 2*k, .26);
-    }
-    for (const t of [-1,1]) {
-      box(g, 0xada599, s*24, .23, t*24, 4, .46, 4);
-      box(g, 0x48673a, s*24, .53, t*24, 3.6, .52, 3.6);
-      const deck=g.position.y;
-      w.block(s*24,z+t*24,4,4,deck+.46,deck-.12);
-      (w.planters??=[]).push({pose:[s*24,z+t*24,2,2,1,0],bottom:deck,top:deck+.46});
+  // Narrow, two-ended median. The five-unit aisle stays open for the
+  // spawn, camera, album marker, pedestrians and both flights of stairs.
+  const {a,b}=w.dingSquare;
+  tile(g,paving,0,.067,0,2*a,2*b,4);
+  for(const side of [-1,1]){
+    tile(g,0x85817a,side*(a-.32),.076,0,.32,2*b);
+    tile(g,0xac9675,side*7.7,.078,0,.14,2*b);
+    tile(g,0x85817a,0,.076,side*(b-.16),2*a-.96,.32);
+    for(const t of [-1,1]){
+      tile(g,0x9d8460,0,.08,t*(13.52+side*.18),15.26,.1);
+      for(const [offset,length] of [[20.5,6],[30.5,9]]){
+        const x=side*4.84, d=t*offset, h=g.position.y;
+        box(g,0xb7b3a7,x,.151,d,4.5,.22,length);
+        box(g,0x677c44,x,.28,d,4.18,.09,length-.34);
+        // Clipped low hedges along the outer edges, below eye height.
+        box(g,0x425f35,x+side*1.59,.50,d,.88,.48,length-.38);
+        for(const end of [-1,1])
+          box(g,0x536f3a,x-side*.46,.425,d+end*(length/2-.6),3.16,.32,.78);
+        w.block(x,z+d,4.5,length,h+.26,h-.1);
+        (w.planters??=[]).push({pose:[x,z+d,2.25,length/2,1,0],bottom:h,top:h+.26});
+      }
     }
   }
   // Exterior proportions informed by Ender's HAUST-Kaiyuan M7 rendering.
@@ -339,12 +348,13 @@ export function plaza(w) {
     for(let k=-11;k<=11;k++)box(g,pale,s*5.99,deck+.72,k*.425,.09,.31,.11);
     w.block(s*5.99,z,.25,depth*2,base+deck+1.18,base-.12);
   }
-  // Red stone plinth and bronze medallion with a raised miniature ding.
-  box(g,granite,0,deck+1.34,0,4.48,2.68,3.48);
-  w.block(0,z,4.5,3.6,base+9.7,base-.1);
+  // Granite pedestal and joint courses. M7 base 4.64 × 3.84, rim at 5.59.
+  const plinth=3.03;
+  box(g,granite,0,deck+plinth/2,0,4.64,plinth,3.84);
+  w.block(0,z,4.64,3.84,base+9.7,base-.1);
+  for(const y of [1.01,2.02]) box(g,0x78483c,0,deck+y,0,4.655,.024,3.855);
   for(const s of [-1,1]){
-    for(const x of [-1.1,1.1])box(g,0x72483e,x,deck+1.34,s*1.744,.014,2.67,.012);
-    const face=group(g,0,deck+1.34,s*1.75,s<0?Math.PI:0);
+    const face=group(g,0,deck+plinth/2,s*1.937,s<0?Math.PI:0);
     for(const [r,d,c] of [[1.12,.035,bronze],[1.07,.065,rim],[.85,.095,bronze],[.81,.11,0x5d5345]])
       cyl(face,c,0,0,d,r,.045,48).rotation.x=Math.PI/2;
     box(face,rim,0,.05,.16,.94,.5,.07);
@@ -359,7 +369,7 @@ export function plaza(w) {
       glyph.rotation.z=-a;
     }
   }
-  const foot=deck+2.68;
+  const foot=deck+plinth;
   for(const s of [-1,1])for(const t of [-1,1]){
     const x=s*1.34,d=t*.96;
     cyl(g,bronze,x,foot+.77,d,.31,1.55,20);
