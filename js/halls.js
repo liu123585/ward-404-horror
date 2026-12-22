@@ -238,8 +238,14 @@ function entrance(w, g, x, z, n, dorm = false, entry = null) {
       leaves[1].position.x = travel;
     }
   });
-  const label=entry?.label ?? (entry ? n+' · '+entry.name : n);
-  sign(g,label,x,3.27,z-.43,entry?.labelWidth ?? Math.min(9*ratio,label.length*1.04),.84,'#fff5cc','#78392e');
+  // The medical school already has a two-line inscription above this entrance.
+  if((n==='医学院'||n==='基础医学院') && entry?.face==='N'){
+    box(g,0x263740,x,3.32,z-.39,8*ratio,.75,.10);
+    for(let i=-4;i<=4;i++) box(g,iron,x+i*ratio,3.32,z-.46,.055,.76,.06);
+  }else{
+    const label=entry?.label ?? (entry ? n+' · '+entry.name.replace(/（游戏）$/,'') : n);
+    sign(g,label,x,3.27,z-.43,entry?.labelWidth ?? Math.min(9*ratio,label.length*1.04),.84,'#fff5cc','#78392e');
+  }
   box(g,stone,x,3.9,z-1,10*ratio,.22,3.8);
   for (let s of [-1, 1]) {
     box(g,iron,x+3*ratio*s,1.65,z,.22,3.3,.36);
