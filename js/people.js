@@ -499,7 +499,7 @@ export function person(parent, model, height = 1.76, look = model.userData.stude
     const propPose=service??studyProp;
     if(propPose?.prop) serviceProps??=actorServiceProps(root,...wrists);
     serviceProps?.(propPose);
-    carry?.(root);
+    carry?.(root,ride,act,moving);
     shade.visible = !ride && !act.swim && !act.air && !act.fallPose;
   }
   pose();
