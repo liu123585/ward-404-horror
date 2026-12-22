@@ -385,7 +385,10 @@ export function vehicle(scene, kind, col, serial = 0, shared = null) {
       box(rack,col,side*.227,.495,-.495,.028,.209,.604);
       sign(rack,brand,side*.243,.497,-.495,.37,.132,ink,paint,side*Math.PI/2);
     }
-    sign(rack,brand+'共享',0,.525,-.88,.412,.149,ink,paint);
+    // The rounded rear fairing on the blue scooter extends beyond the stock plate.
+    const plateZ=style===0 ? -1.005 : -.911;
+    box(rack,dark,0,.521,(plateZ-.85)/2,.425,.166,-plateZ-.85);
+    sign(rack,brand+'共享',0,.525,plateZ-.004,.412,.149,ink,paint);
     bake(rack);
     const basket=group(turn.find(part=>part.position.y===0),0,.699,.125);
     box(basket,dark,0,0,0,.443,.026,.33);
