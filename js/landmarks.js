@@ -292,50 +292,103 @@ export function plaza(w) {
       (w.planters??=[]).push({pose:[s*24,z+t*24,2,2,1,0],bottom:deck,top:deck+.46});
     }
   }
-  const jade = 0x37473f,
-    patina = 0x657361;
-  for (let k = 0; k < 11; k++) box(g, pale, 0, 0.15 + k * 0.25, 0, 23 - k * 0.86, 0.27, 22 - k * 0.86);
-  for (let s of [-1, 1])
-    for (let i = 0; i <= 10; i++) {
-      let y = 0.14 + i * 0.25,
-        z = s * (10.9 - i * 0.43);
-      for (let a of [-1, 1]) {
-        box(g, pale, a * 4, y + 0.51, z, 0.34, 1.09, 0.35);
-        box(g, pale, a * 4, y + 1.09, z, 0.44, 0.15, 0.45);
-        box(g, pale, a * (10.9 - i * 0.43), y + 0.46, z, 0.44, 0.99, 0.48);
+  // Exterior proportions informed by Ender's HAUST-Kaiyuan M7 rendering.
+  // https://github.com/Enderingit/HAUST-Kaiyuan/blob/main/docs/ding.jpg
+  // CC BY 4.0 https://creativecommons.org/licenses/by/4.0/
+  // Original geometry for gameplay. Heights, reverse face and paving are estimates.
+  const deck=2.48, base=g.position.y, half=6.1, depth=4.9;
+  const granite=0x985548, bronze=0x423e37, rim=0x756855;
+  const stairStone=0xaaa59f;
+  const stepCount=15, tread=.355, rise=deck/stepCount;
+  box(g,0x88837e,0,deck/2,0,half*2,deck,depth*2);
+  box(g,stairStone,0,deck-.075,0,half*2+.06,.15,depth*2+.06);
+  w.steps.push([0,z,half,depth+.01,deck]);
+  const post=(x,y,d)=>{
+    box(g,pale,x,y+.54,d,.23,1.08,.23);
+    for(const [dy,width] of [[.08,.32],[.99,.31],[1.12,.28],[1.2,.22]])
+      box(g,pale,x,y+dy,d,width,.084,width);
+  };
+  for(const s of [-1,1]){
+    // A central flight on each approach leaves the sides of the raised terrace vertical.
+    for(let i=0;i<stepCount;i++){
+      const h=deck-i*rise,d=s*(depth+(i+.5)*tread);
+      box(g,stairStone,0,h/2,d,6.36,h,tread+.002);
+      w.steps.push([0,z+d,3.18,tread/2+.002,h]);
+      for(const side of [-1,1]){
+        const x=side*3.19;
+        box(g,pale,x,(h+.29)/2,d,.23,h+.29,tread+.005);
+        w.block(x,z+d,.22,tread+.01,base+h+1.04,base-.1);
+        if(i%5===0) post(x,h,d);
+        else box(g,pale,x,h+.59,d,.095,.73,.095);
       }
     }
-  box(g, 0x923f31, 0, 4.46, 0, 9.9, 3.6, 8);
-  for (let s of [-1, 1]) {
-    cyl(g, jade, 0, 4.44, s * 4.08, 1.52, 0.2, 48).rotation.x = Math.PI / 2;
-    sign(g, '鼎', 0, 4.5, s * 4.22, 2.6, 2.6, '#b5ab86', null, s === 1 ? 0 : Math.PI, script);
-    for (let f of [-1, 1]) {
-      cyl(g, jade, s * 3.4, 7.66, f * 2.16, 0.52, 3.2);
-      for (let i = 0; i < 3; i++) cyl(g, patina, s * 3.4, 8 + i * 0.35, f * 2.16, 0.64, 0.16);
-      box(g, jade, s * 3.6, 13.57, f * 1.55, 0.56, 2, 0.45);
+    for(const side of [-1,1]){
+      const x=side*3.19, end=s*(depth+stepCount*tread);
+      post(x,.08,end);
+      box(g,pale,x,deck/2+.94,s*(depth+stepCount*tread/2),.18,.12,Math.hypot(deck,tread*stepCount)).rotation.x=s*Math.atan2(rise,tread);
+      const cx=side*4.61;
+      box(g,pale,cx,deck+.32,s*depth,2.89,.64,.19);
+      box(g,pale,cx,deck+.91,s*depth,2.89,.13,.22);
+      for(let k=0;k<6;k++)box(g,pale,side*(3.46+k*.44),deck+.73,s*depth,.11,.35,.11);
+      post(side*5.99,deck,s*depth);
+      w.block(cx,z+s*depth,2.88,.24,base+deck+1.18,base-.15);
     }
-    box(g, jade, s * 3.6, 14.5, 0, 0.56, 0.46, 3.55);
+    for(let k=-2;k<=2;k++)post(s*5.99,deck,k*1.96);
+    box(g,pale,s*5.99,deck+.32,0,.2,.64,depth*2);
+    box(g,pale,s*5.99,deck+.91,0,.22,.13,depth*2);
+    for(let k=-11;k<=11;k++)box(g,pale,s*5.99,deck+.72,k*.425,.09,.31,.11);
+    w.block(s*5.99,z,.25,depth*2,base+deck+1.18,base-.12);
   }
-  box(g, jade, 0, 10.85, 0, 9.2, 3.9, 6);
-  for (let y of [9.1, 12.2, 12.7]) box(g, patina, 0, y, 0, 9.72, 0.21, 6.45);
-  for (let a of [-4.6, 4.6]) for (let y = 9.4; y < 12.5; y += 0.68) box(g, jade, a, y, 0, 0.75, 0.35, 6.7);
-  for (let s of [-1, 1])
-    for (let j = 0; j < 2; j++)
-      sign(
-        g,
-        ['明德博学', '日新笃行'][j],
-        0,
-        11.46 - j * 1.42,
-        3.06 * s,
-        7.1,
-        1.6,
-        '#b9b38f',
-        null,
-        s < 0 ? Math.PI : 0,
-        script,
-      );
-  w.block(0, z, 10, 8);
-  for (let i = 10; i >= 0; i--) w.steps.push([0, z, 11.5 - i * 0.43, 11 - i * 0.43, 0.285 + i * 0.25]);
+  // Red stone plinth and bronze medallion with a raised miniature ding.
+  box(g,granite,0,deck+1.34,0,4.48,2.68,3.48);
+  w.block(0,z,4.5,3.6,base+9.7,base-.1);
+  for(const s of [-1,1]){
+    for(const x of [-1.1,1.1])box(g,0x72483e,x,deck+1.34,s*1.744,.014,2.67,.012);
+    const face=group(g,0,deck+1.34,s*1.75,s<0?Math.PI:0);
+    for(const [r,d,c] of [[1.12,.035,bronze],[1.07,.065,rim],[.85,.095,bronze],[.81,.11,0x5d5345]])
+      cyl(face,c,0,0,d,r,.045,48).rotation.x=Math.PI/2;
+    box(face,rim,0,.05,.16,.94,.5,.07);
+    for(const side of [-1,1]){
+      box(face,rim,.34*side,-.35,.16,.105,.35,.07);
+      box(face,rim,.36*side,.38,.16,.085,.24,.07);
+    }
+    box(face,rim,0,.28,.17,1.04,.055,.07);
+    for(let k=0;k<6;k++){
+      const a=(k-2.5)*.29;
+      const glyph=sign(face,'河南科技大学'[k],.955*Math.sin(a),.955*Math.cos(a),.099,.21,.2,'#302b25',null,0,script);
+      glyph.rotation.z=-a;
+    }
+  }
+  const foot=deck+2.68;
+  for(const s of [-1,1])for(const t of [-1,1]){
+    const x=s*1.34,d=t*.96;
+    cyl(g,bronze,x,foot+.77,d,.31,1.55,20);
+    for(const h of [.12,.57,.69,1.28])cyl(g,rim,x,foot+h,d,.342,.059,20);
+    cyl(g,bronze,x,foot+1.23,d,.373,.47,20);
+  }
+  const bodyY=foot+2.37;
+  box(g,bronze,0,bodyY,0,3.84,1.78,2.78);
+  for(const h of [-.9,.88])box(g,0x514c43,0,bodyY+h,0,4.06,.16,2.96);
+  for(const s of [-1,1]){
+    for(const t of [-1,1]){
+      box(g,bronze,s*1.63,bodyY+1.23,t*.44,.16,.68,.145);
+      for(let j=-1;j<=2;j++)box(g,rim,s*1.94,bodyY+j*.33-.16,t*1.34,.31,.064,.32);
+      const d=s*1.423;
+      {
+        const pts=[[1.84,.68],[1.57,.68],[1.45,.5],[1.45,-.22],[1.26,-.36],[1.28,-.58],[1.52,-.58]];
+        for(let i=1;i<pts.length;i++){
+          const pos=([u,v])=>[u*t,bodyY+v,d];
+          rod(g,rim,pos(pts[i-1]),pos(pts[i]),.031);
+        }
+      }
+    }
+    box(g,bronze,s*1.63,bodyY+1.56,0,.17,.15,1.01);
+    for(let j=0;j<2;j++){
+      const words=['明德博学','日新笃行'][j],angle=s<0?Math.PI:0;
+      sign(g,words,0,bodyY+.29-j*.57,s*1.405,2.41,.64,'#201e1a',null,angle,script);
+      sign(g,words,.018,bodyY+.303-j*.57,s*1.418,2.41,.64,'#a99a7c',null,angle,script);
+    }
+  }
   bake(g);
 }
 

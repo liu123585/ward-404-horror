@@ -491,6 +491,15 @@ export function roads(w) {
     }
     for (let j = 0; j < 7; j++) lights.push([s * 6.4, 39 + j * 29, s > 0 ? 0 : Math.PI]);
   }
+  // Restore the outer verges on both sides of the square. Keep paving,
+  // benches and sight lines on the central axis free of trunks.
+  for (const [side,id] of [[-1,57],[1,58]]) {
+    const road=w.roads[id], x=side*(36+road.w/2+3.4);
+    for(let offset=-54;offset<=38;offset+=11.5){
+      const z=w.dingZ+offset;
+      if(canPlant(x,z,true)) streetTree(x,z);
+    }
+  }
   w.streetTrees=trees.length;
   for (const [key, g] of chunks) {
     const [x, z] = key.split(':').map(Number);
