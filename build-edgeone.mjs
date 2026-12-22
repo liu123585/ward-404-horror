@@ -1,4 +1,5 @@
-import { mkdirSync, readdirSync, lstatSync, statSync, copyFileSync } from 'node:fs';
+import { createHash } from 'node:crypto';
+import { readFileSync, writeFileSync, mkdirSync, readdirSync, lstatSync, statSync, copyFileSync } from 'node:fs';
 import { resolve, join, extname } from 'node:path';
 import { fileURLToPath } from 'node:url';
 const root=fileURLToPath(new URL('.',import.meta.url));
@@ -23,4 +24,17 @@ for(const dir of ['assets','js','vendor'])put(join(root,dir),join(out,dir));
 for(const file of ['index.html','js/main.js','js/jing-dorm-new.js','assets/data/haust_real_map.json','vendor/three.module.min.js']){
   if(!statSync(join(out,file)).size)throw new Error('Empty build item: '+file);
 }
+// Cache one coherent module graph, even if parallel work keeps the same source release.
+const hash=createHash('sha256');
+for(const path of ['style.css',...['js','vendor'].flatMap(dir=>
+  readdirSync(join(out,dir)).filter(name=>name.endsWith('.js')).sort().map(name=>dir+'/'+name)
+)]){
+  hash.update(path).update('\0').update(readFileSync(join(out,path))).update('\0');
+}
+const entry=join(out,'index.html'), html=readFileSync(entry,'utf8');
+const release=hash.digest('hex').slice(0,12);
+const stamped=html.replace(/(const release\s*=\s*['"])([^'"]+)(['"])/,(_,prefix,id,quote)=>prefix+id+'-'+release+quote);
+if(stamped===html)throw Error('Missing client release marker');
+writeFileSync(entry,stamped);
+console.log('Client revision: '+release);
 console.log('Static bundle ready: '+count+' public files');
