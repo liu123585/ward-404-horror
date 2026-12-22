@@ -364,8 +364,8 @@ function build(kind, col, style) {
   shade.geometry.attributes.uv.copy(new T.PlaneGeometry().attributes.uv);
   return root;
 }
-export function vehicle(scene, kind, col, serial = 0) {
-  const style = serial % scooters.length,
+export function vehicle(scene, kind, col, serial = 0, shared = null) {
+  const style = shared?.style ?? serial % scooters.length,
     model = kind === 'ev' ? scooters[style] : null;
   let key = kind + ':' + col + ':' + style;
   if (!templates.has(key)) templates.set(key, build(kind, col, style));
@@ -376,7 +376,29 @@ export function vehicle(scene, kind, col, serial = 0) {
     if (m.name === 'wheel') wheels.push(m);
     if (m.name === 'turn') turn.push(m);
   });
-  if (model) {
+  if (shared) {
+    const {brand,ink,paint} = shared;
+    const rack = group(root,0,0,0);
+    // Branded rear wheel guards, a battery box and an open, steerable basket.
+    box(rack,dark,0,.49,-.34,.31,.28,.39);
+    for (const side of [-1,1]) {
+      box(rack,col,side*.227,.495,-.495,.028,.209,.604);
+      sign(rack,brand,side*.243,.497,-.495,.37,.132,ink,paint,side*Math.PI/2);
+    }
+    sign(rack,brand+'共享',0,.525,-.88,.412,.149,ink,paint);
+    bake(rack);
+    const basket=group(turn.find(part=>part.position.y===0),0,.699,.125);
+    box(basket,dark,0,0,0,.443,.026,.33);
+    for (const side of [-1,1]) {
+      for (let j=0;j<4;j++) {
+        box(basket,dark,side*.215,.07*j,0,.015,.016,.33);
+        box(basket,dark,0,.07*j,side*.162,.443,.016,.015);
+      }
+      for(const end of [-1,1]) box(basket,dark,side*.214,.11,end*.16,.018,.226,.018);
+    }
+    sign(basket,brand,0,.112,.177,.301,.135,ink,paint,0);
+    bake(basket);
+  } else if (model) {
     sign(root, '河科大校园通行证', 0, 0.551, -0.875, 0.4, 0.08, '#13372a', '#ccf9cf');
     sign(
       root,
@@ -396,13 +418,14 @@ export function vehicle(scene, kind, col, serial = 0) {
     root,
     body:root.getObjectByName('vehicleBody'),
     kind,
-    name: model?.[0] ?? name,
+    name: shared ? shared.brand + '共享电动车' : model?.[0] ?? name,
+    shared: shared?.brand,
     accel: model?.[2],
     r,
     base: model?.[3] ?? base,
     response: model?.[4] ?? 8.5,
-    normal: model?.[1] ?? normal,
-    max: model?.[1] ?? max,
+    normal: shared ? 6.2 : model?.[1] ?? normal,
+    max: shared ? 8 : model?.[1] ?? max,
     turn,
     handlebars:['cycle','ev','moto','parcel'].includes(kind)?turn.find(part=>part.position.y===0):null,
     steeringWheel:root.getObjectByName('steeringWheel'),

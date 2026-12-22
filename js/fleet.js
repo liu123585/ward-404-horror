@@ -144,7 +144,7 @@ export function fleet(w, P, models, notify) {
     return true;
   }
   function park(v) {
-    if(v.wrecked||v.charging||v.traffic||P.passenger||(v.kind!=='ev'&&!v.electricCar))return;
+    if(v.shared||v.wrecked||v.charging||v.traffic||P.passenger||(v.kind!=='ev'&&!v.electricCar))return;
     const outlet=socket(v);
     // Mounting a just-unplugged scooter must not reconnect it before it moves.
     if (outlet && outlet.id!==v.looseSocket?.id && connect(v,outlet))
@@ -152,7 +152,7 @@ export function fleet(w, P, models, notify) {
   }
   function extra() {
     const v = nearest();
-    if (v?.kind !== 'ev' || v.wrecked || v.traffic || v.fallen || v.tip || P.seat || P.climb || P.escalator) return;
+    if (v?.kind !== 'ev' || v.shared || v.wrecked || v.traffic || v.fallen || v.tip || P.seat || P.climb || P.escalator) return;
     const q = v.root.position;
     if (Math.hypot(P.x - q.x,P.z - q.z) > 2.35) return;
     const outlet = v.socket || socket(v);
@@ -202,9 +202,9 @@ export function fleet(w, P, models, notify) {
     if(b.phase>=1)cancelChargeUse();
   }
   let serial = 0;
-  function add(kind, x, z, yaw = 0, color = colors[list.length % 4], levelOffset = 0) {
-    const id = kind === 'ev' ? serial++ : 0;
-    if (kind === 'ev')
+  function add(kind, x, z, yaw = 0, color = colors[list.length % 4], levelOffset = 0, shared = null) {
+    const id = kind === 'ev' && !shared ? serial++ : 0;
+    if (kind === 'ev' && !shared)
       color = new T.Color()
         .setHSL(
           (id * 0.381966 + 0.023) % 1,
@@ -213,7 +213,7 @@ export function fleet(w, P, models, notify) {
           T.SRGBColorSpace,
         )
         .getHex();
-    const v = vehicle(scene, kind, color, id);
+    const v = vehicle(scene, kind, color, id, shared);
     driveDefaults(v);
     v.root.position.set(x, w.bridgeHeight(x, z) + levelOffset + 0.055, z);
     v.root.rotation.order = 'YXZ';
@@ -302,6 +302,29 @@ export function fleet(w, P, models, notify) {
         add(kind,u,v,0,style[j%style.length]);ready=true;
         if(!w.routes.some(r=>r.name.startsWith(kind==='moto'?'摩托车 ·':'滑板 ·')))
           w.routes.push({name:kind==='moto'?'摩托车 · 停放点':'滑板 · 练习点',x:u+.86,y,z:v-1.15,yaw:-.55});
+      }
+    }
+  }
+  // Fictional game parking, independent of private chargers and permit numbers.
+  const rentals = [
+    {brand:'美团',color:0xffc400,ink:'#251d0a',paint:'#ffca05',style:4},
+    {brand:'哈啰',color:0x128af6,ink:'#ffffff',paint:'#0765c9',style:0},
+    {brand:'青桔',color:0x00ba9a,ink:'#ffffff',paint:'#007964',style:1},
+  ];
+  for (const [area,x,z] of [['北门',-18,-49],['公教',-114,630],['菁园',-684,719],['乾园',492,935],['工科',360,608]]) {
+    for (const [i,brand] of rentals.entries()) {
+      // Search for a free bay with a clear approach and room to mount.
+      search: for (let ring=0;ring<=6;ring++) for (let k=0;k<(ring?16:1);k++) {
+        const a=k*Math.PI/8, u=x-i*2.65+ring*2*Math.sin(a), v=z+ring*2*Math.cos(a);
+        const y=w.bridgeHeight(u,v);
+        if (w.onRoad(u,v,.6)||w.ramp(u,v)||w.zones.some(q=>Math.abs(u-q.x)<q.a+1&&Math.abs(v-q.z)<q.b+1)||
+            !dry(u,v)||!dry(u,v+1.3)||!dry(u,v-1.6)||!dry(u+.85,v)||!dry(u-.85,v)||
+            list.some(({root:{position:q}})=>Math.abs(q.y-y)<2 &&
+              (Math.hypot(q.x-u,q.z-v)<2.15 || Math.hypot(q.x-u,q.z-v+1.35)<1.8 ||
+              (Math.abs(q.x-u)<1.55 && q.z>v-2.8 && q.z<v+6.5)))) continue;
+        add('ev',u,v,0,brand.color,0,brand);
+        w.routes.push({name:area+' · '+brand.brand+'共享电动车',x:u,z:v-1.35,y,yaw:0});
+        break search;
       }
     }
   }
@@ -456,8 +479,8 @@ export function fleet(w, P, models, notify) {
   box(notice, 0xf3f9fc, 0, 1.75, 0, 4.56, 1.64, 0.12);
   box(notice, 0x145799, 0, 1.75, -0.07, 4.47, 1.56, 0.04);
   for (let [i, msg] of [
-    '温馨提示：校园内禁止骑行共享电动车，',
-    '请文明骑行共享单车或合规登记的个人电动车',
+    '共享电动车  ·  共享单车',
+    '减速慢行，礼让行人，请在停车区还车',
   ].entries())
     sign(notice, msg, 0, 2.01 - i * 0.52, -0.105, 4.24, 0.46, 'white', '#145799');
   bake(notice);
@@ -652,7 +675,8 @@ export function fleet(w, P, models, notify) {
     } else {
       current = v;
       P.ride = true;
-      if (v.kind === 'ev') v.personal = true;
+      if (v.shared) notify(v.name+' · 电量 '+Math.round(v.energy)+'% · 按 F 停车下车');
+      else if (v.kind === 'ev') v.personal = true;
       P.passenger = v.passenger = b.passenger;
       if (b.passenger) notify('副驾驶 · 环顾车内，按 F 下车');
       if(v.kind==='skate') notify('滑板 · T 小跳，Shift + T 翻板');
