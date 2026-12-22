@@ -11,18 +11,25 @@ export function applyWear(v, dx, dz, severity, yaw=v.root.rotation.y, rng=Math.r
   const x=dx*c-dz*s, z=dx*s+dz*c;
   const end=Math.abs(z)>=Math.abs(x)*.82;
   const side=end?(z>=0?'front':'rear'):(x>=0?'left':'right');
-  const amount=Math.min(1.05,.075+(severity-2.9)*.052);
-  const wear=v.wear??={total:0,front:0,rear:0,left:0,right:0, marks:{}};
-  wear.total+=amount;
-  wear[side]=Math.min(1,wear[side]+amount);
+  // Cosmetic scuffs never accumulate into mechanical failure.
+  const heavy=severity>=15;
+  const amount=Math.min(.43,Math.max(0,severity-5)**2*.00095);
+  const wear=v.wear??={total:0,front:0,rear:0,left:0,right:0,marks:{},heavyHits:0};
+  const wasCritical=wear.total>=.70;
+  if(heavy)wear.heavyHits++;
+  wear.total=Math.min(1,wear.total+amount);
+  wear[side]=Math.min(1,wear[side]+Math.max(.025,amount));
   wear.marks[side]??=(end?x:z);
-  if(wear.total>=1.02) {
+  if(wear.total>=1) {
     v.wrecked=true;
-    // Arcade-only effect: no physical blast, damage, projectiles or targeting.
-    if(v.kind!=='cycle'&&v.kind!=='skate'&&severity>=13&&rng()<.38)v.wreckFxDelay=.68;
+    // A rare, delayed visual effect on a subsequent hard crash. No area damage.
+    const car=['sedan','suv','truck'].includes(v.kind);
+    if(car && wasCritical && wear.heavyHits>=3 && severity>=22 && rng()<.05)
+      v.wreckFxDelay=4.5;
   }
+  if((!wasCritical && wear.total>=.70)||v.wrecked)wear.smokeAge=0;
   redraw(v,d);
-  return {side,wrecked:!!v.wrecked};
+  return {side,wrecked:!!v.wrecked,warning:!wasCritical && wear.total>=.70};
 }
 
 function redraw(v,[half,len,bodyHeight]) {
@@ -92,7 +99,7 @@ function redraw(v,[half,len,bodyHeight]) {
     }
     p.scale.setScalar((.62+a*.56)*small);
   }
-  if(v.wrecked&&!wear.smoke&&v.kind!=='cycle'&&v.kind!=='skate'){
+  if(wear.total>=.70&&!wear.smoke&&v.kind!=='cycle'&&v.kind!=='skate'){
     const smoke=wear.smoke=group(v.root,0,bodyHeight,len*.55);
     smoke.name='wreck-smoke';
     for(let i=0;i<4;i++) {
@@ -111,7 +118,7 @@ export function stepWear(v,dt) {
     if(s.visible)s.children.forEach((m,i)=>{
       const a=(t*.58+i*.247)%1;
       m.position.set((i-1.5)*.10+a*.38, a*1.62,(i%2-.5)*.25);const size=.55+a*1.8;m.scale.set(.23*size,.29*size,.23*size);
-      m.material.opacity=.34*Math.sin(a*Math.PI);
+      m.material.opacity=(v.wrecked?.34:.14)*Math.sin(a*Math.PI);
     });
   }
   if(v.wreckFxDelay!==undefined&&(v.wreckFxDelay-=dt)<=0) {
@@ -130,7 +137,7 @@ export function clearWear(v) {
       o.removeFromParent();
     }
   }
-  delete v.wear;delete v.wrecked;delete v.wreckFxDelay;delete v.wreckRoute;delete v.barrierWearAt;
+  delete v.wear;delete v.wrecked;delete v.wreckFxDelay;delete v.wreckRoute;delete v.barrierWearAt;delete v.wearHitAt;delete v.planterImpactAt;
 }
 
 export function crashBurst(scene) {

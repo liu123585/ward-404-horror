@@ -724,8 +724,15 @@ export function fleet(w, P, models, notify) {
   const impacts=Array.from({length:4},()=>null);
   const burst=crashBurst(scene);
   function damage(v,x,z,weight,yaw) {
+    // One impact can touch a wall, a planter and a car in the same substep.
+    if((v.wearHitAt??-Infinity)+.45>lastTick)return;
     const hit=applyWear(v,x,z,weight,yaw);
-    if(!hit?.wrecked)return;
+    if(!hit)return;
+    v.wearHitAt=lastTick;
+    if(!hit.wrecked){
+      if(hit.warning&&v===current)notify('车身严重受损 · 请减速停车',2);
+      return;
+    }
     disconnect(v);
     const recover=v.recoverTip?.route;
     if(recover){v.wreckRoute=recover;v.recoverTip=null;unlink(v,recover.route);}
