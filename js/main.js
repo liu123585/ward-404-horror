@@ -204,6 +204,7 @@ function play() {
   lock();
 }
 function openPanel(kind, title) {
+  socialWheel?.close(false);
   classroom?.pause();
   actWheel.close(false);
   if(stunts.active&&self){
@@ -457,30 +458,42 @@ function mount() {
 
   latest = 0;
 }
-function companionMenu() {
+let socialWheel=null;
+function companionMenu(event) {
   const invited=companion?.active;
-  const actor=invited?.actor??near?.actor;
-  if(!actor?.owner||actor.owner.guard||actor.owner.reaction)return false;
-  openPanel('social',actor.owner.name+' · 同学互动');
-  const wheel=document.createElement('div');wheel.className='social-wheel';$('options').append(wheel);
-  if(invited){
-    option('继续约定',play,wheel);
-    option('取消约定',()=>{companion.clear('已取消约定');play();},wheel);
-  } else {
-    wheel.classList.add('social-wheel--activities');
-    const add=(kind,label)=>option(label,()=>{play();if(!companion.invite(actor,kind))notify('这次没约成，换个位置再试');},wheel);
-    add('basketball','篮球单挑');add('badminton','羽毛球');
-    add('tennis','网球单打');add('dance','一起跳舞');
-    option('聊两句',()=>{play();game.talk(actor,time);},wheel);
-  }
-  option('返回',play,wheel).className='wheel-center';
+  const actor=invited?.actor??near?.actor, owner=actor?.owner;
+  if(!owner||owner.guard||owner.reaction||socialWheel)return false;
+  const choices=invited?[
+    {id:'keep',title:'继续约定'}, {id:'end',title:'取消约定'}
+  ]:[
+    {id:'basketball',title:'篮球单挑'}, {id:'badminton',title:'羽毛球'},
+    {id:'tennis',title:'网球单打'}, {id:'dance',title:'一起跳舞'},
+    {id:'talk',title:'聊两句'}
+  ];
+  socialWheel=stuntWheel(hud,{
+    choices,person:owner.name||'同学',rotated:()=>turned,
+    begin(){
+      // Freeze the selected actor and camera while retaining pointer lock.
+      resetInputs();sound.travel(false,false,0,0);
+      mode='social';return true;
+    },
+    finish(){socialWheel=null;mode='play';latest=0;resetInputs();},
+    choose({id}){
+      if(actor.owner!==owner||owner.reaction||id==='keep')return;
+      if(id==='end')companion.clear('已取消约定');
+      else if(id==='talk')game.talk(actor,time);
+      else if(!companion.invite(actor,id))notify('这次没约成，换个位置再试');
+    }
+  });
+  if(event?.type==='pointerdown')socialWheel.touchStart(event);
+  else socialWheel.open('key');
   return true;
 }
-function interact() {
+function interact(event) {
   if(P.board||P.chargeUse||P.washUse||P.braking||P.escalator) return;
   if(P.seat) return facilities.nearby()?.enter();
   if(companion?.inMatch && companion.action())return;
-  if(companion?.active && near?.actor===companion.active.actor&&!P.ride&&!P.flying)return companionMenu();
+  if(companion?.active && near?.actor===companion.active.actor&&!P.ride&&!P.flying)return companionMenu(event);
   const vehicleAction=traffic.extra?.();
   if(vehicleAction) return vehicleAction.enter();
   const L=nearbyLift(world,P);
@@ -543,7 +556,7 @@ function interact() {
   }
   if (near.dialog) {
     if (!near.actor.owner) return;
-    if((!companion?.active||near.actor===companion.active.actor)&&companionMenu()) return;
+    if((!companion?.active||near.actor===companion.active.actor)&&companionMenu(event)) return;
     game.talk(near.actor, time);
     facilities.gesture('greet',near);
     return;
@@ -721,7 +734,8 @@ function commandPanel() {
   };
   field.focus();
 }
-function action(k) {
+function action(k,event) {
+  if(socialWheel){if(k==='Escape')socialWheel.close(false);return;}
   if(actWheel.visible){
     if(k==='Escape')actWheel.close(false);
     return;
@@ -761,7 +775,7 @@ function action(k) {
   if(k==='KeyG') return facilities.drink.use();
   if(P.seat) {
     if(k==='KeyF'||k==='Space') facilities.stand();
-    else if(k==='KeyE') interact();
+    else if(k==='KeyE') interact(event);
     else if(k==='KeyM') showMap();
     return;
   }
@@ -775,7 +789,7 @@ function action(k) {
   if (k === 'Space') game.leap();
   if (k === 'Punch') game.punch(time);
   if (k === 'KeyF') mount();
-  if (k === 'KeyE') interact();
+  if (k === 'KeyE') interact(event);
   if (k === 'KeyM') showMap();
   if (k === 'KeyH') traffic.horn(time);
 }
@@ -791,27 +805,30 @@ window.addEventListener('keydown', (e) => {
   if (mode === 'play' && ['Space','Enter','NumpadEnter','AltLeft','AltRight'].includes(e.code)) e.preventDefault();
   if (!e.repeat) {
     keys.add(e.code);
-    action(e.code);
+    action(e.code,e);
   }
 });
 window.addEventListener('keyup', e => {
   keys.delete(e.code);
+  if(e.code==='KeyE'&&socialWheel){socialWheel.close(true,'key');return;}
   if(e.code==='KeyX'){actWheel.close(mode==='play','key');return;}
   if (e.code !== 'AltLeft' && e.code !== 'AltRight') return;
   if (orbit) e.preventDefault();
   if (!keys.has('AltLeft') && !keys.has('AltRight')) endOrbit();
 });
 window.addEventListener('blur', () => {
+  socialWheel?.close(false);
   actWheel.close(false);
   stunts.stop();
   resetInputs();
   if (mode === 'play' && !mobile) pause();
 });
 document.addEventListener('visibilitychange', () => {
-  if(document.hidden){actWheel.close(false);stunts.stop();}
+  if(document.hidden){socialWheel?.close(false);actWheel.close(false);stunts.stop();}
   if (document.hidden && mode === 'play') pause();
 });
 document.addEventListener('pointerlockchange', () => {
+  if(!document.pointerLockElement && !mobile && socialWheel){socialWheel.close(false);return;}
   if (!document.pointerLockElement && mode === 'play' && !mobile) pause();
 });
 let originView;
@@ -865,9 +882,17 @@ document.querySelectorAll('[data-code]').forEach((el) => {
   el.onpointerdown = (e) => {
     el.setPointerCapture(e.pointerId);
     keys.add(el.dataset.code);
-    action(el.dataset.code);
+    action(el.dataset.code,e);
   };
-  el.onlostpointercapture = () => keys.delete(el.dataset.code);
+  if(el.dataset.code==='KeyE'){
+    el.onpointermove=e=>socialWheel?.touchMove(e);
+    el.onpointerup=e=>socialWheel?.touchEnd(e,true);
+    el.onpointercancel=e=>socialWheel?.touchEnd(e,false);
+  }
+  el.onlostpointercapture = e=>{
+    keys.delete(el.dataset.code);
+    if(el.dataset.code==='KeyE')socialWheel?.touchEnd(e,false);
+  };
 });
 const stick = $('stick');
 function stickMove(e) {
@@ -895,6 +920,7 @@ function look(x, y, m) {
   lastView = time;
 }
 document.addEventListener('mousemove', (e) => {
+  if(socialWheel?.mouse(e.movementX||0,e.movementY||0))return;
   if(actWheel.mouse(e.movementX||0,e.movementY||0))return;
   if (
     !mobile &&
@@ -907,6 +933,7 @@ document.addEventListener('mousemove', (e) => {
 let finger;
 canvas.oncontextmenu = e => { if (mode === 'play') e.preventDefault(); };
 canvas.onpointerdown = (e) => {
+  if(socialWheel){e.preventDefault();socialWheel.close(e.button===0,'key');return;}
   if(actWheel.visible){e.preventDefault();return;}
   if (mode !== 'play') return;
   if (!mobile) {
@@ -1284,7 +1311,7 @@ function ui(castNow) {
   if(P.seat) $('tips').textContent=P.seat.kind==='monitor'?'游戏内画面　E 切换镜头　F 起身':
     P.seat.kind==='grandstand'?'看台观赛　E / F 起身':P.seat.kind==='classSeat'?'教室就座　B 拿书／放回　←／→ 翻页　V 视角　F 起身':'E 互动　F 起身';
   if(P.escalator) $('prompt').textContent=P.escalator.s.title+' · 自动上行';
-  if(near?.dialog&&!near.role&&!near.actor.owner?.guard&&!near.facility) $('prompt').textContent=(mobile?'':'[E] ')+near.name+' · 同学互动';
+  if(near?.dialog&&!near.role&&!near.actor.owner?.guard&&!near.facility) $('prompt').textContent=near.name+(mobile?' · 按住互动并拖动':' · 按住 E 移动鼠标选择');
   if (P.flying) {
     flight.display();
     $('tips').textContent = 'WASD 巡航　空格 上升　C 下降　Shift 加速　鼠标 转向　Alt 环视　左键 空中连拳　M 地图';

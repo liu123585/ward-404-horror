@@ -14,34 +14,37 @@ export const STUNTS = [
   { id:'mill', title:'大风车', seconds:3.56, room:'mill' },
   { id:'spin', title:'360 Swipe', sub:'地板旋扫', seconds:2.36, room:'spin' },
 ];
-const tau=Math.PI*2, count=STUNTS.length, slice=tau/count, up=-Math.PI/2;
+const tau=Math.PI*2, up=-Math.PI/2;
 const minmax=(v,a,b)=>Math.max(a,Math.min(b,v));
 const sstep=v=>{v=minmax(v,0,1);return v*v*(3-2*v);};
-export function stuntSector(dx,dy){
+export function stuntSector(dx,dy,count=STUNTS.length){
+  const slice=tau/count;
   if(Math.hypot(dx,dy)<25)return -1;
   const a=(Math.atan2(dy,dx)-up+tau+slice/2)%tau;
   return Math.floor(a/slice)%count;
 }
 function polar(a,r){return [130+Math.cos(a)*r,130+Math.sin(a)*r];}
-function wedge(center){
+function wedge(center,slice){
   const a=center-slice*.486,b=center+slice*.486;
   return 'M '+polar(a,125)+' A 125 125 0 0 1 '+polar(b,125)+' L '+polar(b,39)+
     ' A 39 39 0 0 0 '+polar(a,39)+' Z';
 }
-export function stuntWheel(hud,{begin,choose,rotated=()=>false}){
+export function stuntWheel(hud,{begin,choose,rotated=()=>false,choices=STUNTS,person,finish}){
+  const slice=tau/choices.length;
   const doc=hud.ownerDocument, ns='http://www.w3.org/2000/svg';
   const make=(tag,cls,parent)=>{const e=doc.createElement(tag);e.className=cls;parent.append(e);return e;};
   const overlay=make('section','stunt-wheel',hud);
   overlay.hidden=true;
-  overlay.setAttribute('aria-label','动作轮盘');
+  overlay.setAttribute('aria-label',person?person+' · 同学互动':'动作轮盘');
+  if(person)overlay.classList.add('social-wheel');
   const ring=make('div','stunt-ring',overlay);
   const svg=doc.createElementNS(ns,'svg');
   svg.setAttribute('viewBox','0 0 260 260');svg.setAttribute('aria-hidden','true');
   ring.append(svg);
-  const items=STUNTS.map((m,j)=>{
+  const items=choices.map((m,j)=>{
     const a=up+j*slice;
     const shape=doc.createElementNS(ns,'path');
-    shape.setAttribute('d',wedge(a));svg.append(shape);
+    shape.setAttribute('d',wedge(a,slice));svg.append(shape);
     const text=make('div','stunt-label',ring), pos=polar(a,82);
     text.style.left=pos[0]/2.6+'%'; text.style.top=pos[1]/2.6+'%';
     text.textContent=m.title;
@@ -52,51 +55,63 @@ export function stuntWheel(hud,{begin,choose,rotated=()=>false}){
   selection.setAttribute('aria-live','polite');
   const cursor=make('i','stunt-cursor',ring);cursor.setAttribute('aria-hidden','true');
   const hint=make('p','stunt-hint',overlay);
-  const trigger=make('button','stunt-trigger',hud);
-  trigger.type='button';trigger.textContent='动作';
-  trigger.setAttribute('aria-label','按住并拖动选择舞蹈或特技');
+  const trigger=person?null:make('button','stunt-trigger',hud);
+  if(trigger){
+    trigger.type='button';trigger.textContent='动作';
+    trigger.setAttribute('aria-label','按住并拖动选择舞蹈或特技');
+  }
   let origin=null, source=null, x=0,y=0,index=-1;
   function update(dx,dy){
     const len=Math.hypot(dx,dy),cap=Math.max(1,len/110);
     x=dx/cap;y=dy/cap;
     cursor.style.left=(50+x/2.6)+'%';cursor.style.top=(50+y/2.6)+'%';
-    const next=stuntSector(x,y);
+    const next=stuntSector(x,y,choices.length);
     if(next===index&&selection.textContent)return;
     index=next;
     items.forEach(([p,l],i)=>{p.classList.toggle('active',i===index);l.classList.toggle('active',i===index);});
-    selection.textContent=index<0?'松开取消':STUNTS[index].title;
+    selection.textContent=index<0?'松开取消':choices[index].title;
   }
   function open(from){
     if(source||!begin())return false;
     source=from;
     overlay.hidden=false;
-    hint.textContent=from==='key'?'移动鼠标选方向 · 松开 X 执行 · Esc 取消':'拖向动作 · 松手执行 · 回到中心取消';
+    hint.textContent=person?person+(from==='key'?' · 移动鼠标选择 · 松开 E 确认':' · 拖动选择 · 松手确认'):
+      from==='key'?'移动鼠标选方向 · 松开 X 执行 · Esc 取消':'拖向动作 · 松手执行 · 回到中心取消';
     update(0,0);
     return true;
   }
   function close(commit=false,from=source){
     if(!source||source!==from)return false;
-    const selected=commit?STUNTS[index]:null;
+    const selected=commit?choices[index]:null;
     source=null;origin=null;overlay.hidden=true;update(0,0);
+    if(person)overlay.remove();
+    finish?.();
     if(selected)choose(selected);
     return true;
   }
-  trigger.onpointerdown=e=>{
+  function touchStart(e){
     e.preventDefault();e.stopPropagation();
     if(!open('touch'))return;
     origin={id:e.pointerId,x:e.clientX,y:e.clientY};
-    trigger.setPointerCapture?.(e.pointerId);
-  };
-  trigger.onpointermove=e=>{
+    e.currentTarget.setPointerCapture?.(e.pointerId);
+  }
+  function touchMove(e){
     if(!origin||e.pointerId!==origin.id)return;
     const dx=e.clientX-origin.x,dy=e.clientY-origin.y;
     update(...(rotated()?[dy,-dx]:[dx,dy]));
-  };
-  trigger.onpointerup=e=>{if(e.pointerId===origin?.id)close(true,'touch');};
-  trigger.onpointercancel=trigger.onlostpointercapture=()=>close(false,'touch');
-  trigger.oncontextmenu=e=>e.preventDefault();
+  }
+  function touchEnd(e,commit){
+    if(e.pointerId===origin?.id)close(commit,'touch');
+  }
+  if(trigger){
+    trigger.onpointerdown=touchStart;
+    trigger.onpointermove=touchMove;
+    trigger.onpointerup=e=>touchEnd(e,true);
+    trigger.onpointercancel=trigger.onlostpointercapture=e=>touchEnd(e,false);
+    trigger.oncontextmenu=e=>e.preventDefault();
+  }
   return {
-    get visible(){return !!source;}, open,close,
+    get visible(){return !!source;}, open,close,touchStart,touchMove,touchEnd,
     mouse(dx,dy){if(source==='key')update(x+dx,y+dy);return !!source;},
   };
 }
