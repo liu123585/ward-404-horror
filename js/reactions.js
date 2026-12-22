@@ -1,3 +1,4 @@
+import { travelPhase } from './character-gait.js';
 import { clamp } from './kit.js';
 import { cue, tone, speak } from './sound.js';
 
@@ -69,10 +70,11 @@ export function react(w,a,t,sx,sz,speed,crash,notify,distance=0) {
     x=u; z=v;
   }
   p.reaction = { home:normal, x,y:normal.y,z, fromX:q.x,fromZ:q.z, age:t,
-    ground:wasDown, run, counter, crash, notify, swings:0, next:0, strike:-10 };
+    ground:wasDown, run, counter, crash, yaw:Math.atan2(sx,sz), startYaw:a.root.rotation.y, notify, swings:0, next:0, strike:-10 };
   p.impact=wasDown ? t-.33 : t;
   p.down=t+(wasDown ? 1.06 : counter ? .75 : 1.95);
-  p.recover=p.down+.36;
+  p.recover=p.down+(crash?1.22:.36);
+  p.fallPose=null;
   p.talk=p.dodge=p.flee=p.photoUntil=p.punch=0;
   const line=group[(p.reactionLine || 0)%group.length];
   p.reactionLine=(p.reactionLine || 0)+1;
@@ -104,8 +106,25 @@ export function reactionPose(w,a,P,t,dt) {
   const root=a.root,down=p.down>t, age=t-r.age;
   const dir=Math.atan2(P.x-r.x,P.z-r.z);
   let yaw=dir, moving=false, x=r.x,z=r.z, lift=0;
+  const prevX=r.x,prevZ=r.z;
   p.punch=0;
-  if(down) {
+  p.fallPose=null;
+  let pitch=0;
+  if(r.crash && t<=p.recover) {
+    const ease=v=>{const n=clamp(v,0,1);return n*n*(3-2*n);};
+    const slide=1-clamp(age/.54,0,1);
+    x+=(r.fromX-x)*slide**3;
+    z+=(r.fromZ-z)*slide**3;
+    const rise=(t-p.down)/(p.recover-p.down);
+    const drop=ease(age/.47), press=ease(rise/.45), stand=ease((rise-.34)/.66);
+    const flat=drop*(1-press), kneel=press*(1-stand);
+    p.fallPose={flat,kneel,brace:ease(age/.25)*(1-ease((rise-.15)/.56))};
+    const turn=r.yaw-r.startYaw;
+    yaw=r.startYaw+Math.atan2(Math.sin(turn),Math.cos(turn))*ease(age/.35);
+    pitch=1.54*flat+.72*kneel;
+    lift=.124*flat+.025*Math.sin(Math.PI*drop);
+    p.fallPose.pitch=pitch; p.fallPose.height=lift+.051;
+  } else if(down) {
     const u=1-clamp(age/(r.ground ? .14 : .32),0,1);
     x+=(r.fromX-x)*u*u;
     z+=(r.fromZ-z)*u*u;
@@ -153,21 +172,31 @@ export function reactionPose(w,a,P,t,dt) {
       yaw=Math.atan2(r.home.x-r.x,r.home.z-r.z);
       moving=walk(w,p,r,r.home.x,r.home.z,2.4,dt);
     } else {
-      if(!p.role && !p.guard) Object.assign(p,{x:r.x,z:r.z,dx:0,dz:0});
+      if(!p.role && !p.guard) {
+        // Resume the walk from the actual landing point instead of snapping back.
+        const way=r.crash?Math.hypot(p.dx,p.dz):0;
+        const dx=way?p.dx:0,dz=way?p.dz:0;
+        Object.assign(p,{x:r.x+dx,z:r.z+dz,dx,dz});
+        if(way)p.pause=t+p.k*1.51*way/1.31;
+      }
       p.reaction=null;
       p.flee=p.punch=0;
-      root.rotation.z=0;
+      root.rotation.x=root.rotation.z=0;
       if(p.role) root.position.set(p.x,p.y+.055,p.z);
       return false;
     }
     x=r.x;z=r.z;
   }
-  p.gait=moving?3.6:0;
+  p.gait=moving?(r.run?3.9:3.6):0;
   root.visible=true;
   const clear=w.separateFoot?.(x,z,r.y,.29,(u,v)=>canStand(w,p,u,v,r.y,x,z));
   if(clear){x=clear[0];z=clear[1];r.x=x;r.z=z;}
   root.position.set(x,r.y+lift,z);
-  root.rotation.set(0,yaw,down ? Math.min(1.43,(p.down-t)*5.5,(t-p.impact)*7) : 0,'YXZ');
-  a.pose(t*12,false,moving,p,t);
+  root.rotation.set(pitch,yaw,down && !r.crash ? Math.min(1.43,(p.down-t)*5.5,(t-p.impact)*7) : 0,'YXZ');
+  if(r.crash && moving) {
+    p.groundLift=.051;
+    a.gaitPhase=travelPhase(a.gaitPhase||0,Math.hypot(x-prevX,z-prevZ),p.gait);
+    a.pose(a.gaitPhase,false,true,p,t);
+  } else a.pose(t*12,false,moving,p,t);
   return true;
 }

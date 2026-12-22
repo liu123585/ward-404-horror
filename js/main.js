@@ -1082,10 +1082,13 @@ function move(dt, draw = true) {
         P.speed = 0;
         break;
       }
-      if (traffic.blockOccupiedFoot(x,z,P.yaw) || traffic.blockRecoilFoot(x,z,P.yaw)) {
+      // Resolve pedestrian contact at each <=18 cm step, including reverse.
+      if (len && !P.passenger && game.contact(traffic.active,x,z,P.yaw,P.speed,time,companion)) {
+        P.speed *= traffic.active.narrow ? .66 : .84;
+        traffic.clearRecoil();
+      } else if (traffic.blockRecoilFoot(x,z,P.yaw)) {
         traffic.clearRecoil(); P.speed=0; break;
       }
-      if (game.contact(traffic.active, x, z, P.yaw, P.speed, time)) P.speed *= .94;
       P.x = x;
       P.z = z;
       continue;

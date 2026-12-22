@@ -108,6 +108,7 @@ export function person(parent, model, height = 1.76, look = model.userData.stude
     ankle: joint(s, 'Foot', 'ToeBase'),
     shoeAxis: body.getObjectByName(s+'ToeBase').getWorldPosition(new T.Vector3()).sub(body.getObjectByName(s+'Foot').getWorldPosition(new T.Vector3())).normalize(),
     fall:{},
+    shoulder:body.getObjectByName(s+'Arm'),
     hip:body.getObjectByName(s+'UpLeg'),
     legReach:restPoint(s+'UpLeg').distanceTo(restPoint(s+'Leg'))+restPoint(s+'Leg').distanceTo(restPoint(s+'Foot')),
   }));
@@ -122,6 +123,7 @@ export function person(parent, model, height = 1.76, look = model.userData.stude
   let racket;
   const wrists=[hand,body.getObjectByName('LeftHand')], wristRest=look?.hero?wrists.map(w=>w?.quaternion.clone()):null;
   let serviceProps;
+  const shoulderSpace=new T.Vector3();
   const nominal=height/1.76, shoeTurn=new T.Vector3(), hipSpace=new T.Vector3(), gaitPitchAxis=new T.Vector3(1,0,0);
   function pose(t = 0, ride = false, moving = false, act = {}, now = 0) {
     if(wristRest)wrists.forEach((w,i)=>{if(w&&wristRest[i])w.quaternion.copy(wristRest[i]);});
@@ -203,6 +205,7 @@ export function person(parent, model, height = 1.76, look = model.userData.stude
       serviceMotion(act.serviceUse,{seat:act.seat,yaw:root.rotation.y,crouch:dip}) : null;
     if (head) {
       head.quaternion.copy(neck);
+      if(act.fallPose){head.rotateY(.73*act.fallPose.flat);head.rotateX(-.18*act.fallPose.kneel);}
       head.rotateX(gesture * Math.sin(beat * 0.77) * 0.14 + (service?.head??0));
       if(learning){
         head.rotateX(study ? .41+.041*Math.sin(now*1.9) : .046*Math.sin(now*3.4));
@@ -221,6 +224,25 @@ export function person(parent, model, height = 1.76, look = model.userData.stude
       let s = l.side,
 
         k = moving ? Math.cos(t - 0.17) * s * stride : 0;
+      if(act.fallPose) {
+        const {flat,brace,kneel}=act.fallPose;
+        // Hands catch the fall, then press into the ground as one knee folds.
+        const lead=s===1?1:.54;
+        const {pitch,height:base}=act.fallPose;
+        const angle=pitch??root.rotation.x;
+        root.worldToLocal(l.shoulder.getWorldPosition(shoulderSpace));
+        const palmY=shoulderSpace.y-.54+.55*brace-.12*flat;
+        const reachZ=.05+.38*brace;
+        const ground=(base??.17)+palmY*Math.cos(angle)-reachZ*Math.sin(angle);
+        const raise=Math.max(0,.105-ground);
+        l.reach(l.arm,l.elbow,s*(.22+.11*brace),palmY+raise*Math.cos(angle),
+          reachZ-raise*Math.sin(angle),0,true);
+        l.thigh(s*(.09+.12*flat),-1+lead*.78*kneel,.18*flat+lead*.94*kneel);
+        l.knee(s*.035,-1,-.26*flat-(1.53-lead)*kneel);
+        shoeTurn.copy(l.shoeAxis).applyAxisAngle(gaitPitchAxis,.91*flat+.41*kneel);
+        l.ankle(shoeTurn.x,shoeTurn.y,shoeTurn.z);
+        continue;
+      }
       if(act.seat) {
         body.position.y=bindY-.36;
         l.pedal(l.thigh,l.knee,s*.13,.087,.44,-.36);
@@ -477,7 +499,7 @@ export function person(parent, model, height = 1.76, look = model.userData.stude
     if(propPose?.prop) serviceProps??=actorServiceProps(root,...wrists);
     serviceProps?.(propPose);
     carry?.(root);
-    shade.visible = !ride && !act.swim && !act.air;
+    shade.visible = !ride && !act.swim && !act.air && !act.fallPose;
   }
   pose();
   return { root, pose, body, look };
@@ -622,9 +644,9 @@ export function walkers(w, models, low, vehicles = []) {
     if (t >= next) {
       next = t + 0.28;
       const distance2 = p => (p.x - player.x) ** 2 + (p.z - player.z) ** 2;
-      const pinned = pool.filter(a=>a.owner?.companion).map(a=>a.owner);
+      const pinned = pool.filter(a=>a.owner?.companion || a.owner?.reaction).map(a=>a.owner);
       const free = people
-        .filter(p => !p.companion && distance2(p) < 56 ** 2)
+        .filter(p => !p.companion && !p.reaction && distance2(p) < 56 ** 2)
         .sort((a, b) => distance2(a) - distance2(b))
         .slice(0, pool.length-pinned.length);
       nearby = [...pinned, ...free];

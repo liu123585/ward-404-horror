@@ -1,4 +1,3 @@
-import { previewFootGap, approachSpeed } from './pedestrian-yield.js';
 import { garageChargeBay } from './parking.js';
 import { passengerSide, startBoarding, advanceBoarding } from './boarding.js';
 import { gatePassage } from './district.js';
@@ -401,7 +400,7 @@ export function fleet(w, P, models, notify) {
     v.steer=v.lean=v.angle=v.cruise=0;
     v.driverIndex=spawnSerial++%models.length;
     if(v.owner){
-      v.owner.root.visible=false;if(v.owner.star)v.owner.star.visible=false;
+      v.owner.root.visible=false;
     }
     if(kind==='ev'||kind==='moto'||kind==='cycle'){
       const a=driver(v);
@@ -606,7 +605,6 @@ export function fleet(w, P, models, notify) {
     const i=riders.indexOf(a);
     if(i>=0)riders.splice(i,1);
     a.riding=null;
-    if(a.star)a.star.visible=false;
     const {x,y,z}=b.foot,c=Math.cos(b.yaw),s=Math.sin(b.yaw);
     const entry={x,y,z},nearby=w.parkingAt?.(x,z,y);
     let end=entry;
@@ -1040,13 +1038,6 @@ export function fleet(w, P, models, notify) {
     }
   }
 
-  function visibleFoot(a) {
-    return a?.owner&&a.root.visible&&!a.riding;
-  }
-  function blockOccupiedFoot(x,z,yaw) {
-    return !!current&&actors.some(a=>visibleFoot(a)&&carBlockedByFoot(current,x,z,
-      w.bridgeHeight(x,z,P.y)+.055,yaw,a.root.position,.32));
-  }
   function drive(dt, forward = 0, turn = 0, fast = false, stop = false) {
     if (!current || !Number.isFinite(dt) || dt <= 0) return 0;
     if(current.wrecked){P.speed=0;P.braking=false;return 0;}
@@ -1086,13 +1077,7 @@ export function fleet(w, P, models, notify) {
     if ((ev || v.electricCar) && v.energy <= 0) speed = 1.35;
     const reverse = reverseLimit[v.kind] || 3;
     const target = stop ? 0 : forward * (forward < 0 ? Math.min(reverse, speed) : speed);
-    const direction=Math.sign(Math.abs(P.speed)>.18?P.speed:target);
-    const approach=Math.max(1.2,Math.abs(P.speed)**2/15+2);
-    const clearance=direction?previewFootGap(vehiclePose(v,0,0,0).map(([x,z,a,b,c,s])=>
-      [x,z,a,b,Math.atan2(s,c)]),P,direction,actors.filter(visibleFoot).map(a=>a.root.position),approach):Infinity;
-    const yieldSpeed=approachSpeed(clearance);
-    const defensiveBrake=Math.abs(P.speed)>yieldSpeed+.13;
-    const capped=Math.sign(target)===direction?Math.sign(target)*Math.min(Math.abs(target),yieldSpeed):target;
+    // Player input controls braking. Autonomous drivers still yield in advanceTraffic.
     const rate = P.braking
       ? 36
       : stop
@@ -1102,11 +1087,8 @@ export function fleet(w, P, models, notify) {
           : target * P.speed < 0
             ? 9
             : v.accel;
-    if(defensiveBrake&&!v.pedestrianBraking&&Math.abs(P.speed)>2.7)brakeSound(v.kind,Math.abs(P.speed)*.65);
-    v.pedestrianBraking=defensiveBrake;
-    const brakeRate=defensiveBrake?Math.max(rate,8.6):rate;
-    const pedalBlend=v.recoil?.time>0&&!defensiveBrake?.20:1;
-    P.speed += clamp(capped - P.speed, -dt * brakeRate, dt * rate) * pedalBlend;
+    const pedalBlend=v.recoil?.time>0 ? .20 : 1;
+    P.speed += clamp(target - P.speed, -dt * rate, dt * rate) * pedalBlend;
     if (P.braking && Math.abs(P.speed) < 0.05) {
       P.braking = false;
       P.speed = 0;
@@ -1519,7 +1501,7 @@ export function fleet(w, P, models, notify) {
     return carried;
   }
   return {
-    list, riders, trafficLanes, extra, passengerView, blockPlanterMove, blockVehicleMove, hitBarrier, trick, blockOccupiedFoot,
+    list, riders, trafficLanes, extra, passengerView, blockPlanterMove, blockVehicleMove, hitBarrier, trick,
     chargeTransition, cancelChargeUse,
     nearest,
     toggle,

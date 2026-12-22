@@ -1,13 +1,14 @@
 import { fallStep } from './object-fall.js';
 import { farmPortalFootOnly } from './farm-buildings.js';
 import { librarySouthFootOnly, libraryNorthFootOnly } from './library-facade.js';
-import { T, box, group, cyl, sign, bake, clamp, put, orb } from './kit.js';
+import { T, box, group, cyl, bake, clamp, put, orb } from './kit.js';
 
 import { tone, speak, cue } from './sound.js';
 import { floor } from './halls.js';
 import { academicBridgeFloor } from './teaching.js';
 import { nearbyLift, moveLifts } from './lifts.js';
 import { gates, gatePassage } from './district.js';
+import { carBlockedByFoot } from './vehicle-shape.js';
 import { target, react } from './reactions.js';
 
 const propGap=([u,v,a,b,c,s],x,z)=>Math.max(Math.abs((x-u)*c-(z-v)*s)-a,Math.abs((x-u)*s+(z-v)*c)-b);
@@ -330,38 +331,26 @@ export function activity(w, P, models, notify) {
   function bounce(a,t,sx,sz,speed,crash) {
     const q=a.root.position,distance=Math.hypot(P.x-q.x,P.z-q.z,3*(P.y-q.y));
     if (!react(w,a,t,sx,sz,speed,crash,notify,distance)) return false;
-    if (!a.star) {
-      a.star = sign(a.root, '✦  ✧  ✦', 0, 2, 0, 1.12, .37, '#ffda4d', null, 0);
-      a.star.material.side=T.DoubleSide;
-    }
     shake=.055+Math.min(.1,speed*.01);
     if (!crash) P.hitStop=.046;
     return true;
   }
-  function contact(v, x, z, yaw, speed, t) {
-    if (Math.abs(speed) <= .22) return false;
-    let struck = false;
-    const s = Math.sin(yaw),
-      c = Math.cos(yaw),
-      side = v.kind==='skate' ? .36 : v.narrow ? .58 : v.kind === 'parcel' ? .93 : v.kind === 'truck' ? 1.37 : 1.19,
-      len = v.kind==='skate' ? .57 : v.kind==='moto' ? 1.28 : v.narrow ? 1.22 : v.kind === 'parcel' ? 1.62 : v.kind === 'truck' ? 3.12 : 2.57;
-    for (let a of actors) {
-      if (!a.owner || !a.root.visible) continue;
-      let q = a.root.position,
-        dx = q.x - x,
-        dz = q.z - z,
-        u = dx * c - dz * s,
-        h = dx * s + dz * c;
-      if (
-        Math.abs(q.y - v.root.position.y) > 1.55 ||
-        Math.abs(u) > side ||
-        Math.abs(h) > len ||
-        h * speed < 0
-      )
-        continue;
-      const dir = Math.sign(speed), l = u < 0 ? -.8 : .8;
-      // Only a new impact costs speed. Prone pedestrians never block the next motion step.
-      if (bounce(a, t, .6 * s * dir + c * l, .6 * c * dir - s * l, Math.abs(speed), true)) struck = true;
+  function contact(v, x, z, yaw, speed, t, companion) {
+    if (Math.abs(speed) <= .22 || v.flying) return false;
+    const dir=Math.sign(speed), s=Math.sin(yaw), c=Math.cos(yaw);
+    const height=w.bridgeHeight(x,z,v.root.position.y)+.055;
+    let struck=false;
+    for (const a of actors) {
+      if (!a.owner || !a.root.visible || a.riding || a.owner.down>t || a.owner.recover>t) continue;
+      const friend=companion?.active;
+      if (a.owner.companion && (friend?.actor!==a || friend.seated || friend.boarding)) continue;
+      const q=a.root.position, dx=q.x-x, dz=q.z-z;
+      if ((dx*s+dz*c)*dir<0 || !carBlockedByFoot(v,x,z,height,yaw,q,.31)) continue;
+      const side=dx*c-dz*s<0 ? -.8 : .8;
+      if (bounce(a,t,.6*s*dir+c*side,.6*c*dir-s*side,Math.abs(speed),true)) {
+        if (a.owner.companion) companion.clear();
+        struck=true;
+      }
     }
     return struck;
   }
@@ -437,17 +426,6 @@ export function activity(w, P, models, notify) {
     for (let v of fleet.list)
       if (v.kind === 'cycle' && v !== fleet.active && !v.traffic && v !== P.board?.v && (strike || v.flying))
         toss(v.root, v);
-    for (let a of actors.concat(fleet.riders)) {
-      if (a.star) a.star.visible = false;
-      if (!a.root.visible || !a.owner) continue;
-      const p=a.owner;
-      if (p.down > t && a.star) {
-        a.star.visible = true;
-        a.star.quaternion.copy(a.root.quaternion).invert();
-        a.star.rotateY(P.yaw + Math.PI);
-        a.star.position.set(0.16 * Math.sin(t * 6), 2, 0.32 * Math.cos(t * 6));
-      }
-    }
     shake *= Math.exp(-10 * dt);
     return shake * Math.sin(t * 91);
   }
