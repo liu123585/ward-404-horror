@@ -246,7 +246,9 @@ function portrait(g, { female, role, outfit=0 }, skin, accent) {
       const angle=start+(Math.PI/2-start)*t;
       const sweep=a+part*.54*Math.sin(t*1.8);
       const grain=.53+.31*Math.cos(39*sweep)+.16*Math.cos(18*sweep);
-      const r=Math.cos(angle)*(1+.025*grain);
+      // Tuck the hairline into the forehead and temples on narrower heads.
+      const rim=1-(female?.19:.15)*Math.max(0,1-t*7);
+      const r=Math.cos(angle)*(1+.025*grain)*rim;
       const x=.091*u*r+part*.003*t;
       const y=.009+.132*Math.sin(angle)+.007*t*Math.max(0,c)*(1-t);
       const z=-.009+.109*c*r;
