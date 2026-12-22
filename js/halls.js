@@ -244,7 +244,10 @@ function entrance(w, g, x, z, n, dorm = false, entry = null) {
     for(let i=-4;i<=4;i++) box(g,iron,x+i*ratio,3.32,z-.46,.055,.76,.06);
   }else{
     const label=entry?.label ?? (entry ? n+' · '+entry.name.replace(/（游戏）$/,'') : n);
-    sign(g,label,x,3.27,z-.43,entry?.labelWidth ?? Math.min(9*ratio,label.length*1.04),.84,'#fff5cc','#78392e');
+    // Keep the raised north entrance label clear of the floor slab and canopy.
+    const farmNorth=n==='农医教学楼' && entry?.face==='N';
+    sign(g,label,x,farmNorth?3.55:3.27,z-(farmNorth?2.94:.43),
+      entry?.labelWidth ?? Math.min(9*ratio,label.length*1.04),.84,'#fff5cc','#78392e');
   }
   box(g,stone,x,3.9,z-1,10*ratio,.22,3.8);
   for (let s of [-1, 1]) {
