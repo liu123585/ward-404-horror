@@ -19,7 +19,9 @@ export function attachAtlas(canvas,buttons,draw){
   const view=atlasViewport(draw), pointers=new Map();
   const coords=e=>{
     const r=canvas.getBoundingClientRect();
-    return [(e.clientX-r.left)/r.width,(e.clientY-r.top)/r.height];
+    const x=(e.clientX-r.left)/r.width, y=(e.clientY-r.top)/r.height;
+    // Undo the app's clockwise CSS turn when native landscape is unavailable.
+    return canvas.closest('#app.rotate') ? [y,1-x] : [x,y];
   };
   canvas.addEventListener('wheel',e=>{
     e.preventDefault();
