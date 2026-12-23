@@ -448,9 +448,23 @@ export function fleet(w, P, models, notify) {
     // One independent event, never a wave. Short failed searches retry
     // separately; a success schedules the next randomized arrival.
     spawnAt=t+.62+Math.random()*.38;
+    // Reserve a small share of the existing population for arrivals and departures.
+    for(const route of streets.passages){
+      const d=route.door;
+      if(Math.hypot(P.x-d.cx,P.z-d.cz)>80||route.vehicles.length||t<(route.next??0))continue;
+      const kind=d.car?(spawnSerial%2?'sedan':'suv'):(spawnSerial%2?'cycle':'ev');
+      const s=3,at=route.sample(s),y=w.bridgeHeight(at.x,at.z);
+      if(Math.hypot(P.x-at.x,P.z-at.z)<42||separation({kind},at.x,at.z,y+.055,at.yaw)||
+         !streets.safe(route,s,kind)||streets.ahead(route,s,kind,14)<14)continue;
+      spawnLocal(route,s,at,y,kind,d.car?6.1:3.8,d.car?7.4:5.3,t);
+      route.next=t+26+Math.random()*12;
+      spawnAt=t+1.55+Math.random()*1.4;
+      return;
+    }
     const choose=streets.candidates(P.x,P.z,184).flatMap(({route,p})=>{
       const dx=p.x-P.x,dz=p.z-P.z,d=Math.hypot(dx,dz);
       if(d<49||d>184||(d<151&&!hidden(p.x,p.z,d))||(counts.get(route.id)??0)>=3)return [];
+      if(w.doors.some(d=>Math.abs(p.x-d.cx)<10&&Math.abs(p.z-d.cz)<24))return [];
       const gap=11+Math.random()*10;
       if(cars.some(q=>Math.abs(q.x-p.x)<gap&&Math.abs(q.z-p.z)<gap))return [];
       const toward=(dx*Math.sin(p.yaw)+dz*Math.cos(p.yaw))/d;
@@ -1341,6 +1355,12 @@ export function fleet(w, P, models, notify) {
       cap=Math.min(cap,limit.step);
       desired=limit.speed;
     }
+    const door=route.door;
+    if(door){
+      const d=Math.abs(q.z-door.cz);
+      if(d<(door.car?11:6))door.hold=.52;
+      desired=Math.min(desired,(door.car?2.8:2.1)+Math.max(0,d-4)*.34);
+    }
     if(!pass&&state.plan==null&&t>=state.scan){
       state.scan=t+.32;
       const d=streets.ahead(route,state.s,v.kind);
@@ -1349,7 +1369,7 @@ export function fleet(w, P, models, notify) {
           state.plan={at:route.length,...route.into};
         else if(d>1.1)
           state.plan=streets.link(route,state.s+Math.min(3.2,d-.4),v.kind,state.variant)??null;
-      } else if(!route.into&&state.distance>=state.branchAt){
+      } else if(!route.door&&!route.into&&state.distance>=state.branchAt){
         // Seek an alternate street at some intersections, not only at the
         // end of the source line. Each car independently tries other turns.
         state.branchAt=state.distance+11+Math.random()*45;
@@ -1371,7 +1391,7 @@ export function fleet(w, P, models, notify) {
     if(state.yieldUntil>t)desired=Math.min(desired,.78);
     if(!pass&&playerInLane){
       if(ahead-shape[1]-1<=4.35)queued={kind:'player'};
-      const gateAhead=w.gates.some(([x,z])=>Math.hypot(q.x-x,q.z-z)<22);
+      const gateAhead=!!door||w.gates.some(([x,z])=>Math.hypot(q.x-x,q.z-z)<22);
       const creep=state.yieldUntil>t&&!gateAhead;
       if(creep){
         const space=Math.max(0,ahead-shape[1]-.59);
@@ -1391,7 +1411,7 @@ export function fleet(w, P, models, notify) {
     if(contact&&!pass&&!state.jam&&!(state.yieldUntil>t)&&v.root.visible&&d>0&&contact(v,q.x,q.z,v.root.rotation.y,state.now,t)) d*=.94;
     const steps=Math.max(1,Math.ceil(d/.155));
     let traveled=0;
-    const atGate=w.gates.some(([x,z])=>Math.abs(q.x-x)<24&&Math.abs(q.z-z)<24);
+    const atGate=!!door||w.gates.some(([x,z])=>Math.abs(q.x-x)<24&&Math.abs(q.z-z)<24);
     const pedestrians=actors.filter(p=>p.owner&&p.root.visible&&!p.riding&&
       Math.abs(p.root.position.x-q.x)<(pass?10:22)&&Math.abs(p.root.position.z-q.z)<(pass?10:22));
     let blocked=queued;

@@ -645,6 +645,22 @@ export function walkers(w, models, low, vehicles = []) {
       }
     }
   }
+  // Use actual pedestrian apertures. A commuter crosses in the posted
+  // direction, and only starts another trip when the start is out of sight.
+  for(const d of w.doors){
+    if(d.kind!=='walk'||![0,-525,-984].includes(d.gate[0]))continue;
+    const dir=d.dir||-d.s,dx=dir*d.si,dz=dir*d.co;
+    let from=0,to=0;
+    const fits=u=>{const x=d.cx+dx*u,z=d.cz+dz*u;
+      return !w.solid(x,z,.32,false,w.bridgeHeight(x,z))&&!parked.some(v=>
+        Math.abs(v.root.position.x-x)<1.12&&Math.abs(v.root.position.z-z)<1.9);};
+    while(from>-32&&fits(from-.4))from-=.4;
+    while(to<39&&fits(to+.4))to+=.4;
+    if(from>-5||to<5)continue;
+    add(d.cx,d.cz,dx,dz,nextKey++);
+    Object.assign(people.at(-1),{door:d,from,to,progress:Math.max(from,-5-(nextKey%4)*3.5),
+      pace:1.18+.085*(nextKey%5)});
+  }
   roadsAt.clear();
   for (let i = 0; i < (low ? 8 : 16); i++) {
     const look = studentLook(i), { female } = look;
@@ -653,6 +669,22 @@ export function walkers(w, models, low, vehicles = []) {
   let next = 0,
     nearby = [];
   return (player, t, dt) => {
+    for(const p of people){
+      if(!p.door||p.dead||p.companion||p.reaction||p.talk>t||p.dodge>t)continue;
+      const d=p.door;
+      if(p.progress>=p.to){
+        if(Math.hypot(player.x-p.x,player.z-p.z)<36||
+          Math.hypot(player.x-d.cx-p.from*p.dx,player.z-d.cz-p.from*p.dz)<28)continue;
+        p.progress=p.from;
+      }
+      if(p.progress>=-2.7&&p.progress<1.1)d.hold=.48;
+      const blocked=p.progress<0&&p.progress>-.96&&d.open<.94;
+      const ahead=(player.x-p.x)*p.dx+(player.z-p.z)*p.dz;
+      const across=(player.x-p.x)*p.dz-(player.z-p.z)*p.dx;
+      if(!blocked&&!(ahead>0&&ahead<1.08&&Math.abs(across)<.58))
+        p.progress=Math.min(p.to,p.progress+p.pace*dt);
+      p.x=d.cx+p.dx*p.progress;p.z=d.cz+p.dz*p.progress;
+    }
     if (t >= next) {
       next = t + 0.28;
       const distance2 = p => (p.x - player.x) ** 2 + (p.z - player.z) ** 2;
@@ -680,6 +712,7 @@ export function walkers(w, models, low, vehicles = []) {
         f = u < 2 ? 1 : -1;
       let x = p.x + (1 - Math.abs(u - 2)) * p.dx,
         z = p.z + (1 - Math.abs(u - 2)) * p.dz;
+      if(p.door){x=p.x;z=p.z;}
       if (p.talk > t) {
         p.pause = (p.pause || 0) + dt;
       }
@@ -701,7 +734,7 @@ export function walkers(w, models, low, vehicles = []) {
       a.root.position.set(x,.051+w.bridgeHeight(x,z),z);
       const followYaw=step?.moved&&Math.hypot(x-ox,z-oz)>.006?Math.atan2(x-ox,z-oz):null;
       const yaw =
-        l && !(p.talk > t)
+        p.door&&!(p.talk>t)?Math.atan2(p.dx,p.dz):l && !(p.talk > t)
           ? (followYaw??Math.atan2(f * p.dx, f * p.dz))
           : Math.atan2(player.x - x, player.z - z) + (p.flee > t ? Math.PI : 0);
       a.root.rotation.y +=
