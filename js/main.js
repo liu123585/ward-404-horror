@@ -1281,6 +1281,25 @@ function follow(ground, blend, v) {
   else if (inGarage) camera.position.y = Math.min(camera.position.y, ground + 2.76);
   camera.rotation.set(pitch, Math.PI + view, 0, 'YXZ');
 }
+function teachingLocation(){
+  if(P.flying||P.ride)return;
+  const level=(base,max)=>Math.min(max,Math.max(1,1+Math.floor((P.y-base+.85)/4)));
+  for(const q of world.zones){
+    if(Math.abs(P.x-q.x)>q.a||Math.abs(P.z-q.z)>q.b||!/^公教[1-5]号楼$/.test(q.n))continue;
+    if(P.y<q.y-.5||P.y>q.y+4*q.levels)continue;
+    return q.n+' · '+level(q.y,q.levels)+'F';
+  }
+  for(const l of world.academicLinks??[]){
+    const dx=l.alongX?0:l.half,dz=l.alongX?l.half:0;
+    if(P.x<l.a[0]-dx||P.x>l.b[0]+dx||P.z<l.a[1]-dz||P.z>l.b[1]+dz)continue;
+    const f=level(l.base,6);
+    if(l.levels.includes(4*(f-1)))return l.name+' · '+f+'F';
+  }
+  for(const j of world.academicJunctions??[]){
+    const f=level(j.base,6);
+    if(Math.abs(P.x-j.x)<=2.85&&Math.abs(P.z-j.z)<=2.85&&j.levels.includes(4*(f-1)))return 'T字连廊 · '+f+'F';
+  }
+}
 function ui(castNow) {
   const clock = new Date().toTimeString().slice(0,5);
   if ($('wallClock').textContent !== clock) $('wallClock').textContent = clock;
@@ -1336,7 +1355,7 @@ function ui(castNow) {
   }
   else if (near?.role === 'president' && !P.ride && near.actor.owner.photoUntil > time)
     $('prompt').textContent = (mobile ? '' : '[E] ') + '与校长合影';
-  $('location').textContent = classroom?.location ?? (world.below(P) ? '乾园地下商业街 B1' : [...spots].sort((a,b)=>distance(a)-distance(b))[0].name);
+  $('location').textContent = classroom?.location ?? teachingLocation() ?? (world.below(P) ? '乾园地下商业街 B1' : [...spots].sort((a,b)=>distance(a)-distance(b))[0].name);
   const L=nearbyLift(world,P);
   if (L) {
     const floor=L.index(L.y)+1;

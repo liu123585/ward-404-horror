@@ -60,6 +60,15 @@ export function guide(w, points) {
     g.setLineDash([]);
   }
   for(const {mouth:[x,z]} of w.market.flights) poly(circle(x,z,3.4),'#784b37');
+  // Differentiate the surface walk from the elevated connectors. Use the
+  // walkable geometry so a moved doorway cannot leave a stale line behind.
+  if(w.academicWalk)poly(w.academicWalk,'#fff4cf',7);
+  for(const [color,pad] of [['#305766',2.5],['#97c7cf',0]]){
+    for(const l of w.academicLinks??[]){
+      const extend=(end,point)=>end?[end.x,end.z]:point;
+      poly([extend(l.endA,l.a),extend(l.endB,l.b)],color,3*l.half+pad);
+    }
+  }
   for (let a of w.buildings) poly(a.pts, '#b69079');
   for (const q of w.fields) {
     const {x,z,a,b}=q;
@@ -120,11 +129,11 @@ export function guide(w, points) {
   }
   // Keep both sides of the avenue labeled before nearby lift/lab entries
   // consume their slots. Offset only the text; the pins stay on the buildings.
-  const buildingPins=w.buildings.filter(b=>/^工科[12]号楼$/.test(b.name)).map(b=>
+  const buildingPins=w.buildings.filter(b=>/^(?:工科[12]|公教[1-5])号楼$/.test(b.name)).map(b=>
     ({name:b.name,x:b.c[0],z:b.c[1],mark:true,labelRise:b.entryHall?.66:0}));
   const labels = [
     ...buildingPins,
-    ...points,
+    ...points.filter(q=>!/^公教[1-5](?:号楼|—|南向)/.test(q.name)),
     ...w.waters.flatMap((water) => water.labels ?? []),
     ...w.stops,
     ...w.buildings
@@ -175,7 +184,7 @@ export function guide(w, points) {
       if(q.checkpoint&&(!zoomed||medium))continue;
       if(coarse&&(!district.test(name)||displayed.has(name)||used.length>=23))continue;
       if(medium&&!coarse&&(!district.test(name)&&!/[楼馆场桥园湖门路]$/.test(name)))continue;
-      if(medium&&displayed.has(name))continue;
+      if((medium||/^公教[1-5]号楼$/.test(name))&&displayed.has(name))continue;
       if(q.mark||q.checkpoint||points.includes(q)) {
         if(q.checkpoint||q.done) {
           p.fillStyle=q.checkpoint?(q.done?'#387c59':'#209685'):'#547874';
