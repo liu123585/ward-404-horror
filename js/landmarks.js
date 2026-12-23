@@ -180,47 +180,132 @@ export function library(w) {
   }
   bake(g);
 }
-function flagSquare(w) {
-  const { x,z,radius,width,inner,outer,north,south }=w.flagRing;
-  const level=w.land(x,z), g=group(w.scene,x,level,z);
-  g.name='国旗广场 · 升旗台';
-  const annulus=(a,b,color,y,angle=0,length=2*Math.PI)=>{
-    const mesh=put(g,new T.RingGeometry(a,b,Math.max(1,Math.ceil(128*length/(2*Math.PI))),1,angle,length),
-      color,0,y,0);
-    mesh.rotation.x=-Math.PI/2;
-    mesh.castShadow=false;
-    return mesh;
+// Ender, HAUST-Kaiyuan M7 / group 26 (CC BY 4.0). Only layout and
+// elevations used. Original procedural tiles, joints, lamp and paving motifs.
+// https://github.com/Enderingit/HAUST-Kaiyuan/blob/main/CREDITS.md
+function lowerCourt(w,g,level){
+  const {bowl:b,half}=w.flagCourt, {x,z}=w.flag;
+  const dx=b.x-x,dz=b.z-z, lower=group(g,dx,0,dz);
+  const bottom=.1-b.steps*b.rise, n=192;
+  const ring=(inner,outer,h,c,angle=0,length=TAU,segments=n)=>{
+    const slab=put(lower,new T.RingGeometry(inner,outer,segments,1,angle,length),c,0,h,0);
+    slab.rotation.x=-Math.PI/2;
+    slab.castShadow=false;
   };
-  // Four connecting road arms meet a single asphalt surface rather than
-  // protruding strips of sidewalk and planters in the ring.
-  annulus(outer,outer+1.45,paving,.018);
-  annulus(inner,outer,surface('#59636b',0,0,22),.065);
-  const ports=[...north,...south].map(([u,v])=>Math.atan2(z-v,u-x));
-  const close=(a,b,gap)=>Math.abs(Math.atan2(Math.sin(a-b),Math.cos(a-b)))<gap;
-  for(let i=0;i<132;i++){
-    const a=i*2*Math.PI/132, len=2*Math.PI/132+.0003;
-    if(!ports.some(b=>close(a+len/2,b,.205))) annulus(outer-.24,outer-.13,0xf0e8d9,.075,a,len);
-    if(i%4<2&&!ports.some(b=>close(a+len/2,b,.17)))
-      annulus(radius-.066,radius+.066,0xffdb82,.078,a,len);
+  // Skirt covers the cut in the terrain mesh, including the coarse tile seam.
+  ring(b.radius,b.apron,.088,0xd0c5b2);
+  for(const [i,r] of b.radii.entries()){
+    const h=.1-(i+1)*b.rise, next=b.radii[i+1]??0;
+    const wall=new T.CylinderGeometry(r,r,b.rise,n,1,true);
+    wall.scale(-1,1,1);
+    put(lower,wall,0x8f8374,0,h+b.rise/2,0);
+    ring(next,r,h,i===2?0xd6ccbc:i%2?0xc9beb0:0xbfb6ab);
+    ring(r,r+.075,h+b.rise+(i===0?-.005:.006),0xeee3ce);
   }
+  // Crossed straight flights. Each tread is a solid slab extending under the
+  // preceding step, so the two perpendicular approaches meet without cracks.
+  for(let i=1;i<b.steps;i++){
+    const edge=half+i*b.run, h=.1-i*b.rise+.003;
+    box(g,i%2?0xbab2a6:0xc8c1b4,(10-edge)/2,(bottom+h)/2,(edge-14)/2,
+      10+edge,h-bottom,14+edge);
+  }
+  // Rose-and-limestone radial inlay. Keep the centre free for movement.
+  for(const r of [2.45,5.4,14.1,20.9,21.48,26.4,29.5])
+    ring(r-.13,r,bottom+.006,0x867361);
+  for(let i=0;i<32;i++){
+    const a=i*TAU/32;
+    ring(5.42,20.73,bottom+.004,i%2?0xdccfbc:0xe6ded2,a+.001,TAU/32-.002,6);
+    ring(21.52,29.32,bottom+.004,i%2?0xc0b6a5:0xccc3af,a+.001,TAU/32-.002,6);
+    const face=new T.Shape();
+    face.moveTo(0,2.5);face.lineTo(-.87,5.2);face.lineTo(0,i%2?10.3:18.9);
+    face.lineTo(.87,5.2);face.closePath();
+    const petal=put(lower,new T.ShapeGeometry(face),i%2?0x967768:0xae8577,0,bottom+.009,0);
+    petal.rotation.set(-Math.PI/2,a,0,'YXZ');
+    petal.castShadow=false;
+  }
+  ring(0,2.31,bottom+.007,0xaf8a77);
+  ring(1.61,1.73,bottom+.012,0xe9ddc8);
+  // Leave the northeast quadrant open where the flag terrace cuts across.
+  for(const i of [1,2,5,6,8,10]){
+    const a=i*TAU/16, u=28.4*Math.cos(a),v=28.4*Math.sin(a);
+    const lamp=group(lower,u,bottom,v);
+    cyl(lamp,0x554e42,0,.16,0,.36,.32);
+    cyl(lamp,0x403c33,0,2.53,0,.072,4.68);
+    cyl(lamp,0xf7ebc4,0,4.91,0,.235,.53);
+    cyl(lamp,0x4a504f,0,5.23,0,.34,.13);
+    w.block(b.x+u,b.z+v,.62,.62,level+4.49,level+bottom-.1);
+  }
+  w.routes.push({name:'国旗广场 · 西南弧阶',x:b.x,z:b.z+37.4,yaw:Math.PI});
+}
+
+function flagSquare(w) {
+  const ring=w.flagRing, {width,outline,ports}=ring, {x,z}=w.flag;
+  const level=w.land(x,z), g=group(w.scene,x,level,z), curb=width/2;
+  g.name='国旗广场 · 升旗台';
+  // Emit one indexed ribbon per surface, including the gaps at road mouths.
+  const ribbon=(from,to,color,y,keep)=>{
+    const positions=[],uv=[],index=[];
+    for(let i=0;i<=160;i++){
+      for(const offset of [from,to]){
+        const [px,pz]=outline(i/160,offset);
+        positions.push(px-x,y,pz-z);
+        uv.push(.5+(px-x)/140,.5+(pz-z)/140);
+      }
+      const j=2*i;
+      if(i<160&&(!keep||keep(i)))index.push(j,j+1,j+3,j,j+3,j+2);
+    }
+    const geo=new T.BufferGeometry();
+    geo.setAttribute('position',new T.Float32BufferAttribute(positions,3));
+    geo.setAttribute('uv',new T.Float32BufferAttribute(uv,2));
+    geo.setIndex(index);geo.computeVertexNormals();
+    put(g,geo,color,0,0,0).castShadow=false;
+  };
+  const clear=i=>{
+    const [u,v]=outline((i+.5)/160);
+    return ports.every(([a,b])=>Math.hypot(a-u,b-v)>6.9);
+  };
+  ribbon(curb,curb+1.45,paving,.018);
+  ribbon(-curb,curb,surface('#59636b',0,0,22),.065);
+  ribbon(curb-.24,curb-.13,0xf0e8d9,.075,clear);
+  ribbon(-.066,.066,0xffdb82,.078,i=>i%4<2&&clear(i));
+  ribbon(-curb-.4,-curb,0xe0d7c3,.12);
+  ribbon(-curb-3.35,-curb-.4,paving,.121);
   const {half,deck,tread,flight,beds,bed}=w.flagCourt;
   const marble=0xe5e2d9, redStone=0x793e39, edge=0xa79e90;
-  cyl(g,0x708b4e,0,.04,0,inner-.06,.11,128).castShadow=false;
-  annulus(inner-.4,inner-.045,0xe0d7c3,.12);
-  annulus(inner-3.35,inner-.41,paving,.121);
-  box(g,paving,0,.05,0,2*half,.10,2*half);
+  lowerCourt(w,g,level);
+  // M7 north and east pedestrian axes, with open sight lines at the crossings.
+  const northEnd=ring.z-ring.b+curb+2.7-z, eastEnd=ring.x+ring.a-curb-2.7-x;
+  tile(g,paving,0,.10,(northEnd-half)/2,10,-northEnd-half,5);
+  tile(g,paving,(eastEnd+half)/2,.10,0,eastEnd-half,10,5);
+  for(const side of [-1,1]){
+    tile(g,0x917e6b,4.68*side,.109,(northEnd-half)/2,.17,-northEnd-half);
+    tile(g,0x917e6b,(eastEnd+half)/2,.109,4.68*side,eastEnd-half,.17);
+    for(const d of [33,48,63]){
+      const u=7.35*side;
+      cyl(g,0xede9df,u,2.92,-d,.115,5.84);
+      cyl(g,0x79766b,u,.25,-d,.23,.5);
+      orb(g,0xfff1ca,u,6.19,-d,.44,.48,.44);
+      w.block(x+u,z-d,.41,.41,level+6.67);
+    }
+    for(const d of [40.5,55.5]){
+      box(g,0x526f38,side*6.06,.46,-d,1.42,.92,12.4);
+      box(g,0x608344,side*6.06,.94,-d,1.39,.12,12.35);
+      w.block(x+side*6.06,z-d,1.42,12.4,level+1);
+    }
+  }
+  tile(g,paving,0,.10,0,2*half,2*half,5);
   box(g,redStone,0,.41,0,deck*2,.62,deck*2);
   box(g,0x98554d,0,.75,0,deck*2,.06,deck*2);
   for(const [u,v] of beds){
-    box(g,edge,u,.245,v,bed,.29,bed);
-    box(g,marble,u,.42,v,bed+.04,.06,bed+.04);
-    box(g,0x506a35,u,.548,v,bed-.32,.35,bed-.32);
+    box(g,edge,u,.16,v,bed,.12,bed);
+    box(g,marble,u,.21,v,bed+.04,.02,bed+.04);
+    box(g,0x506a35,u,.40,v,bed-.32,.36,bed-.32);
     for(let i=0;i<7;i++)for(let j=0;j<7;j++){
-      const h=.16+.033*((i*31+j*17)%5);
+      const h=.16+.012*((i*31+j*17)%5), size=(bed-.34)/7;
       box(g,[0x597838,0x617f40,0x547338][(i*7+j*5+i*j)%3],
-        u+(i-3)*1.74,.7+h/2,v+(j-3)*1.74,1.751,h,1.751);
+        u+(i-3)*size,.56+h/2,v+(j-3)*size,size+.003,h,size+.003);
     }
-    w.block(x+u,z+v,bed,bed,level+1);
+    w.block(x+u,z+v,bed,bed,level+.77);
   }
   for(let i=0;i<4;i++){
     const angle=i*Math.PI/2, side=group(g,0,0,0,angle);

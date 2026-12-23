@@ -343,6 +343,7 @@ export function roads(w) {
       w.fields.some(q=>Math.abs(x-q.x)<q.a+1 && Math.abs(z-q.z)<q.b+2) ||
       w.jingWestBasketPad?.contains(x,z,2) ||
       (Math.abs(x+928)<29 && z>686 && z<712) ||
+      w.flagRing.distance(x,z)<w.flagRing.width/2+2 ||
       (Math.abs(x) < 55 && z > 400 && z < 668 && !(avenue && Math.abs(z-w.dingZ)<=w.dingSquare.b && Math.abs(x)>w.dingSquare.lane)) || w.inApproach(x,z) ||
       (x > 478 && x < 607 && z > 897 && z < 939) ||
       w.market.flights.some(({rect:[l,f,r,d]})=>x>l-2&&x<r+2&&z>f-2&&z<d+2) ||
@@ -373,7 +374,7 @@ export function roads(w) {
     // Test against every roadway, not just the segment that proposed the
     // tree. At crossings a verge of one road can lie in the other lane.
     if (!w.onRoad(x,z,4.5) || w.onRoad(x,z,2.83) ||
-      Math.hypot(x-ring.x,z-ring.z)<ring.outer+12 ||
+      ring.distance(x,z)<ring.width/2+12 ||
       w.buildings.some(({rect}) => rect &&
       x>rect[0]-6 && x<rect[2]+6 && z>rect[1]-6 && z<rect[3]+6)) return;
     const i=Math.floor(x/gap),j=Math.floor(z/gap),key=(a,b)=>a+':'+b;

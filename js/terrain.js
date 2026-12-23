@@ -74,7 +74,7 @@ export function terrain(w, raw) {
   // The library, lift, gateway and bridge are authored at absolute Y=0.
   // The adjoining conference forecourt may merge into this cluster.
   pads.at(-1).fixed = true;
-  add(w.flagRing.x,w.flagRing.z,49,49,0);
+  add(w.flagRing.x,w.flagRing.z,w.flagRing.a+9,w.flagRing.b+9,0);
   add(0, w.dingZ, 43, 40, 1);
   add(544, 920, 65, 20);
   // Leave an aisle to the surveyed east roadway, outside the building pad.
@@ -235,7 +235,9 @@ export function terrain(w, raw) {
         w.parkingDecks.some(d=>{const [u,v]=d.local(x+64,z+64);return Math.abs(u)<71&&v>-67&&v<d.front+67;});
       const civic = (Math.abs(x+64-w.conference.px)<=92 && Math.abs(z+64-w.conference.pz)<=92) ||
         (Math.abs(x+64-w.conference.x)<=w.conference.radius+67 && Math.abs(z+64-w.conference.z)<=w.conference.radius+67);
-      const plaza = civic || taixue.area(x+64,z+64,65);
+      const bowl=w.flagCourt.bowl;
+      const lower=Math.abs(x+64-bowl.x)<104&&Math.abs(z+64-bowl.z)<104;
+      const plaza = lower || civic || taixue.area(x+64,z+64,65);
       const libraryCut = x<librarySouthBounds.r && x+128>librarySouthBounds.l && z<librarySouthBounds.s && z+128>librarySouthBounds.n;
       let n = garage || plaza || libraryCut ? 128 : fine ? 64 : 32,
         geo = new T.PlaneGeometry(128, 128, n, n);
@@ -248,12 +250,13 @@ export function terrain(w, raw) {
         a.setY(i, w.land(u, v) - 0.09);
         uv.setXY(i, u / 6, v / 6);
       }
-      if (garage || libraryCut || civic) {
+      if (garage || libraryCut || civic || lower) {
         const indices = [],
           src = geo.index.array;
         for (let j = 0; j < src.length; j += 3) {
           const u = x + 64 + (a.getX(src[j]) + a.getX(src[j + 1]) + a.getX(src[j + 2])) / 3;
           const v = z + 64 + (a.getZ(src[j]) + a.getZ(src[j + 1]) + a.getZ(src[j + 2])) / 3;
+          if(lower && (u-bowl.x)**2+(v-bowl.z)**2 < (bowl.radius+1.25)**2)continue;
           if (!librarySouthCut(u,v) && (!civic || !w.conference.cutout(u,v)) && (!garage || (!w.entry(u, v) && !w.garageCut(u,v))))
             indices.push(src[j], src[j + 1], src[j + 2]);
         }

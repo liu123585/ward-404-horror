@@ -113,6 +113,31 @@ function shell(g, b) {
   roof.rotateX(-Math.PI / 2);
   put(g, roof, b.roofColor??0x969997, 0, h, 0);
 }
+// Rounded circuit with constant-width lanes. All offsets (including the map,
+// checkpoints, kerbs and pavement) share the same centreline and normals.
+// Clockwise in game coordinates from the southern midpoint towards the east.
+function paradeLoop(x,z,a,b,r,width){
+  const u=a-r, v=b-r, arc=r*Math.PI/2, q=u+arc+v;
+  const outline=(t,offset=0)=>{
+    const turns=((t%1)+1)%1*4, quadrant=Math.floor(turns)%4;
+    let d=(quadrant%2 ? quadrant+1-turns : turns-quadrant)*q, px,pz;
+    if(d<u){px=d;pz=b+offset;}
+    else if(d<u+arc){
+      const theta=(d-u)/r;
+      px=u+(r+offset)*Math.sin(theta);
+      pz=v+(r+offset)*Math.cos(theta);
+    }else{px=a+offset;pz=q-d;}
+    return [x+(quadrant<2?px:-px),z+(quadrant===0||quadrant===3?pz:-pz)];
+  };
+  const path=offset=>Array.from({length:161},(_,i)=>outline(i/160,offset));
+  // Signed distance is negative on the island. Avoid a polygon walk per footstep.
+  function distance(px,pz){
+    const dx=Math.abs(px-x)-u,dz=Math.abs(pz-z)-v;
+    return Math.hypot(Math.max(0,dx),Math.max(0,dz))+Math.min(0,Math.max(dx,dz))-r;
+  }
+  return {x,z,a,b,width,outline,path,distance,loop:path(0)};
+}
+
 const teachingOneZ = 660;
 export class Campus {
   constructor(scene, d, pois) {
@@ -131,45 +156,64 @@ export class Campus {
     this.dingZ = Math.round(this.flag.z + (teachingOneZ - this.flag.z) * 134.59 / 158.74);
     this.dingSquare = {a:10.5, b:36, lane:17};
     this.roads = d.roads.map((r) => ({ ...r, w: r.w * scale, pts: r.pts.map(project) }));
-    // Preserve the source flag pin. The task specifies an island, but this
-    // radius and the approach geometry are a game layout, not a survey.
-    const {x:fx,z:fz}=this.flag, radius=37, width=10.4;
-    const mouth=(u,side)=>[fx+u,fz+side*Math.sqrt(radius*radius-u*u)];
-    const north=[mouth(-7.85,-1),mouth(7.85,-1)];
-    const south=[mouth(-12,1),mouth(12,1)];
-    const loop=Array.from({length:129},(_,i)=>{
-      const a=i*Math.PI/64;
-      return [fx+radius*Math.sin(a),fz+radius*Math.cos(a)];
-    });
-    this.flagRing={x:fx,z:fz,radius,width,inner:radius-width/2,outer:radius+width/2,north,south,loop};
-    // National flag court. Local M7 dimensions in metres, on the existing game pin.
-    const half=22.16, deck=3.66, tread=.37, flight=1.64, bed=12.6, offset=12.91;
+    // Ender HAUST-Kaiyuan M7 (sources-v1, CC BY 4.0), game axes aligned
+    // along the flag-to-Ding line. Road cross sections at the flag are
+    // approx. -75/+91 east-west and -75/+72 north-south. Fit a rounded
+    // circuit to those offsets. Corner radii and feeder curves are estimates.
+    const {x:fx,z:fz}=this.flag;
+    const ring=this.flagRing=paradeLoop(fx+6,fz-2,83,74,40,12);
+    const {lane}=this.dingSquare;
+    const north=ring.north=[[-13,ring.z-ring.b],[13,ring.z-ring.b]];
+    const south=ring.south=[[-lane,ring.z+ring.b],[lane,ring.z+ring.b]];
+    const west=[ring.x-ring.a,ring.z+31], east=[ring.x+ring.a,ring.z+27];
+    ring.ports=[...north,...south,west,east];
+    this.roads.push({w:ring.width,pts:ring.loop,flagLoop:true});
+    // Replace old loop legs without renumbering indexed bridge/traffic paths.
+    for (const id of [274,275,277,278,279,299,300,375]) this.roads[id].pts=[];
+    this.roads[76].pts.splice(-1,1,north[0]);
+    this.roads[77].pts[0]=north[1];
+    this.roads[68].pts.splice(-2,2,west);
+    this.roads[66].pts.push(east);
+    this.roads[426].pts.splice(4,2,[92,443],[93,531],[89,561]);
+    this.roads[276].pts.shift();
+    for(const [i,id] of [374,52].entries()){
+      const joint=[south[i][0],this.dingZ-40];
+      this.roads[id].pts=[south[i],joint];
+      this.roads[57+i].pts=[joint,[joint[0],776]];
+    }
+
+    // M7 object group 26. The lower circle meets the west and south
+    // sides of the raised flag court. A broad intermediate landing breaks
+    // the six arcs. The same overlapping slabs drive rendering and walking.
+    const half=22.16, deck=3.66, tread=.37, flight=1.64, bed=9.1, offset=12;
     const beds=[[-offset,-offset],[-offset,offset],[offset,-offset],[offset,offset]];
-    this.flagCourt={half,deck,tread,flight,beds,bed,height:(x,z)=>{
+    const bowl={x:fx-30.52,z:fz+26.43,get radius(){return this.radii[0];},
+      radii:[35.88,34.96,34.04,31.63,30.71,29.79],rise:.17,
+      apron:38.9,run:.46,steps:6};
+    const dropAt=(x,z)=>{
+      const u=fx-x,v=z-fz;
+      const r=Math.hypot(x-bowl.x,z-bowl.z);
+      let count=0;
+      for(const edge of bowl.radii)if(r<edge)count++;
+      // Two orthogonal straight flights meet in a stepped square corner.
+      if(count&&u>=-10&&v>=-14)
+        count=Math.min(count,Math.max(0,Math.ceil((Math.max(u,v)-half)/bowl.run)));
+      return count*bowl.rise;
+    };
+    this.flagCourt={half,deck,tread,flight,beds,bed,bowl,dropAt,height:(x,z)=>{
       const dx=Math.abs(x-fx), dz=Math.abs(z-fz);
-      if(dx*dx+dz*dz>(radius-width/2)**2)return null;
-      const d=Math.max(dx,dz), level=this.land(fx,fz);
+      if(dx>96||dz>84)return null;
+      const side=ring.distance(x,z)+ring.width/2;
+      if(side>0)return null;
+      const d=Math.max(dx,dz),level=this.land(fx,fz);
       if(d<=deck)return level+.78;
       if(d<deck+4*tread&&Math.min(dx,dz)<=flight)
         return level+.78-.17*Math.floor((d-deck)/tread);
-      return level+(d<=half ? .10 : .12);
+      if(side>=-3.35)return level+.12;
+      if(d<=half || (dx<=5&&z<fz) || (dz<=5&&x>fx))return level+.10;
+      if(Math.hypot(x-bowl.x,z-bowl.z)<=bowl.apron)return level+.10-dropAt(x,z);
+      return level;
     }};
-    this.roads.push({w:width,pts:loop,flagLoop:true});
-    // Retain source indices and the separate, straight Ding Square roads.
-    for (const id of [274,275,277,278,279,299,300,375]) this.roads[id].pts=[];
-    this.roads[76].pts.at(-1)[1]=428;
-    this.roads[77].pts[0][1]=428;
-    this.roads[76].pts.push([fx-6.8,448],north[0]);
-    this.roads[77].pts.unshift(north[1],[fx+12.5,449]);
-    // Keep the existing flag loop, the road 68 junction and the eastern
-    // lakeside path. Narrow the drives before the planted median starts.
-    const {lane,b}=this.dingSquare, split=this.dingZ-b-4;
-    this.roads[374].pts=[south[0],[-35,547],[-40,556],[-lane,split]];
-    this.roads[52].pts=[south[1],[24,554],[40,569],[lane,split]];
-    for(const side of [-1,1])
-      this.roads[side<0 ? 57 : 58].pts=[[lane*side,split],[lane*side,776]];
-    this.roads[68].pts[this.roads[68].pts.length-1]=[-39.4,554.8];
-    this.roads[276].pts[0][0]=40;
     this.roads[301].pts.shift();
     this.roads[339].pts.push([-lane,625]);
     this.roads[303].pts.unshift([lane,622]);

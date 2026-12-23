@@ -119,8 +119,9 @@ export function restBenches(w) {
   }
   const ring=w.flagRing;
   for(let k=0;k<8;k++){
-    const a=k*Math.PI/4, r=ring.outer+6.7;
-    route(ring.x+r*Math.sin(a),ring.z+r*Math.cos(a),a+Math.PI,'stone',5);
+    const [x,z]=ring.outline(k/8,ring.width/2+6.7);
+    const [u,v]=ring.outline(k/8);
+    route(x,z,Math.atan2(u-x,v-z),'stone',5);
   }
   for(const side of [-1,1])for(const z of [-15,15])
     route(side*(w.dingSquare.a-1.5),w.dingZ+z,-side*Math.PI/2,'stone',5);

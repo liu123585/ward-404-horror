@@ -10,8 +10,8 @@ const prizes = [90, 180, 260, 320];
 const saveKey='kaiyuan.missions.v2';
 
 function courses(w,progress) {
-  const {x,z,radius,north}=w.flagRing;
-  const onRing=(side,a)=>[x+side*radius*Math.sin(a),z+radius*Math.cos(a)];
+  const {outline,north}=w.flagRing;
+  const onRing=(side,a)=>outline(side*a/(2*Math.PI));
   const zone = (name) => w.zones.find((q) => q.n === name);
   const shop = (pattern) => w.stops.find((s) => pattern.test(s.name));
   const stop = (name, x, z, radius = 4, y = w.bridgeHeight(x, z)) => ({ name, x, z, radius, y });
@@ -51,9 +51,9 @@ function courses(w,progress) {
     ],
     [
       ...[1, 2, 3, 4, 5, 6, 7].map(arc),
-      stop('沿湖折返', -73, 445), stop('沿湖折返', -88, 369),
+      stop('沿湖折返', -60, 412), stop('沿湖折返', -88, 369),
       stop('沿湖折返', -52, 369), stop('沿湖折返', -12, 369),
-      stop('折向国旗广场', 12, 386), stop('折向国旗广场', 12, 458),
+      stop('折向国旗广场', 12, 386), stop('折向国旗广场', ...north[1]), stop('进入东弯', ...outline(7/16), 6),
       ...[10, 11, 12, 13, 14, 15, 16].map(arc),
     ],
     [
