@@ -472,14 +472,14 @@ function toiletPlan(q,floor=0){
   // Keep the paired western toilets; at skywalk level clear
   // the new connector throat as well as the existing south approach.
   if(n===1||n===2){
-    const west=U+(n===2?11.90:floor===1?9.70:2.60);
+    const west=U+(n===2?(floor?13.60:11.90):floor?10.85:2.60);
     layout=[[west,V,'E','男'],[west,-V,'E','女']];
   }
   if(n===3) layout=[[U+8.75,V,'E','男'],[U+8.75,-V,'E','女']];
   if(n===4) layout=[[q.a-15.70,V,'W','男'],[q.a-15.70,-V,'W','女']];
   if(n===5) {
     layout=[
-      [q.a-(floor===1?28:17),-5.55,'N','男','东侧'],[q.a-(floor===1?21.7:10.7),-5.55,'N','女','东侧'],
+      [q.a-(floor?28:17),-5.55,'N','男','东侧'],[q.a-(floor?21.7:10.7),-5.55,'N','女','东侧'],
       [U+2.45,5.55,'N','男','西侧'],[U+8.65,-5.55,'N','女','西侧'],
     ];
   }
