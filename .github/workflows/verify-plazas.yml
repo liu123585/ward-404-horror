@@ -6,7 +6,7 @@ permissions:
   contents: read
 jobs:
   preview:
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     timeout-minutes: 12
     steps:
       - uses: actions/checkout@v4
@@ -30,6 +30,7 @@ jobs:
               p.on('pageerror',e=>{console.error(e);problems.push(e.message)});
               await p.goto("http://127.0.0.1:4040/dist/index.html");
               await p.locator('#start').click();
+              p.setDefaultTimeout(40000);
               await p.locator('#hud').waitFor({state:'visible'});
               for(const place of ['国旗广场','会议中心 · 下沉广场','会议中心西南下沉广场','会议中心西南下沉广场 · 露天舞台','世纪广场 · 大鼎']){
                 await p.keyboard.press('m');
@@ -47,6 +48,11 @@ jobs:
                 console.log(label);
                 assert.equal(label[0],String(i));
               }
+              await p.mouse.move(385,254);
+              await p.mouse.down();
+              await p.waitForFunction(()=>!/96 \/ 96/.test(document.querySelector('.action-load').textContent),null,{timeout:30000});
+              await p.mouse.up();
+              console.log('spin',await tag.textContent());
               await p.keyboard.press('q');
               await tag.waitFor({state:'hidden'});
               await p.mouse.move(390,240);
