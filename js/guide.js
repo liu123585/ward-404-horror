@@ -35,12 +35,17 @@ export function guide(w, points) {
       z + Math.sin((i * Math.PI) / 40) * r,
     ]);
   const flag=w.flagRing;
-  poly(circle(flag.x,flag.z,flag.inner-0.35),'#d5d7ae');
+  poly(flag.path(-flag.width/2-.35),'#c0cf97');
   const square=(x,z,r,col)=>poly([[x-r,z-r],[x+r,z-r],[x+r,z+r],[x-r,z+r]],col);
-  const court=w.flagCourt;
-  square(flag.x,flag.z,court.half,'#e0d9cb');
-  for(const [u,v] of court.beds)square(flag.x+u,flag.z+v,court.bed/2,'#789453');
-  square(flag.x,flag.z,court.deck,'#903e35');
+  const court=w.flagCourt,{bowl}=court, {x:fx,z:fz}=w.flag;
+  poly([[fx,flag.z-flag.b+8],[fx,fz],[flag.x+flag.a-8,fz]],'#e0d9cb',15);
+  poly(circle(bowl.x,bowl.z,bowl.radius),'#afa392');
+  poly(circle(bowl.x,bowl.z,bowl.radii.at(-1)),'#e1d4c4');
+  poly(circle(bowl.x,bowl.z,21.5),'#cfad95');
+  poly(circle(bowl.x,bowl.z,19.5),'#ead8c9');
+  square(fx,fz,court.half,'#e0d9cb');
+  for(const [u,v] of court.beds)square(fx+u,fz+v,court.bed/2,'#789453');
+  square(fx,fz,court.deck,'#903e35');
   const zD=w.dingZ,{a:aD,b:bD}=w.dingSquare;
   poly([[-aD,zD-bD],[aD,zD-bD],[aD,zD+bD],[-aD,zD+bD]], '#decebc');
   if(w.garden) {

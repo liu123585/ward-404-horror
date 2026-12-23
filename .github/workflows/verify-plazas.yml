@@ -1,71 +1,98 @@
-name: Check game plaza against public HAUST M7 reference
+name: Kaiyuan browser smoke
 on:
   push:
     branches: [codex/verify-plazas-47]
 permissions:
   contents: read
 jobs:
-  survey:
+  preview:
     runs-on: ubuntu-24.04
-    timeout-minutes: 10
+    timeout-minutes: 12
     steps:
       - uses: actions/checkout@v4
         with:
           persist-credentials: false
-      - uses: actions/setup-python@v5
-        with:
-          python-version: '3.11'
+      - run: node build-edgeone.mjs
       - run: |
-          pip install --quiet bpy==4.5.3 numpy==1.26.4
-          curl --retry 2 -fLsS 'https://github.com/Enderingit/HAUST-Kaiyuan/releases/download/sources-v1/HAUST-Kaiyuan-M7.blend' -o "$RUNNER_TEMP/campus.blend"
-          echo "48a3abb82d753961d5786c59a88c00d90ca3c3c1f18f54bc66dbe3e6c68308d0  $RUNNER_TEMP/campus.blend" | sha256sum -c -
-          python - <<'PY'
-          # Ender HAUST-Kaiyuan M7, CC BY 4.0. Check layout only, no model data saved.
-          import bpy, os, math, re
-          import numpy as np
-          from mathutils import Vector
-          bpy.ops.wm.open_mainfile(filepath=os.environ['RUNNER_TEMP']+'/campus.blend',use_scripts=False,load_ui=False)
-          meshes=[o for o in bpy.context.scene.objects if o.type=='MESH']
-          def bounds(o):
-              a=np.array([o.matrix_world@Vector(q) for q in o.bound_box])
-              return (a.max(0)+a.min(0))/2,np.ptp(a,axis=0)
-          def title(o):
-              return o.name+' '+o.data.name
-          def summary(o):
-              p,d=bounds(o)
-              return [o.name, *np.round(p,2).tolist(), *np.round(d,2).tolist()]
-          from collections import Counter
-          def coords(o):
-              local=np.empty(len(o.data.vertices)*3,dtype='f')
-              o.data.vertices.foreach_get('co',local)
-              world=local.reshape((-1,3))@np.array(o.matrix_world)[:3,:3].T+np.array(o.matrix_world.translation)
-              x,y,h=world.T
-              a=.18363
-              return np.array([(x-.81)*math.cos(a)+(y-.13)*math.sin(a),(x-.81)*math.sin(a)-(y-.13)*math.cos(a),h]).T
-          for o in meshes:
-              if not o.name.startswith(('03_城市道路','26_','16_公教','23_公教','03_人行道')):continue
-              a=coords(o)
-              if len(a)==0:continue
-              print('SPAN',o.name,np.round(a.min(0),2),np.round(a.max(0),2),len(a))
-              if o.name.startswith('03_'):
-                  edges=np.empty(2*len(o.data.edges),dtype='i')
-                  o.data.edges.foreach_get('vertices',edges)
-                  for axis,sections in [(0,[-42,-30,0,28,52]),(1,[-38,-20,0,17,26,39,58,105])]:
-                      s,t=a[edges.reshape((-1,2))].transpose(1,0,2)
-                      for cut in sections:
-                          cross=(s[:,axis]-cut)*(t[:,axis]-cut)<0
-                          f,g=s[cross],t[cross]
-                          u=f[:,1-axis]+(g[:,1-axis]-f[:,1-axis])*(cut-f[:,axis])/(g[:,axis]-f[:,axis])
-                          row=np.unique(u[abs(u)<115].round(1))
-                          print('CUT','xz'[axis],cut,','.join(map(str,row[:45])))
-              if o.name.startswith('26_'):
-                  for i,m in enumerate(o.data.materials):
-                      ids=[v for p in o.data.polygons if p.material_index==i for v in p.vertices]
-                      if not ids:continue
-                      b=a[np.unique(ids)];print('MAT',m.name,np.round(b.min(0),2),np.round(b.max(0),2))
-                  if '弧阶' in o.name:
-                      cx,cz=(a.min(0)[:2]+a.max(0)[:2])/2
-                      for h,n in Counter(a[:,2].round(2)).most_common(18):
-                          b=a[a[:,2].round(2)==h,:2]-[cx,cz];d=np.linalg.norm(b,axis=1)
-                          print('ARC',h,n,np.round(b.min(0),2),np.round(b.max(0),2),Counter(d.round(2)).most_common(4))
-          PY
+          npm install --no-save --ignore-scripts playwright@1.56.1
+          npx playwright install chromium --only-shell
+      - run: |
+          node server.mjs &
+          node <<'END_TEST'
+          const {chromium}=require('playwright');
+          const assert=require('node:assert/strict');
+          (async()=>{
+            const browser=await chromium.launch({args:['--use-angle=swiftshader','--enable-unsafe-swiftshader']});
+            try {
+              const p=await browser.newPage({viewport:{width:850,height:540}});
+              p.setDefaultTimeout(120000);
+              const problems=[];
+              p.on('pageerror',e=>{console.error(e);problems.push(e.message)});
+              await p.route('**/js/main.js*',async route=>{
+                const r=await route.fetch();
+                await route.fulfill({response:r,body:(await r.text())+'\nwindow.playerPosition=()=>[P.x,P.y,P.z];'});
+              });
+              await p.goto("http://127.0.0.1:4040/dist/index.html");
+              await p.locator('#start').click();
+              p.setDefaultTimeout(40000);
+              await p.locator('#hud').waitFor({state:'visible'});
+              for(const place of ['国旗广场','国旗广场 · 西南弧阶','世纪广场 · 大鼎','公教楼群','会议中心西南下沉广场 · 露天舞台']){
+                await p.keyboard.press('m');
+                await p.locator('#places').getByText(place,{exact:true}).first().click();
+                const before=await p.evaluate(()=>playerPosition());
+                await p.keyboard.down('w');
+                if(place.endsWith('弧阶')){
+                  await p.waitForFunction(()=>playerPosition()[1]<-.90,null,{timeout:90000});
+                }else await p.waitForTimeout(1600);
+                await p.keyboard.up('w');
+                console.log('entered',place,before,await p.evaluate(()=>playerPosition()));
+              }
+              const tag=p.locator('.action-load');
+              for(let i=1;i<=9;i++){
+                await p.keyboard.press(String(i));
+                await tag.waitFor({state:'visible'});
+                const label=await tag.textContent();
+                console.log(label);
+                assert.equal(label[0],String(i));
+              }
+              await p.mouse.move(385,254);
+              await p.mouse.down();
+              await p.waitForFunction(()=>!/96 \/ 96/.test(document.querySelector('.action-load').textContent),null,{timeout:30000});
+              await p.mouse.up();
+              console.log('spin',await tag.textContent());
+              await p.keyboard.press('q');
+              await tag.waitFor({state:'hidden'});
+              await p.mouse.move(390,240);
+              await p.mouse.wheel(0,-120);
+              await tag.waitFor({state:'visible'});
+              assert.match(await tag.textContent(),/加特林/);
+              await p.keyboard.press('0');
+              await tag.waitFor({state:'hidden'});
+              assert.deepEqual(problems,[]);
+              await p.close();
+              const m=await browser.newPage({viewport:{width:844,height:390},isMobile:true,hasTouch:true,deviceScaleFactor:1});
+              m.setDefaultTimeout(100000);
+              m.on('pageerror',e=>problems.push(e.message));
+              await m.goto('http://127.0.0.1:4040/dist/index.html');
+              await m.locator('#start').tap();
+              await m.locator('#hud').waitFor({state:'visible'});
+              m.setDefaultTimeout(35000);
+              await m.locator('#hud [data-map]').tap();
+              await m.locator('#places').getByText('国旗广场',{exact:true}).first().tap();
+              await m.locator('#hud').waitFor({state:'visible'});
+              const stick=await m.locator('#stick').boundingBox();
+              assert.ok(stick);
+              const x=stick.x+stick.width/2,y=stick.y+stick.height/2;
+              const input=await m.context().newCDPSession(m);
+              await input.send('Input.dispatchTouchEvent',{type:'touchStart',touchPoints:[{x,y}]});
+              await input.send('Input.dispatchTouchEvent',{type:'touchMove',touchPoints:[{x,y:y-40}]});
+              await m.waitForTimeout(1700);
+              await input.send('Input.dispatchTouchEvent',{type:'touchEnd',touchPoints:[]});
+              await m.locator('.action-swap').tap();
+              await m.locator('.action-load').waitFor({state:'visible'});
+              assert.match(await m.locator('.action-load').textContent(),/手枪/);
+              console.log('PASS mobile map, flag court, joystick and equipment');
+              assert.deepEqual(problems,[]);
+            }finally{await browser.close()}
+          })().catch(e=>{console.error(e);process.exitCode=1});
+          END_TEST

@@ -41,7 +41,7 @@ export function details(w) {
     }
     for (let i = 0; i < 12; i++) {
       const z = 38 + i * 39;
-      if ((z > 228 && z < 312) || z > w.flag.z - 54) continue;
+      if ((z > 228 && z < 312) || z + 5 > w.flagRing.z - w.flagRing.b - w.flagRing.width/2 - 2) continue;
       plants.push([s * 21.5, z, Math.PI / 2]);
       rests.push([s * 21.5, z + 5, (s * Math.PI) / 2]);
     }
