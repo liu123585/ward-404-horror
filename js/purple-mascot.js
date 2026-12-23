@@ -128,7 +128,17 @@ export function purpleMascot(body,height,look,badge){
         !act.hoopPose&&!act.racketPose&&!act.chargeUse&&!act.washUse&&!act.boarding&&!act.weaponPose;
       local(s*.301,1.196,0,a);
       point(elbow,b);point(hand,c);
-      if(free&&act.expression){
+      if(act.weaponPose&&!ride){
+        const h=act.weaponPose,r=s>0?h.reach:0;
+        b.set(s*.427*scale,1.04*scale,.24);
+        c.set(h.x+(s>0?.043:0),h.y-.06+r*Math.sin(h.angle),h.z+r*Math.cos(h.angle));
+        local(s*.28,1.18,.29,d);
+        if(s>0){
+          local(.04,1.164,.413,e);
+          upper(a,b);lower(b,d);bridge(d,e);tip(e,c);
+        }else{upper(a,b);lower(b,c);bridge(b,b);tip(c,c);}
+        palm.rotation.y=0;
+      }else if(free&&act.expression){
         const cheek=act.expression.kind==='puff', beat=act.expression.beat;
         local(s*.461,cheek?1.18:.975,.181,b);
         local(s*(cheek?.202:.131),cheek?1.404:.942+beat*.054,cheek?.255:.411,c);

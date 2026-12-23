@@ -313,12 +313,13 @@ export function campusAction(scene,camera,hud,notify){
       ray.ray.origin.addScaledVector(ray.ray.direction,Math.max(0,normal.dot(ray.ray.direction)));
     }
   }
-  function pose(t,pitch){
+  function pose(t,pitch,look){
     if(!slot)return null;
     const kick=Math.max(0,1-(t-last)/.17);
     const dip=reload?Math.sin(Math.PI*T.MathUtils.clamp((reload-t)/1.12,0,1)):0;
-    return {kick,dip,angle:pitch+.107*kick-.37*dip,x:slot>=7?-.22:-.154,
-      y:(slot>=7?1.24:1.34)-.14*dip,z:.346-.047*kick,reach:slot===1?.065:.202};
+    const wide=[23,25,26].includes(look?.outfit);
+    return {kick,dip,angle:pitch+.107*kick-.37*dip,x:wide?-.423:slot>=7?-.279:-.227,
+      y:(wide?1.39:slot>=7?1.24:1.34)-.14*dip,z:.346-.047*kick,reach:slot===1?.065:.202};
   }
   function trigger(w,t){
     const spec=slots[slot];
@@ -364,7 +365,7 @@ export function campusAction(scene,camera,hud,notify){
     }
     shoulder=first?null:actor.root.position;
     if(held&&slots[slot].auto)trigger(w,t);
-    const grip=pose(t,pitch),{kick,dip}=grip;
+    const grip=pose(t,pitch,actor.look),{kick,dip}=grip;
     if(first){
       pivot.position.copy(camera.position);pivot.quaternion.copy(camera.quaternion);
       const sway=.002+.004*Math.min(1,(P.gait||0)/5);

@@ -38,7 +38,7 @@ function courses(w,progress) {
       stop('沿西侧道路南行', ...onRing(-1,Math.PI/2), 7),
       stop('在公教2号楼门前按 F 下车', -286, 691, 7),
       stop('走步梯到公教2号楼二楼平台', platform?.x??-286, platform?.z??711, 2.2, platform?.y??5),
-      stop('过东侧连廊，在 T 字口向北转', -230, 708, 3, 5),
+      stop('过东侧连廊，在 T 字口向北转', -230, 708, 3, zone('公教2号楼').y+4),
       stop('走进公教1号楼二楼教室', earlyClass?.spot.x??-163, earlyClass?.spot.z??660, 1.7, earlyClass?.spot.y??5),
     ],
     [

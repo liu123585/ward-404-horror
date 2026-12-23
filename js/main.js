@@ -22,7 +22,7 @@ import { services } from './services.js';
 import * as sound from './sound.js';
 import { activity } from './play.js';
 import { inspection } from './inspection.js';
-import { playerStunts, stuntWheel, safeStuntState, stuntRoom } from './stunts.js';
+import { STUNTS, playerStunts, stuntWheel, safeStuntState, stuntRoom } from './stunts.js';
 import { campusWeather } from './campus-weather.js';
 import { campusTour } from './campus-tour.js';
 import { campusCompanion } from './campus-companion.js';
@@ -81,7 +81,8 @@ function endExpression(){
   P.expression?.stop();P.expression=null;
 }
 function emote(kind){
-  if(![23,25,26].includes(self.look?.outfit)||!canEquip()||P.air||P.climb||P.punch)return;
+  if(![23,25,26].includes(self.look?.outfit))return notify('换上紫色奶娃、桂花兔或声波獭即可使用表情',2);
+  if(!canEquip()||P.air||P.climb||P.punch)return;
   endExpression();
   if(gear.slot)equipment(0);
   P.expression=sound.expression(kind,self.look.outfit);
@@ -125,6 +126,7 @@ const stunts = playerStunts({
   },
 },scene);
 const actWheel = stuntWheel(hud,{
+  choices:[...STUNTS,{id:'laugh',title:'大笑'},{id:'puff',title:'鼓脸'}],
   rotated:()=>turned,
   begin(){
     if(mode!=='play')return false;
@@ -133,6 +135,7 @@ const actWheel = stuntWheel(hud,{
   },
   choose(def){
     if(mode!=='play')return;
+    if(def.id==='laugh'||def.id==='puff')return emote(def.id);
     if(!safeStuntState(P,time)){notify('先站稳，再做动作');return;}
     if(!stuntRoom(world,P,def.room)){
       notify('这里空间不够，请到平坦空地再试');return;
@@ -1198,7 +1201,7 @@ function move(dt, draw = true) {
   if (P.ride) seated(self, traffic.active, time);
   else {
     self.root.visible = true;
-    P.weaponPose=gear.pose(time,pitch);
+    P.weaponPose=gear.pose(time,pitch,self.look);
     if(P.weaponPose)P.yaw=view;
     self.root.rotation.set(0, P.expression&&!firstPerson?view+Math.PI:P.yaw, 0, 'YXZ');
     P.groundLift=(P.carTop||P.propTop)?.008:.057;
@@ -1416,7 +1419,7 @@ function frame(now) {
     sun(camera.position, night);
     weather?.tick(dt,P,night,camera.position);
     heli?.tick(dt,P,mode==='play'&&P.heli&&!firstPerson);
-    if(P.expression&&(!canEquip()||gear.slot||P.air||P.punch||P.climb||keys.has('KeyW')||keys.has('KeyA')||keys.has('KeyS')||keys.has('KeyD')||!P.expression.update()))endExpression();
+    if(P.expression&&(![23,25,26].includes(self.look?.outfit)||!canEquip()||gear.slot||P.air||P.punch||P.climb||keys.has('KeyW')||keys.has('KeyA')||keys.has('KeyS')||keys.has('KeyD')||!P.expression.update()))endExpression();
     let castNow = crowd(mode === 'home' ? originView.spot : P, time, dt);
     if (mode === 'play') {
       castNow = castNow.concat(staff.update(dt, time));

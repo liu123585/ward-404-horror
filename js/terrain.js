@@ -83,7 +83,7 @@ export function terrain(w, raw) {
   add(0, 268, 21, 33, 0);
   add(-388, 684, 20, 5, 0);
   add(169, 520, 23, 5, 0);
-  add(-214, 721, 155, 86, 1);
+  add(-214, 721, 153, 86, 1);
   add(-525, 90, 43, 69, 0);
   // Keep both oblique carriageways of the small gate junction coplanar.
   add(-513, 89, 104, 56, 0);
