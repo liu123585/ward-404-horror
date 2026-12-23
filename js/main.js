@@ -8,7 +8,7 @@ import { boardingPose } from './boarding.js';
 import { treesReady } from './landscape.js';
 import { fleet } from './fleet.js';
 import { seated } from './vehicles.js';
-import { campusAction } from './campus-action.js?v=20261222-41';
+import { campusAction } from './campus-action.js?v=20261223-47';
 import { firstPersonHands } from './first-person.js';
 import { T, group, sky, clamp, orb, sign, box, bake, isIOS, asset } from './kit.js';
 import { Campus } from './world.js';
@@ -88,7 +88,7 @@ canvas.addEventListener('wheel',e=>{
   if(!canEquip()||e.ctrlKey||!e.deltaY)return;
   e.preventDefault();equipment(null,e.deltaY);
 },{passive:false});
-gear.swap.onclick=()=>equipment((gear.slot+1)%4);
+gear.swap.onclick=()=>equipment((gear.slot+1)%gear.count);
 window.addEventListener('pointerup',()=>gear.release());
 window.addEventListener('pointercancel',()=>gear.release());
 let view = 0.138,
@@ -772,8 +772,8 @@ function action(k,event) {
   }
   if (mode !== 'play') return;
   if(classroom?.command(k))return;
-  if(/^Digit[0-3]$/.test(k))return equipment(Number(k.at(-1)));
-  if(k==='KeyQ')return equipment((gear.slot+1)%4);
+  if(/^Digit[0-9]$/.test(k))return equipment(Number(k.at(-1)));
+  if(k==='KeyQ')return equipment((gear.slot+1)%gear.count);
   if(gear.slot){
     if(k==='KeyR')return gear.refill(time);
     if(k==='Punch')return gear.press(world,time);
@@ -1341,7 +1341,8 @@ function ui(castNow) {
   if(P.ride&&traffic.active?.kind==='skate') $('tips').textContent=mobile?'摇杆 滑行　互动 小跳　空格 刹车　F 下板':'WASD 滑行　T 小跳　Shift + T 翻板　空格 刹车　F 下板　V 视角　P 拍照';
   if(P.ride&&traffic.active?.kind==='moto') $('tips').textContent='WASD 骑摩托　Shift 加速　空格 刹车　F 下车　H 鸣笛　V 视角　P 拍照';
   if (!P.ride && !mobile) $('tips').textContent += '　按住 X 动作轮盘　滚轮 切换装备　Esc 换装';
-  if(gear.slot&&!mobile)$('tips').textContent='滚轮 / 1–3 切换　左键 射击　R 换弹　0 / 右键 收起';
+  if(gear.slot&&!mobile)$('tips').textContent='滚轮 / Q / 1–9 切换　左键 射击　R 换弹　0 / 右键 收起'+
+    (gear.slot===6?'　按住 Z 放大':gear.slot===9?'　按住左键预转':'');
   if(stunts.active) $('prompt').textContent = stunts.active.title+(mobile?' · 移动取消':' · WASD 移动取消');
   if(P.passenger) $('tips').textContent='副驾驶　鼠标环顾　F 下车';
   if(P.seat) $('tips').textContent=P.seat.kind==='monitor'?'游戏内画面　E 切换镜头　F 起身':
@@ -1423,7 +1424,7 @@ function frame(now) {
       latest = time + 0.078;
     }
     if(gear.slot&&!canEquip())equipment(0);
-    gear.tick(world,dt,time,mode==='play');
+    gear.tick(world,dt,time,mode==='play',keys.has('KeyZ'));
     renderer.render(scene, camera);
     if (mode === 'play' && night && !nightSeen && typeof progress !== 'undefined' && progress) {
       nightSeen = true;
