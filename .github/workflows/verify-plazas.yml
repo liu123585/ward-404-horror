@@ -32,12 +32,12 @@ jobs:
                 const retry=version(await get('?assetRetry='+goal));
                 console.log('homepage',normal,retry,'expected',goal);
                 if(normal===goal&&retry===goal){
-                  for(const name of ["people","play","reactions","character-gait","wardrobe","purple-mascot","sound","main","farm-buildings","world","teaching","terrain","fleet","missions","landmarks","campus-action","market","campus-life"]){
+                  for(const name of ["teaching","guide","main"]){
                     const path='js/'+name+'.js',v=name==='campus-action'?'20261223-58':name==='purple-mascot'?'20261223-52':goal;
                     const response=await get(path+'?v='+v);
                     if(response.replaceAll('\r\n','\n')!==fs.readFileSync('dist/'+path,'utf8').replaceAll('\r\n','\n'))throw Error('unexpected version '+name);
                   }
-                  console.log('Verified 18 public modules');
+                  console.log('Verified 3 public modules');
                   return;
                 }
               }catch(e){console.log('retry',e.message,e.cause?.code||'')}

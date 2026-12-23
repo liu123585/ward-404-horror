@@ -21,7 +21,6 @@ const links=[
   {name:'公教1—3',a:[-151,670],b:[-151,706],from:1,to:3},
   {name:'公教4—5',a:[-277,770],b:[-264,770],from:4,to:5},
   {name:'公教3—5',a:[-151,726],b:[-151,760],from:3,to:5},
-  {name:'公教2—5',a:[-254,718],b:[-254,760],from:2,to:5,ground:true,levels:[]},
   {name:'公教1—5北段',a:[tJunction.x,670],b:[tJunction.x,tJunction.z-SKY_HALF],from:1,endB:tJunction,levels:upper},
   {name:'公教1—5南段',a:[tJunction.x,tJunction.z+SKY_HALF],b:[tJunction.x,760],endA:tJunction,to:5,levels:upper},
 ].map(l=>({...l,half:SKY_HALF,alongX:l.a[1]===l.b[1],levels:l.levels??[4,8,12,16,20].filter(h=>h<4*Math.min(publicFloorsValue(l.from),publicFloorsValue(l.to)))}));
@@ -472,14 +471,14 @@ function toiletPlan(q,floor=0){
   // Keep the paired western toilets; at skywalk level clear
   // the new connector throat as well as the existing south approach.
   if(n===1||n===2){
-    const west=U+(n===2?11.90:floor===1?9.70:2.60);
+    const west=U+(n===2?(floor?13.60:11.90):floor?10.85:2.60);
     layout=[[west,V,'E','男'],[west,-V,'E','女']];
   }
   if(n===3) layout=[[U+8.75,V,'E','男'],[U+8.75,-V,'E','女']];
   if(n===4) layout=[[q.a-15.70,V,'W','男'],[q.a-15.70,-V,'W','女']];
   if(n===5) {
     layout=[
-      [q.a-(floor===1?28:17),-5.55,'N','男','东侧'],[q.a-(floor===1?21.7:10.7),-5.55,'N','女','东侧'],
+      [q.a-(floor?28:17),-5.55,'N','男','东侧'],[q.a-(floor?21.7:10.7),-5.55,'N','女','东侧'],
       [U+2.45,5.55,'N','男','西侧'],[U+8.65,-5.55,'N','女','西侧'],
     ];
   }
@@ -614,6 +613,40 @@ function publicPavingSamples(w,zones){
   }
 }
 
+// The two middle doors face each other but are offset. Cross the road
+// perpendicular to traffic, then follow the south pavement to building 5.
+function groundWalk(w,zones){
+  const a=zones.get(2).entries.find(e=>e.face==='S');
+  const b=zones.get(5).entries.find(e=>e.face==='N');
+  const z=b.z-10, x=(a.x+b.x)/2;
+  const path=w.academicWalk=[[a.x,a.z],[a.x,z],[b.x,z],[b.x,b.z]];
+  const g=group(w.scene,x,w.land(x,z),z), half=2.35;
+  // End each run at the shared corner cap. Leave door thresholds clear.
+  const slab=(u,v,width,depth)=>{
+    box(g,0xc9bdab,u-x,.026,v-z,width,.052,depth);
+  };
+  for(const [u,v] of path.slice(1,-1))slab(u,v,2*half,2*half);
+  slab(x,z,b.x-a.x-2*half,2*half);
+  for(const [u,start,end] of [[a.x,a.z+1.6,z-half],[b.x,z+half,b.z-1.6]]){
+    const n=Math.ceil(end-start),step=(end-start)/n;
+    for(let j=0;j<n;j++){
+      const v=start+(j+.5)*step;
+      if(!w.onRoad(u,v,step/2))slab(u,v,2*half,step);
+    }
+  }
+  for(const side of [-1,1]){
+    box(g,0x937853,0,.055,side*(half-.17),b.x-a.x-2*half,.008,.10);
+  }
+  // Two-sided wayfinding off the clear lane, with no sign over the road.
+  const pole=group(g,0,0,half+.5);
+  cyl(pole,steel,0,1.21,0,.065,2.42);
+  box(pole,steel,0,2.26,0,5.6,.62,.10);
+  sign(pole,'公教2  ←    中路    →  公教5',0,2.26,.061,5.48,.53,'#fff5d3','#276366',0);
+  sign(pole,'公教5  ←    中路    →  公教2',0,2.26,-.061,5.48,.53,'#fff5d3','#276366',Math.PI);
+  w.block(x,z+half+.5,.16,.16,g.position.y+2.55);
+  w.routes.push({name:'公教2—5 · 一楼通中路',x,y:g.position.y,z,yaw:Math.PI/2});
+  w.chunks.push([bake(g),x,z,215]);
+}
 export function academicBridges(w) {
   const zones=new Map(w.zones.map(q=>[publicNumber(q),q]).filter(([i])=>i));
   w.academicLinks=[];
@@ -654,17 +687,10 @@ export function academicBridges(w) {
       sign(g,l.name+' · ↑ '+(h/4+1)+'F',
         l.alongX?0:l.half-.105,h+rise/2+.9,l.alongX?-l.half+.12:0,3.19,.38,'#fff3d2','#2e5a60',l.alongX?0:-Math.PI/2);
     }
-    if(l.ground){
-      for(let z=az+2;z<bz-1;z+=2.5) if(!w.onRoad(x,z,2.2)) {
-        const y=w.land(x,z)-base;
-        box(g,0xbcb4a3,0,y+.028,z-(az+bz)/2,5.1,.055,2.55);
-      }
-      sign(g,'公教2 ←  一楼通中路  → 公教5',0,w.land(x,z)-base+2.4,0,7.6,.63,'#fff5d3','#276366',Math.PI/2);
-      w.routes.push({name:'公教2—5 · 一楼通中路',x,y:w.land(x,z),z,yaw:0});
-    }
     if(l.levels.length)w.academicLinks.push({...l,base,targetBase,fromZone:q,toZone:t});
     w.chunks.push([bake(g),x,z,215]);
   }
+  groundWalk(w,zones);
   publicPavingSamples(w,zones);
 }
 
