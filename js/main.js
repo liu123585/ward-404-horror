@@ -1364,7 +1364,8 @@ function ui(castNow) {
   if(P.ride&&traffic.active?.kind==='skate') $('tips').textContent=mobile?'摇杆 滑行　互动 小跳　空格 刹车　F 下板':'WASD 滑行　T 小跳　Shift + T 翻板　空格 刹车　F 下板　V 视角　P 拍照';
   if(P.ride&&traffic.active?.kind==='moto') $('tips').textContent='WASD 骑摩托　Shift 加速　空格 刹车　F 下车　H 鸣笛　V 视角　P 拍照';
   if (!P.ride && !mobile) $('tips').textContent += '　按住 X 动作轮盘　滚轮 切换装备　Esc 换装';
-  if(!P.ride&&!P.seat&&[23,25,26].includes(self.look?.outfit))$('tips').textContent='B 捧腹大笑　I 鼓脸　'+$('tips').textContent;
+  if(!P.ride&&!P.seat&&[23,25,26].includes(self.look?.outfit))
+    $('tips').textContent=mobile?'按住动作，拖向大笑或鼓脸':'B 大笑　I 鼓脸　X 动作轮盘　WASD 移动　Shift 跑　E 互动　V 视角　M 地图　滚轮 装备　Esc 换装';
   if(gear.slot&&!mobile)$('tips').textContent='滚轮 / Q / 1–9 切换　V 切视角　左键 射击　R 换弹　0 / 右键 收起'+
     (gear.slot===6?'　按住 Z 放大':gear.slot===9?'　按住左键预转':'');
   if(stunts.active) $('prompt').textContent = stunts.active.title+(mobile?' · 移动取消':' · WASD 移动取消');

@@ -53,6 +53,10 @@ export function dressingRoom(scene, models, renderer) {
       a.position.set(0, 0, 0);
       a.rotation.set(0, 0, 0);
       current.pose();
+      // Frame the taller ears without shrinking ordinary portraits.
+      const ears=current.look.outfit===25;
+      lens.position.z=ears?4.15:3.58;
+      lens.lookAt(0,ears?1.035:.91,0);
       for (let i = 0; i < 2; i++) {
         a.rotation.y = i ? Math.PI - 0.46 : 0.23;
         renderer.render(studio, lens);
