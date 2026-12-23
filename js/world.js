@@ -392,7 +392,7 @@ export class Campus {
     if (this.below?.({ x, z, y })) return this.marketBlocked(x,z,r);
 
     if (x < -1030 || x > 900 || z < -303 || z > 1680) return true;
-    for (const [a, b, c, d, p, top, bottom, oriented] of this.cells && r <= 1
+    for (const [a, b, c, d, p, top, bottom, oriented, panels] of this.cells && r <= 1
       ? this.cells.get(Math.floor(x / 24) + 128 * Math.floor(z / 24)) || []
       : this.blocks)
       if (
@@ -401,6 +401,7 @@ export class Campus {
         x - r < c &&
         z + r > b &&
         z - r < d &&
+        (!panels || panels[0].visible || panels[1].visible) &&
         (oriented ?
           Math.abs((x - oriented.x) * oriented.c - (z - oriented.z) * oriented.s) <= oriented.a + r &&
           Math.abs((x - oriented.x) * oriented.s + (z - oriented.z) * oriented.c) <= oriented.b + r :

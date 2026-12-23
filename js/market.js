@@ -508,15 +508,21 @@ function teaFront(w) {
   const facadeWidth=5.2, halfGap=1.13;
   for(const [lo,hi] of [[-a,doorU-facadeWidth/2],[doorU+facadeWidth/2,a]]) {
     const width=hi-lo,m=(lo+hi)/2;
-    box(shop,0x6a6154,m,.51,.035,width,1.02,.15);
-    panel(box(shop,0xe3d7bc,m,.51,-.08,width,1.02,.075),'饰面板');
+    // Each bay has an independent sill and pane. Retain the structural posts.
     const panes=Math.ceil(width/1.75), size=width/panes;
-    for(let i=0;i<panes;i++)
-      panel(box(shop,storefrontGlass,lo+size*(i+.5),1.97,.005,size-.035,1.89,.055),'窗玻璃');
+    for(let i=0;i<panes;i++){
+      const u=lo+size*(i+.5);
+      const sill=panel(box(shop,0xe3d7bc,u,.51,-.005,size-.056,1.02,.192),'外墙板');
+      const glass=panel(box(shop,storefrontGlass,u,1.97,.005,size-.058,1.89,.055),'窗玻璃');
+      w.block(cx+u,z,size,.20,y+3.45,y-.31);
+      w.blocks.at(-1)[8]=[sill,glass];
+    }
     box(shop,col,m,2.96,-.015,width,.14,.19);
-    for(let u=lo+.06;u<=hi;u+=Math.max(.95,width/Math.ceil(width/1.75)))
-      box(shop,col,u,1.94,-.03,.095,2.03,.116);
-    w.block(cx+m,z,width,.20,y+3.45,y-.31);
+    for(let i=0;i<=panes;i++){
+      const u=lo+size*i;
+      box(shop,col,u,1.46,-.03,.095,2.92,.116);
+      w.block(cx+u,z,.095,.12,y+3.45,y-.31);
+    }
   }
   glassEntry(group(shop,doorU,0,0),facadeWidth,0,2*halfGap);
   const wing=(facadeWidth-2*halfGap)/2;
