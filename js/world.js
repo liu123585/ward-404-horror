@@ -198,7 +198,7 @@ export class Campus {
     // the six arcs. The same overlapping slabs drive rendering and walking.
     const half=22.16, deck=3.66, tread=.37, flight=1.64, bed=9.1, offset=12;
     const beds=[[-offset,-offset],[-offset,offset],[offset,-offset],[offset,offset]];
-    const bowl={x:fx-30.52,z:fz+26.43,get radius(){return this.radii[0];},
+    const bowl={x:fx-29.95,z:fz+27.08,get radius(){return this.radii[0];},
       radii:[35.88,34.96,34.04,31.63,30.71,29.79],rise:.17,
       apron:38.9,run:.46,steps:6};
     const dropAt=(x,z)=>{
