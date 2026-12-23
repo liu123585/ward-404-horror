@@ -197,10 +197,25 @@ function lowerCourt(w,g,level){
   for(const [i,r] of b.radii.entries()){
     const h=.1-(i+1)*b.rise, next=b.radii[i+1]??0;
     const wall=new T.CylinderGeometry(r,r,b.rise,n,1,true);
-    wall.scale(-1,1,1);
+    wall.scale(-1,1,1);wall.computeVertexNormals();
     put(lower,wall,0x8f8374,0,h+b.rise/2,0);
     ring(next,r,h,i===2?0xd6ccbc:i%2?0xc9beb0:0xbfb6ab);
     ring(r,r+.075,h+b.rise+(i===0?-.005:.006),0xeee3ce);
+  }
+  // M7 group 26: raised stone tree beds interrupt the arc. Keep the
+  // straight approaches, west entrance and south stair landing open.
+  for(const degrees of [39,82,127,171,214,257]){
+    for(let i=-5;i<=5;i++){
+      const a=(degrees+i*1.76)*Math.PI/180;
+      const u=35.51*Math.cos(a),v=35.51*Math.sin(a);
+      if(Math.abs(u)<3.6&&v>0)continue;
+      const pot=group(lower,u,0,v,-a);
+      box(pot,0xa79887,0,.051,0,3.04,.64,1.17);
+      box(pot,0xe7dcca,0,.363,0,3.12,.078,1.17);
+      box(pot,i%2?0x526b33:0x5b7237,0,.698,0,2.78,.60,1.145);
+      box(pot,0x728840,0,.996,0,2.66,.052,1.125);
+      w.oriented(b.x+u,b.z+v,-a,3.08,1.17,level+1.025,level-.31);
+    }
   }
   // Crossed straight flights. Each tread is a solid slab extending under the
   // preceding step, so the two perpendicular approaches meet without cracks.

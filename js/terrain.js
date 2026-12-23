@@ -120,6 +120,17 @@ export function terrain(w, raw) {
       if (p.building) p.building.level = y;
     }
   }
+  // A single shared courtyard grade across Jingyuan 1–16. Use the median
+  // existing grade, not the coarse DEM sample under each roof. Blend the
+  // outside shoulders only, leaving the water, sports grounds and roads beyond.
+  const jingPads=pads.filter(p=>/^菁园\d+号楼$/.test(p.building?.name)||
+    Math.abs(p.x-jingNewSuit.x)<2&&Math.abs(p.z-jingNewSuit.z)<2);
+  const grades=jingPads.map(p=>p.y).sort((a,b)=>a-b);
+  const jingY=grades[Math.floor(grades.length/2)]??2.1;
+  for(const p of jingPads){
+    p.y=jingY;
+    if(p.building)p.building.level=jingY;
+  }
   const buckets = new Map(),
     key = (x, z) => Math.floor(x / 64) + Math.floor(z / 64) * 100;
   for (let p of pads)
@@ -182,6 +193,9 @@ export function terrain(w, raw) {
       for (let d of [2, 4, 6]) if (wet(x + d, z) && wet(x - d, z) && wet(x, z + d) && wet(x, z - d)) n++;
       return w.lake(x, z) - 0.28 - 0.57 * n;
     }
+    const margin=Math.min(x+670,-198-x,z-1278,1463-z);
+    if(margin>=0)return jingY;
+    if(margin>-28)h=T.MathUtils.lerp(h,jingY,smooth(1+margin/28));
     if (Math.abs(z - 684.52) < 3 && Math.abs(x + 387.46) < 20) return 0;
     if (Math.abs(z - 520) < 3 && x >= 147 && x <= 191) return 0;
     const approach=bridgeApproach(x,z);
