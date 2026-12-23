@@ -28,7 +28,7 @@ import { campusTour } from './campus-tour.js';
 import { campusCompanion } from './campus-companion.js';
 import { sightseeingHeli } from './sightseeing-heli.js';
 let game,wardrobe,staff,tasks,flight,progress,weather,tour,companion,heli;
-import { guide } from './guide.js';
+import { guide,fromAtlas } from './guide.js';
 const $ = (id) => document.getElementById(id),
   app = $('app'),
   canvas = $('world'),
@@ -363,7 +363,21 @@ function redrawAtlas() {
   drawMap?.($('atlas'),P,true,atlasSelection,atlasView?.state);
 }
 function shopDirectory() {
-  atlasView=attachAtlas($('atlas'),{in:$('atlasIn'),out:$('atlasOut'),reset:$('atlasReset')},redrawAtlas);
+  atlasView=attachAtlas($('atlas'),{in:$('atlasIn'),out:$('atlasOut'),reset:$('atlasReset')},redrawAtlas,(u,v)=>{
+    const {x,z}=fromAtlas(u,v);
+    for(let r=0;r<=60;r+=1){
+      const count=r?24:1;
+      for(let i=0;i<count;i++){
+        const a=x+r*Math.cos(i*Math.PI/12),b=z+r*Math.sin(i*Math.PI/12);
+        const y=world.bridgeHeight(a,b);
+        if(!Number.isFinite(y)||world.solid(a,b,.7,false,y)||
+          (world.lake(a,b)!=null&&world.deck(a,b,y)==null)||world.footTraffic?.(a,b,y,.6))continue;
+        jump({x:a,z:b,y,yaw:view});
+        return;
+      }
+    }
+    notify('附近没有安全落脚点，请点选道路或空地。');
+  });
   const places = $('places'),
     field = $('placeSearch'),
     defaults = [...places.children];
