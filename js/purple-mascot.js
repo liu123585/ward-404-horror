@@ -8,7 +8,7 @@ const soft=new T.MeshStandardMaterial({color:plum,roughness:.61});
 const up=new T.Vector3(0,1,0);
 function faceAndBody(g,kind,badge){
   const bunny=kind===25,otter=kind===26;
-  const face=group(),laugh=group(),puff=group();
+  const face=new T.Group(),laugh=new T.Group(),puff=new T.Group();
   const plush=bunny?0xffb735:otter?0x2589b2:plum;
   const profile=new T.CatmullRomCurve3([
     [.004,.303,.005],[.27,.33,.23],[.41,.45,.325],[.47,.71,.385],
@@ -131,7 +131,7 @@ export function purpleMascot(body,height,look,badge){
       if(free&&act.expression){
         const cheek=act.expression.kind==='puff', beat=act.expression.beat;
         local(s*.461,cheek?1.18:.975,.181,b);
-        local(s*(cheek?.202:.131),cheek?1.404:.942+beat*.054,.0+(cheek?.255:.411),c);
+        local(s*(cheek?.202:.131),cheek?1.404:.942+beat*.054,cheek?.255:.411,c);
         upper(a,b);lower(b,c);bridge(b,b);tip(c,c);palm.rotation.y=-s*.94;
       }else if(free&&!moving&&!act.air){
         local(s*.422,.988,.204,b);
