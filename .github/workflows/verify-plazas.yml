@@ -34,11 +34,38 @@ jobs:
           def summary(o):
               p,d=bounds(o)
               return [o.name, *np.round(p,2).tolist(), *np.round(d,2).tolist()]
-          poles=[o for o in meshes if re.search('旗|flag|pole',title(o),re.I) or (17<bounds(o)[1][2]<23 and max(bounds(o)[1][:2])<1)]
-          print('POLES',len(poles))
-          for o in poles[:22]: print('PIN',summary(o))
+          from collections import Counter
+          def coords(o):
+              local=np.empty(len(o.data.vertices)*3,dtype='f')
+              o.data.vertices.foreach_get('co',local)
+              world=local.reshape((-1,3))@np.array(o.matrix_world)[:3,:3].T+np.array(o.matrix_world.translation)
+              x,y,h=world.T
+              a=.18363
+              return np.array([(x-.81)*math.cos(a)+(y-.13)*math.sin(a),(x-.81)*math.sin(a)-(y-.13)*math.cos(a),h]).T
           for o in meshes:
-              if re.search('广场|鼎|公教|世纪|牡丹|中轴|plaza|ring|circle|square|校训|大路|asphalt|flag|环岛|国旗',title(o),re.I): print('MATCH',summary(o))
-          print('COUNT',len(meshes))
-          for o in sorted(meshes,key=lambda q:-sum(bounds(q)[1][:2]))[:35]: print('SURFACE',summary(o))
+              if not o.name.startswith(('03_城市道路','26_','16_公教','23_公教','03_人行道')):continue
+              a=coords(o)
+              if len(a)==0:continue
+              print('SPAN',o.name,np.round(a.min(0),2),np.round(a.max(0),2),len(a))
+              if o.name.startswith('03_'):
+                  edges=np.empty(2*len(o.data.edges),dtype='i')
+                  o.data.edges.foreach_get('vertices',edges)
+                  for axis,sections in [(0,[-42,-30,0,28,52]),(1,[-38,-20,0,17,26,39,58,105])]:
+                      s,t=a[edges.reshape((-1,2))].transpose(1,0,2)
+                      for cut in sections:
+                          cross=(s[:,axis]-cut)*(t[:,axis]-cut)<0
+                          f,g=s[cross],t[cross]
+                          u=f[:,1-axis]+(g[:,1-axis]-f[:,1-axis])*(cut-f[:,axis])/(g[:,axis]-f[:,axis])
+                          row=np.unique(u[abs(u)<115].round(1))
+                          print('CUT','xz'[axis],cut,','.join(map(str,row[:45])))
+              if o.name.startswith('26_'):
+                  for i,m in enumerate(o.data.materials):
+                      ids=[v for p in o.data.polygons if p.material_index==i for v in p.vertices]
+                      if not ids:continue
+                      b=a[np.unique(ids)];print('MAT',m.name,np.round(b.min(0),2),np.round(b.max(0),2))
+                  if '弧阶' in o.name:
+                      cx,cz=(a.min(0)[:2]+a.max(0)[:2])/2
+                      for h,n in Counter(a[:,2].round(2)).most_common(18):
+                          b=a[a[:,2].round(2)==h,:2]-[cx,cz];d=np.linalg.norm(b,axis=1)
+                          print('ARC',h,n,np.round(b.min(0),2),np.round(b.max(0),2),Counter(d.round(2)).most_common(4))
           PY
