@@ -34,7 +34,7 @@ jobs:
                 const mobile=version(await get('',{'User-Agent':'Mozilla/5.0 (Linux; Android 14) AppleWebKit/537.36 Chrome/130.0 Mobile Safari/537.36'}));
                 console.log('homepage mobile',mobile);
                 if(normal===goal&&retry===goal&&mobile===goal){
-                  for(const name of ["vehicles","fleet","world","landmarks","market","main","style.css"]){
+                  for(const name of ["traffic-flow","people","district","fleet","landmarks","world","main"]){
                     const path=name==='style.css'?name:'js/'+name+'.js',v=name==='campus-action'?'20261223-58':name==='purple-mascot'?'20261223-52':goal;
                     const response=await get(path+'?v='+v);
                     if(response.replaceAll('\r\n','\n')!==fs.readFileSync('dist/'+path,'utf8').replaceAll('\r\n','\n'))throw Error('unexpected version '+name);

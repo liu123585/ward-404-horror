@@ -212,13 +212,25 @@ export class Campus {
         count=Math.min(count,Math.max(0,Math.ceil((Math.max(u,v)-half)/bowl.run)));
       return count*bowl.rise;
     };
-    this.flagCourt={half,deck,tread,flight,beds,bed,bowl,dropAt,height:(x,z)=>{
+    // Group 26: the sandstone shoulders are 3.12 m deep, with four pairs
+    // of openings. Use the same footprints for the mesh and ground queries.
+    const shoulders=[];
+    for(const s of [-1,1]){
+      for(const t of [-1,1]){
+        shoulders.push([s*20.6,t*13.82,3.12,16.68]);
+        shoulders.push([s*12.26,t*20.6,13.56,3.12]);
+      }
+      shoulders.push([s*20.6,0,3.12,4.82],[0,s*20.6,4.82,3.12]);
+    }
+    this.flagCourt={shoulders,half,deck,tread,flight,beds,bed,bowl,dropAt,height:(x,z)=>{
       const dx=Math.abs(x-fx), dz=Math.abs(z-fz);
       if(dx>96||dz>84)return null;
       const side=ring.distance(x,z)+ring.width/2;
       if(side>0)return null;
       const d=Math.max(dx,dz),level=this.land(fx,fz);
       if(d<=deck)return level+.78;
+      if(d>=19.04&&d<=half&&shoulders.some(([a,b,u,v])=>
+        Math.abs(x-fx-a)<=u/2&&Math.abs(z-fz-b)<=v/2))return level+.47;
       if(d<deck+4*tread&&Math.min(dx,dz)<=flight)
         return level+.78-.17*Math.floor((d-deck)/tread);
       if(side>=-ring.walk)return level+.12;

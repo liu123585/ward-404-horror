@@ -262,7 +262,23 @@ export function localStreetNetwork(w,envelopes) {
     built.set(id,result);
     return result;
   }
-  function clear(p,kind){
+  // Explicit approach lines across the gate apron, which isn't a road polygon.
+  // Keep the full body sweep, terrain checks and the moving barrier test.
+  const passages=[];
+  for(const door of w.doors){
+    const north=door.gate[0]===0,small=door.gate[0]===-525;
+    if(!north&&!small||door.kind==='walk'||small&&door.kind==='car')continue;
+    const {cx:x,cz:z}=door,dir=door.dir||Math.sign(-525-x);
+    if(north&&door.kind==='cycle'&&!(x===-13.52||x===13.52))continue;
+    const nodes=north&&door.car
+      ? [[x,-69],[x,-7],[x,6.4],[x,7],[x*1.15,10],[x*1.65,15],[x*2.08,22],[x*2.12,25],[x*2.12,85]]
+      : [[x,z-61],[x,z-8],[x,z+8],[x,z+73]];
+    if(dir<0)nodes.reverse();
+    const route=openPath(nodes,-100-passages.length,door.gate[3]+' · '+door.kind);
+    route.door=door;route.width=door.width;
+    passages.push(route);
+  }
+  function clear(p,kind,door){
     const {x,z,yaw}=p,c=Math.cos(yaw),s=Math.sin(yaw),y=w.bridgeHeight(x,z);
     if(!Number.isFinite(y)||w.parkingAt?.(x,z,y))return false;
     // Sample the actual hull, including its middle and bumper edges.
@@ -271,8 +287,8 @@ export function localStreetNetwork(w,envelopes) {
     for(let i=0;i<=aN;i++)for(let j=0;j<=bN;j++){
       const a=side*(2*i/aN-1),b=end*(2*j/bN-1);
       const u=x+c*a+s*b,v=z-s*a+c*b,h=w.bridgeHeight(u,v,y);
-      if(!paved(u,v)||Math.abs(h-y)>.48||w.ramp(u,v,h)||
-         (w.lake(u,v)!=null&&w.deck(u,v,h)==null)||w.solid(u,v,.62,false,h))return false;
+      if((!door&&!paved(u,v))||Math.abs(h-y)>.48||w.ramp(u,v,h)||
+         (w.lake(u,v)!=null&&w.deck(u,v,h)==null)||w.solid(u,v,door ? .14 : .62,false,h))return false;
     }
     return true;
   }
@@ -284,7 +300,7 @@ export function localStreetNetwork(w,envelopes) {
     // Adjacent samples bound the swept clearance: each longitudinal row
     // is tested every half metre, with overlapping collision probes.
     for(let j=i;j<=i+1;j++){
-      if(!checked.has(j))checked.set(j,clear(route.sample(j*samplePitch),kind));
+      if(!checked.has(j))checked.set(j,clear(route.sample(j*samplePitch),kind,route.door));
       if(!checked.get(j))return false;
     }
     return true;
@@ -340,7 +356,7 @@ export function localStreetNetwork(w,envelopes) {
     return [...near(x,z,r)].flatMap(id=>routePair(id).flatMap(route=>
       route.starts.filter(p=>Math.abs(p.x-x)<r&&Math.abs(p.z-z)<r).map(p=>({route,p}))));
   }
-  return {candidates,ahead,safe,link,paved,clear};
+  return {candidates,ahead,safe,link,paved,clear,passages};
 }
 
 // Smooth lateral yielding follows the original road station. No lane

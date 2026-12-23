@@ -309,6 +309,11 @@ function flagSquare(w) {
     }
   }
   tile(g,paving,0,.10,0,2*half,2*half,5);
+  for(const [u,v,width,depth] of w.flagCourt.shoulders){
+    box(g,edge,u,.255,v,width,.31,depth);
+    box(g,0xc6b59f,u,.44,v,width-.30,.06,depth-.30);
+    w.block(x+u,z+v,width,depth,level+.47,level-.10);
+  }
   box(g,redStone,0,.41,0,deck*2,.62,deck*2);
   box(g,0x98554d,0,.75,0,deck*2,.06,deck*2);
   for(const [u,v] of beds){
@@ -326,12 +331,7 @@ function flagSquare(w) {
     const angle=i*Math.PI/2, side=group(g,0,0,0,angle);
     const barrier=(u,v,a,b,h)=>w.oriented(x+Math.cos(angle)*u+Math.sin(angle)*v,
       z+Math.cos(angle)*v-Math.sin(angle)*u,angle,a,b,level+h);
-    // Keep a continuous opening opposite every flight.
-    for(const [u,len] of [[0,4.8],[-12.55,14],[12.55,14]]){
-      box(side,edge,u,.29,20.65,len-.14,.38,.68);
-      box(side,marble,u,.53,20.65,len,.10,.82);
-      barrier(u,20.65,len,.82,.58);
-    }
+
     for(let k=0;k<4;k++){
       const h=(4-k)*.17;
       box(side,redStone,0,.1+h/2,deck+(k+.5)*tread,2*flight,h,tread);

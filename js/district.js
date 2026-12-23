@@ -304,6 +304,8 @@ function updateLane(d,p,vehicle,dt,notify) {
   const aligned=dx<d.width*.5, wanted=requiredLane(p,vehicle);
   const going= !d.dir || along*d.dir<.04 || (d.open>.06 && along*d.dir<({walk:.9,cycle:2.15,car:4.05})[d.kind]);
   const approach=Math.max(({walk:3,cycle:6,car:11})[d.kind],Math.abs(p.speed||0)*.37+2.7);
+  const traffic=(d.hold??0)>0;
+  d.hold=Math.max(0,(d.hold??0)-dt);
   const near=aligned && going && wanted===d.kind && dz<approach;
   const wrong=aligned && (!going || wanted!==d.kind) && dz<(p.ride?5:2.5);
   if (wrong && !d.warned) notify(!going ? (along>0?'出校请走东侧':'入校请走西侧') : '请走'+laneName[wanted],1.6);
@@ -314,7 +316,7 @@ function updateLane(d,p,vehicle,dt,notify) {
     notify(d.avatar ? '北门 · 模拟人脸识别通过，步行放行' : laneName[d.kind]+' · 放行',1.2);
   }
   const before=d.open;
-  d.open=T.MathUtils.clamp(before+dt*(near?3.6:-1.8),0,1);
+  d.open=T.MathUtils.clamp(before+dt*((near||traffic)?3.6:-1.8),0,1);
   if (d.open===before) return;
   if(!d.open&&before>0&&dz<16&&dx<7) cue('gateClose',d.car?.60:.36,1,.15);
   if(d.avatar) d.avatar.color.setHex(d.open>.94 ? 0x61ff9b : d.open>0 ? 0xffcd67 : 0x8ddbff);
