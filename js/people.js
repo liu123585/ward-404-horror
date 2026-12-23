@@ -647,7 +647,7 @@ export function walkers(w, models, low, vehicles = []) {
       const distance2 = p => (p.x - player.x) ** 2 + (p.z - player.z) ** 2;
       const pinned = pool.filter(a=>a.owner?.companion || a.owner?.reaction).map(a=>a.owner);
       const free = people
-        .filter(p => !p.companion && !p.reaction && distance2(p) < 56 ** 2)
+        .filter(p => !p.dead && !p.companion && !p.reaction && distance2(p) < 56 ** 2)
         .sort((a, b) => distance2(a) - distance2(b))
         .slice(0, pool.length-pinned.length);
       nearby = [...pinned, ...free];
@@ -662,7 +662,7 @@ export function walkers(w, models, low, vehicles = []) {
     }
     for (let a of pool) {
       const p = a.owner;
-      if (!p || p.companion) continue;
+      if (!p || p.companion || (p.dead&&!p.reaction)) continue;
       if (reactionPose(w,a,player,t,dt)) continue;
       const l = Math.hypot(p.dx, p.dz),
         u = (((t - (p.pause || 0)) * 1.31) / (l || 1) + p.k * 1.51) % 4,

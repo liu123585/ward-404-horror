@@ -28,7 +28,7 @@ export function target(actors, P, t, kick, w) {
   let best, score = Infinity;
   for (const a of actors) {
     const p=a.owner, q=a.root.position;
-    if (!a.root.visible || !p || Math.abs(q.y-P.y)>1.55) continue;
+    if (!a.root.visible || !p || p.dead || Math.abs(q.y-P.y)>1.55) continue;
     const dx=q.x-P.x, dz=q.z-P.z, d=Math.hypot(dx,dz), down=p.down>t;
     if (d>(down ? 2.65 : kick ? 2.46 : 2.05)) continue;
     if (!down && dx*Math.sin(P.yaw)+dz*Math.cos(P.yaw) < (kick ? .04 : .22)*d) continue;
@@ -53,16 +53,16 @@ function canStand(w,p,x,z,fromY,fromX=x,fromZ=z) {
 
 export function react(w,a,t,sx,sz,speed,crash,notify,distance=0) {
   const p=a.owner, q=a.root.position, wasDown=p.down>t;
-  if(crash && (wasDown || p.recover>t)) return false;
+  if(p.dead || p.reaction?.crash || (crash && (wasDown || p.recover>t))) return false;
   const role=roleOf(p), group=crash ? startled : lines[role] || lines.passer;
   // Guards and nearby civilian walkers may return a hit. They do not initiate fights.
   // A second hit before recovery can also provoke a passer who originally backed off.
   const repeated=!!p.reaction && !p.reaction.crash && t-p.reaction.age<2.5;
   const marker=Number.isFinite(p.k)?p.k:1;
   const counter=!crash && (role==='guard' || (role==='passer' && (marker%3!==0||repeated)));
-  const run=!counter && !p.role && !p.guard;
+  const run=!crash && !counter && !p.role && !p.guard;
   const normal=p.reaction?.home || {x:q.x,y:q.y,z:q.z};
-  const force=wasDown ? .24 : crash ? clamp(1.9+speed*.21,1.9,4) : speed>3 ? 1.14 : .66;
+  const force=wasDown ? .24 : crash ? clamp(speed*.022,0,.24) : speed>3 ? 1.14 : .66;
   let x=q.x, z=q.z;
   for(let i=.11;i<=force;i+=.11) {
     const u=q.x+sx*i,v=q.z+sz*i;
@@ -72,7 +72,7 @@ export function react(w,a,t,sx,sz,speed,crash,notify,distance=0) {
   p.reaction = { home:normal, x,y:normal.y,z, fromX:q.x,fromZ:q.z, age:t,
     ground:wasDown, run, counter, crash, yaw:Math.atan2(sx,sz), startYaw:a.root.rotation.y, notify, swings:0, next:0, strike:-10 };
   p.impact=wasDown ? t-.33 : t;
-  p.down=t+(wasDown ? 1.06 : counter ? .75 : 1.95);
+  p.down=t+(crash ? 1.65+Math.min(.85,speed*.04) : wasDown ? 1.06 : counter ? .75 : 1.95);
   p.recover=p.down+(crash?1.22:.36);
   p.fallPose=null;
   p.talk=p.dodge=p.flee=p.photoUntil=p.punch=0;
@@ -103,7 +103,19 @@ function walk(w,p,r,x,z,pace,dt) {
 export function reactionPose(w,a,P,t,dt) {
   const p=a.owner,r=p.reaction;
   if(!r) return false;
-  const root=a.root,down=p.down>t, age=t-r.age;
+  const root=a.root, age=t-r.age;
+  if(r.crash){
+    // A prone character should stay on the ground, even if a vehicle stops
+    // above them. Never use the standing pedestrian separation impulse here.
+    if(p.dead&&distance(P,r)>62&&!p.role&&!p.guard){
+      p.reaction=null;root.visible=false;return true;
+    }
+    if(!p.dead&&w.footTraffic?.(r.x,r.z,r.y,.24,null,r.x,r.z,false)){
+      p.down=Math.max(p.down,t+.5);
+      p.recover=p.down+1.22;
+    }
+  }
+  const down=p.down>t;
   const dir=Math.atan2(P.x-r.x,P.z-r.z);
   let yaw=dir, moving=false, x=r.x,z=r.z, lift=0;
   const prevX=r.x,prevZ=r.z;
@@ -115,14 +127,14 @@ export function reactionPose(w,a,P,t,dt) {
     const slide=1-clamp(age/.54,0,1);
     x+=(r.fromX-x)*slide**3;
     z+=(r.fromZ-z)*slide**3;
-    const rise=(t-p.down)/(p.recover-p.down);
+    const rise=p.dead ? 0 : (t-p.down)/(p.recover-p.down);
     const drop=ease(age/.47), press=ease(rise/.45), stand=ease((rise-.34)/.66);
     const flat=drop*(1-press), kneel=press*(1-stand);
     p.fallPose={flat,kneel,brace:ease(age/.25)*(1-ease((rise-.15)/.56))};
     const turn=r.yaw-r.startYaw;
     yaw=r.startYaw+Math.atan2(Math.sin(turn),Math.cos(turn))*ease(age/.35);
     pitch=1.54*flat+.72*kneel;
-    lift=.124*flat+.025*Math.sin(Math.PI*drop);
+    lift=.112*flat;
     p.fallPose.pitch=pitch; p.fallPose.height=lift+.051;
   } else if(down) {
     const u=1-clamp(age/(r.ground ? .14 : .32),0,1);
@@ -189,7 +201,7 @@ export function reactionPose(w,a,P,t,dt) {
   }
   p.gait=moving?(r.run?3.9:3.6):0;
   root.visible=true;
-  const clear=w.separateFoot?.(x,z,r.y,.29,(u,v)=>canStand(w,p,u,v,r.y,x,z));
+  const clear=!(r.crash&&t<=p.recover)&&w.separateFoot?.(x,z,r.y,.29,(u,v)=>canStand(w,p,u,v,r.y,x,z));
   if(clear){x=clear[0];z=clear[1];r.x=x;r.z=z;}
   root.position.set(x,r.y+lift,z);
   root.rotation.set(pitch,yaw,down && !r.crash ? Math.min(1.43,(p.down-t)*5.5,(t-p.impact)*7) : 0,'YXZ');

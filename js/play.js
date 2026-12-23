@@ -8,7 +8,7 @@ import { floor } from './halls.js';
 import { academicBridgeFloor } from './teaching.js';
 import { nearbyLift, moveLifts } from './lifts.js';
 import { gates, gatePassage } from './district.js';
-import { carBlockedByFoot } from './vehicle-shape.js';
+import { carBlockedByFoot, vehicleHulls } from './vehicle-shape.js';
 import { target, react } from './reactions.js';
 
 const propGap=([u,v,a,b,c,s],x,z)=>Math.max(Math.abs((x-u)*c-(z-v)*s)-a,Math.abs((x-u)*s+(z-v)*c)-b);
@@ -341,7 +341,23 @@ export function activity(w, P, models, notify) {
     const height=w.bridgeHeight(x,z,v.root.position.y)+.055;
     let struck=false;
     for (const a of actors) {
-      if (!a.owner || !a.root.visible || a.riding || a.owner.down>t || a.owner.recover>t) continue;
+      const p=a.owner;
+      if (!p || !a.root.visible || a.riding || p.dead)continue;
+      if(p.reaction?.crash){
+        // Only a second, deep overlap with the car footprint counts. Brushing
+        // the bumper, coasting, bicycles and ambient traffic cannot remove NPCs.
+        const r=p.reaction,hull=vehicleHulls[v.kind];
+        if(hull&&hull[2]>=10&&!v.traffic&&!p.role&&!p.guard&&t<p.down&&
+          Math.abs(height-r.y)<.7&&Math.abs(speed)>1.2){
+          const dx=r.x-x,dz=r.z-z;
+          if(Math.abs(dx*c-dz*s)<hull[0]-.1&&Math.abs(dx*s+dz*c)<hull[1]*.66){
+            p.dead=true;p.down=p.recover=Infinity;
+            notify((p.name||'行人')+' 已死亡',2);
+          }
+        }
+        continue;
+      }
+      if(p.down>t||p.recover>t)continue;
       const friend=companion?.active;
       if (a.owner.companion && (friend?.actor!==a || friend.seated || friend.boarding)) continue;
       const q=a.root.position, dx=q.x-x, dz=q.z-z;
