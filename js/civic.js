@@ -1,6 +1,6 @@
 import { auditorium } from './auditorium.js';
 import { westCourtLayout, westCourt } from './conference-crescent.js';
-import { T, box, cyl, sign, bake, group, clamp, glaze, canvas, put } from './kit.js';
+import { T, box, cyl, orb, sign, bake, group, clamp, glaze, canvas, put } from './kit.js';
 
 // The source is an almost circular ring (B43). Positions use the guide's
 // compass, not unrotated world -Z. Forecourt dimensions are scene estimates.
@@ -79,8 +79,13 @@ function court(w, g, site) {
   }
   for (const u of [-8,8]) {
     podium(u,-depth+.38,6.25,2.3,.77,1.24,edge);
-    podium(u,-depth+.78,6.25,2.25,.12,1.18,0x64805b);
-    w.oriented(...outside(u,6.25),yaw,2.3,1.24,grade-depth+.85,grade-depth);
+    podium(u,-depth+.72,6.25,2.36,.11,1.28,stone);
+    podium(u,-depth+.78,6.25,2.11,.06,1.05,0x4f4734);
+    for(let j=-2;j<=2;j++)for(const k of [-1,1]){
+      const h=.19+.065*Math.cos(j*3+k);
+      orb(plaza,j%2?0x526e3e:0x698451,u+.39*j,-depth+.84,-6.25+k*.21,.33,h,.29);
+    }
+    w.oriented(...outside(u,6.25),yaw,2.3,1.24,grade-depth+1.10,grade-depth);
   }
   for (const s of [-1,1]) {
     const u=s*(half+.62), t=lip+1.3;

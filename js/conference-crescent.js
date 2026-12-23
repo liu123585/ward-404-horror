@@ -105,6 +105,7 @@ export function westCourt(w,f) {
     if(!surfaces.has(color))surfaces.set(color,[]);
     surfaces.get(color).push(...a,...b,...c,...b,...d,...c);
   }
+  const mix=(a,b,t)=>[a[0]+(b[0]-a[0])*t,a[1]+(b[1]-a[1])*t+.009,a[2]+(b[2]-a[2])*t];
   function blockLine(a,b,lower,upper,thickness=.44){
     const dx=b[0]-a[0],dz=b[2]-a[2];
     w.oriented((a[0]+b[0])/2,(a[2]+b[2])/2,-Math.atan2(dz,dx),Math.hypot(dx,dz)+.19,thickness,upper,lower);
@@ -118,6 +119,9 @@ export function westCourt(w,f) {
     const av=V(a,-ha,gradeAt(a,-ha)),au=V(a,ha,gradeAt(a,ha));
     const bv=V(b,-hb,gradeAt(b,-hb)),bu=V(b,hb,gradeAt(b,hb));
     quad(i%6===0?0xcbbdac:stone,av,au,bv,bu);
+    for(const t of [.095,.905])
+      quad(0x877d70,mix(av,au,t-.01),mix(av,au,t+.01),mix(bv,bu,t-.01),mix(bv,bu,t+.01));
+    if(i%2===0)quad(0x948979,mix(av,bv,.96),mix(au,bu,.96),mix(av,bv,1),mix(au,bu,1));
     for(const t of [-1,1]){
       const edge=r=>t*halfAt(r);
       const ua=edge(a),ub=edge(b);
@@ -126,6 +130,17 @@ export function westCourt(w,f) {
       // The inner wall divides the open plaza from the auditorium. The
       // outside wall supports the retained lawn; both are continuous meshes.
       quad(t<0?0x8c857c:0x827a72,A,C,B,D);
+      // Thin stone courses follow the changing height of each retaining face.
+      const leftAt=h=>V(a,ua-t*.016,Math.min(C[1],A[1]+h));
+      const rightAt=h=>V(b,ub-t*.016,Math.min(D[1],B[1]+h));
+      const band=(from,to,col)=>quad(col,leftAt(from),leftAt(to),rightAt(from),rightAt(to));
+      band(.08,.24,0x69655f);
+      for(let h=.75;h<Math.max(C[1]-A[1],D[1]-B[1]);h+=.66)band(h,h+.022,0x756f68);
+      if(i%9===0&&D[1]-B[1]>.78&&!(t>0&&f.stageRows.includes(b))){
+        const lamp=group(g,...V(b,ub-t*.036,B[1]+.52),Math.atan2(-t*b.nx,-t*b.nz));
+        box(lamp,0x464942,0,0,0,.41,.19,.064);
+        box(lamp,0xffdda4,0,-.012,.035,.34,.072,.012);
+      }
       for(let m=0;m<4;m++){
         const cap=(r,j)=>{
           const u=edge(r),v=u+t*CAP_MARGIN*j/4;
@@ -182,6 +197,11 @@ export function westCourt(w,f) {
     for(let i=1;i<stageRows.length;i++){
       const a=stageRows[i-1],b=stageRows[i], [al,ar]=stageBounds(a,band),[bl,br]=stageBounds(b,band);
       quad(!j&&i%4===0?0xa88667:floorColor,V(a,al,y),V(a,ar,y),V(b,bl,y),V(b,br,y));
+      if(j===0)for(let k=1;k<13;k++){
+        const u=k/13,l=al+(ar-al)*u,r=bl+(br-bl)*u;
+        quad(0x664e39,V(a,l,y+.006),V(a,l+.014,y+.006),V(b,r,y+.006),V(b,r+.014,y+.006));
+      }
+      quad(0xdac8a8,V(a,al,y+.007),V(a,al+.047,y+.007),V(b,bl,y+.007),V(b,bl+.047,y+.007));
       const next=STAGE_BANDS[j+1], belowA=next?stageDeck-next.below:gradeAt(a,al);
       const belowB=next?stageDeck-next.below:gradeAt(b,bl);
       quad(j===0?0x665547:0x8a8076,V(a,al,belowA),V(a,al,y),V(b,bl,belowB),V(b,bl,y));
@@ -201,11 +221,18 @@ export function westCourt(w,f) {
     }
     blockLine(a,b,gradeAt(r,0)-.08,stageDeck+.77,.13);
   }
+  // Timber facing stays within the existing wall collision strip.
+  for(const r of stageRows.slice(1,-1)){
+    const [x,z]=f.pt(r,halfAt(r)-.105);
+    const slats=group(g,x,stageDeck,z,Math.atan2(-r.nx,-r.nz));
+    box(slats,0x483b31,0,1.01,-.047,.75,2.02,.025);
+    for(const shift of [-.24,0,.24])box(slats,0x805a41,shift,1.01,0,.208,2.02,.073);
+  }
   const yaw=Math.atan2(-stageCenter.nx,-stageCenter.nz);
   const [sx2,sz2]=f.pt(stageCenter,halfAt(stageCenter)-.24);
   const fascia=group(g,sx2,stageDeck,sz2,yaw);
-  box(fascia,0x53483f,0,titleY-stageDeck,0,3.95,.67,.09);
-  sign(fascia,'露 天 舞 台',0,titleY-stageDeck,.059,3.81,.57,'#f6e6c9','#665447',0);
+  box(fascia,0x53483f,0,titleY-stageDeck,.16,3.95,.67,.09);
+  sign(fascia,'露 天 舞 台',0,titleY-stageDeck,.219,3.81,.57,'#f6e6c9','#665447',0);
   for(const i of [2,stageRows.length-3]){
     const r=stageRows[i], [x,z]=f.pt(r,halfAt(r)-.62);
     const speaker=group(g,x,stageDeck,z,Math.atan2(-r.nx,-r.nz));
