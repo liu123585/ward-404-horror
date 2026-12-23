@@ -322,7 +322,7 @@ function jump(s) {
   P.seat=null; // relocation never leaves a failed stand attached to an old chair
   P.escalator=null;
   const b=world.boyuan;
-  const blocked=b&&!world.visitPass&&Math.abs(s.x-b.x)<b.a&&Math.abs(s.z-b.z)<b.b;
+  const blocked=b&&!world.masonry?.collapsed(b.x,b.z)&&!world.visitPass&&Math.abs(s.x-b.x)<b.a&&Math.abs(s.z-b.z)<b.b;
   if(blocked) s=b.gate;
   flight.stop();
   if (tasks.timed) tasks.cancel();

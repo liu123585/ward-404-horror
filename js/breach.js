@@ -16,8 +16,11 @@ export function masonry(w) {
   const collapsed=(x,z)=>x>=-ox&&x<W-ox&&z>=-oz&&z<H-oz&&mask[Math.floor(x+ox)+Math.floor(z+oz)*W]!==0;
   const buildings=w.buildings.map(b=>{
     const shape=new Path2D();
-    b.pts.forEach(([x,z],i)=>i?shape.lineTo(x,z):shape.moveTo(x,z));shape.closePath();
-    const xs=b.pts.map(p=>p[0]),zs=b.pts.map(p=>p[1]);
+    // Interactive halls use their generated rectangular plan, not the survey outline.
+    const [l,f,r,d]=b.renderRect||[];
+    const pts=b.renderRect?[[l,f],[r,f],[r,d],[l,d]]:b.pts;
+    pts.forEach(([x,z],i)=>i?shape.lineTo(x,z):shape.moveTo(x,z));shape.closePath();
+    const xs=pts.map(p=>p[0]),zs=pts.map(p=>p[1]);
     const bounds=new T.Box3(new T.Vector3(Math.min(...xs)-2,(b.level??0)-2,Math.min(...zs)-2),
       new T.Vector3(Math.max(...xs)+2,(b.level??0)+(b.h||45)+8,Math.max(...zs)+2));
     return {b,bounds,shape,loss:0};
@@ -126,6 +129,8 @@ export function masonry(w) {
     return best;
   }
   function damage(point,spec){
+    if(collapsed(point.x,point.z))return false;
+    cache();
     let mark=marks.find(a=>a.distanceToSquared(point)<1.2);
     if(!mark){mark=point.clone();mark.hp=6;marks.push(mark);if(marks.length>80)marks.shift();}
     mark.hp-=spec.power;

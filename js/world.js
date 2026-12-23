@@ -400,7 +400,7 @@ export class Campus {
     const parking = this.parkingAt?.(x,z,y);
     if (parking) return this.parkingBlocked(parking,x,z,r);
     const boDoor=this.boyuan?.frontDoor;
-    if(boDoor && !this.visitPass && Math.abs(x-boDoor.x)<boDoor.half+.22+r &&
+    if(boDoor && !this.masonry?.collapsed(this.boyuan.x,this.boyuan.z) && !this.visitPass && Math.abs(x-boDoor.x)<boDoor.half+.22+r &&
         Math.abs(z-boDoor.z)<.27+r && y<this.boyuan.y+3.52) return true;
     if (shaftBlocked(this,x,z,r,y)) return true;
     if (this.classDoorBlocked?.(x,z,y,r)) return true;
@@ -491,7 +491,10 @@ export class Campus {
         buildHall(this,{...b,rect:b.entryHall});
         continue;
       }
-      if (b.name && !b.exteriorOnly && !/医院|茶水|热水房|浴池/.test(b.name)) buildHall(this, b);
+      if (b.name && !b.exteriorOnly && !/医院|茶水|热水房|浴池/.test(b.name)) {
+        b.renderRect=b.rect;
+        buildHall(this, b);
+      }
       else {
         shell(g, b);
         exterior(g, b);
