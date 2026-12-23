@@ -201,7 +201,7 @@ export function fleet(w, P, models, notify) {
     if(b.phase>=1)cancelChargeUse();
   }
   let serial = 0;
-  function add(kind, x, z, yaw = 0, color = colors[list.length % 4], levelOffset = 0, shared = null) {
+  function add(kind, x, z, yaw = 0, color = colors[list.length % 4], levelOffset = 0, shared = null, edition = '') {
     const id = kind === 'ev' && !shared ? serial++ : 0;
     if (kind === 'ev' && !shared)
       color = new T.Color()
@@ -212,7 +212,8 @@ export function fleet(w, P, models, notify) {
           T.SRGBColorSpace,
         )
         .getHex();
-    const v = vehicle(scene, kind, color, id, shared);
+    const v = vehicle(scene, kind, color, id, shared,edition);
+    if(edition)w.routes.push({name:'试驾 · '+edition,x:x+1.39,y:w.bridgeHeight(x+1.39,z),z,yaw:-Math.PI/2});
     driveDefaults(v);
     v.root.position.set(x, w.bridgeHeight(x, z) + levelOffset + 0.055, z);
     v.root.rotation.order = 'YXZ';
@@ -255,6 +256,7 @@ export function fleet(w, P, models, notify) {
       add(j%2 ? 'suv' : 'sedan', bay.x,bay.z,bay.yaw,colors[j%4],bay.y - w.bridgeHeight(bay.x,bay.z));
     }
   }
+  const showcases=[['小米 SU7',0x4ed0dc],['小米 YU7',0xe75b26],['凯迪拉克 CT5',0x222938],['兰博基尼 Huracán',0xffc31b]];
   for (let [x, z] of [
     [-26, -31],
     [25, -36],
@@ -271,7 +273,8 @@ export function fleet(w, P, models, notify) {
           x + (x === -529 ? 0 : 3 * j),
           z + (x === -529 ? 6 * j : 0),
           0,
-          colors[(list.length + j) % 4],
+          (x===-26?showcases[j]:x===25&&j===0?showcases[3]:null)?.[1] ?? colors[(list.length + j) % 4],
+          0,null,x===-26?showcases[j][0]:x===25&&j===0?showcases[3][0]:'',
         );
   }
   for (let [x, z] of [
@@ -281,7 +284,7 @@ export function fleet(w, P, models, notify) {
     [-22, -19],
   ])
     add('parcel', x, z, 0, 0x2375ae);
-  add('truck', 18, -35, 0, 0xf1f1e5);
+  add('truck', 18, -35, 0, 0xf1f1e5,0,null,'开元旅行家房车');
   for (let i = 0; i < 6; i++) add('ev', 485 + i * 1.38, 943, Math.PI);
   const rideSpots = [
     [-17,-54], [-76,22], [-181,613], [-657,713], [350,613], [492,935], [-330,1268],
