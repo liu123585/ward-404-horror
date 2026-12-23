@@ -341,6 +341,7 @@ export class Campus {
     terrain(this, dem);
     crossings(this);
     this.water();
+    const structureStart=this.scene.children.length;
     await stage(55, '正在构建校园建筑与连廊…');
     this.build();
     this.jingNewDorm = renderJingNewDorm(this);
@@ -356,6 +357,7 @@ export class Campus {
     perimeter(this);
     vertical(this);
     campusMonuments(this);
+    this.structureRoots=this.scene.children.slice(structureStart);
     prepareRoadClearance(this);
     await stage(72, '正在铺设道路与林荫绿带…');
     streets(this);
@@ -405,6 +407,7 @@ export class Campus {
     if (this.below?.({ x, z, y })) return this.marketBlocked(x,z,r);
 
     if (x < -1030 || x > 900 || z < -303 || z > 1680) return true;
+    if(this.masonry?.open(x,z,y,r))return false;
     for (const [a, b, c, d, p, top, bottom, oriented, panels] of this.cells && r <= 1
       ? this.cells.get(Math.floor(x / 24) + 128 * Math.floor(z / 24)) || []
       : this.blocks)

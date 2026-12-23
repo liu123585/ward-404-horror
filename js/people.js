@@ -705,7 +705,8 @@ export function walkers(w, models, low, vehicles = []) {
     }
     for (let a of pool) {
       const p = a.owner;
-      if (!p || p.companion || (p.dead&&!p.reaction)) continue;
+      if(p?.dead&&!p.reaction){a.root.visible=false;continue;}
+      if (!p || p.companion) continue;
       if (reactionPose(w,a,player,t,dt)) continue;
       const l = Math.hypot(p.dx, p.dz),
         u = (((t - (p.pause || 0)) * 1.31) / (l || 1) + p.k * 1.51) % 4,

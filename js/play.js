@@ -351,7 +351,7 @@ export function activity(w, P, models, notify) {
           Math.abs(height-r.y)<.7&&Math.abs(speed)>1.2){
           const dx=r.x-x,dz=r.z-z;
           if(Math.abs(dx*c-dz*s)<hull[0]-.1&&Math.abs(dx*s+dz*c)<hull[1]*.66){
-            p.dead=true;p.down=p.recover=Infinity;
+            p.dead=true;p.diedAt=t;p.down=p.recover=Infinity;
             notify((p.name||'行人')+' 已死亡',2);
           }
         }
