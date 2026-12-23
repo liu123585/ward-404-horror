@@ -1,48 +1,44 @@
-name: Verify public Kaiyuan release
+name: Check game plaza against public HAUST M7 reference
 on:
   push:
     branches: [codex/verify-plazas-47]
 permissions:
   contents: read
 jobs:
-  public:
+  survey:
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     steps:
       - uses: actions/checkout@v4
         with:
           persist-credentials: false
-      - run: node build-edgeone.mjs
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
       - run: |
-          node <<'END_CHECK'
-          const fs=require('node:fs'),assert=require('node:assert/strict');
-          const origin='https://ward404.liuyushan.top/';
-          const version=s=>s.match(/const release = '([a-zA-Z0-9-]+)'/)?.[1];
-          const goal=version(fs.readFileSync('dist/index.html','utf8'));
-          assert.ok(goal);
-          const get=async path=>{
-            const res=await fetch(origin+path,{signal:AbortSignal.timeout(18000)});
-            if(!res.ok)throw Error('HTTP '+res.status);
-            return res.text();
-          };
-          (async()=>{
-            for(let pass=0;pass<16;pass++){
-              try{
-                const normal=version(await get(''));
-                const retry=version(await get('?assetRetry='+goal));
-                console.log('homepage',normal,retry,'expected',goal);
-                if(normal===goal&&retry===goal){
-                  for(const name of ['main','campus-action','campus-progress','world','terrain','landmarks','conference-crescent','civic','guide','first-person','market','rest-benches','details','landscape','traffic-flow']){
-                    const path='js/'+name+'.js',v=name==='campus-action'?'20261223-47':goal;
-                    const response=await get(path+'?v='+v);
-                    if(response.replaceAll('\r\n','\n')!==fs.readFileSync('dist/'+path,'utf8').replaceAll('\r\n','\n'))throw Error('unexpected version '+name);
-                  }
-                  console.log('Verified 15 public modules');
-                  return;
-                }
-              }catch(e){console.log('retry',e.message,e.cause?.code||'')}
-              if(pass!==15)await new Promise(r=>setTimeout(r,24000));
-            }
-            throw Error('Public release has not yet been confirmed');
-          })().catch(e=>{console.error(e);process.exitCode=1});
-          END_CHECK
+          pip install --quiet bpy==4.5.3 numpy==1.26.4
+          curl --retry 2 -fLsS 'https://github.com/Enderingit/HAUST-Kaiyuan/releases/download/sources-v1/HAUST-Kaiyuan-M7.blend' -o "$RUNNER_TEMP/campus.blend"
+          echo "48a3abb82d753961d5786c59a88c00d90ca3c3c1f18f54bc66dbe3e6c68308d0  $RUNNER_TEMP/campus.blend" | sha256sum -c -
+          python - <<'PY'
+          # Ender HAUST-Kaiyuan M7, CC BY 4.0. Check layout only, no model data saved.
+          import bpy, os, math, re
+          import numpy as np
+          from mathutils import Vector
+          bpy.ops.wm.open_mainfile(filepath=os.environ['RUNNER_TEMP']+'/campus.blend',use_scripts=False,load_ui=False)
+          meshes=[o for o in bpy.context.scene.objects if o.type=='MESH']
+          def bounds(o):
+              a=np.array([o.matrix_world@Vector(q) for q in o.bound_box])
+              return (a.max(0)+a.min(0))/2,np.ptp(a,axis=0)
+          def title(o):
+              return o.name+' '+o.data.name
+          def summary(o):
+              p,d=bounds(o)
+              return [o.name, *np.round(p,2).tolist(), *np.round(d,2).tolist()]
+          poles=[o for o in meshes if re.search('旗|flag|pole',title(o),re.I) or (17<bounds(o)[1][2]<23 and max(bounds(o)[1][:2])<1)]
+          print('POLES',len(poles))
+          for o in poles[:22]: print('PIN',summary(o))
+          for o in meshes:
+              if re.search('广场|鼎|公教|世纪|牡丹|中轴|plaza|ring|circle|square|校训|大路|asphalt|flag|环岛|国旗',title(o),re.I): print('MATCH',summary(o))
+          print('COUNT',len(meshes))
+          for o in sorted(meshes,key=lambda q:-sum(bounds(q)[1][:2]))[:35]: print('SURFACE',summary(o))
+          PY
