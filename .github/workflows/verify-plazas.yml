@@ -1,0 +1,61 @@
+name: Kaiyuan browser smoke
+on:
+  push:
+    branches: [codex/verify-plazas-47]
+permissions:
+  contents: read
+jobs:
+  preview:
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - run: node build-edgeone.mjs
+      - run: |
+          npm install --no-save --ignore-scripts playwright@1.56.1
+          npx playwright install chromium --only-shell
+      - run: |
+          node server.mjs &
+          node <<'END_TEST'
+          const {chromium}=require('playwright');
+          const assert=require('node:assert/strict');
+          (async()=>{
+            const browser=await chromium.launch({args:['--use-angle=swiftshader','--enable-unsafe-swiftshader']});
+            try {
+              const p=await browser.newPage({viewport:{width:850,height:540}});
+              p.setDefaultTimeout(120000);
+              const problems=[];
+              p.on('pageerror',e=>{console.error(e);problems.push(e.message)});
+              await p.goto("http://127.0.0.1:4040/dist/index.html");
+              await p.locator('#start').click();
+              await p.locator('#hud').waitFor({state:'visible'});
+              for(const place of ['国旗广场','会议中心 · 下沉广场','会议中心西南下沉广场','会议中心西南下沉广场 · 露天舞台','世纪广场 · 大鼎']){
+                await p.keyboard.press('m');
+                await p.locator('#places').getByText(place,{exact:true}).first().click();
+                await p.keyboard.down('w');
+                await p.waitForTimeout(1350);
+                await p.keyboard.up('w');
+                console.log('entered',place);
+              }
+              const tag=p.locator('.action-load');
+              for(let i=1;i<=9;i++){
+                await p.keyboard.press(String(i));
+                await tag.waitFor({state:'visible'});
+                const label=await tag.textContent();
+                console.log(label);
+                assert.equal(label[0],String(i));
+              }
+              await p.keyboard.press('q');
+              await tag.waitFor({state:'hidden'});
+              await p.mouse.move(390,240);
+              await p.mouse.wheel(0,-120);
+              await tag.waitFor({state:'visible'});
+              assert.match(await tag.textContent(),/加特林/);
+              await p.keyboard.press('0');
+              await tag.waitFor({state:'hidden'});
+              assert.deepEqual(problems,[]);
+            }finally{await browser.close()}
+          })().catch(e=>{console.error(e);process.exitCode=1});
+          END_TEST
