@@ -162,6 +162,7 @@ export class Campus {
     // circuit to those offsets. Corner radii and feeder curves are estimates.
     const {x:fx,z:fz}=this.flag;
     const ring=this.flagRing=paradeLoop(fx+6,fz-2,83,74,40,12);
+    ring.walk=2.94; // Keep the south pavement clear of all six M7 treads.
     const {lane}=this.dingSquare;
     const north=ring.north=[[-13,ring.z-ring.b],[13,ring.z-ring.b]];
     const south=ring.south=[[-lane,ring.z+ring.b],[lane,ring.z+ring.b]];
@@ -198,7 +199,7 @@ export class Campus {
     // the six arcs. The same overlapping slabs drive rendering and walking.
     const half=22.16, deck=3.66, tread=.37, flight=1.64, bed=9.1, offset=12;
     const beds=[[-offset,-offset],[-offset,offset],[offset,-offset],[offset,offset]];
-    const bowl={x:fx-30.52,z:fz+26.43,get radius(){return this.radii[0];},
+    const bowl={x:fx-29.95,z:fz+27.08,get radius(){return this.radii[0];},
       radii:[35.88,34.96,34.04,31.63,30.71,29.79],rise:.17,
       apron:38.9,run:.46,steps:6};
     const dropAt=(x,z)=>{
@@ -220,7 +221,7 @@ export class Campus {
       if(d<=deck)return level+.78;
       if(d<deck+4*tread&&Math.min(dx,dz)<=flight)
         return level+.78-.17*Math.floor((d-deck)/tread);
-      if(side>=-3.35)return level+.12;
+      if(side>=-ring.walk)return level+.12;
       if(d<=half || (dx<=5&&z<fz) || (dz<=5&&x>fx))return level+.10;
       if(Math.hypot(x-bowl.x,z-bowl.z)<=bowl.apron)return level+.10-dropAt(x,z);
       return level;
@@ -392,7 +393,7 @@ export class Campus {
     if (this.below?.({ x, z, y })) return this.marketBlocked(x,z,r);
 
     if (x < -1030 || x > 900 || z < -303 || z > 1680) return true;
-    for (const [a, b, c, d, p, top, bottom, oriented] of this.cells && r <= 1
+    for (const [a, b, c, d, p, top, bottom, oriented, panels] of this.cells && r <= 1
       ? this.cells.get(Math.floor(x / 24) + 128 * Math.floor(z / 24)) || []
       : this.blocks)
       if (
@@ -401,6 +402,7 @@ export class Campus {
         x - r < c &&
         z + r > b &&
         z - r < d &&
+        (!panels || panels[0].visible || panels[1].visible) &&
         (oriented ?
           Math.abs((x - oriented.x) * oriented.c - (z - oriented.z) * oriented.s) <= oriented.a + r &&
           Math.abs((x - oriented.x) * oriented.s + (z - oriented.z) * oriented.c) <= oriented.b + r :

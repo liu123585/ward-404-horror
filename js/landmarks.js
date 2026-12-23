@@ -284,7 +284,7 @@ function flagSquare(w) {
   ribbon(curb-.24,curb-.13,0xf0e8d9,.075,clear);
   ribbon(-.066,.066,0xffdb82,.078,i=>i%4<2&&clear(i));
   ribbon(-curb-.4,-curb,0xe0d7c3,.12);
-  ribbon(-curb-3.35,-curb-.4,paving,.121);
+  ribbon(-curb-ring.walk,-curb-.4,paving,.121);
   const {half,deck,tread,flight,beds,bed}=w.flagCourt;
   const marble=0xe5e2d9, redStone=0x793e39, edge=0xa79e90;
   lowerCourt(w,g,level);
@@ -353,8 +353,8 @@ function flagSquare(w) {
   }
   box(g,0x6a322d,0,1.15,0,1.52,.74,1.52);
   box(g,edge,0,1.55,0,1.62,.06,1.62);
-  cyl(g,0xd3dade,0,11.32,0,.105,19.48,24);
-  orb(g,0xf3bd59,0,21.10,0,.11,.11,.11);
+  cyl(g,0xd3dade,0,11.31,0,.21,19.46,24);
+  orb(g,0xf3bd59,0,21.125,0,.16,.085,.16);
   w.block(x,z,1.62,1.62,level+21.21);
   bake(g);
   w.chunks.push([g, x, z, 472]);
@@ -386,11 +386,11 @@ function flagSquare(w) {
     w.scene,
     geo,
     new T.MeshLambertMaterial({ map: cloth, side: T.DoubleSide }),
-    x - 0.13,
-    level+20.86,
+    x + .20,
+    level+20.93,
     z,
   );
-  flag.rotation.y = Math.PI;
+  // M7 group 26: mast to east, with the hoist fixed against the pole.
   const pos = geo.attributes.position,
     rest = pos.array.slice();
   w.anim.push((px, pz, t) => {
@@ -404,7 +404,7 @@ function flagSquare(w) {
         i,
         u * 0.96,
         v + u * (Math.cos(a) * 0.023 - 0.048),
-        u * (0.13 * Math.sin(a) + 0.036 * Math.sin(2.3 * a)),
+        u * (0.052 * Math.sin(a) + 0.016 * Math.sin(2.3 * a)),
       );
     }
     pos.needsUpdate = true;

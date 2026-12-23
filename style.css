@@ -1320,3 +1320,18 @@ article h2 {
 .action-swap{display:none;}
 .mobile .action-swap{display:block;pointer-events:auto;left:calc(50% + 45px);bottom:max(14px,env(safe-area-inset-bottom));color:white;background:#102e41de;border:1px solid #8fb3bf;border-radius:18px;font:600 12px system-ui;padding:6px 12px;}
 .mobile .action-load{right:32%;bottom:18%;font-size:12px;}
+
+/* Open campus view. Keep detailed controls available on demand. */
+.mobile #home button,.mobile #hud,.mobile #panel,.mobile #apple {display:none!important}
+.preview-caption{display:none}
+.preview-ready .preview-caption{display:block;position:absolute;bottom:max(22px,env(safe-area-inset-bottom));left:6%;color:white;font:700 16px system-ui;letter-spacing:.13em;text-shadow:0 2px 7px #10203b;pointer-events:none;border-left:3px solid #d4b5ff;padding-left:12px}
+body:not(.mobile) #hud #radar{top:auto;right:auto;bottom:24px;left:24px;width:clamp(106px,10vw,156px);border:2px solid #f8f2ffb5;box-shadow:0 2px 9px #120d25aa}
+#hud:not(.details) #place>:not(#location),#hud:not(.details) #tips,
+#hud:not(.details) [aria-label="主线任务"]:has(progress[hidden]),#hud:not(.details) [aria-label="主线任务"] button {display:none!important}
+#hud:not(.details) #place{top:auto;bottom:28px;left:calc(36px + clamp(106px,10vw,156px));max-width:48%;padding:5px 12px;background:#141223ad;border:0;border-left:3px solid #bf9dff;border-radius:0 6px 6px 0;box-shadow:none}
+#hud:not(.details) #location{color:#fff;max-width:100%;font-size:13px}
+#hud #prompt,#hud #toast,#hud #drinkControl{background:#141223d6;color:#fff;box-shadow:0 3px 12px #130b292e;border:0;border-radius:6px;border-left:3px solid #bd9dfb;font-size:13px}
+#hud #prompt{bottom:19%;max-width:52%;white-space:normal;text-align:center}
+#hud.details #tips{bottom:24px;left:55%;width:max-content;max-width:60%;white-space:normal;text-align:center;background:#171426dc;color:#fff;border-radius:8px}
+#hud .action-load{bottom:5%;right:3%;border-color:#c2a2ff;border-radius:3px;background:#151227be;font-size:14px}
+.campus-keys{font:13px/1.6 system-ui;color:#485567}

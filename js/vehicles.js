@@ -25,8 +25,8 @@ const windowGlass = new T.MeshPhongMaterial({
   side: T.DoubleSide,
 });
 // Cross sections in vehicle space give the glasshouse a sloping windshield and tapered roof.
-function cabin(g, suv, col) {
-  const top = suv ? 1.8 : 1.55,
+function cabin(g, suv, col,top) {
+  const
     rear = suv ? -1.85 : -1.55,
     front = 1.25,
     r = suv ? -1.53 : -0.96,
@@ -146,7 +146,88 @@ function customise(body, front, col, style) {
 }
 const woodBasket = 0x8e5e32,
   creamTrim = 0xffebbf;
-function build(kind, col, style) {
+// Local +Z is forward. Form the hood and rear quarters around the working doors.
+function bodyKit(g,id,col,len,top,base){
+  const wedge=id.startsWith('兰'),ct=id.startsWith('凯'),yu=id.endsWith('YU7');
+  const nose=wedge?.72:ct?.91:yu?.87:.79,z=len/2;
+  const paint=new T.MeshPhongMaterial({color:col,specular:0x737373,shininess:48,side:T.DoubleSide});
+  function shell(rows){
+    const pts=[],idx=[];
+    for(const [d,w,h] of rows){
+      const start=pts.length/3;
+      for(const [x,y] of [[-.94,.4],[-1,.52],[-1,h-.09],[-.94,h-.018],[-.72,h],[0,h+.01],[.72,h],[.94,h-.018],[1,h-.09],[1,.52],[.94,.4]])pts.push(x*w,y,d);
+      if(start)for(let j=start;j<start+10;j++)idx.push(j-11,j,j+1,j-11,j+1,j-10);
+    }
+    for(const offset of [0,pts.length/3-11])for(let i=1;i<10;i++)idx.push(offset,offset+i,offset+i+1);
+    const geo=new T.BufferGeometry();
+    geo.setAttribute('position',new T.Float32BufferAttribute(pts,3));geo.setIndex(idx);geo.computeVertexNormals();
+    put(g,geo,paint,0,0,0);
+  }
+  shell([[-z,.852,.938],[-z+.19,.912,.98],[-1.48,.935,.992],[-.31,.91,.985]]);
+  shell([[1.24,.91,.985],[1.52,.933,wedge?.9:.965],[z-.15,.893,nose+.054],[z,.84,nose]]);
+  box(g,dark,0,.51,z+.011,ct?1.12:1.48,.185,.034);
+  box(g,dark,0,.48,-z-.018,1.64,.18,.055);
+  for(let j=-3;j<=3;j++)box(g,steel,.15*j,.444,-z-.05,.013,.09,.09);
+  for(const s of [-1,1]){
+    box(g,dark,.92*s,.46,0,.05,.096,1.98);
+    if(!wedge)box(g,steel,.923*s,.878,-.678,.028,.032,.195);
+    for(const k of [-1,1])for(let i=0;i<10;i++){
+      const arc=t=>[s*.938,.35+.41*Math.sin(t),k*base/2+.414*Math.cos(t)];
+      rod(g,yu?dark:col,arc(i*Math.PI/10),arc((i+1)*Math.PI/10),.022);
+    }
+    const line=(c,x,y,u,v,r=.018,d=z+.035)=>rod(g,c,[s*x,y,d],[s*u,v,d],r);
+    box(g,dark,s*.63,nose-.093,z+.008,.39,.13,.03);
+    line(lamp,.46,nose-.12,.794,nose-.054);
+    if(ct)line(lamp,.794,.855,.794,.49,.024);
+    else if(wedge)line(lamp,.633,nose-.087,.522,nose-.032);
+    else line(lamp,.46,nose-.12,.735,nose-.14,.014);
+    box(g,red,s*.645,.808,-z-.016,.346,.072,.046);
+    if(ct)line(red,.793,.82,.793,.545,.035,-z-.036);
+    if(wedge){
+      box(g,dark,s*.65,.984,-1.934,.058,.19,.095);
+      box(g,dark,s*.938,.725,-.864,.038,.22,.43).rotation.x=-.32;
+      cyl(g,steel,s*.632,.502,-z-.069,.079,.14,12).rotation.x=Math.PI/2;
+    }
+  }
+  if(ct){
+    box(g,dark,0,.726,z+.024,.862,.31,.05);
+    for(let i=0;i<7;i++)box(g,steel,0,.589+i*.046,z+.054,.64+.031*i,.012,.013);
+    for(let i=0;i<3;i++)for(let j=-1;j<=1;j++)box(g,[0x952b27,0xe4bd52,0x183758][(i+j+3)%3],j*(.057-i*.01),.793-i*.037,z+.075,.055-i*.01,.032,.018);
+  }else if(wedge){
+    box(g,dark,0,1.084,-1.934,1.86,.055,.255);
+    sign(g,'♉',0,.648,z+.061,.105,.09,'#f5bf46','#121317',0);
+  }else{
+    sign(g,'mi',0,nose-.082,z+.054,.142,.093,'#fafbfe','#687784',0);
+    box(g,red,0,.832,-z-.03,1.37,.039,.025);
+    box(g,red,0,.785,-z-.03,1.24,.018,.025);
+  }
+  sign(g,ct?'CADILLAC':wedge?'Lamborghini':'X I A O M I',0,.89,-z-.043,.614,.067,'#fafafa','#202932');
+  sign(g,wedge?'KY · V10':ct?'KY · CT5':yu?'KY · YU7':'KY · SU7',0,.656,-z-.04,.48,.126,'white',ct||wedge?'#215489':'#23765d');
+  box(g,0x223242,0,top+.078,yu?-.47:-.23,1.321,.014,yu?1.71:1.23);
+}
+function camper(g,col){
+  box(g,col,0,1.91,-.92,2.14,1.56,3.73);
+  box(g,col,0,2.708,.18,2.16,.18,5.59);
+  box(g,0xced9db,0,2.88,-.94,1.05,.17,1.14);
+  for(const s of [-1,1]){
+    box(g,0x23545a,s*1.075,1.33,-.92,.022,.28,3.71);
+    for(const d of [-2,-.75]){
+      box(g,dark,s*1.082,2.064,d,.036,.73,1.137);
+      box(g,0x385668,s*1.108,2.064,d,.022,.637,1.035);
+      box(g,steel,s*1.128,2.064,d,.02,.65,.026);
+    }
+    box(g,steel,s*1.095,2.6,-.92,.087,.105,3.68);
+    box(g,dark,s*1.081,1.65,.412,.03,1.66,.81);
+    box(g,col,s*1.105,1.65,.412,.03,1.592,.733);
+    box(g,0x2a4052,s*1.126,2,.412,.022,.465,.512);
+    box(g,dark,s*1.131,1.57,.677,.025,.133,.048);
+    box(g,steel,.693+s*.192,1.97,-2.899,.03,1.793,.04);
+  }
+  for(let i=0;i<7;i++)box(g,steel,.693,1.179+i*.253,-2.901,.411,.03,.035);
+  sign(g,'开元风云 · 旅行家',-.231,1.853,-2.808,1.223,.299,'white','#23545a');
+}
+function build(kind, col, style, edition) {
+  const custom=edition && kind!=='truck', sport=edition.startsWith('兰');
   const root = new T.Group(),
     rig = kind==='skate' ? group(root) : root,
     body = group(rig),
@@ -185,6 +266,13 @@ function build(kind, col, style) {
         ).rotation.x = s;
       }
       cyl(wheel, dark, 0, 0, 0, skate ? .019 : .049, width * 2 + (skate ? .008 : .04), 10).rotation.z = Math.PI/2;
+      if(custom){
+        put(wheel,new T.TorusGeometry(r-.119,.013,6,32),steel,side*.119,0,0).rotation.y=Math.PI/2;
+        for(let i=0;i<5;i++)for(let k of [-1,1]){
+          const t=i*Math.PI*.4,u=t+k*.214;
+          rod(wheel,sport?0xe8af4e:0xadb9c5,[side*.129,.051*Math.sin(t),.051*Math.cos(t)],[side*.12,(r-.119)*Math.sin(u),(r-.119)*Math.cos(u)],.012);
+        }
+      }
       bake(wheel);
     }
   if(skate) {
@@ -288,7 +376,7 @@ function build(kind, col, style) {
     const edge = truck ? 2.65 : 1.24,
       back = truck ? 1.21 : -0.31,
       h = truck ? 1.67 : 0.985,
-      top = truck ? 2.46 : suv ? 1.8 : 1.55;
+      top = truck ? 2.46 : sport ? 1.392 : suv ? 1.8 : 1.55;
     const door = group(root, a, 0, edge);
     door.name = 'door';
     const width = edge - back;
@@ -316,7 +404,8 @@ function build(kind, col, style) {
     passengerDoor.position.x = -a;
     passengerDoor.scale.x = -1;
     root.add(passengerDoor);
-    for (let [lo, hi] of [
+    if(custom)bodyKit(body,edition,col,len,top,base);
+    else for (let [lo, hi] of [
       [-len / 2, back],
       [edge, len / 2],
     ])
@@ -337,6 +426,7 @@ function build(kind, col, style) {
     orb(rim,0x26333f,0,0,.005,.052,.044,.024);bake(rim);
     rod(body,dark,[.385,h + .035,dash - .37],[.385,h - .05,dash],.045);
 
+    if(!custom){
     for (let s of [-1, 1]) {
       box(body, red, s * a * 0.73, truck ? 1 : 0.82, -len / 2 - 0.015, a * 0.48, 0.13, 0.06);
       box(body, lamp, s * a * 0.74, truck ? 1 : 0.8, len / 2 + 0.016, a * 0.47, 0.13, 0.065);
@@ -346,17 +436,21 @@ function build(kind, col, style) {
     box(body, dark, 0, 0.62, len / 2 + 0.01, a * 0.95, 0.26, 0.05);
     for (let i = 0; i < 4; i++) box(body, steel, 0, 0.54 + i * 0.054, len / 2 + 0.05, a * 0.87, 0.013, 0.022);
     sign(body, '豫 C · 2630', 0, 0.64, -len / 2 - 0.03, 0.65, 0.16, 'white', '#1e5689');
+    }
     if (truck) {
       box(body, col, 0, 2.55, 1.91, 2.12, 0.18, 1.79);
       box(body, col, 0, 1.9, 1.12, 2.12, 1.24, 0.19);
       box(body, windowGlass, 0, 2.06, 2.77, 2.1, 0.81, 0.055);
       for (let s of [-1, 1]) box(body, col, s, 2.07, 2.69, 0.13, 0.8, 0.14);
+      if(edition)camper(body,col);
+      else {
       box(body, 0x4b9b7e, 0, 1.91, -0.92, 2.14, 1.56, 3.73);
       for (let i = 0; i < 7; i++) box(body, 0x89c2ae, 0, 1.95, -2.45 + i * 0.51, 2.19, 1.53, 0.077);
       sign(body, '校园环卫', 0, 1.97, -2.81, 1.64, 0.45, 'white', '#287560');
       for (let s of [-1, 1]) box(body, 0xffae32, s * 0.76, 2.78, 1.85, 0.23, 0.21, 0.34);
+      }
     } else {
-      cabin(body, suv, col);
+      cabin(body, suv, col,top);
     }
   }
   bake(body);
@@ -364,11 +458,11 @@ function build(kind, col, style) {
   shade.geometry.attributes.uv.copy(new T.PlaneGeometry().attributes.uv);
   return root;
 }
-export function vehicle(scene, kind, col, serial = 0, shared = null) {
+export function vehicle(scene, kind, col, serial = 0, shared = null, edition = '') {
   const style = shared?.style ?? serial % scooters.length,
     model = kind === 'ev' ? scooters[style] : null;
-  let key = kind + ':' + col + ':' + style;
-  if (!templates.has(key)) templates.set(key, build(kind, col, style));
+  let key = kind + ':' + col + ':' + style + ':' + edition;
+  if (!templates.has(key)) templates.set(key, build(kind, col, style, edition));
   const root = templates.get(key).clone(),
     wheels = [],
     turn = [];
@@ -421,7 +515,7 @@ export function vehicle(scene, kind, col, serial = 0, shared = null) {
     root,
     body:root.getObjectByName('vehicleBody'),
     kind,
-    name: shared ? shared.brand + '共享电动车' : model?.[0] ?? name,
+    name: edition || (shared ? shared.brand + '共享电动车' : model?.[0] ?? name),
     shared: shared?.brand,
     accel: model?.[2],
     r,
@@ -439,7 +533,7 @@ export function vehicle(scene, kind, col, serial = 0, shared = null) {
     rig: root.getObjectByName('skateRig'),
     narrow: ['cycle', 'ev', 'moto', 'skate'].includes(kind),
     open: ['cycle', 'ev', 'parcel', 'moto', 'skate'].includes(kind),
-    electricCar: kind === 'sedan' || kind === 'suv',
+    electricCar: edition ? edition.startsWith('小米') : kind === 'sedan' || kind === 'suv',
     energy: kind === 'ev' ? 73 : kind === 'sedan' || kind === 'suv' ? 78 : 100,
     angle: 0,
     steer: 0,

@@ -35,13 +35,11 @@ const $ = (id) => document.getElementById(id),
   hud = $('hud'),
   home = $('home'),
   panel = $('panel');
-const mobile =
-  matchMedia('(pointer:coarse)').matches ||
-  (navigator.maxTouchPoints > 0 &&
-    (/Android|iPhone|iPad|Mobile|HarmonyOS/i.test(navigator.userAgent) ||
-      matchMedia('(any-pointer:coarse) and (hover:none)').matches));
+const mobile = /Android|iPhone|iPad|iPod|Mobile|HarmonyOS/i.test(navigator.userAgent) ||
+  (navigator.maxTouchPoints>0 && matchMedia('(pointer:coarse) and (hover:none)').matches);
+document.querySelectorAll('.touch').forEach(el=>el.remove());
 document.body.classList.toggle('mobile', mobile);
-$('apple').hidden = !mobile || !/iPad|iPhone|Macintosh/.test(navigator.userAgent) || navigator.standalone;
+$('apple').hidden=true;
 const renderer = new T.WebGLRenderer({
   canvas,
   antialias: !isIOS,
@@ -91,21 +89,17 @@ function equipment(n,delta=0){
   if(n!==0&&!canEquip())return;
   P.weaponPose=null;
   firstPerson=delta?gear.wheel(delta,firstPerson,performance.now()):gear.select(n,firstPerson);
-  $('viewSwitch').setAttribute('aria-pressed',String(firstPerson));
-  $('viewSwitch').textContent=firstPerson?'第三人称':'第一人称';
-  document.querySelector('[data-code="Punch"]').textContent=gear.slot?'射击':'拳头';
+
 }
 canvas.addEventListener('wheel',e=>{
   if(!canEquip()||e.ctrlKey||!e.deltaY)return;
   e.preventDefault();equipment(null,e.deltaY);
 },{passive:false});
-gear.swap.onclick=()=>equipment((gear.slot+1)%gear.count);
+gear.swap.remove();
 window.addEventListener('pointerup',()=>gear.release());
 window.addEventListener('pointercancel',()=>gear.release());
 let view = 0.138,
   pitch = -0.071,
-  joyX = 0,
-  joyY = 0,
   near,
   cash = 100,
   count = 0,
@@ -183,19 +177,6 @@ function resize() {
 window.addEventListener('resize', resize);
 window.addEventListener('orientationchange', () => setTimeout(resize, 200));
 resize();
-async function landscape() {
-  if (!mobile) return;
-  force = true;
-  resize();
-  try {
-    if (!document.fullscreenElement) await document.documentElement.requestFullscreen?.();
-  } catch {}
-  try {
-    await screen.orientation.lock('landscape');
-  } catch {}
-  resize();
-}
-$('wide').onclick = landscape;
 function notify(msg, duration = 3) {
   $('toast').textContent = msg;
   $('toast').hidden = false;
@@ -214,8 +195,7 @@ function resetInputs() {
   gear.release();
   endOrbit();
   keys.clear();
-  joyX = joyY = 0;
-  $('stick').firstElementChild.style.transform = 'none';
+  hud.classList.remove('details');
 }
 function lock() {
   if (!mobile && document.pointerLockElement !== canvas)
@@ -228,7 +208,7 @@ function play() {
   latest = 0;
   sound.enable();
   document.activeElement?.blur();
-  if (mobile && !playing) landscape();
+
   playing = true;
   mode = 'play';
   panel.hidden = home.hidden = true;
@@ -323,7 +303,10 @@ function pause() {
     home.hidden = false;
     playing = false;
   });
-  if (mobile) link('一键横屏', landscape);
+  link('开元环游 · L',()=>{play();requestAnimationFrame(()=>tour.toggle());});
+  const help=document.createElement('p');help.className='campus-keys';
+  help.textContent='按住 Tab 查看操作和状态　·　M 地图　·　F 上下车　·　V 视角　·　X 动作';
+  $('options').append(help);
   link(P.heli?'观光直升机 · 自动降落':'观光直升机 · 起飞',()=>{play();toggleHeli();});
   if (tasks.active) link('退出当前任务', () => { tasks.cancel(); play(); });
 }
@@ -800,9 +783,7 @@ function action(k,event) {
   if(k==='KeyU')return toggleHeli();
   if(k==='KeyV'){
     firstPerson=!firstPerson;
-    const button=$('viewSwitch');
-    button.setAttribute('aria-pressed',String(firstPerson));
-    button.textContent=firstPerson?'第三人称':'第一人称';
+
     notify(firstPerson?'第一人称':'第三人称',1);
     return;
   }
@@ -836,6 +817,8 @@ function action(k,event) {
   if (k === 'KeyH') traffic.horn(time);
 }
 window.addEventListener('keydown', (e) => {
+  if(mobile)return;
+  if(e.code==='Tab'&&mode==='play'){e.preventDefault();hud.classList.add('details');return;}
   if (e.target.matches?.('input') && e.code !== 'Escape') return;
   if(e.code==='KeyX'&&mode==='play'){
     e.preventDefault();
@@ -852,6 +835,7 @@ window.addEventListener('keydown', (e) => {
   }
 });
 window.addEventListener('keyup', e => {
+  if(e.code==='Tab')hud.classList.remove('details');
   keys.delete(e.code);
   if(e.code==='KeyE'&&socialWheel){socialWheel.close(true,'key');return;}
   if(e.code==='KeyX'){actWheel.close(mode==='play','key');return;}
@@ -888,6 +872,23 @@ function prepareHome() {
   group.setAttribute('role','group');
   group.setAttribute('aria-label','选择出发地');
   home.querySelector('.intro h1').after(group);
+  if(mobile){
+    const views=choices.map(([spot,label,x,z,height,radius])=>({spot,label,x,z,height,radius}));
+    let index=0,start=null;
+    const next=dir=>{
+      index=(index+dir+views.length)%views.length;
+      originView={...views[index],since:time,cycle:next};
+      caption.textContent='开元风云  ·  '+originView.label;
+    };
+    const caption=document.createElement('div');
+    caption.className='preview-caption';app.append(caption);
+    next(0);
+    canvas.onpointerdown=e=>{start=e.clientX;canvas.setPointerCapture(e.pointerId);};
+    canvas.onpointerup=e=>{if(start!=null&&Math.abs(e.clientX-start)>44)next(e.clientX<start?1:-1);start=null;};
+    canvas.onpointercancel=()=>{start=null};
+
+    return;
+  }
   for (const [spot,label,x,z,height,radius] of choices) {
     const button = document.createElement('button');
     button.textContent = label;
@@ -903,6 +904,7 @@ function prepareHome() {
   $('start').onclick = () => jump(originView.spot);
 }
 function aerial() {
+  if(mobile&&!stillHome.matches&&time-originView.since>17)originView.cycle(1);
   const {x,z,height,radius,since} = originView;
   // Slow approach along the campus axis, with a gentle stop above street level.
   const t = stillHome.matches ? 0 : Math.min(1,(time-since)/12);
@@ -913,50 +915,14 @@ function aerial() {
   const distance = radius * (1.15 - .39*eased) * (portrait ? 1.25 : 1);
   const altitude = height * (1.4 - .99*eased);
   camera.position.set(x+dx*distance,altitude,z-dz*distance);
-  const offset = camera.aspect>1.2 ? distance*.31 : 0;
+  const offset = !mobile&&camera.aspect>1.2 ? distance*.31 : 0;
   camera.lookAt(x+dz*offset, height*.18, z+dx*offset);
 }
 
-$('pause').onclick = pause;
+
 $('drinkControl').onclick = ()=>action('KeyG');
 $('close').onclick = closePanel;
 document.querySelectorAll('[data-map]').forEach((el) => (el.onclick = showMap));
-document.querySelectorAll('[data-code]').forEach((el) => {
-  el.onpointerdown = (e) => {
-    el.setPointerCapture(e.pointerId);
-    keys.add(el.dataset.code);
-    action(el.dataset.code,e);
-  };
-  if(el.dataset.code==='KeyE'){
-    el.onpointermove=e=>socialWheel?.touchMove(e);
-    el.onpointerup=e=>socialWheel?.touchEnd(e,true);
-    el.onpointercancel=e=>socialWheel?.touchEnd(e,false);
-  }
-  el.onlostpointercapture = e=>{
-    keys.delete(el.dataset.code);
-    if(el.dataset.code==='KeyE')socialWheel?.touchEnd(e,false);
-  };
-});
-const stick = $('stick');
-function stickMove(e) {
-  if (!stick.hasPointerCapture(e.pointerId)) return;
-  const rect = stick.getBoundingClientRect(),
-    x = e.clientX - rect.x - rect.width / 2,
-    y = e.clientY - rect.y - rect.height / 2;
-  let r = Math.max(rect.width * 0.33, Math.hypot(x, y));
-  joyX = (turned ? y : x) / r;
-  joyY = (turned ? -x : y) / r;
-  stick.firstElementChild.style.transform = 'translate(' + joyX * 75 + '%,' + joyY * 75 + '%)';
-}
-stick.onpointerdown = (e) => {
-  stick.setPointerCapture(e.pointerId);
-  stickMove(e);
-};
-stick.onpointermove = stickMove;
-stick.onlostpointercapture = () => {
-  joyX = joyY = 0;
-  stick.firstElementChild.style.transform = 'none';
-};
 function look(x, y, m) {
   view -= x * m;
   pitch = clamp(pitch - y * m, P.flying ? -1.56 : -0.91, P.flying ? .18 : .57);
@@ -973,7 +939,7 @@ document.addEventListener('mousemove', (e) => {
   )
     look(e.movementX, e.movementY, 0.0026);
 });
-let finger;
+
 canvas.oncontextmenu = e => { if (mode === 'play') e.preventDefault(); };
 canvas.onpointerdown = (e) => {
   if(socialWheel){e.preventDefault();socialWheel.close(e.button===0,'key');return;}
@@ -990,17 +956,7 @@ canvas.onpointerdown = (e) => {
     lock();
     return;
   }
-  finger = [e.pointerId, e.clientX, e.clientY];
-  canvas.setPointerCapture(e.pointerId);
 };
-canvas.onpointermove = (e) => {
-  if (mode !== 'play' || finger?.[0] !== e.pointerId) return;
-  const dx = e.clientX - finger[1],
-    dy = e.clientY - finger[2];
-  look(turned ? dy : dx, turned ? -dx : dy, 0.005);
-  finger = [e.pointerId, e.clientX, e.clientY];
-};
-canvas.onlostpointercapture = () => (finger = null);
 const axis = (a, b) => Number(keys.has(a)) - Number(keys.has(b));
 const good = { x:P.x, y:P.y, z:P.z, yaw:P.yaw, view, pitch };
 function finiteView() {
@@ -1030,7 +986,7 @@ function move(dt, draw = true) {
   }
   if (!Number.isFinite(P.yaw + P.x + P.z + P.y + view + pitch)) finiteView();
   if(stunts.active&&(!safeStuntState(P,time)||keys.has('KeyW')||keys.has('KeyA')||
-     keys.has('KeyS')||keys.has('KeyD')||Math.hypot(joyX,joyY)>.12))stunts.stop();
+     keys.has('KeyS')||keys.has('KeyD')))stunts.stop();
   stunts.tick(dt);
   if(P.chargeUse){
     const b=P.chargeUse;
@@ -1064,8 +1020,8 @@ function move(dt, draw = true) {
     }
     return;
   }
-  const forward = clamp(axis('KeyW', 'KeyS') - joyY, -1, 1),
-    turn = clamp(axis('KeyD', 'KeyA') + joyX, -1, 1),
+  const forward = clamp(axis('KeyW', 'KeyS'), -1, 1),
+    turn = clamp(axis('KeyD', 'KeyA'), -1, 1),
     fast = keys.has('ShiftLeft') || keys.has('ShiftRight');
   if (P.flying) {
     if (flight.landing) pitch = T.MathUtils.damp(pitch, -.14, 8, dt);
@@ -1365,11 +1321,6 @@ function ui(castNow) {
       : L.index(P.y)===floor-1 ? '门已开 · 走进轿厢选层' : (mobile?'互动':'[E]')+' 呼叫电梯';
     $('prompt').textContent='电梯 '+floor+' F  ·  '+hint;
   }
-  $('ride').textContent = P.seat?'起身':P.ride?'下车':'上车';
-  if (mobile) {
-    document.querySelector('[data-code="Space"]').textContent = P.flying ? '上升' : P.ride ? '刹车' : P.swim ? '上岸' : '跳跃';
-    $('heliSink').hidden=!P.flying;
-  }
   const drinkLabel=facilities.drink.hint(), drinkControl=$('drinkControl');
   drinkControl.hidden=!drinkLabel;
   drinkControl.disabled=!facilities.drink.available();
@@ -1613,12 +1564,20 @@ async function init() {
       P.vx=P.vz=0;stunts.start(def);return true;
     },
   });
+  hud.querySelector('.stunt-trigger')?.remove();
   prepareHome();
   await stage(97, '正在渲染校园全景…');
   frame(performance.now());
   await stage(100, '准备就绪');
   await new Promise((r) => setTimeout(r, 340));
   home.classList.remove('loading');
+  if(mobile){
+    home.hidden=true;
+    home.querySelectorAll('button').forEach(b=>b.remove());
+    hud.inert=panel.inert=true;
+    document.body.classList.add('preview-ready');
+    return;
+  }
   $('start').disabled = false;
   $('start').textContent = '进入校园　→';
 }
