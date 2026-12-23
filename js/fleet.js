@@ -213,7 +213,7 @@ export function fleet(w, P, models, notify) {
         )
         .getHex();
     const v = vehicle(scene, kind, color, id, shared,edition);
-    if(edition)w.routes.push({name:'试驾 · '+edition,x:x+1.39,y:w.bridgeHeight(x+1.39,z),z,yaw:-Math.PI/2});
+    if(edition)w.routes.push({name:'试驾 · '+edition,x:x+1.39,y:w.bridgeHeight(x+1.39,z),z,yaw:0});
     driveDefaults(v);
     v.root.position.set(x, w.bridgeHeight(x, z) + levelOffset + 0.055, z);
     v.root.rotation.order = 'YXZ';
