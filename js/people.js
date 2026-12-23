@@ -150,7 +150,7 @@ export function person(parent, model, height = 1.76, look = model.userData.stude
       down = act.down > now,
       lean = b
         ? b.bend * (b.v.open ? 0.25 : 0.47)
-        : swim * 1.1 + (gait?.run??run) * (gait ? .17+.03*gait.sprint : .145) + dip * 0.18 + .24*plugWeight+.23*washLean + (act.climb?.age ? 0.48 : 0);
+        : swim * 1.1 + (gait?.run??run) * (gait ? .13+.046*gait.sprint : .145) + dip * 0.18 + .24*plugWeight+.23*washLean + (act.climb?.age ? 0.48 : 0);
     const skater=vehicle?.kind==='skate', sk=skater?(vehicle.skateMotion??{}):null;
     const scoot=sk?.push??0, carve=sk?.carve??0, load=sk?.preload??0, air=sk?.tuck??0, land=sk?.land??0;
     body.rotation.x = lean;
@@ -167,11 +167,11 @@ export function person(parent, model, height = 1.76, look = model.userData.stude
     if (gait) {
       const q=gait.stride, phase=t*2;
       // A small lateral weight shift and a soft roll, not a rigid whole-body bounce.
-      body.rotation.z=.032*Math.sin(t)*q*(1-.43*gait.run);
-      body.rotation.y=.034*Math.sin(t+.38)*q*(1+.38*gait.run);
-      body.position.x=.031*Math.sin(t)*q;
+      body.rotation.z=.021*Math.sin(t-.32)*q*(1-.46*gait.run);
+      body.rotation.y=.047*Math.cos(t-.21)*q*(1+.47*gait.run);
+      body.position.x=.022*Math.sin(t)*q*(1-.38*gait.run);
       body.position.y=bindY+.88*(1-Math.cos(lean))-
-        (.061+.027*gait.run)*q+(.011+.003*gait.run)*q*Math.sin(phase-1.05);
+        (.061+.027*gait.run)*q+(.008-.004*gait.run)*q*Math.sin(phase-1.05);
       // Limit fore-aft reach at heel strike instead of dragging the pelvis down.
       for(const l of limbs){
         const f=footfall(t,l.side,gait,l.fall), c=Math.cos(f.pitch), sin=Math.sin(f.pitch);
@@ -184,6 +184,12 @@ export function person(parent, model, height = 1.76, look = model.userData.stude
         const span=Math.sqrt(Math.max(0,leg*leg-lateral*lateral-dy*dy));
         f.tz=hipSpace.z+clamp(f.tz-hipSpace.z,-span,span);
       }
+    }
+    if(act.expression){
+      const k=act.expression.beat;
+      body.rotation.x+=act.expression.kind==='laugh'?.17*k-.07:.045*k;
+      body.rotation.z+=.056*k;
+      body.position.z-=.88*Math.sin(body.rotation.x-lean);
     }
     if (vehicle) {
       if(skater){
@@ -302,12 +308,12 @@ export function person(parent, model, height = 1.76, look = model.userData.stude
           );
         else l.pedal(l.thigh, l.knee, 0.147 * s, 0.36, 0.33, body.position.y - bindY);
       } else if(gait) {
-        const q=l.fall, sway=Math.cos(t-.16)*s*gait.stride;
+        const q=l.fall, sway=Math.cos(t-.32)*s*gait.stride;
         // Counter-swing from the shoulder with a relaxed, flexed elbow.
-        const drive=gait.run, arm=-.09-.19*drive-sway*(.32+.38*drive+.055*gait.sprint);
-        const fore=arm+.26+drive*(1.06-.15*sway);
+        const drive=gait.run, arm=-.09-.16*drive-sway*(.32+.27*drive+.07*gait.sprint);
+        const fore=arm+.26+drive*(1.13-.19*sway+.09*Math.sin(t)*s);
         l.arm(s*(.095+.09*drive),-Math.cos(arm),Math.sin(arm));
-        l.elbow(-s*(.09+.19*drive),-Math.cos(fore),Math.sin(fore));
+        l.elbow(-s*(.09+(.24-.10*sway)*drive),-Math.cos(fore),Math.sin(fore));
         l.pedal(l.thigh,l.knee,q.tx,q.ty,q.tz,0,true);
       } else {
         const amp = 0.55 + run * 0.63;

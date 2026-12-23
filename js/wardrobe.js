@@ -1,12 +1,13 @@
 // Clothes are built in the neutral bind pose, then attached to the existing IK rig.
 // All geometry is authored in metres at 1.76 m; shared outfits reuse the same batches.
 import { T, TAU, box, orb, cyl, rod, put, group, bake } from './kit.js';
-import { purpleMascot } from './purple-mascot.js?v=20261222-43';
+import { purpleMascot } from './purple-mascot.js?v=20261223-52';
 
 // Stable outfit IDs are independent of picker order and of student NPC slots.
 export const playerOutfits = Object.freeze([
   { id:23, label:'紫色奶娃 · 绿瞳', swatch:'#974cef', pack:false },
-  { id:24, label:'紫色奶娃 · 鼓脸', swatch:'#b473db', pack:false },
+  { id:25, label:'桂花兔 · 金桂', swatch:'#ffb736', pack:false },
+  { id:26, label:'声波獭 · 湖蓝', swatch:'#2589b2', pack:false },
   { id:0, label:'经典连帽衫', swatch:'#fffcf0' },
   { id:1, label:'经典棒球服', swatch:'#891e32' },
   { id:14, label:'海军蓝西装', swatch:'#112442', cut:'blazer', skirt:true, pack:false },
@@ -29,6 +30,7 @@ export function readPlayerLook(storage) {
   try {
     let saved;
     try { saved=JSON.parse(storage.getItem(playerLookKey)); } catch {}
+    if (saved?.outfit===24) return playerLook(saved.female,23);
     if (saved && typeof saved.female==='boolean' && playerOutfit(saved.outfit)) return playerLook(saved.female,saved.outfit);
     const prev=storage.getItem('kaiyuan.look.v2');
     if(prev!==null){
@@ -105,7 +107,7 @@ function complexion(female,outfit,role){
   return tones[(outfit+(role?.length||0))%tones.length];
 }
 export function playerHandPalette({role,outfit=0,female=false}={}) {
-  if(outfit===23||outfit===24)return {skin:0x362247,sleeve:0x8c45d1,accent:0x8642c9};
+  if[23,25,26].includes(outfit)return {skin:0x362247,sleeve:0x8c45d1,accent:0x8642c9};
   const [,sleeve,,accent]=uniforms[role]??styles[outfit]??styles[0];
   return {skin:complexion(female,outfit,role),sleeve,accent:role?sleeve:accent};
 }

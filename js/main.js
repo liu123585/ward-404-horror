@@ -77,6 +77,15 @@ const gear=campusAction(scene,camera,hud,notify);
 const canEquip=()=>mode==='play'&&!P.ride&&!P.board&&!P.seat&&!P.chargeUse&&!P.washUse&&
   !P.swim&&!P.flying&&!P.escalator&&!P.drinkPose?.show&&!P.mealPose&&!companion?.inMatch&&
   !actWheel.visible&&!stunts.active&&!orbit;
+function endExpression(){
+  P.expression?.stop();P.expression=null;
+}
+function emote(kind){
+  if(![23,25,26].includes(self.look?.outfit)||!canEquip()||P.air||P.climb||P.punch)return;
+  endExpression();
+  if(gear.slot)equipment(0);
+  P.expression=sound.expression(kind,self.look.outfit);
+}
 function equipment(n,delta=0){
   if(n!==0&&!canEquip())return;
   firstPerson=delta?gear.wheel(delta,firstPerson,performance.now()):gear.select(n,firstPerson);
@@ -772,6 +781,7 @@ function action(k,event) {
   }
   if (mode !== 'play') return;
   if(classroom?.command(k))return;
+  if(k==='KeyB'||k==='KeyI')return emote(k==='KeyB'?'laugh':'puff');
   if(/^Digit[0-9]$/.test(k))return equipment(Number(k.at(-1)));
   if(k==='KeyQ')return equipment((gear.slot+1)%gear.count);
   if(gear.slot){
@@ -1188,7 +1198,7 @@ function move(dt, draw = true) {
   if (P.ride) seated(self, traffic.active, time);
   else {
     self.root.visible = true;
-    self.root.rotation.set(0, P.yaw, 0, 'YXZ');
+    self.root.rotation.set(0, P.expression&&!firstPerson?view+Math.PI:P.yaw, 0, 'YXZ');
     P.groundLift=(P.carTop||P.propTop)?.008:.057;
     self.root.position.set(P.x,ground+P.groundLift,P.z);
     self.pose(step, P.ride, walked > 0.00001, P, time);
@@ -1341,6 +1351,7 @@ function ui(castNow) {
   if(P.ride&&traffic.active?.kind==='skate') $('tips').textContent=mobile?'摇杆 滑行　互动 小跳　空格 刹车　F 下板':'WASD 滑行　T 小跳　Shift + T 翻板　空格 刹车　F 下板　V 视角　P 拍照';
   if(P.ride&&traffic.active?.kind==='moto') $('tips').textContent='WASD 骑摩托　Shift 加速　空格 刹车　F 下车　H 鸣笛　V 视角　P 拍照';
   if (!P.ride && !mobile) $('tips').textContent += '　按住 X 动作轮盘　滚轮 切换装备　Esc 换装';
+  if(!P.ride&&!P.seat&&[23,25,26].includes(self.look?.outfit))$('tips').textContent='B 捧腹大笑　I 鼓脸　'+$('tips').textContent;
   if(gear.slot&&!mobile)$('tips').textContent='滚轮 / Q / 1–9 切换　左键 射击　R 换弹　0 / 右键 收起'+
     (gear.slot===6?'　按住 Z 放大':gear.slot===9?'　按住左键预转':'');
   if(stunts.active) $('prompt').textContent = stunts.active.title+(mobile?' · 移动取消':' · WASD 移动取消');
@@ -1395,6 +1406,7 @@ function frame(now) {
     sun(camera.position, night);
     weather?.tick(dt,P,night,camera.position);
     heli?.tick(dt,P,mode==='play'&&P.heli&&!firstPerson);
+    if(P.expression&&(!canEquip()||gear.slot||P.air||P.punch||P.climb||keys.has('KeyW')||keys.has('KeyA')||keys.has('KeyS')||keys.has('KeyD')||!P.expression.update()))endExpression();
     let castNow = crowd(mode === 'home' ? originView.spot : P, time, dt);
     if (mode === 'play') {
       castNow = castNow.concat(staff.update(dt, time));
