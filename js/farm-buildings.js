@@ -131,12 +131,25 @@ function smallWindows(g,from,to,lo,hi,spacing=2.93,ribbon=false,services=false){
   }
   panel(g,(p+to)/2,lo+H/2,to-p,H-2*cap);
 }
+// One crisp silhouette per glyph. No second offset copy to shimmer at a distance.
+const letters=new Map();
 function verticalName(g,name,x,y,maxHeight) {
-  const height=Math.min(maxHeight/name.length,1.29), W=1.68;
-  for(const [j,ch] of Array.from(name).entries()) {
-    const hi=y-(j-(name.length-1)/2)*height;
-    sign(g,ch,x+.023,hi-.035,.296,W,height+.05,'#70572f',null,0);
-    sign(g,ch,x,hi,.308,W,height+.05,'#e0b86b',null,0);
+  const pitch=Math.min(maxHeight/name.length,1.46);
+  box(g,0x263946,x,y,.286,1.245,pitch*name.length+.13,.066);
+  for(const side of [-1,1])box(g,0xbf975c,x+side*.612,y,.323,.028,pitch*name.length+.12,.022);
+  for(const [j,ch] of Array.from(name).entries()){
+    if(!letters.has(ch)){
+      const map=canvas(256,256,c=>{
+        c.font='900 224px "Microsoft YaHei","Noto Sans CJK SC",sans-serif';
+        c.textAlign='center';c.textBaseline='middle';c.lineJoin='round';
+        const m=c.measureText(ch),cy=128+(m.actualBoundingBoxAscent-m.actualBoundingBoxDescent)/2;
+        c.strokeStyle='#171d25';c.lineWidth=15;c.strokeText(ch,128,cy);
+        c.fillStyle=c.strokeStyle='#fff1b3';c.lineWidth=3;c.strokeText(ch,128,cy);c.fillText(ch,128,cy);
+      });
+      letters.set(ch,new T.MeshBasicMaterial({map,transparent:true,alphaTest:.07}));
+    }
+    const size=Math.min(1.17,pitch*1.01);
+    put(g,new T.PlaneGeometry(size,size),letters.get(ch),x,y-(j-(name.length-1)/2)*pitch,.338);
   }
 }
 function curtain(g,center,y,w,h,columnScale) {
@@ -392,6 +405,6 @@ export function farmPortal(w) {
   verticalName(names,'农学院·牡丹学院',-L*.25,9.03,8.1);
   verticalName(names,'园艺与植物保护学院',L*.25,9.12,8.3);
   // Mirror the beam lettering outward (the other sides remain undocumented).
-  sign(g,'明  德  博  学     日  新  笃  行',0,h,.976,L*.69,1.05,'#dbb471',null,0);
+  sign(g,'明  德  博  学     日  新  笃  行',0,h,.976,L*.69,1.20,'#fff1be','#273d49',0);
   w.chunks.push([bake(g),x,z,360]);
 }
