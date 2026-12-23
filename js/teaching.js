@@ -12,20 +12,18 @@ const N=0,E=-Math.PI/2,S=Math.PI,W=Math.PI/2;
 // World +Z points south. The 2F route follows the supplied topology;
 // dimensions and intermediate offsets are fitted to the existing game footprints.
 const SKY_HALF=2.85;
-const westJunction={name:'公教2 · 连廊转角',x:-177,z:772,owner:2,open:['N','E']};
-const tJunction={name:'公教1—5 · T字连廊',x:-139,z:772,owner:5,open:['N','S','W']};
-const junctions=[westJunction,tJunction];
+const upper=[4,8,12,16,20];
+const tJunction={name:'公教1—5 · T字连廊',x:-215,z:708,owner:1,open:['N','S','W'],levels:upper};
+const junctions=[tJunction];
 const links=[
-  {name:'公教2—1',a:[-170,660],b:[-143,660],from:2,to:1},
-  {name:'公教2—4',a:[-247,670],b:[-247,710],from:2,to:4},
-  {name:'公教1—3',a:[-100,670],b:[-100,714],from:1,to:3},
-  {name:'公教4—5',a:[-224,730],b:[-224,783],from:4,to:5},
-  {name:'公教3—5',a:[-128,734],b:[-128,783],from:3,to:5},
-  {name:'公教2—5',a:[-207,670],b:[-207,783],from:2,to:5,ground:true,levels:[]},
-  {name:'公教1—5北段',a:[tJunction.x,670],b:[tJunction.x,tJunction.z-SKY_HALF],from:1,endB:tJunction,levels:[4]},
-  {name:'公教1—5南段',a:[tJunction.x,tJunction.z+SKY_HALF],b:[tJunction.x,783],endA:tJunction,to:5,levels:[4]},
-  {name:'公教2南向连廊',a:[westJunction.x,670],b:[westJunction.x,westJunction.z-SKY_HALF],from:2,endB:westJunction,levels:[4]},
-  {name:'公教2—T字横廊',a:[westJunction.x+SKY_HALF,westJunction.z],b:[tJunction.x-SKY_HALF,tJunction.z],endA:westJunction,endB:tJunction,levels:[4]},
+  {name:'公教2—1',a:[-243,708],b:[tJunction.x-SKY_HALF,708],from:2,endB:tJunction,levels:upper},
+  {name:'公教2—4',a:[-317,718],b:[-317,760],from:2,to:4},
+  {name:'公教1—3',a:[-151,670],b:[-151,706],from:1,to:3},
+  {name:'公教4—5',a:[-277,770],b:[-264,770],from:4,to:5},
+  {name:'公教3—5',a:[-151,726],b:[-151,760],from:3,to:5},
+  {name:'公教2—5',a:[-254,718],b:[-254,760],from:2,to:5,ground:true,levels:[]},
+  {name:'公教1—5北段',a:[tJunction.x,670],b:[tJunction.x,tJunction.z-SKY_HALF],from:1,endB:tJunction,levels:upper},
+  {name:'公教1—5南段',a:[tJunction.x,tJunction.z+SKY_HALF],b:[tJunction.x,760],endA:tJunction,to:5,levels:upper},
 ].map(l=>({...l,half:SKY_HALF,alongX:l.a[1]===l.b[1],levels:l.levels??[4,8,12,16,20].filter(h=>h<4*Math.min(publicFloorsValue(l.from),publicFloorsValue(l.to)))}));
 const publicNumber=q=>+(/^公教([1-5])号楼$/.exec(q.n)?.[1]||0);
 function publicFloorsValue(number){return [0,6,6,5,5,6][number];}
@@ -506,8 +504,8 @@ function linkLevel(l,x,z,h){
   return l.base+h+(l.targetBase-l.base)*linkSpan(l,x,z);
 }
 export function academicBridgeFloor(w,p,x,z){
-  for(const j of w.academicJunctions??[]){
-    const y=j.base+4;
+  for(const j of w.academicJunctions??[])for(const h of j.levels){
+    const y=j.base+h;
     if(junctionIn(j,x,z,.047)&&p.y>=y-.36&&p.y<=y+1.52)return y;
   }
   for(const l of w.academicLinks??[]){
@@ -621,9 +619,9 @@ export function academicBridges(w) {
   w.academicLinks=[];
   w.academicJunctions=[];
   updateClassDoors(w);
-  for(const j of junctions){
+  for(const j of junctions)for(const h of j.levels){
     const {x,z}=j, base=zones.get(j.owner).y, g=group(w.scene,x,base,z);
-    const h=4, width=2*SKY_HALF;
+    const width=2*SKY_HALF;
     box(g,stone,0,h-.16,0,width+.04,.32,width+.04);
     box(g,0xd9ceb9,0,h+.012,0,width-.04,.020,width-.04);
     for(const face of ['N','E','S','W']){
@@ -638,8 +636,8 @@ export function academicBridges(w) {
       w.block(x+u,z+v,alongX?width+.035:.12,alongX?.12:width+.035,base+h+1.43,base+h-.15);
     }
     if(j===tJunction)sign(g,'公教2 ←  │  公教1 ↑  公教5 ↓',SKY_HALF-.11,h+.90,0,4.55,.39,'#fff3d2','#2e5a60',-Math.PI/2);
-    w.academicJunctions.push({...j,base});
-    w.routes.push({name:j.name+' · 2F',x,y:base+h,z,yaw:0});
+    if(h===4)w.academicJunctions.push({...j,base});
+    w.routes.push({name:j.name+' · '+(h/4+1)+'F',x,y:base+h,z,yaw:0});
     w.chunks.push([bake(g),x,z,215]);
   }
   for(const l of links) {

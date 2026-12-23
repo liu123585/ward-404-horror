@@ -554,8 +554,8 @@ export function walkers(w, models, low, vehicles = []) {
     add(spot.x - 3, spot.z - 2, 0, 0);
   for (const [x, z] of [
     [0, w.dingZ - 22],
-    [-100, 660],
-    [-213, 660],
+    [-181, 643],
+    [-286, 691],
     [92, 851],
     [-348, 1286],
     [387, 658],
