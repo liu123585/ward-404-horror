@@ -284,7 +284,7 @@ export function fleet(w, P, models, notify) {
   add('truck', 18, -35, 0, 0xf1f1e5);
   for (let i = 0; i < 6; i++) add('ev', 485 + i * 1.38, 943, Math.PI);
   const rideSpots = [
-    [-17,-54], [-76,22], [-117,604], [-657,713], [350,613], [492,935], [-330,1268],
+    [-17,-54], [-76,22], [-181,613], [-657,713], [350,613], [492,935], [-330,1268],
   ];
   for (const [j,[x,z]] of rideSpots.entries()) {
     for(const kind of ['moto','skate']) {
@@ -310,7 +310,7 @@ export function fleet(w, P, models, notify) {
     {brand:'哈啰',color:0x128af6,ink:'#ffffff',paint:'#0765c9',style:0},
     {brand:'青桔',color:0x00ba9a,ink:'#ffffff',paint:'#007964',style:1},
   ];
-  for (const [area,x,z] of [['北门',-18,-49],['公教',-114,630],['菁园',-684,719],['乾园',492,935],['工科',360,608]]) {
+  for (const [area,x,z] of [['北门',-18,-49],['公教',-174,639],['菁园',-684,719],['乾园',492,935],['工科',360,608]]) {
     for (const [i,brand] of rentals.entries()) {
       // Search for a free bay with a clear approach and room to mount.
       search: for (let ring=0;ring<=6;ring++) for (let k=0;k<(ring?16:1);k++) {

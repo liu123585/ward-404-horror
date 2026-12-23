@@ -36,10 +36,10 @@ function courses(w,progress) {
     [
       stop('骑车穿过国旗广场北侧', ...north[0], 7),
       stop('沿西侧道路南行', ...onRing(-1,Math.PI/2), 7),
-      stop('在公教2号楼门前按 F 下车', -213, 644, 7),
-      stop('走步梯到公教2号楼二楼平台', platform?.x??-213, platform?.z??663, 2.2, platform?.y??5),
-      stop('向东走，穿过二楼空中连廊', -156.5, 660, 3, 5),
-      stop('走进公教1号楼二楼教室', earlyClass?.spot.x??-82, earlyClass?.spot.z??660, 1.7, earlyClass?.spot.y??5),
+      stop('在公教2号楼门前按 F 下车', -286, 691, 7),
+      stop('走步梯到公教2号楼二楼平台', platform?.x??-286, platform?.z??711, 2.2, platform?.y??5),
+      stop('过东侧连廊，在 T 字口向北转', -230, 708, 3, zone('公教2号楼').y+4),
+      stop('走进公教1号楼二楼教室', earlyClass?.spot.x??-163, earlyClass?.spot.z??660, 1.7, earlyClass?.spot.y??5),
     ],
     [
       stop('取饮品 · 菁园12号楼蜜雪冰城', ice.x, ice.z, 3.2),

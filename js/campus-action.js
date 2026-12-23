@@ -1,4 +1,4 @@
-import { T, group, box, cyl, bake, orb } from './kit.js';
+import { T, group, box, cyl, bake, orb, put } from './kit.js';
 import { tone } from './sound.js';
 
 // Keep the frontage in its original chunk for culling. Only its detachable
@@ -32,6 +32,11 @@ const slots=[
   {name:'加特林',size:96,rate:.067,power:1,tint:0xe75239,len:.59,auto:true},
 ];
 
+const finish=new T.MeshPhongMaterial({vertexColors:true,specular:0x515961,shininess:29});
+function polish(g){
+  bake(g);
+  for(const child of g.children)if(child.material.vertexColors)child.material=finish;
+}
 function model(parent,i){
   const g=group(parent), ink=0x17242d, metal=0x465260, {tint,len}=slots[i];
   const tube=(p,c,x,y,z,r,l)=>{cyl(p,c,x,y,z,r,l).rotation.x=Math.PI/2;};
@@ -79,7 +84,67 @@ function model(parent,i){
     for(let j=0;j<5;j++)box(g,tint,-.14,-.042,-.11+j*.027,.009,.09,.012);
     box(g,ink,0,.091,-.052,.15,.024,.062);
   }
-  bake(g);
+  // Chamfered housings, layered side plates and contrasting exposed edges.
+  const housing=(color,y,z,w,h,d)=>{
+    const shape=new T.Shape(),a=w/2,b=h/2,r=Math.min(a,b)*.36;
+    shape.moveTo(-a+r,b);
+    for(const pt of [[a-r,b],[a,b-r],[a,-b+r],[a-r,-b],[-a+r,-b],[-a,-b+r],[-a,b-r]])shape.lineTo(...pt);
+    shape.closePath();
+    put(g,new T.ExtrudeGeometry(shape,{depth:d,bevelSize:.0015,bevelThickness:.0018,bevelSegments:2}),color,0,y,z-d/2);
+  };
+  const bright=0x89939d,rubber=0x10171c;
+  for(let j=0;j<5;j++)box(g,rubber,0,-.06-j*.015,.002+j*.003,.05,.007,.064).rotation.x=-.22;
+  if(i<=6){
+    const d=i===1?.163:i===6?.36:len*.72;
+    housing(0x303d48,.004,-d*.38,.072,.079,d);
+    for(const side of [-1,1]){
+      box(g,tint,side*.037,.012,-d*.31,.003,.009,d*.65);
+      box(g,bright,side*.026,.043,-d*.33,.003,.003,d*.72);
+      for(let k=0;k<6;k++)box(g,rubber,side*.037,-.001,.012-k*.009,.005,.039,.004).rotation.x=.24;
+      for(const z of [-d*.41,-d*.69]){
+        cyl(g,bright,side*.038,-.009,z,.006,.004).rotation.z=Math.PI/2;
+        cyl(g,rubber,side*.041,-.009,z,.003,.002).rotation.z=Math.PI/2;
+      }
+      box(g,0x91ffb2,side*.019,.06,.025,.006,.005,.002);
+    }
+    if(i!==1){
+      housing(ink,-.009,.098,.053,.055,.161);
+      housing(0x394755,-.019,.193,.055,.079,.106);
+      housing(rubber,-.021,.253,.063,.098,.018);
+      for(let k=0;k<6;k++)box(g,metal,0,.022,.063+k*.016,.052,.009,.008);
+      for(let j=0;j<8;j++)box(g,rubber,0,.048,-d*.32-d*.06*j,.056,.009,.011);
+      if(i===2||i===5){
+        for(const side of [-1,1])box(g,ink,side*.026,.076,-.105,.007,.048,.024);
+        box(g,metal,0,.101,-.105,.053,.008,.024);
+        orb(g,0xff4f35,0,.077,-.107,.003,.003,.003);
+      }
+      if(i===3||i===6){
+        const r=i===6?.042:.031;
+        for(let j=0;j<4;j++)tube(g,j===2?tint:ink,0,.078,-.018-j*.011,r+.004,.007);
+        tube(g,0x102937,0,.078,-.002,r*.73,.007);
+        orb(g,0x91dfec,-.011,.091,.002,.008,.004,.002);
+        cyl(g,metal,0,.078+r+.016,-.095,.017,.009);
+      }
+    }
+    tube(g,ink,0,.012,-len+.011,i===4?.03:.024,.025);
+    tube(g,rubber,0,.012,-len-.002,.015,.003);
+    tube(g,tint,0,.012,-len+.027,.025,.006);
+  }else{
+    const r=i===7?.058:i===8?.075:.093;
+    for(let j=0;j<10;j++){
+      const a=j*Math.PI/5;
+      const strip=box(g,j===0?tint:metal,r*Math.sin(a),r*Math.cos(a),i===8?-.337:-.035,.011,.006,i===8?.22:.136);
+      strip.rotation.z=-a;
+    }
+    for(const z of [0,.04])tube(g,metal,0,0,z,r+.003,.012);
+    tube(g,rubber,0,i===7?.014:0,i===8?.142:i===7?.045:.081,r*.89,.01);
+    if(i===8){
+      tube(g,metal,0,0,.134,.087,.018);
+      tube(g,0x222a21,0,0,.15,.069,.009);
+      tube(g,rubber,0,0,.159,.056,.01);
+    }
+  }
+  polish(g);
   if(i===9){
     const rotor=group(g);
     for(let j=0;j<6;j++){
@@ -87,7 +152,7 @@ function model(parent,i){
       tube(rotor,metal,.052*Math.cos(a),.052*Math.sin(a),-.36,.019,.46);
     }
     for(const z of [-.22,-.48,-.55])tube(rotor,z===-.48?tint:ink,0,0,z,.076,.027);
-    bake(rotor);
+    polish(rotor);
     g.userData.rotor=rotor;
   }
   g.visible=false;
@@ -104,18 +169,16 @@ export function campusAction(scene,camera,hud,notify){
   hud.append(aim,tag,swap);tag.hidden=aim.hidden=true;
   const ray=new T.Raycaster(),center=new T.Vector2(), debris=[];
   const charges=slots.map(q=>q.size);
-  let slot=0, spin=0, last=-10, reload=0, wheelAt=-Infinity, held=false, revert=false, hitUntil=0;
+  let slot=0, spin=0, last=-10, reload=0, wheelAt=-Infinity, held=false, shoulder=null, hitUntil=0;
   const label=()=>{tag.textContent=slot+'  '+slots[slot].name+'   '+(reload?'换弹中':charges[slot]+' / '+slots[slot].size);};
   function select(n,first){
-    if(!slot&&n)revert=!first;
     if(slot!==n){last=-10;spin=0;}
     slot=n;held=false;reload=0;
     models.forEach((m,j)=>{if(m)m.visible=j===slot;});
     tag.hidden=aim.hidden=!slot;
     pivot.visible=false;
     if(slot)label();
-    else if(first&&revert){revert=false;return false;}
-    return slot?true:first;
+    return first;
   }
   function wheel(d,first,now){
     if(!d||now-wheelAt<100)return first;
@@ -243,6 +306,21 @@ export function campusAction(scene,camera,hud,notify){
       b.mesh.material.color.setRGB(1,.76-.57*age,.18-.12*age);
     }
   }
+  function aimRay(){
+    ray.setFromCamera(center,camera);
+    if(shoulder){
+      normal.subVectors(shoulder,ray.ray.origin);
+      ray.ray.origin.addScaledVector(ray.ray.direction,Math.max(0,normal.dot(ray.ray.direction)));
+    }
+  }
+  function pose(t,pitch,look){
+    if(!slot)return null;
+    const kick=Math.max(0,1-(t-last)/.17);
+    const dip=reload?Math.sin(Math.PI*T.MathUtils.clamp((reload-t)/1.12,0,1)):0;
+    const wide=[23,25,26].includes(look?.outfit);
+    return {kick,dip,angle:pitch+.107*kick-.37*dip,x:wide?-.423:slot>=7?-.279:-.227,
+      y:(wide?1.39:slot>=7?1.24:1.34)-.14*dip,z:.346-.047*kick,reach:slot===1?.065:.202};
+  }
   function trigger(w,t){
     const spec=slots[slot];
     if(!slot||reload||t-last<spec.rate||(slot===9&&spin<.78))return;
@@ -252,14 +330,14 @@ export function campusAction(scene,camera,hud,notify){
     tone(900,110,0,.037,.05);
     camera.updateMatrixWorld();
     if(spec.speed){
-      ray.setFromCamera(center,camera);
+      aimRay();
       launch(spec);
     }else{
       gather(w);
       for(let i=0;i<(slot===4?9:1);i++){
         const a=i*Math.PI/4;
         center.set(i ? .069*Math.cos(a)/camera.aspect:0,i ? .069*Math.sin(a):0);
-        ray.setFromCamera(center,camera);
+        aimRay();
         const hit=trace(w,ray.ray.origin,ray.ray.direction,slot===6?105:slot===4?23:46,false);
         if(hit?.object)damage(hit.object,hit.point,spec.power,t);
       }
@@ -267,7 +345,7 @@ export function campusAction(scene,camera,hud,notify){
     }
     if(!charges[slot])refill(t);
   }
-  function tick(w,dt,t,enabled,zoom=false){
+  function tick(w,dt,t,enabled,zoom,first,actor,P,pitch){
     const focus=enabled&&slot===6&&zoom;
     const target=focus?2.35:1;
     if(camera.zoom!==target){camera.zoom=target;camera.updateProjectionMatrix();}
@@ -285,14 +363,22 @@ export function campusAction(scene,camera,hud,notify){
       spin=T.MathUtils.clamp(spin+dt*(held&&!reload?3.4:-2.1),0,1);
       models[9].userData.rotor.rotation.z+=spin*dt*24;
     }
+    shoulder=first?null:actor.root.position;
     if(held&&slots[slot].auto)trigger(w,t);
-    pivot.position.copy(camera.position);pivot.quaternion.copy(camera.quaternion);
-    const kick=Math.max(0,1-(t-last)/.17), dip=reload?Math.sin(Math.PI*(reload-t)/1.12):0;
-    rack.position.set(slot>=7 ? .139:.115,(slot>=7?-.169:-.117)-.085*dip,-.375+.035*kick);
-    rack.rotation.set(.11*kick-.29*dip,.137,-.34*dip);
+    const grip=pose(t,pitch,actor.look),{kick,dip}=grip;
+    if(first){
+      pivot.position.copy(camera.position);pivot.quaternion.copy(camera.quaternion);
+      const sway=.002+.004*Math.min(1,(P.gait||0)/5);
+      rack.position.set((slot>=7?.149:.123)+sway*Math.sin(t*5),(slot>=7?-.176:-.129)-.086*dip+sway*Math.cos(t*3),-.387+.035*kick);
+      rack.rotation.set(.107*kick-.29*dip,.145,-.53*dip);
+    }else{
+      pivot.position.copy(actor.root.position);pivot.quaternion.copy(actor.root.quaternion);
+      rack.position.set(grip.x,grip.y,grip.z);
+      rack.rotation.set(grip.angle,Math.PI,-.29*dip,'YXZ');
+    }
     flash.visible=t-last<.055;flash.position.z=-slots[slot].len-.032;
     aim.classList.toggle('hit',hitUntil>t);
   }
-  return {count:slots.length,get slot(){return slot;},select,wheel,refill,tick,swap,
+  return {count:slots.length,get slot(){return slot;},select,wheel,refill,tick,pose,swap,
     press(w,t){held=true;trigger(w,t);},release(){held=false;}};
 }

@@ -167,6 +167,17 @@ export class Campus {
     const south=ring.south=[[-lane,ring.z+ring.b],[lane,ring.z+ring.b]];
     const west=[ring.x-ring.a,ring.z+31], east=[ring.x+ring.a,ring.z+27];
     ring.ports=[...north,...south,west,east];
+    // Rejoin the existing road graph around the new teaching footprints.
+    // Retain road IDs for traffic and keep the classroom entrances clear.
+    const paths=this.roads, elbow=[-234,688],westWalk=[-373,741];
+    paths[291].pts=[...paths[291].pts.slice(0,2),[-53,741],[-174,741],[-234,741],westWalk,[-375,794],[-369,821],...paths[291].pts.slice(-3)];
+    paths[294].pts[0]=[-369,821];
+    paths[295].pts=[elbow,[-234,634],paths[295].pts.at(-1)];
+    paths[297].pts=[elbow,[-234,741]];
+    paths[298].pts=[elbow,[-174,688],[-56,689],[-53,741]];
+    paths[396].pts=[paths[396].pts[0],[-375,723],westWalk];
+    paths[398].pts=[...paths[398].pts.slice(0,5),[-270,686],elbow];
+    paths[433].pts=[];
     this.roads.push({w:ring.width,pts:ring.loop,flagLoop:true});
     // Replace old loop legs without renumbering indexed bridge/traffic paths.
     for (const id of [274,275,277,278,279,299,300,375]) this.roads[id].pts=[];
@@ -479,14 +490,14 @@ export class Campus {
     this.teaching();
   }
   teaching() {
-    // haust_verification.json: match the campus guide by skywalk topology, not array order.
-    // Footprints are estimates. NW/NE pair, west/east wings, then the long south range.
+    // Ender M7, projected onto the flag–Ding axis. Preserve the existing
+    // playable floor plans, with a common south row for the 4–5 walkway.
     const sites = [
-      [-213, 660, '公教2号楼', 6], // NW, west-end link to 4 and south branch of the 1–5 junction
-      [-100, teachingOneZ, '公教1号楼', 6], // NE, west wing connects south to 5
-      [-261, 720, '公教4号楼', 5, 43, -18], // west of courtyard
-      [-90, 724, '公教3号楼', 5], // east of courtyard
-      [-177, 793, '公教5号楼', 6, 53], // south, linked to both wings
+      [-286, 708, '公教2号楼', 6],
+      [-181, teachingOneZ, '公教1号楼', 6],
+      [-320, 770, '公教4号楼', 5, 43, -18],
+      [-115, 716, '公教3号楼', 5],
+      [-201, 770, '公教5号楼', 6, 63],
     ];
     sites.forEach(([x, z, name, floors, a = 43, classroomOffset = 18]) => {
       const pts = [

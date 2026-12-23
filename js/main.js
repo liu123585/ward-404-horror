@@ -8,7 +8,7 @@ import { boardingPose } from './boarding.js';
 import { treesReady } from './landscape.js';
 import { fleet } from './fleet.js';
 import { seated } from './vehicles.js';
-import { campusAction } from './campus-action.js?v=20261223-47';
+import { campusAction } from './campus-action.js?v=20261223-58';
 import { firstPersonHands } from './first-person.js';
 import { T, group, sky, clamp, orb, sign, box, bake, isIOS, asset } from './kit.js';
 import { Campus } from './world.js';
@@ -22,7 +22,7 @@ import { services } from './services.js';
 import * as sound from './sound.js';
 import { activity } from './play.js';
 import { inspection } from './inspection.js';
-import { playerStunts, stuntWheel, safeStuntState, stuntRoom } from './stunts.js';
+import { STUNTS, playerStunts, stuntWheel, safeStuntState, stuntRoom } from './stunts.js';
 import { campusWeather } from './campus-weather.js';
 import { campusTour } from './campus-tour.js';
 import { campusCompanion } from './campus-companion.js';
@@ -77,8 +77,19 @@ const gear=campusAction(scene,camera,hud,notify);
 const canEquip=()=>mode==='play'&&!P.ride&&!P.board&&!P.seat&&!P.chargeUse&&!P.washUse&&
   !P.swim&&!P.flying&&!P.escalator&&!P.drinkPose?.show&&!P.mealPose&&!companion?.inMatch&&
   !actWheel.visible&&!stunts.active&&!orbit;
+function endExpression(){
+  P.expression?.stop();P.expression=null;
+}
+function emote(kind){
+  if(![23,25,26].includes(self.look?.outfit))return notify('换上紫色奶娃、桂花兔或声波獭即可使用表情',2);
+  if(!canEquip()||P.air||P.climb||P.punch)return;
+  endExpression();
+  if(gear.slot)equipment(0);
+  P.expression=sound.expression(kind,self.look.outfit);
+}
 function equipment(n,delta=0){
   if(n!==0&&!canEquip())return;
+  P.weaponPose=null;
   firstPerson=delta?gear.wheel(delta,firstPerson,performance.now()):gear.select(n,firstPerson);
   $('viewSwitch').setAttribute('aria-pressed',String(firstPerson));
   $('viewSwitch').textContent=firstPerson?'第三人称':'第一人称';
@@ -115,6 +126,7 @@ const stunts = playerStunts({
   },
 },scene);
 const actWheel = stuntWheel(hud,{
+  choices:[...STUNTS,{id:'laugh',title:'大笑'},{id:'puff',title:'鼓脸'}],
   rotated:()=>turned,
   begin(){
     if(mode!=='play')return false;
@@ -123,6 +135,7 @@ const actWheel = stuntWheel(hud,{
   },
   choose(def){
     if(mode!=='play')return;
+    if(def.id==='laugh'||def.id==='puff')return emote(def.id);
     if(!safeStuntState(P,time)){notify('先站稳，再做动作');return;}
     if(!stuntRoom(world,P,def.room)){
       notify('这里空间不够，请到平坦空地再试');return;
@@ -138,7 +151,7 @@ const spots = [
   { name: '开元图书馆', x: -42, z: 14, yaw: -0.78 },
   { name: '太学桥', x: -12, z: 246, yaw: 0 },
 
-  { name: '公教楼群', x: -117, z: 602, yaw: 0.22 },
+  { name: '公教楼群', x: -181, z: 621, yaw: 0 },
   { name: '工科楼群', x: 367, z: 613, yaw: 0 },
   { name: '嘉园餐厅', x: -668, z: 444, yaw: 0 },
   { name: '菁园餐厅', x: -680, z: 717, yaw: 0 },
@@ -772,12 +785,12 @@ function action(k,event) {
   }
   if (mode !== 'play') return;
   if(classroom?.command(k))return;
+  if(k==='KeyB'||k==='KeyI')return emote(k==='KeyB'?'laugh':'puff');
   if(/^Digit[0-9]$/.test(k))return equipment(Number(k.at(-1)));
   if(k==='KeyQ')return equipment((gear.slot+1)%gear.count);
   if(gear.slot){
     if(k==='KeyR')return gear.refill(time);
     if(k==='Punch')return gear.press(world,time);
-    if(k==='KeyV'){equipment(0);if(!firstPerson)return;}
     if(['KeyF','KeyE','KeyG','KeyK','KeyP','AltLeft','AltRight','KeyU'].includes(k))equipment(0);
   }
   if(k==='KeyE'&&companion?.active&&(keys.has('ShiftLeft')||keys.has('ShiftRight')))
@@ -1188,7 +1201,9 @@ function move(dt, draw = true) {
   if (P.ride) seated(self, traffic.active, time);
   else {
     self.root.visible = true;
-    self.root.rotation.set(0, P.yaw, 0, 'YXZ');
+    P.weaponPose=gear.pose(time,pitch,self.look);
+    if(P.weaponPose)P.yaw=view;
+    self.root.rotation.set(0, P.expression&&!firstPerson?view+Math.PI:P.yaw, 0, 'YXZ');
     P.groundLift=(P.carTop||P.propTop)?.008:.057;
     self.root.position.set(P.x,ground+P.groundLift,P.z);
     self.pose(step, P.ride, walked > 0.00001, P, time);
@@ -1220,13 +1235,14 @@ function follow(ground, blend, v) {
   viewHands.hide();
   if (P.flying) return flight.follow(view,pitch,firstPerson);
   blend = Number.isFinite(blend) ? clamp(blend,0,1) : 0;
+  const armed=gear.slot&&!P.ride&&!orbit;
   const lenCam = nearbyLift(world,P)?.inside(P)
     ? 1.15
-    : T.MathUtils.lerp(3.92, v?.narrow ? 5.05 : v?.kind === 'truck' ? 9 : 7.4, blend);
+    : T.MathUtils.lerp(armed?2.32:3.92, v?.narrow ? 5.05 : v?.kind === 'truck' ? 9 : 7.4, blend);
   const inGarage = world.ramp(P.x, P.z, P.y) < -3.7;
   // In seated third-person, test behind the player at lens height,
   // not avatar feet, so chair backs and desks cannot force a close-up.
-  const eye=seatedView?1.19:1.34;
+  const eye=seatedView?1.19:armed?1.62:1.34;
   const cameraProbeY=distance=>seatedView||P.washUse?ground+Math.max(1.12,eye-distance*Math.sin(pitch)):P.y;
   let back = 0.42;
   while (
@@ -1248,6 +1264,13 @@ function follow(ground, blend, v) {
     ) + ground,
     P.z - Math.cos(view) * back,
   );
+  if(armed){
+    for(let i=0;i<6;i++){
+      const x=camera.position.x-.092*Math.cos(view),z=camera.position.z+.092*Math.sin(view);
+      if(world.solid(x,z,.14,true,camera.position.y))break;
+      camera.position.x=x;camera.position.z=z;
+    }
+  }
   // Avoid looking through the next slab when aiming down in tight interiors.
   const room = world.zones.find((q) => q.contains ? q.contains(P.x, P.z) : Math.abs(P.x - q.x) < q.a && Math.abs(P.z - q.z) < q.b);
   if (room) {
@@ -1341,7 +1364,9 @@ function ui(castNow) {
   if(P.ride&&traffic.active?.kind==='skate') $('tips').textContent=mobile?'摇杆 滑行　互动 小跳　空格 刹车　F 下板':'WASD 滑行　T 小跳　Shift + T 翻板　空格 刹车　F 下板　V 视角　P 拍照';
   if(P.ride&&traffic.active?.kind==='moto') $('tips').textContent='WASD 骑摩托　Shift 加速　空格 刹车　F 下车　H 鸣笛　V 视角　P 拍照';
   if (!P.ride && !mobile) $('tips').textContent += '　按住 X 动作轮盘　滚轮 切换装备　Esc 换装';
-  if(gear.slot&&!mobile)$('tips').textContent='滚轮 / Q / 1–9 切换　左键 射击　R 换弹　0 / 右键 收起'+
+  if(!P.ride&&!P.seat&&[23,25,26].includes(self.look?.outfit))
+    $('tips').textContent=mobile?'按住动作，拖向大笑或鼓脸':'B 大笑　I 鼓脸　X 动作轮盘　WASD 移动　Shift 跑　E 互动　V 视角　M 地图　滚轮 装备　Esc 换装';
+  if(gear.slot&&!mobile)$('tips').textContent='滚轮 / Q / 1–9 切换　V 切视角　左键 射击　R 换弹　0 / 右键 收起'+
     (gear.slot===6?'　按住 Z 放大':gear.slot===9?'　按住左键预转':'');
   if(stunts.active) $('prompt').textContent = stunts.active.title+(mobile?' · 移动取消':' · WASD 移动取消');
   if(P.passenger) $('tips').textContent='副驾驶　鼠标环顾　F 下车';
@@ -1395,6 +1420,7 @@ function frame(now) {
     sun(camera.position, night);
     weather?.tick(dt,P,night,camera.position);
     heli?.tick(dt,P,mode==='play'&&P.heli&&!firstPerson);
+    if(P.expression&&(![23,25,26].includes(self.look?.outfit)||!canEquip()||gear.slot||P.air||P.punch||P.climb||keys.has('KeyW')||keys.has('KeyA')||keys.has('KeyS')||keys.has('KeyD')||!P.expression.update()))endExpression();
     let castNow = crowd(mode === 'home' ? originView.spot : P, time, dt);
     if (mode === 'play') {
       castNow = castNow.concat(staff.update(dt, time));
@@ -1424,7 +1450,7 @@ function frame(now) {
       latest = time + 0.078;
     }
     if(gear.slot&&!canEquip())equipment(0);
-    gear.tick(world,dt,time,mode==='play',keys.has('KeyZ'));
+    gear.tick(world,dt,time,mode==='play',keys.has('KeyZ'),firstPerson,self,P,pitch);
     renderer.render(scene, camera);
     if (mode === 'play' && night && !nightSeen && typeof progress !== 'undefined' && progress) {
       nightSeen = true;
