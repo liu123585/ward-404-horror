@@ -162,6 +162,7 @@ export class Campus {
     // circuit to those offsets. Corner radii and feeder curves are estimates.
     const {x:fx,z:fz}=this.flag;
     const ring=this.flagRing=paradeLoop(fx+6,fz-2,83,74,40,12);
+    ring.walk=2.94; // Keep the south pavement clear of all six M7 treads.
     const {lane}=this.dingSquare;
     const north=ring.north=[[-13,ring.z-ring.b],[13,ring.z-ring.b]];
     const south=ring.south=[[-lane,ring.z+ring.b],[lane,ring.z+ring.b]];
@@ -220,7 +221,7 @@ export class Campus {
       if(d<=deck)return level+.78;
       if(d<deck+4*tread&&Math.min(dx,dz)<=flight)
         return level+.78-.17*Math.floor((d-deck)/tread);
-      if(side>=-3.35)return level+.12;
+      if(side>=-ring.walk)return level+.12;
       if(d<=half || (dx<=5&&z<fz) || (dz<=5&&x>fx))return level+.10;
       if(Math.hypot(x-bowl.x,z-bowl.z)<=bowl.apron)return level+.10-dropAt(x,z);
       return level;

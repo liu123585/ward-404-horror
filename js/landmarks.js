@@ -284,7 +284,7 @@ function flagSquare(w) {
   ribbon(curb-.24,curb-.13,0xf0e8d9,.075,clear);
   ribbon(-.066,.066,0xffdb82,.078,i=>i%4<2&&clear(i));
   ribbon(-curb-.4,-curb,0xe0d7c3,.12);
-  ribbon(-curb-3.35,-curb-.4,paving,.121);
+  ribbon(-curb-ring.walk,-curb-.4,paving,.121);
   const {half,deck,tread,flight,beds,bed}=w.flagCourt;
   const marble=0xe5e2d9, redStone=0x793e39, edge=0xa79e90;
   lowerCourt(w,g,level);
