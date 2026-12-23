@@ -8,7 +8,7 @@ import { boardingPose } from './boarding.js';
 import { treesReady } from './landscape.js';
 import { fleet } from './fleet.js';
 import { seated } from './vehicles.js';
-import { campusAction } from './campus-action.js?v=20261223-47';
+import { campusAction } from './campus-action.js?v=20261223-58';
 import { firstPersonHands } from './first-person.js';
 import { T, group, sky, clamp, orb, sign, box, bake, isIOS, asset } from './kit.js';
 import { Campus } from './world.js';
@@ -88,6 +88,7 @@ function emote(kind){
 }
 function equipment(n,delta=0){
   if(n!==0&&!canEquip())return;
+  P.weaponPose=null;
   firstPerson=delta?gear.wheel(delta,firstPerson,performance.now()):gear.select(n,firstPerson);
   $('viewSwitch').setAttribute('aria-pressed',String(firstPerson));
   $('viewSwitch').textContent=firstPerson?'第三人称':'第一人称';
@@ -787,7 +788,6 @@ function action(k,event) {
   if(gear.slot){
     if(k==='KeyR')return gear.refill(time);
     if(k==='Punch')return gear.press(world,time);
-    if(k==='KeyV'){equipment(0);if(!firstPerson)return;}
     if(['KeyF','KeyE','KeyG','KeyK','KeyP','AltLeft','AltRight','KeyU'].includes(k))equipment(0);
   }
   if(k==='KeyE'&&companion?.active&&(keys.has('ShiftLeft')||keys.has('ShiftRight')))
@@ -1198,6 +1198,8 @@ function move(dt, draw = true) {
   if (P.ride) seated(self, traffic.active, time);
   else {
     self.root.visible = true;
+    P.weaponPose=gear.pose(time,pitch);
+    if(P.weaponPose)P.yaw=view;
     self.root.rotation.set(0, P.expression&&!firstPerson?view+Math.PI:P.yaw, 0, 'YXZ');
     P.groundLift=(P.carTop||P.propTop)?.008:.057;
     self.root.position.set(P.x,ground+P.groundLift,P.z);
@@ -1230,13 +1232,14 @@ function follow(ground, blend, v) {
   viewHands.hide();
   if (P.flying) return flight.follow(view,pitch,firstPerson);
   blend = Number.isFinite(blend) ? clamp(blend,0,1) : 0;
+  const armed=gear.slot&&!P.ride&&!orbit;
   const lenCam = nearbyLift(world,P)?.inside(P)
     ? 1.15
-    : T.MathUtils.lerp(3.92, v?.narrow ? 5.05 : v?.kind === 'truck' ? 9 : 7.4, blend);
+    : T.MathUtils.lerp(armed?2.32:3.92, v?.narrow ? 5.05 : v?.kind === 'truck' ? 9 : 7.4, blend);
   const inGarage = world.ramp(P.x, P.z, P.y) < -3.7;
   // In seated third-person, test behind the player at lens height,
   // not avatar feet, so chair backs and desks cannot force a close-up.
-  const eye=seatedView?1.19:1.34;
+  const eye=seatedView?1.19:armed?1.62:1.34;
   const cameraProbeY=distance=>seatedView||P.washUse?ground+Math.max(1.12,eye-distance*Math.sin(pitch)):P.y;
   let back = 0.42;
   while (
@@ -1258,6 +1261,13 @@ function follow(ground, blend, v) {
     ) + ground,
     P.z - Math.cos(view) * back,
   );
+  if(armed){
+    for(let i=0;i<6;i++){
+      const x=camera.position.x-.092*Math.cos(view),z=camera.position.z+.092*Math.sin(view);
+      if(world.solid(x,z,.14,true,camera.position.y))break;
+      camera.position.x=x;camera.position.z=z;
+    }
+  }
   // Avoid looking through the next slab when aiming down in tight interiors.
   const room = world.zones.find((q) => q.contains ? q.contains(P.x, P.z) : Math.abs(P.x - q.x) < q.a && Math.abs(P.z - q.z) < q.b);
   if (room) {
@@ -1352,7 +1362,7 @@ function ui(castNow) {
   if(P.ride&&traffic.active?.kind==='moto') $('tips').textContent='WASD 骑摩托　Shift 加速　空格 刹车　F 下车　H 鸣笛　V 视角　P 拍照';
   if (!P.ride && !mobile) $('tips').textContent += '　按住 X 动作轮盘　滚轮 切换装备　Esc 换装';
   if(!P.ride&&!P.seat&&[23,25,26].includes(self.look?.outfit))$('tips').textContent='B 捧腹大笑　I 鼓脸　'+$('tips').textContent;
-  if(gear.slot&&!mobile)$('tips').textContent='滚轮 / Q / 1–9 切换　左键 射击　R 换弹　0 / 右键 收起'+
+  if(gear.slot&&!mobile)$('tips').textContent='滚轮 / Q / 1–9 切换　V 切视角　左键 射击　R 换弹　0 / 右键 收起'+
     (gear.slot===6?'　按住 Z 放大':gear.slot===9?'　按住左键预转':'');
   if(stunts.active) $('prompt').textContent = stunts.active.title+(mobile?' · 移动取消':' · WASD 移动取消');
   if(P.passenger) $('tips').textContent='副驾驶　鼠标环顾　F 下车';
@@ -1436,7 +1446,7 @@ function frame(now) {
       latest = time + 0.078;
     }
     if(gear.slot&&!canEquip())equipment(0);
-    gear.tick(world,dt,time,mode==='play',keys.has('KeyZ'));
+    gear.tick(world,dt,time,mode==='play',keys.has('KeyZ'),firstPerson,self,P,pitch);
     renderer.render(scene, camera);
     if (mode === 'play' && night && !nightSeen && typeof progress !== 'undefined' && progress) {
       nightSeen = true;
