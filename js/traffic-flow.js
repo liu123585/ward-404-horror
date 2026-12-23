@@ -269,9 +269,9 @@ export function localStreetNetwork(w,envelopes) {
     const north=door.gate[0]===0,small=door.gate[0]===-525;
     if(!north&&!small||door.kind==='walk'||small&&door.kind==='car')continue;
     const {cx:x,cz:z}=door,dir=door.dir||Math.sign(-525-x);
-    if(north&&door.kind==='cycle'&&!(x===-13.52||x===10.78))continue;
+    if(north&&door.kind==='cycle'&&!(x===-13.52||x===13.52))continue;
     const nodes=north&&door.car
-      ? [[x,-69],[x,-7],[x,3],[x*1.22,7],[x*1.82,12],[x*2.28,18],[x*2.35,24],[x*2.35,85]]
+      ? [[x,-69],[x,-7],[x,6.4],[x,7],[x*1.15,10],[x*1.65,15],[x*2.08,22],[x*2.12,25],[x*2.12,85]]
       : [[x,z-61],[x,z-8],[x,z+8],[x,z+73]];
     if(dir<0)nodes.reverse();
     const route=openPath(nodes,-100-passages.length,door.gate[3]+' · '+door.kind);
