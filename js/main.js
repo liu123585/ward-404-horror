@@ -346,7 +346,7 @@ function jump(s) {
   self.root.visible = true;
   Object.assign(P, { x, z, yaw: s.yaw || 0, speed: 0, ride: false });
   view = P.yaw;
-  pitch = s === spots[1] ? 0.096 : -0.073;
+  pitch = s.name === '国旗广场' ? .155 : s === spots[1] ? 0.096 : -0.073;
 
   play();
   $('toast').hidden = true;
@@ -1479,7 +1479,7 @@ async function init() {
   flight = inspection(world, traffic, P, camera, notify);
   game = activity(world, P, models, notify);
   spots.push(
-    { name: '国旗广场', x: world.flag.x, z: world.flag.z - 38, yaw: 0 },
+    { name: '国旗广场', x: world.flag.x - 4.65, z: world.flag.z - 27, yaw: .17 },
     { name: '世纪广场 · 大鼎', x: 0, z: world.dingZ - 27, yaw: 0 },
     { name: '乾园 · 私人电动车停车区', x: 488, z: 937, yaw: 0 },
 

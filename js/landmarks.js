@@ -183,7 +183,7 @@ export function library(w) {
 function flagSquare(w) {
   const { x,z,radius,width,inner,outer,north,south }=w.flagRing;
   const level=w.land(x,z), g=group(w.scene,x,level,z);
-  g.name='国旗广场 · 圆形环道示意';
+  g.name='国旗广场 · 升旗台';
   const annulus=(a,b,color,y,angle=0,length=2*Math.PI)=>{
     const mesh=put(g,new T.RingGeometry(a,b,Math.max(1,Math.ceil(128*length/(2*Math.PI))),1,angle,length),
       color,0,y,0);
@@ -203,22 +203,59 @@ function flagSquare(w) {
     if(i%4<2&&!ports.some(b=>close(a+len/2,b,.17)))
       annulus(radius-.066,radius+.066,0xffdb82,.078,a,len);
   }
-  const island=cyl(g,0x9eaa82,0,.035,0,inner-.06,.135,128);
-  island.castShadow=false;
+  const {half,deck,tread,flight,beds,bed}=w.flagCourt;
+  const marble=0xe5e2d9, redStone=0x793e39, edge=0xa79e90;
+  cyl(g,0x708b4e,0,.04,0,inner-.06,.11,128).castShadow=false;
   annulus(inner-.4,inner-.045,0xe0d7c3,.12);
   annulus(inner-3.35,inner-.41,paving,.121);
-  const lawn=cyl(g,0x708b4e,0,.075,0,inner-3.36,.09,128);
-  lawn.castShadow=false;
-  cyl(g,0x9b9582,0,.08,0,9.2,.19,96);
-  annulus(7.65,9.15,0xe0d8be,.18);
-  annulus(3.3,7.64,0xccc0a9,.177);
-  sign(g,'国旗广场   ·   环道示意',0,.85,-19,5.8,.62,'#fff5d3','#3c5f57');
-  box(g, stone, 0, .18, 0, 4.4, .36, 4.4);
-  box(g, 0x9c4434, 0, .49, 0, 3.7, .38, 3.7);
-  box(g, 0xb9c6cf, 0, 2, 0, .38, 3, .38);
-  cyl(g, 0xd3dade, 0, 16, 0, 0.137, 26.2, 16);
-  orb(g, 0xf3bd59, 0, 29.25, 0, 0.26, 0.26, 0.26);
-  w.block(x, z, 4.4, 4.4);
+  box(g,paving,0,.05,0,2*half,.10,2*half);
+  box(g,redStone,0,.41,0,deck*2,.62,deck*2);
+  box(g,0x98554d,0,.75,0,deck*2,.06,deck*2);
+  for(const [u,v] of beds){
+    box(g,edge,u,.245,v,bed,.29,bed);
+    box(g,marble,u,.42,v,bed+.04,.06,bed+.04);
+    box(g,0x506a35,u,.548,v,bed-.32,.35,bed-.32);
+    for(let i=0;i<7;i++)for(let j=0;j<7;j++){
+      const h=.16+.033*((i*31+j*17)%5);
+      box(g,[0x597838,0x617f40,0x547338][(i*7+j*5+i*j)%3],
+        u+(i-3)*1.74,.7+h/2,v+(j-3)*1.74,1.751,h,1.751);
+    }
+    w.block(x+u,z+v,bed,bed,level+1);
+  }
+  for(let i=0;i<4;i++){
+    const angle=i*Math.PI/2, side=group(g,0,0,0,angle);
+    const barrier=(u,v,a,b,h)=>w.oriented(x+Math.cos(angle)*u+Math.sin(angle)*v,
+      z+Math.cos(angle)*v-Math.sin(angle)*u,angle,a,b,level+h);
+    // Keep a continuous opening opposite every flight.
+    for(const [u,len] of [[0,4.8],[-12.55,14],[12.55,14]]){
+      box(side,edge,u,.29,20.65,len-.14,.38,.68);
+      box(side,marble,u,.53,20.65,len,.10,.82);
+      barrier(u,20.65,len,.82,.58);
+    }
+    for(let k=0;k<4;k++){
+      const h=(4-k)*.17;
+      box(side,redStone,0,.1+h/2,deck+(k+.5)*tread,2*flight,h,tread);
+      box(side,0xbb8171,0,.102+h,deck+(k+.93)*tread,2*flight,.006,.043);
+    }
+    for(const sign of [-1,1]){
+      const start=flight+.11, end=deck-.11, u=sign*(start+end)/2;
+      for(const y of [.91,1.77])
+        box(side,marble,u,y,end,end-start,.13,.14);
+      for(let k=1;k<6;k++)
+        box(side,marble,sign*(start+(end-start)*k/6),1.34,end,.105,.78,.105);
+      barrier(u,end,end-start+.22,.22,2.11);
+      for(const a of sign===1?[start,end]:[-start]){
+        box(side,marble,a,1.365,end,.22,1.17,.22);
+        box(side,marble,a,1.98,end,.28,.10,.28);
+        orb(side,marble,a,2.055,end,.09,.055,.09);
+      }
+    }
+  }
+  box(g,0x6a322d,0,1.15,0,1.52,.74,1.52);
+  box(g,edge,0,1.55,0,1.62,.06,1.62);
+  cyl(g,0xd3dade,0,11.32,0,.105,19.48,24);
+  orb(g,0xf3bd59,0,21.10,0,.11,.11,.11);
+  w.block(x,z,1.62,1.62,level+21.21);
   bake(g);
   w.chunks.push([g, x, z, 472]);
   const cloth = canvas(900, 600, (ctx, W, H) => {
@@ -243,14 +280,14 @@ function flagSquare(w) {
       ctx.fill();
     }
   });
-  const geo = new T.PlaneGeometry(9, 6, 36, 12);
-  geo.translate(4.5, -3, 0);
+  const geo = new T.PlaneGeometry(4.8, 3.2, 36, 12);
+  geo.translate(2.4, -1.6, 0);
   const flag = put(
     w.scene,
     geo,
     new T.MeshLambertMaterial({ map: cloth, side: T.DoubleSide }),
     x - 0.13,
-    level+28.8,
+    level+20.86,
     z,
   );
   flag.rotation.y = Math.PI;

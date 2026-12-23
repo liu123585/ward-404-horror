@@ -142,6 +142,18 @@ export class Campus {
       return [fx+radius*Math.sin(a),fz+radius*Math.cos(a)];
     });
     this.flagRing={x:fx,z:fz,radius,width,inner:radius-width/2,outer:radius+width/2,north,south,loop};
+    // National flag court. Local M7 dimensions in metres, on the existing game pin.
+    const half=22.16, deck=3.66, tread=.37, flight=1.64, bed=12.6, offset=12.91;
+    const beds=[[-offset,-offset],[-offset,offset],[offset,-offset],[offset,offset]];
+    this.flagCourt={half,deck,tread,flight,beds,bed,height:(x,z)=>{
+      const dx=Math.abs(x-fx), dz=Math.abs(z-fz);
+      if(dx*dx+dz*dz>(radius-width/2)**2)return null;
+      const d=Math.max(dx,dz), level=this.land(fx,fz);
+      if(d<=deck)return level+.78;
+      if(d<deck+4*tread&&Math.min(dx,dz)<=flight)
+        return level+.78-.17*Math.floor((d-deck)/tread);
+      return level+(d<=half ? .10 : .12);
+    }};
     this.roads.push({w:width,pts:loop,flagLoop:true});
     // Retain source indices and the separate, straight Ding Square roads.
     for (const id of [274,275,277,278,279,299,300,375]) this.roads[id].pts=[];

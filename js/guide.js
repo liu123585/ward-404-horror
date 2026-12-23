@@ -36,6 +36,11 @@ export function guide(w, points) {
     ]);
   const flag=w.flagRing;
   poly(circle(flag.x,flag.z,flag.inner-0.35),'#d5d7ae');
+  const square=(x,z,r,col)=>poly([[x-r,z-r],[x+r,z-r],[x+r,z+r],[x-r,z+r]],col);
+  const court=w.flagCourt;
+  square(flag.x,flag.z,court.half,'#e0d9cb');
+  for(const [u,v] of court.beds)square(flag.x+u,flag.z+v,court.bed/2,'#789453');
+  square(flag.x,flag.z,court.deck,'#903e35');
   const zD=w.dingZ,{a:aD,b:bD}=w.dingSquare;
   poly([[-aD,zD-bD],[aD,zD-bD],[aD,zD+bD],[-aD,zD+bD]], '#decebc');
   if(w.garden) {

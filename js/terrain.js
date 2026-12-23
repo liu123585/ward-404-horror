@@ -207,7 +207,7 @@ export function terrain(w, raw) {
           ? Math.sin(((x - 151) * Math.PI) / 36) * 0.62
           : null;
   };
-  w.bridgeHeight = (x, z, y) => w.parkingAt(x,z,y)?.floor ?? w.deck(x, z, y) ?? w.conference.floor(x, z) ?? (w.land(x, z) + w.ramp(x, z, y));
+  w.bridgeHeight = (x, z, y) => w.flagCourt.height(x,z) ?? w.parkingAt(x,z,y)?.floor ?? w.deck(x, z, y) ?? w.conference.floor(x, z) ?? (w.land(x, z) + w.ramp(x, z, y));
   w.drape = (g) => {
     g.traverse((m) => {
       if (!m.isMesh) return;
