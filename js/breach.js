@@ -18,8 +18,15 @@ export function masonry(w) {
     const shape=new Path2D();
     // Interactive halls use their generated rectangular plan, not the survey outline.
     const [l,f,r,d]=b.renderRect||[];
-    const pts=b.renderRect?[[l,f],[r,f],[r,d],[l,d]]:b.pts;
+    const pts=b.renderRect?[[l,f],[r,f],[r,d],[l,d]]:b.pts.slice();
     pts.forEach(([x,z],i)=>i?shape.lineTo(x,z):shape.moveTo(x,z));shape.closePath();
+    // The entrance canopy overhangs the survey outline. Include just
+    // its projection, keeping adjacent paving outside the collapse mask.
+    if(b.name==='博园'&&w.boyuan?.frontDoor){
+      const {x,z}=w.boyuan.frontDoor;
+      shape.rect(x-5.1,z-.2,10.2,3.2);
+      pts.push([x-5.1,z+3],[x+5.1,z+3]);
+    }
     const xs=pts.map(p=>p[0]),zs=pts.map(p=>p[1]);
     const bounds=new T.Box3(new T.Vector3(Math.min(...xs)-2,(b.level??0)-2,Math.min(...zs)-2),
       new T.Vector3(Math.max(...xs)+2,(b.level??0)+(b.h||45)+8,Math.max(...zs)+2));
@@ -43,6 +50,10 @@ export function masonry(w) {
       if(i>=0&&i<W&&j>=0&&j<H&&data[4*(z*canvas.width+x)+3]>110)mask[i+j*W]=255;
     }
     ruins.needsUpdate=true;
+    for(const front of w.frontages||[])for(const part of front.parts){
+      part.getWorldPosition(touch);
+      if(collapsed(touch.x,touch.z))part.visible=false;
+    }
     for(const {m,box} of meshes)if(box.intersectsBox(o.bounds))coat(m);
     const rubble=new T.InstancedMesh(new T.BoxGeometry(),new T.MeshLambertMaterial({color:0x968e83}),112);
     const piece=new T.Object3D();let n=0;
