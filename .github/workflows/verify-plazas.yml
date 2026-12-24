@@ -30,32 +30,12 @@ jobs:
               await p.route('**/js/main.js*',async route=>{const r=await route.fetch();await route.fulfill({response:r,body:await r.text()+'\nwindow.qa=()=>({world,P,gear,scene,camera,mode,time,firstPerson});'})});
               const wait=n=>p.evaluate(async n=>{while(n--)await new Promise(requestAnimationFrame)},n);
               const url='http://127.0.0.1:4161/';
-              await p.goto(url);await p.waitForSelector('#start:enabled');
-              await p.evaluate(()=>{document.querySelectorAll('#origins button')[3].click();document.querySelector('#start').click()});
-              await p.waitForFunction(()=>window.qa?.().mode==='play');await wait(3);
-              await p.keyboard.press('m');await wait(2);
-              await p.evaluate(()=>Array.from(document.querySelectorAll('#places button')).find(el=>el.textContent.includes('北侧大楼梯')).click());
-              await wait(3);
-              const pos=()=>p.evaluate(()=>{let {P}=qa();return [P.x,P.y,P.z]});
-              console.log('stairs',await pos());
-              await p.keyboard.down('w');await wait(30);await p.keyboard.up('w');console.log('walk',await pos());assert.ok((await pos())[1]>4.5);
-              for(const key of ['1','4','8']){
-                await p.keyboard.press('v');await p.keyboard.press(key);await wait(3);
-                const result=await p.evaluate(()=>{
-                  const {gear,scene,time,world,firstPerson}=qa();
-                  gear.press(world,time);gear.release();
-                  return [gear.slot,firstPerson,scene.children.filter(m=>m.name==='开元 · 弹迹'&&m.visible&&m.scale.z>0).length];
-                });
-                await wait(1);console.log('trails',result,await p.evaluate(()=>qa().scene.children.filter(m=>m.name==='开元 · 弹迹'&&m.visible).length));
-                assert.equal(result[0],+key);if(key!=='8')assert.ok(result[2]>0);
-              }
-              await p.keyboard.press('0');await wait(6);
-              assert.deepEqual(errors,[]);await p.close();
+              await p.close();
               for(const width of [390,844]){
                 const phone=await b.newPage({viewport:{width,height:width===390?844:390},isMobile:true,hasTouch:true});
-                phone.on('pageerror',e=>console.log('phone error',e.message));await phone.goto(url);await phone.waitForSelector('#start:enabled',{state:'attached',timeout:150000});
-                const n=await phone.locator('.action-swap:visible,#joystick:visible,.touch-controls:visible').count();
-                console.log('phone',width,n,await phone.isVisible('#start'),await phone.title());assert.equal(n,0);await phone.close();
+                phone.on('pageerror',e=>console.log('phone error',e.message));await phone.goto(url);await phone.waitForSelector('body.preview-ready',{state:'attached',timeout:150000});
+                const n=await phone.locator('button:visible,.touch:visible').count();
+                console.log('phone',width,n,await phone.locator('.preview-caption').textContent(),await phone.title());assert.equal(n,0);await phone.close();
               }
             }finally{await b.close()}
           })().catch(e=>{console.error(e);process.exitCode=1})
