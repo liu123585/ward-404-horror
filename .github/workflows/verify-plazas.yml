@@ -23,7 +23,7 @@ jobs:
             const b=await chromium.launch({executablePath:'/usr/bin/google-chrome',args:['--enable-unsafe-swiftshader','--use-angle=swiftshader']});
             try{
               const p=await b.newPage({viewport:{width:800,height:470}});
-              const errors=[];
+              const errors=[];p.on('response',r=>{if(/(campus-action|breach)\.js/.test(r.url()))console.log('import',r.url())});
               p.on('pageerror',e=>{errors.push(e.message);console.log('FAIL',e.stack)});
               p.on('console',m=>{if(m.type()==='error')console.log('console',m.text().slice(0,280))});
               p.setDefaultTimeout(130000);
@@ -38,7 +38,7 @@ jobs:
               await wait(3);
               const pos=()=>p.evaluate(()=>{let {P}=qa();return [P.x,P.y,P.z]});
               console.log('stairs',await pos());
-              await p.keyboard.down('w');await wait(31);await p.keyboard.up('w');console.log('walk',await pos());assert.ok((await pos())[1]>4.5);
+              await p.keyboard.down('w');await wait(30);await p.keyboard.up('w');console.log('walk',await pos());assert.ok((await pos())[1]>4.5);
               for(const key of ['1','4','8']){
                 await p.keyboard.press('v');await p.keyboard.press(key);await wait(3);
                 const result=await p.evaluate(()=>{
@@ -53,9 +53,9 @@ jobs:
               assert.deepEqual(errors,[]);await p.close();
               for(const width of [390,844]){
                 const phone=await b.newPage({viewport:{width,height:width===390?844:390},isMobile:true,hasTouch:true});
-                await phone.goto(url);await phone.waitForSelector('#start:enabled',{state:'attached',timeout:150000});
+                phone.on('pageerror',e=>console.log('phone error',e.message));await phone.goto(url);await phone.waitForSelector('#start:enabled',{state:'attached',timeout:150000});
                 const n=await phone.locator('.action-swap:visible,#joystick:visible,.touch-controls:visible').count();
-                console.log('phone',width,n);assert.equal(n,0);await phone.close();
+                console.log('phone',width,n,await phone.isVisible('#start'),await phone.title());assert.equal(n,0);await phone.close();
               }
             }finally{await b.close()}
           })().catch(e=>{console.error(e);process.exitCode=1})
