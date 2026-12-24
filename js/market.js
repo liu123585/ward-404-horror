@@ -1,4 +1,4 @@
-import { bakeFrontage, panel } from './campus-action.js?v=20261223-58';
+import { bakeFrontage, panel } from './campus-action.js';
 import { T, group, box, cyl, sign, bake, tile, rod, clamp } from './kit.js';
 import { bell } from './sound.js';
 import { station } from './venues.js';

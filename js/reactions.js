@@ -100,6 +100,26 @@ function walk(w,p,r,x,z,pace,dt) {
 }
 
 // Shared by walkers and fixed service NPCs. Stations return to the same anchor after a reaction.
+// The actor pool reuses its meshes. Only clone materials for the fade interval.
+function fadeOut(a,f){
+  if(!a.fadeParts){
+    a.fadeParts=[];
+    a.root.traverse(m=>{
+      if(!m.isMesh||!m.material)return;
+      const original=m.material;
+      const copies=[].concat(original).map(src=>{
+        const copy=src.clone();copy.transparent=true;copy.depthWrite=false;return copy;
+      });
+      a.fadeParts.push({m,original,copies});
+      m.material=Array.isArray(original)?copies:copies[0];
+    });
+  }
+  for(const {m,original,copies} of a.fadeParts){
+    copies.forEach((c,i)=>c.opacity=(Array.isArray(original)?original[i]:original).opacity*(1-f));
+    if(f>=1){m.material=original;copies.forEach(c=>c.dispose());}
+  }
+  if(f>=1)a.fadeParts=null;
+}
 export function reactionPose(w,a,P,t,dt) {
   const p=a.owner,r=p.reaction;
   if(!r) return false;
@@ -107,8 +127,11 @@ export function reactionPose(w,a,P,t,dt) {
   if(r.crash){
     // A prone character should stay on the ground, even if a vehicle stops
     // above them. Never use the standing pedestrian separation impulse here.
-    if(p.dead&&distance(P,r)>62&&!p.role&&!p.guard){
-      p.reaction=null;root.visible=false;return true;
+    if(p.dead&&!p.role&&!p.guard){
+      p.diedAt??=t;
+      const fade=clamp((t-p.diedAt-2.6)/2.1,0,1);
+      if(fade>0)fadeOut(a,fade);
+      if(fade>=1){p.reaction=null;root.visible=false;return true;}
     }
     if(!p.dead&&w.footTraffic?.(r.x,r.z,r.y,.24,null,r.x,r.z,false)){
       p.down=Math.max(p.down,t+.5);

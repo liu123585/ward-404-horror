@@ -149,7 +149,9 @@ const woodBasket = 0x8e5e32,
 // Local +Z is forward. Form the hood and rear quarters around the working doors.
 function bodyKit(g,id,col,len,top,base){
   const wedge=id.startsWith('兰'),ct=id.startsWith('凯'),yu=id.endsWith('YU7');
-  const nose=wedge?.72:ct?.91:yu?.87:.79,z=len/2;
+  const audi=id.startsWith('奥迪'),benz=id.startsWith('奔驰'),bmw=id.startsWith('宝马'),porsche=id.startsWith('保时捷');
+  const executive=audi||benz||bmw||porsche;
+  const nose=porsche?.758:executive?.905:wedge?.72:ct?.91:yu?.87:.79,z=len/2;
   const paint=new T.MeshPhongMaterial({color:col,specular:0x737373,shininess:48,side:T.DoubleSide});
   function shell(rows){
     const pts=[],idx=[];
@@ -189,7 +191,49 @@ function bodyKit(g,id,col,len,top,base){
       cyl(g,steel,s*.632,.502,-z-.069,.079,.14,12).rotation.x=Math.PI/2;
     }
   }
-  if(ct){
+  if(executive){
+    const chrome=0xc8d4df,black=0x111821;
+    const ring=(x,y,r,thickness=.006)=>put(g,new T.TorusGeometry(r,thickness,6,24),chrome,x,y,z+.082);
+    if(!porsche){
+      box(g,black,0,.694,z+.028,.975,.355,.039);
+      for(let i=-8;i<=8;i++)box(g,benz?chrome:0x374351,i*.054,.69,z+.053,.011,.285,.012);
+      for(const y of [.52,.87])box(g,chrome,0,y,z+.05,.98,.012,.021);
+    }
+    if(audi){
+      for(let j=-3;j<=3;j+=2)ring(j*.034,.748,.047);
+      for(let j=-2;j<=2;j++)box(g,steel,0,.669+.052*j,z+.059,.93,.008,.008);
+    }else if(benz){
+      ring(0,.705,.112,.009);
+      for(let j=0;j<3;j++){
+        const t=j*Math.PI*2/3;
+        rod(g,chrome,[0,.705,z+.084],[.107*Math.sin(t),.705+.107*Math.cos(t),z+.084],.009);
+      }
+      box(g,chrome,0,.70,z+.06,.919,.025,.025);
+      for(const s of [-1,1])box(g,chrome,.641*s,top+.119,-.504,.045,.05,1.85);
+    }else if(bmw){
+      for(const s of [-1,1]){
+        const rim=ring(s*.193,.693,.14,.011);rim.scale.x=1.24;
+        box(g,black,.193*s,.69,z+.065,.307,.249,.01);
+        for(let j=-2;j<=2;j++)box(g,steel,s*.193+j*.052,.69,z+.075,.01,.208,.013);
+      }
+      ring(0,.888,.041);
+      for(let i=0;i<4;i++)box(g,i%3?0x3377bb:0xe9e7de,i%2?.014:-.014,.875+.026*(i>>1),z+.083,.026,.026,.012);
+    }else{
+      for(const s of [-1,1]){
+        orb(g,black,s*.66,.776,z-.102,.165,.125,.177);
+        orb(g,lamp,s*.66,.804,z-.056,.128,.103,.149);
+        for(let j=0;j<4;j++)box(g,black,.628*s,1.01,-1.74-j*.086,.372,.034,.034);
+      }
+      box(g,red,0,.807,-z-.031,1.49,.027,.021);
+      sign(g,'P',0,.717,z+.045,.082,.073,'#ffda76','#691722',0);
+    }
+    for(const s of [-1,1]){
+      if(!porsche)for(let j=0;j<(audi?5:2);j++)
+        box(g,lamp,s*(.521+j*(audi?.053:.141)),.836,z+.047,.025,.055,.018).rotation.z=-s*.31;
+      for(let k=0;k<3;k++)box(g,red,s*(.53+.107*k),.753,-z-.027,.046,.069,.023);
+      cyl(g,chrome,s*.53,.495,-z-.067,.067,.089,16).rotation.x=Math.PI/2;
+    }
+  }else if(ct){
     box(g,dark,0,.726,z+.024,.862,.31,.05);
     for(let i=0;i<7;i++)box(g,steel,0,.589+i*.046,z+.054,.64+.031*i,.012,.013);
     for(let i=0;i<3;i++)for(let j=-1;j<=1;j++)box(g,[0x952b27,0xe4bd52,0x183758][(i+j+3)%3],j*(.057-i*.01),.793-i*.037,z+.075,.055-i*.01,.032,.018);
@@ -201,8 +245,8 @@ function bodyKit(g,id,col,len,top,base){
     box(g,red,0,.832,-z-.03,1.37,.039,.025);
     box(g,red,0,.785,-z-.03,1.24,.018,.025);
   }
-  sign(g,ct?'CADILLAC':wedge?'Lamborghini':'X I A O M I',0,.89,-z-.043,.614,.067,'#fafafa','#202932');
-  sign(g,wedge?'KY · V10':ct?'KY · CT5':yu?'KY · YU7':'KY · SU7',0,.656,-z-.04,.48,.126,'white',ct||wedge?'#215489':'#23765d');
+  sign(g,audi?'A U D I':benz?'Mercedes-Benz':bmw?'B M W':porsche?'P O R S C H E':ct?'CADILLAC':wedge?'Lamborghini':'X I A O M I',0,.89,-z-.043,.614,.067,'#fafafa','#202932');
+  sign(g,executive?'KY · '+id.split(' ')[1]:wedge?'KY · V10':ct?'KY · CT5':yu?'KY · YU7':'KY · SU7',0,.656,-z-.04,.48,.126,'white',executive||ct||wedge?'#215489':'#23765d');
   box(g,0x223242,0,top+.078,yu?-.47:-.23,1.321,.014,yu?1.71:1.23);
 }
 function camper(g,col){
@@ -376,7 +420,7 @@ function build(kind, col, style, edition) {
     const edge = truck ? 2.65 : 1.24,
       back = truck ? 1.21 : -0.31,
       h = truck ? 1.67 : 0.985,
-      top = truck ? 2.46 : sport ? 1.392 : suv ? 1.8 : 1.55;
+      top = truck ? 2.46 : sport ? 1.392 : edition.startsWith('保时捷') ? 1.426 : suv ? 1.8 : 1.55;
     const door = group(root, a, 0, edge);
     door.name = 'door';
     const width = edge - back;

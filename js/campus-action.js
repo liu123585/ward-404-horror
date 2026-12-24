@@ -19,6 +19,8 @@ export function panel(mesh,type){
   return mesh;
 }
 
+import { masonry } from './breach.js';
+import { react } from './reactions.js';
 const slots=[
   {name:'空手'},
   {name:'手枪',size:10,rate:.28,power:2,tint:0xe8953c,len:.21},
@@ -30,6 +32,12 @@ const slots=[
   {name:'榴弹发射器',size:4,rate:.82,power:5,tint:0xf7ba47,len:.42,speed:19,gravity:13,radius:2.2},
   {name:'火箭筒',size:1,rate:1.35,power:6,tint:0x9eae61,len:.68,speed:34,gravity:0,radius:3.6},
   {name:'加特林',size:96,rate:.067,power:1,tint:0xe75239,len:.59,auto:true},
+  {name:'银沙 · 转轮',base:1,size:6,rate:.39,power:4,tint:0xebbd79,len:.31},
+  {name:'夜航 · 紧凑冲锋枪',base:2,size:38,rate:.082,power:1,tint:0x3abdee,len:.32,auto:true},
+  {name:'赤霞 · 双管霰弹枪',base:4,size:2,rate:.32,power:3,tint:0xcf734c,len:.58},
+  {name:'北辰 · 精确步枪',base:6,size:12,rate:.46,power:4,tint:0x91c6c1,len:.69,scope:true},
+  {name:'金乌 · 轻机枪',base:5,size:72,rate:.108,power:2,tint:0xf5bf45,len:.66,auto:true},
+  {name:'琴湖 · 脉冲枪',base:5,size:28,rate:.17,power:3,tint:0x9c72f8,len:.51,auto:true},
 ];
 
 const finish=new T.MeshPhongMaterial({vertexColors:true,specular:0x515961,shininess:29});
@@ -37,8 +45,9 @@ function polish(g){
   bake(g);
   for(const child of g.children)if(child.material.vertexColors)child.material=finish;
 }
-function model(parent,i){
-  const g=group(parent), ink=0x17242d, metal=0x465260, {tint,len}=slots[i];
+function model(parent,id){
+  const i=slots[id].base??id;
+  const g=group(parent), ink=0x17242d, metal=0x465260, {tint,len}=slots[id];
   const tube=(p,c,x,y,z,r,l)=>{cyl(p,c,x,y,z,r,l).rotation.x=Math.PI/2;};
   box(g,ink,0,-.076,.005,.046,.124,.06).rotation.x=-.22;
   if(i<=6){
@@ -144,6 +153,41 @@ function model(parent,i){
       tube(g,rubber,0,0,.159,.056,.01);
     }
   }
+  // Separate silhouette details for each fictional finish.
+  if(id===10){
+    tube(g,bright,0,.004,-.12,.05,.082);
+    for(let j=0;j<6;j++)tube(g,ink,.04*Math.cos(j*1.047),.004+.04*Math.sin(j*1.047),-.12,.009,.088);
+    box(g,0x754126,0,-.106,.019,.052,.074,.061).rotation.x=-.22;
+  }
+  if(id===11){
+    tube(g,ink,0,.012,-.278,.035,.112);
+    for(let j=0;j<5;j++)tube(g,j%2?tint:metal,0,.012,-.238-j*.018,.036,.005);
+    box(g,metal,0,-.079,-.189,.038,.114,.051).rotation.x=-.15;
+  }
+  if(id===12){
+    for(const x of [-.026,.026]){
+      tube(g,metal,x,.014,-.394,.024,.382);
+      tube(g,rubber,x,.014,-.587,.018,.005);
+      box(g,0x7f4126,x,-.028,-.323,.042,.036,.22);
+    }
+  }
+  if(id===13||id===14){
+    for(const side of [-1,1]){
+      box(g,metal,side*.034,-.041,-.432,.018,.018,.192).rotation.y=side*.078;
+      for(let j=0;j<8;j++)box(g,ink,side*.038,.012,-.267-j*.024,.009,.032,.013);
+    }
+    if(id===14){
+      box(g,0x48503e,0,-.115,-.13,.145,.131,.128);
+      for(let j=0;j<8;j++)tube(g,0xba935e,.071-j*.012,-.052,-.13,.006,.086);
+    }else for(let j=0;j<4;j++)tube(g,bright,0,.012,-.548-j*.024,.026,.007);
+  }
+  if(id===15){
+    const glow=new T.MeshBasicMaterial({color:0x95ecff});
+    for(let j=0;j<6;j++)tube(g,j%2?glow:tint,0,.012,-.331-j*.025,.048-j*.002,.012);
+    for(const side of [-1,1])box(g,glow,.039*side,.014,-.16,.007,.013,.15);
+  }
+  for(const side of [-1,1])for(let j=0;j<4;j++)
+    box(g,side===1?bright:metal,side*.025,-.078-j*.011,.018,.004,.003,.031);
   polish(g);
   if(i===9){
     const rotor=group(g);
@@ -202,10 +246,27 @@ export function campusAction(scene,camera,hud,notify){
   function trace(w,from,dir,range,moving){
     ray.set(from,dir);
     ray.far=range;
-    const hit=ray.intersectObjects(points,false).find(h=>h.object.visible);
+    let hit=ray.intersectObjects(points,false).find(h=>h.object.visible);
+    const structure=w.masonry??=masonry(w);
+    const wall=structure.trace(ray,hit?.distance??range);
+    if(wall&&(!hit||wall.distance<hit.distance-.035))hit={...wall,wall:true};
+    const body=new T.Sphere(new T.Vector3(),.315);
+    for(const actor of w.passers||[]){
+      const p=actor.owner,q=actor.root.position;
+      if(!actor.root.visible||!p||p.dead||p.guard||p.companion||p.role||actor.riding)continue;
+      const prone=!!p.reaction?.crash;
+      for(let j=0;j<3;j++){
+        body.center.set(q.x,prone?q.y+.18:q.y+.4+j*.55,q.z);
+        if(prone){body.center.x+=Math.sin(actor.root.rotation.y)*j*.43;body.center.z+=Math.cos(actor.root.rotation.y)*j*.43;}
+        const pos=ray.ray.intersectSphere(body,new T.Vector3());
+        if(!pos)continue;
+        const distance=pos.distanceTo(from);
+        if(distance<(hit?.distance??range))hit={ped:actor,distance,point:pos};
+      }
+    }
     if(!hit&&!moving)return;
     const d=hit?.distance??range;
-    const limit=hit?d-.26:d;
+    const limit=hit?.wall?0:hit?d-.26:d;
     for(let k=Math.min(.14,limit);k>0;k=Math.min(k+.16,limit)){
       ray.ray.at(k,probe);
       if(w.solid(probe.x,probe.z,.015,false,probe.y)||
@@ -214,9 +275,31 @@ export function campusAction(scene,camera,hud,notify){
       if(k>=limit)break;
     }
     if(!hit)return;
+    if(hit.wall||hit.ped)return hit;
     const front=hit.object.parent.parent;
     const stop=ray.intersectObjects(front.children.filter(child=>child.isMesh),false)[0];
     return stop&&stop.distance<d-.07?{point:stop.point}:hit;
+  }
+  function impact(w,hit,spec,t){
+    if(hit?.ped){
+      const a=hit.ped,p=a.owner;
+      if(p.dead)return;
+      const dir=ray.ray.direction;
+      if(!p.reaction?.crash)react(w,a,t,dir.x,dir.z,2,true,notify);
+      if(!p.reaction)return;
+      p.health=(p.health??5)-spec.power;
+      if(p.health<=0){p.dead=true;p.diedAt=t;p.down=p.recover=Infinity;}
+      hitUntil=t+.16;
+      return;
+    }
+    if(hit?.wall){
+      const broken=w.masonry.damage(hit.point,spec);
+      hitUntil=t+.16;
+      chips(hit.point,false,t,broken?16:3);
+      tone(broken?143:246,62,0,.12,.074);
+      return;
+    }
+    if(hit?.object)damage(hit.object,hit.point,spec.power,t);
   }
   function damage(m,q,power,t){
     if(!m?.visible)return;
@@ -231,7 +314,10 @@ export function campusAction(scene,camera,hud,notify){
     if(part.tinted)m.material.dispose();
     notify(part.breakable+'破损',.95);
     tone(glass?2140:238,glass?640:62,0,.15,.09);
-    for(let i=0;i<10;i++){
+    chips(q,glass,t,10);
+  }
+  function chips(q,glass,t,n){
+    for(let i=0;i<n;i++){
       let chip=debris.find(a=>!a.mesh.visible);
       if(!chip&&debris.length<50){
         chip={mesh:box(scene,glass?0xb8e3ed:0xa79578,0,0,0,.068,.04,.019),v:new T.Vector3()};
@@ -257,7 +343,7 @@ export function campusAction(scene,camera,hud,notify){
     f.v.copy(ray.ray.direction).multiplyScalar(spec.speed);
     f.mesh.lookAt(scratch.copy(f.mesh.position).add(f.v));
   }
-  function burst(hit,spec,t){
+  function burst(w,hit,spec,t){
     const {point,object}=hit;
     let b=bursts.find(b=>!b.mesh.visible);
     if(!b){
@@ -267,8 +353,8 @@ export function campusAction(scene,camera,hud,notify){
     }
     b.mesh.visible=true;b.mesh.position.copy(point);b.start=t;b.radius=spec.radius;
     tone(98,32,0,.32,.19);
-    if(!object)return;
-    damage(object,point,spec.power,t);
+    impact(w,hit,spec,t);
+    if(!object||hit.wall)return;
     // Keep splash on adjacent panels of this frontage, never the next shop.
     for(const other of object.parent.children){
       if(other===object||!other.visible||!other.userData.breakable)continue;
@@ -291,7 +377,7 @@ export function campusAction(scene,camera,hud,notify){
       normal.copy(f.v).normalize();
       const hit=trace(w,p,normal,dt*f.v.length(),true);
       if(hit||f.life<=0){
-        if(hit)burst(hit,f.spec,t);
+        if(hit)burst(w,hit,f.spec,t);
         f.mesh.visible=false;
       }else{
         p.addScaledVector(f.v,dt);
@@ -318,15 +404,15 @@ export function campusAction(scene,camera,hud,notify){
     const kick=Math.max(0,1-(t-last)/.17);
     const dip=reload?Math.sin(Math.PI*T.MathUtils.clamp((reload-t)/1.12,0,1)):0;
     const wide=[23,25,26].includes(look?.outfit);
-    return {kick,dip,angle:pitch+.107*kick-.37*dip,x:wide?-.423:slot>=7?-.279:-.227,
-      y:(wide?1.39:slot>=7?1.24:1.34)-.14*dip,z:.346-.047*kick,reach:slot===1?.065:.202};
+    return {kick,dip,angle:pitch+.107*kick-.37*dip,x:wide?-.423:slot>=7&&slot<=9?-.279:-.227,
+      y:(wide?1.39:slot>=7&&slot<=9?1.24:1.34)-.14*dip,z:.346-.047*kick,reach:slot===1?.065:.202};
   }
   function trigger(w,t){
     const spec=slots[slot];
     if(!slot||reload||t-last<spec.rate||(slot===9&&spin<.78))return;
     if(!charges[slot])return refill(t);
     last=t;charges[slot]--;label();
-    tone(spec.speed?88:slot===9?180:slot===4?105:212,42,0,.112,.14);
+    tone(spec.speed?88:slot===9?180:(slot===4||slot===12)?105:212,42,0,.112,.14);
     tone(900,110,0,.037,.05);
     camera.updateMatrixWorld();
     if(spec.speed){
@@ -334,19 +420,19 @@ export function campusAction(scene,camera,hud,notify){
       launch(spec);
     }else{
       gather(w);
-      for(let i=0;i<(slot===4?9:1);i++){
+      for(let i=0;i<((slot===4||slot===12)?9:1);i++){
         const a=i*Math.PI/4;
         center.set(i ? .069*Math.cos(a)/camera.aspect:0,i ? .069*Math.sin(a):0);
         aimRay();
-        const hit=trace(w,ray.ray.origin,ray.ray.direction,slot===6?105:slot===4?23:46,false);
-        if(hit?.object)damage(hit.object,hit.point,spec.power,t);
+        const hit=trace(w,ray.ray.origin,ray.ray.direction,(slot===6||slot===13)?105:(slot===4||slot===12)?23:46,false);
+        impact(w,hit,slots[slot],t);
       }
       center.set(0,0);
     }
     if(!charges[slot])refill(t);
   }
   function tick(w,dt,t,enabled,zoom,first,actor,P,pitch){
-    const focus=enabled&&slot===6&&zoom;
+    const focus=enabled&&(slot===6||slot===13)&&zoom;
     const target=focus?2.35:1;
     if(camera.zoom!==target){camera.zoom=target;camera.updateProjectionMatrix();}
     if(enabled)simulate(w,dt,t);
@@ -369,7 +455,7 @@ export function campusAction(scene,camera,hud,notify){
     if(first){
       pivot.position.copy(camera.position);pivot.quaternion.copy(camera.quaternion);
       const sway=.002+.004*Math.min(1,(P.gait||0)/5);
-      rack.position.set((slot>=7?.149:.123)+sway*Math.sin(t*5),(slot>=7?-.176:-.129)-.086*dip+sway*Math.cos(t*3),-.387+.035*kick);
+      rack.position.set((slot>=7&&slot<=9?.149:.123)+sway*Math.sin(t*5),(slot>=7&&slot<=9?-.176:-.129)-.086*dip+sway*Math.cos(t*3),-.387+.035*kick);
       rack.rotation.set(.107*kick-.29*dip,.145,-.53*dip);
     }else{
       pivot.position.copy(actor.root.position);pivot.quaternion.copy(actor.root.quaternion);

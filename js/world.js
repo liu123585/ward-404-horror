@@ -341,6 +341,7 @@ export class Campus {
     terrain(this, dem);
     crossings(this);
     this.water();
+    const structureStart=this.scene.children.length;
     await stage(55, '正在构建校园建筑与连廊…');
     this.build();
     this.jingNewDorm = renderJingNewDorm(this);
@@ -356,6 +357,7 @@ export class Campus {
     perimeter(this);
     vertical(this);
     campusMonuments(this);
+    this.structureRoots=this.scene.children.slice(structureStart);
     prepareRoadClearance(this);
     await stage(72, '正在铺设道路与林荫绿带…');
     streets(this);
@@ -398,13 +400,14 @@ export class Campus {
     const parking = this.parkingAt?.(x,z,y);
     if (parking) return this.parkingBlocked(parking,x,z,r);
     const boDoor=this.boyuan?.frontDoor;
-    if(boDoor && !this.visitPass && Math.abs(x-boDoor.x)<boDoor.half+.22+r &&
+    if(boDoor && !this.masonry?.collapsed(this.boyuan.x,this.boyuan.z) && !this.visitPass && Math.abs(x-boDoor.x)<boDoor.half+.22+r &&
         Math.abs(z-boDoor.z)<.27+r && y<this.boyuan.y+3.52) return true;
     if (shaftBlocked(this,x,z,r,y)) return true;
     if (this.classDoorBlocked?.(x,z,y,r)) return true;
     if (this.below?.({ x, z, y })) return this.marketBlocked(x,z,r);
 
     if (x < -1030 || x > 900 || z < -303 || z > 1680) return true;
+    if(this.masonry?.open(x,z,y,r))return false;
     for (const [a, b, c, d, p, top, bottom, oriented, panels] of this.cells && r <= 1
       ? this.cells.get(Math.floor(x / 24) + 128 * Math.floor(z / 24)) || []
       : this.blocks)
@@ -488,7 +491,10 @@ export class Campus {
         buildHall(this,{...b,rect:b.entryHall});
         continue;
       }
-      if (b.name && !b.exteriorOnly && !/医院|茶水|热水房|浴池/.test(b.name)) buildHall(this, b);
+      if (b.name && !b.exteriorOnly && !/医院|茶水|热水房|浴池/.test(b.name)) {
+        b.renderRect=b.rect;
+        buildHall(this, b);
+      }
       else {
         shell(g, b);
         exterior(g, b);

@@ -8,7 +8,7 @@ import { boardingPose } from './boarding.js';
 import { treesReady } from './landscape.js';
 import { fleet } from './fleet.js';
 import { seated } from './vehicles.js';
-import { campusAction } from './campus-action.js?v=20261223-58';
+import { campusAction } from './campus-action.js';
 import { firstPersonHands } from './first-person.js';
 import { T, group, sky, clamp, orb, sign, box, bake, isIOS, asset } from './kit.js';
 import { Campus } from './world.js';
@@ -28,7 +28,7 @@ import { campusTour } from './campus-tour.js';
 import { campusCompanion } from './campus-companion.js';
 import { sightseeingHeli } from './sightseeing-heli.js';
 let game,wardrobe,staff,tasks,flight,progress,weather,tour,companion,heli;
-import { guide } from './guide.js';
+import { guide,fromAtlas } from './guide.js';
 const $ = (id) => document.getElementById(id),
   app = $('app'),
   canvas = $('world'),
@@ -322,7 +322,7 @@ function jump(s) {
   P.seat=null; // relocation never leaves a failed stand attached to an old chair
   P.escalator=null;
   const b=world.boyuan;
-  const blocked=b&&!world.visitPass&&Math.abs(s.x-b.x)<b.a&&Math.abs(s.z-b.z)<b.b;
+  const blocked=b&&!world.masonry?.collapsed(b.x,b.z)&&!world.visitPass&&Math.abs(s.x-b.x)<b.a&&Math.abs(s.z-b.z)<b.b;
   if(blocked) s=b.gate;
   flight.stop();
   if (tasks.timed) tasks.cancel();
@@ -363,7 +363,21 @@ function redrawAtlas() {
   drawMap?.($('atlas'),P,true,atlasSelection,atlasView?.state);
 }
 function shopDirectory() {
-  atlasView=attachAtlas($('atlas'),{in:$('atlasIn'),out:$('atlasOut'),reset:$('atlasReset')},redrawAtlas);
+  atlasView=attachAtlas($('atlas'),{in:$('atlasIn'),out:$('atlasOut'),reset:$('atlasReset')},redrawAtlas,(u,v)=>{
+    const {x,z}=fromAtlas(u,v);
+    for(let r=0;r<=60;r+=1){
+      const count=r?24:1;
+      for(let i=0;i<count;i++){
+        const a=x+r*Math.cos(i*Math.PI/12),b=z+r*Math.sin(i*Math.PI/12);
+        const y=world.bridgeHeight(a,b);
+        if(!Number.isFinite(y)||world.solid(a,b,.7,false,y)||
+          (world.lake(a,b)!=null&&world.deck(a,b,y)==null)||world.footTraffic?.(a,b,y,.6))continue;
+        jump({x:a,z:b,y,yaw:view});
+        return;
+      }
+    }
+    notify('附近没有安全落脚点，请点选道路或空地。');
+  });
   const places = $('places'),
     field = $('placeSearch'),
     defaults = [...places.children];
@@ -1336,7 +1350,7 @@ function ui(castNow) {
   if (!P.ride && !mobile) $('tips').textContent += '　按住 X 动作轮盘　滚轮 切换装备　Esc 换装';
   if(!P.ride&&!P.seat&&[23,25,26].includes(self.look?.outfit))
     $('tips').textContent=mobile?'按住动作，拖向大笑或鼓脸':'B 大笑　I 鼓脸　X 动作轮盘　WASD 移动　Shift 跑　E 互动　V 视角　M 地图　滚轮 装备　Esc 换装';
-  if(gear.slot&&!mobile)$('tips').textContent='滚轮 / Q / 1–9 切换　V 切视角　左键 射击　R 换弹　0 / 右键 收起'+
+  if(gear.slot&&!mobile)$('tips').textContent='滚轮 / Q 全部武器　1–9 快选　V 切视角　左键 射击　R 换弹　0 / 右键 收起'+
     (gear.slot===6?'　按住 Z 放大':gear.slot===9?'　按住左键预转':'');
   if(stunts.active) $('prompt').textContent = stunts.active.title+(mobile?' · 移动取消':' · WASD 移动取消');
   if(P.passenger) $('tips').textContent='副驾驶　鼠标环顾　F 下车';
@@ -1396,6 +1410,7 @@ function frame(now) {
       castNow = castNow.concat(staff.update(dt, time));
       classroomPeople(P,time);
     } else classroomPeople(null,time);
+    world.passers=castNow;
     const carry=traffic.update(dt, time, castNow, game.contact, camera, mode === 'play');
     if(carry){
       self.root.position.x+=carry.x;self.root.position.y+=carry.y;self.root.position.z+=carry.z;

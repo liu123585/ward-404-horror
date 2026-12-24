@@ -1,4 +1,8 @@
 import { tilt } from './world.js';
+export function fromAtlas(u,v){
+  const c=Math.cos(tilt),s=Math.sin(tilt),dx=(u-1800)/1.5,dz=(v-480)/1.5;
+  return {x:dx*c-dz*s,z:dx*s+dz*c};
+}
 export function guide(w, points) {
   const map = document.createElement('canvas');
   map.width = map.height = 3600;

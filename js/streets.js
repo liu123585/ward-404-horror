@@ -153,12 +153,34 @@ function peonies(w) {
       garden.blooms++;
     }
   }
+  // Continue the planting to the mapped winding paths beyond the paved core.
+  // Keep the walking strips, road clearances and the neighbouring water clear.
+  for(let row=0;row<17;row++){
+    const v=z-64+row*3.35;
+    for(let col=0;col<20;col++){
+      const X=x-32+col*3.38+1.08*Math.sin(row*.55),Z=v+1.4*Math.sin(col*.44);
+      if(((X-x)/34)**2+((Z-z+39)/29)**2>1||Math.abs(X-x-5*Math.sin(row*.37))<2.7||
+         Math.abs(Z-z+42-3*Math.sin(col*.43))<2.1||!safe(X,Z,1.4))continue;
+      const shade=(Math.floor(col/5)+Math.floor(row/4))%4;
+      for(let k=0;k<5;k++){
+        const u=X+Math.sin(2.4*k)*.88,v=Z+Math.cos(2.4*k)*.86;
+        if(!safe(u,v,.45))continue;
+        sites[shade].push([u,v,col+row*.45+k,.88+.22*Math.sin(k+col*.64),w.land(u,v)]);
+        garden.blooms++;
+      }
+    }
+  }
   colors.forEach((color,i)=>{
     const flower=new T.Group();
-    put(flower,bud,0x477f42,0,.23,0,.65,.4,.56);
-    for(let j=0;j<7;j++) {
-      const r=j*2*Math.PI/7;
-      put(flower,bud,color,.134*Math.cos(r),.63,.134*Math.sin(r),.144,.104,.123);
+    put(flower,bud,0x40653b,0,.23,0,.50,.36,.46);
+    for(let j=0;j<6;j++){
+      const r=j*Math.PI/3;
+      put(flower,bud,j%2?0x477b39:0x739347,.24*Math.cos(r),.33+.058*(j%3),.24*Math.sin(r),.23,.083,.158).rotation.y=-r;
+    }
+    for(let j=0;j<14;j++) {
+      const r=j*2.39996,outer=j<8,d=outer?.143:.077;
+      put(flower,bud,outer?color:new T.Color(color).lerp(new T.Color(0xffefd8),.24).getHex(),
+        d*Math.cos(r),outer?.60:.668,d*Math.sin(r),outer?.139:.092,.081,.105).rotation.y=-r;
     }
     put(flower,bud,gold,0,.71,0,.092,.084,.092);
     instances(beds,bake(flower),sites[i]);
@@ -173,7 +195,7 @@ function peonies(w) {
   marker(x+9.8,z-b+1.3,name,6.4);
   for(const [i,label] of names.entries()) {
     const X=x+(i%2?13.5:-13.5),Z=z+(i<2?-7.8:7.8);
-    if(safe(X,Z))marker(X,Z,label+' · 校方报道品种',3.55);
+    if(safe(X,Z))marker(X,Z,label,3.55);
   }
   w.drape(bake(path));
   const y=w.land(x,z);

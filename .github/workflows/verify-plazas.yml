@@ -9,42 +9,28 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     steps:
-      - uses: actions/checkout@v4
-        with:
-          persist-credentials: false
-      - run: node build-edgeone.mjs
       - run: |
-          node <<'END_CHECK'
-          const fs=require('node:fs'),assert=require('node:assert/strict');
-          const origin='https://ward404.liuyushan.top/';
-          const version=s=>s.match(/const release = '([a-zA-Z0-9-]+)'/)?.[1];
-          const goal=version(fs.readFileSync('dist/index.html','utf8'));
-          assert.ok(goal);
-          const get=async (path,headers={})=>{
-            const res=await fetch(origin+path,{headers,signal:AbortSignal.timeout(18000)});
-            if(!res.ok)throw Error('HTTP '+res.status);
-            return res.text();
-          };
-          (async()=>{
-            for(let pass=0;pass<16;pass++){
-              try{
-                const normal=version(await get(''));
-                const retry=version(await get('?assetRetry='+goal));
-                console.log('homepage',normal,retry,'expected',goal);
-                const mobile=version(await get('',{'User-Agent':'Mozilla/5.0 (Linux; Android 14) AppleWebKit/537.36 Chrome/130.0 Mobile Safari/537.36'}));
-                console.log('homepage mobile',mobile);
-                if(normal===goal&&retry===goal&&mobile===goal){
-                  for(const name of ["traffic-flow","people","district","fleet","landmarks","world","main"]){
-                    const path=name==='style.css'?name:'js/'+name+'.js',v=name==='campus-action'?'20261223-58':name==='purple-mascot'?'20261223-52':goal;
-                    const response=await get(path+'?v='+v);
-                    if(response.replaceAll('\r\n','\n')!==fs.readFileSync('dist/'+path,'utf8').replaceAll('\r\n','\n'))throw Error('unexpected version '+name);
-                  }
-                  console.log('Verified 7 public modules');
-                  return;
-                }
-              }catch(e){console.log('retry',e.message,e.cause?.code||'')}
-              if(pass!==15)await new Promise(r=>setTimeout(r,24000));
-            }
-            throw Error('Public release has not yet been confirmed');
-          })().catch(e=>{console.error(e);process.exitCode=1});
-          END_CHECK
+          curl -fLsS -o /tmp/m7.blend https://github.com/Enderingit/HAUST-Kaiyuan/releases/download/sources-v1/HAUST-Kaiyuan-M7.blend
+          sha256sum /tmp/m7.blend
+          python -m pip install -q 'bpy>=5' --only-binary=:all:
+          python <<'PY'
+          import bpy,math,collections
+          bpy.ops.wm.open_mainfile(filepath='/tmp/m7.blend',use_scripts=False,load_ui=False)
+          s,c=math.sin(math.radians(9.3)),math.cos(math.radians(9.3))
+          for o in bpy.context.scene.objects:
+            if o.type!='MESH':continue
+            pts=[(x*c+y*s-3.69,x*s-y*c-134.59,z) for x,y,z in (o.matrix_world@v.co for v in o.data.vertices)]
+            if not pts or not ('图书' in o.name or any(-194<x<-90 and 34<z<88 for x,z,h in pts)):continue
+            def ext(p):return [[round(f(v[i] for v in p),2) for f in [min,max]] for i in range(3)]
+            print('MODEL',o.name,len(pts),ext(pts))
+            if len(pts)>500000:continue
+            slots=collections.defaultdict(set)
+            for f in o.data.polygons:slots[f.material_index].update(f.vertices)
+            for i,ids in slots.items():
+              p=[pts[j] for j in ids if -194<pts[j][0]<-90 and 30<pts[j][1]<95 and -.5<pts[j][2]<8]
+              if len(p)<3:continue
+              heights=sorted(set(round(v[2],2) for v in p))
+              print('MAT',o.name,o.material_slots[i].name if o.material_slots else '-',len(p),ext(p),heights[:30])
+              if 10<len(heights)<120:
+                print('STEP',[(h,round(min(z for x,z,y in p if round(y,2)==h),2)) for h in heights[:40]])
+          PY

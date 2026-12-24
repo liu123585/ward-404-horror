@@ -15,7 +15,8 @@ export function atlasViewport(draw) {
   return {zoom,pan,reset,get state(){return {width,cx,cz};}};
 }
 
-export function attachAtlas(canvas,buttons,draw){
+export function attachAtlas(canvas,buttons,draw,travel){
+  let press=null;
   const view=atlasViewport(draw), pointers=new Map();
   const coords=e=>{
     const r=canvas.getBoundingClientRect();
@@ -24,18 +25,21 @@ export function attachAtlas(canvas,buttons,draw){
     return canvas.closest('#app.rotate') ? [y,1-x] : [x,y];
   };
   canvas.addEventListener('wheel',e=>{
-    e.preventDefault();
+    press=null;e.preventDefault();
     const [x,y]=coords(e), unit=e.deltaMode===1?16:e.deltaMode===2?canvas.clientHeight:1;
     view.zoom(Math.exp(clamp(e.deltaY*unit,-180,180)*.0028),x,y);
   },{passive:false});
   canvas.addEventListener('pointerdown',e=>{
     if(e.pointerType==='mouse'&&e.button!==0)return;
     if(pointers.size>=2)return;
+    press=pointers.size?null:{id:e.pointerId,x:e.clientX,y:e.clientY};
     pointers.set(e.pointerId,coords(e));canvas.setPointerCapture(e.pointerId);
     canvas.classList.add('dragging');
   });
   canvas.addEventListener('pointermove',e=>{
     if(!pointers.has(e.pointerId))return;
+    if(press&&Math.hypot(e.clientX-press.x,e.clientY-press.y)<5)return;
+    press=null;
     const old=pointers.get(e.pointerId),now=coords(e);
     const other=[...pointers.entries()].find(([id])=>id!==e.pointerId)?.[1];
     pointers.set(e.pointerId,now);
@@ -46,7 +50,16 @@ export function attachAtlas(canvas,buttons,draw){
         (now[0]+other[0])*.5,(now[1]+other[1])*.5);
     }else view.pan(now[0]-old[0],now[1]-old[1]);
   });
-  function end(e){pointers.delete(e.pointerId);if(!pointers.size)canvas.classList.remove('dragging');}
+  function end(e){
+    const click=e.type==='pointerup'&&press?.id===e.pointerId&&Math.hypot(e.clientX-press.x,e.clientY-press.y)<5;
+    press=null;pointers.delete(e.pointerId);
+    if(!pointers.size)canvas.classList.remove('dragging');
+    if(click){
+      const [u,v]=coords(e),{cx,cz,width}=view.state;
+      travel?.(cx+(u-.5)*width,cz+(v-.5)*width);
+    }
+  }
+  canvas.title='单击传送 · 拖动平移 · 滚轮缩放';
   for(const type of ['pointerup','pointercancel','lostpointercapture'])canvas.addEventListener(type,end);
   buttons.in.onclick=()=>view.zoom(.73);
   buttons.out.onclick=()=>view.zoom(1/.73);

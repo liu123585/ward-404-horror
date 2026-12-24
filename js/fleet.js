@@ -256,7 +256,11 @@ export function fleet(w, P, models, notify) {
       add(j%2 ? 'suv' : 'sedan', bay.x,bay.z,bay.yaw,colors[j%4],bay.y - w.bridgeHeight(bay.x,bay.z));
     }
   }
-  const showcases=[['小米 SU7',0x4ed0dc],['小米 YU7',0xe75b26],['凯迪拉克 CT5',0x222938],['兰博基尼 Huracán',0xffc31b]];
+  const showcases=new Map([
+    [-26,[['小米 SU7',0x4ed0dc],['小米 YU7',0xe75b26],['凯迪拉克 CT5',0x222938]]],
+    [25,[['兰博基尼 Huracán',0xffc31b],['奔驰 GLS',0x1c2732],['奥迪 A8',0x526472]]],
+    [-83,[['保时捷 911',0xbc3031],null,['宝马 7系',0x1a3955]]]
+  ]);
   for (let [x, z] of [
     [-26, -31],
     [25, -36],
@@ -273,8 +277,8 @@ export function fleet(w, P, models, notify) {
           x + (x === -529 ? 0 : 3 * j),
           z + (x === -529 ? 6 * j : 0),
           0,
-          (x===-26?showcases[j]:x===25&&j===0?showcases[3]:null)?.[1] ?? colors[(list.length + j) % 4],
-          0,null,x===-26?showcases[j][0]:x===25&&j===0?showcases[3][0]:'',
+          showcases.get(x)?.[j]?.[1] ?? colors[(list.length + j) % 4],
+          0,null,showcases.get(x)?.[j]?.[0]??'',
         );
   }
   for (let [x, z] of [

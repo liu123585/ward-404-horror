@@ -156,6 +156,20 @@ export function terrain(w, raw) {
   }
   let pixels = ctx.getImageData(0, 0, 2304, 2100).data;
   const wet = (x, z) => pixels[(Math.floor(x + 1152) + Math.floor(z + 320) * 2304) * 4 + 3] > 127;
+  // Signed bank profile from the same water outline that drives swimming.
+  // A two-pass chamfer field also handles diagonal shorelines and islands.
+  const W=mask.width,H=mask.height,shore=new Uint8Array(W*H);
+  for(let i=0;i<shore.length;i++)shore[i]=pixels[i*4+3]>127?0:48;
+  for(let z=1;z<H-1;z++)for(let x=1,i=z*W+1;x<W-1;x++,i++)
+    if(shore[i])shore[i]=Math.min(shore[i],shore[i-1]+4,shore[i-W]+4,shore[i-W-1]+6,shore[i-W+1]+6);
+  for(let z=H-2;z>0;z--)for(let x=W-2,i=z*W+W-2;x>0;x--,i--)
+    if(shore[i])shore[i]=Math.min(shore[i],shore[i+1]+4,shore[i+W]+4,shore[i+W-1]+6,shore[i+W+1]+6);
+  function bank(x,z){
+    const u=x+1151.5,v=z+319.5,i=Math.floor(u),j=Math.floor(v);
+    if(i<0||j<0||i>=W-1||j>=H-1)return 12;
+    const a=u-i,b=v-j,k=i+j*W;
+    return ((1-b)*((1-a)*shore[k]+a*shore[k+1])+b*((1-a)*shore[k+W]+a*shore[k+W+1]))*.25;
+  }
   // Schematic pockets do not share the southwest canal's elevation.
   // Keep their waterline below local approach grades, including the south bank.
   const waterLevel = (x, z) => z>840&&x<-465 ? x<-466&&z>924&&z<941?qinTailLevel(x):x>=-466&&z>924&&z<941?-1.65:1.6 : -1.65;
@@ -200,13 +214,14 @@ export function terrain(w, raw) {
     if (Math.abs(z - 520) < 3 && x >= 147 && x <= 191) return 0;
     const approach=bridgeApproach(x,z);
     if (approach===1) return bridgeDatum;
-    if (blend < 1 && z > 228 && z < 1050)
-      for (let d of [2, 4, 7, 10])
-        if (wet(x + d, z) || wet(x - d, z) || wet(x, z + d) || wet(x, z - d)) {
-          let k = waterLevel(x, z);
-          h = k + 0.12 + ((h - k - 0.12) * (d - 2)) / 9;
-          break;
-        }
+    if(blend<1&&z>228&&z<1050){
+      const d=bank(x,z);
+      if(d<12){
+        const limit=waterLevel(x,z)+.12;
+        const fade=smooth(clamp((d-.8)/11.2,0,1));
+        h=T.MathUtils.lerp(limit,h,1-(1-fade)*(1-smooth(blend)));
+      }
+    }
     return approach>0 ? T.MathUtils.lerp(h,bridgeDatum,smooth(approach)) : h;
   };
   marketLayout(w);

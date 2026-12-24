@@ -165,14 +165,17 @@ function boyuanRoof(g,a,d,y){
   }
   // Distinguishable porch, two outer wings and the dark transverse bars
   // of the aerial. Exact bays and planting layouts are not measured.
-  wing(0,-d*.73,a*1.84,d*.32,0,.81);
-  wing(-a*.72,d*.11,d*1.40,a*.38,Math.PI/2,.79);
-  wing(a*.71,d*.14,d*1.46,a*.38,Math.PI/2,.79);
-  wing(0,-d*.13,a*1.05,d*.26,0,.75);
-  wing(-a*.24,d*.32,a*.88,d*.28,0,.78);
-  wing(a*.25,d*.71,a*.83,d*.28,0,.76);
-  wing(-a*.54,d*.68,a*.38,d*.24,0,.67);
-  for(const [x,z,A,D] of [[0,-.43,.91,.20],[0,.10,.89,.16],[.31,.35,.43,.41],[-.25,.64,.14,.22]]){
+  // 10464.mp4, approx 40–43s. Model the parallel grey roof runs and
+  // shorter transverse links; these proportions are visual estimates.
+  for(const z of [-.70,0,.70]){
+    for(const end of [-1,1])wing(end*a*.486,z*d,a*.752,d*.294,0,1.12);
+  }
+  wing(0,0,d*1.77,a*.265,Math.PI/2,1.32);
+  for(const side of [-1,1]){
+    wing(side*a*.864,0,d*1.62,a*.179,Math.PI/2,.67);
+    wing(side*a*.866,-.698*d,a*.24,d*.386,0,.92);
+  }
+  for(const [x,z,A,D] of [[-.45,-.35,.62,.337],[.45,-.35,.62,.337],[-.45,.35,.62,.337],[.45,.35,.62,.337]]){
     // A matte lower surface closes each visible recess against the old slab.
     const u=x*a,v=z*d,w=A*a,h=D*d;
     box(top,0xa5a39a,u,.045,v,w,.089,h);
