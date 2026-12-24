@@ -12,31 +12,39 @@ jobs:
       - uses: actions/checkout@v4
         with:
           persist-credentials: false
+      - run: node build-edgeone.mjs
       - run: |
-          node build-edgeone.mjs
-          npm install --prefix /tmp/ky playwright --no-audit --no-fund
-          python3 -m http.server 4161 --bind 127.0.0.1 -d dist >/tmp/http.log 2>&1 &
-          node <<'JS'
-          const {chromium}=require('/tmp/ky/node_modules/playwright');
-          const assert=require('node:assert/strict');
+          node <<'END_CHECK'
+          const fs=require('node:fs'),assert=require('node:assert/strict');
+          const origin='https://ward404.liuyushan.top/';
+          const version=s=>s.match(/const release = '([a-zA-Z0-9-]+)'/)?.[1];
+          const goal=version(fs.readFileSync('dist/index.html','utf8'));
+          assert.ok(goal);
+          const get=async (path,headers={})=>{
+            const res=await fetch(origin+path,{headers,signal:AbortSignal.timeout(18000)});
+            if(!res.ok)throw Error('HTTP '+res.status);
+            return res.text();
+          };
           (async()=>{
-            const b=await chromium.launch({executablePath:'/usr/bin/google-chrome',args:['--enable-unsafe-swiftshader','--use-angle=swiftshader']});
-            try{
-              const p=await b.newPage({viewport:{width:800,height:470}});
-              const errors=[];p.on('response',r=>{if(/(campus-action|breach)\.js/.test(r.url()))console.log('import',r.url())});
-              p.on('pageerror',e=>{errors.push(e.message);console.log('FAIL',e.stack)});
-              p.on('console',m=>{if(m.type()==='error')console.log('console',m.text().slice(0,280))});
-              p.setDefaultTimeout(130000);
-              await p.route('**/js/main.js*',async route=>{const r=await route.fetch();await route.fulfill({response:r,body:await r.text()+'\nwindow.qa=()=>({world,P,gear,scene,camera,mode,time,firstPerson});'})});
-              const wait=n=>p.evaluate(async n=>{while(n--)await new Promise(requestAnimationFrame)},n);
-              const url='http://127.0.0.1:4161/';
-              await p.close();
-              for(const width of [390,844]){
-                const phone=await b.newPage({viewport:{width,height:width===390?844:390},isMobile:true,hasTouch:true});
-                phone.on('pageerror',e=>console.log('phone error',e.message));await phone.goto(url);await phone.waitForSelector('body.preview-ready',{state:'attached',timeout:150000});
-                const n=await phone.locator('button:visible,.touch:visible').count();
-                console.log('phone',width,n,await phone.locator('.preview-caption').textContent(),await phone.title());assert.equal(n,0);await phone.close();
-              }
-            }finally{await b.close()}
-          })().catch(e=>{console.error(e);process.exitCode=1})
-          JS
+            for(let pass=0;pass<16;pass++){
+              try{
+                const normal=version(await get(''));
+                const retry=version(await get('?assetRetry='+goal));
+                console.log('homepage',normal,retry,'expected',goal);
+                const mobile=version(await get('',{'User-Agent':'Mozilla/5.0 (Linux; Android 14) AppleWebKit/537.36 Chrome/130.0 Mobile Safari/537.36'}));
+                console.log('homepage mobile',mobile);
+                if(normal===goal&&retry===goal&&mobile===goal){
+                  for(const name of ["library-facade","breach","campus-action","main","halls"]){
+                    const path=name==='style.css'?name:'js/'+name+'.js',v=goal;
+                    const response=await get(path+'?v='+v);
+                    if(response.replaceAll('\r\n','\n')!==fs.readFileSync('dist/'+path,'utf8').replaceAll('\r\n','\n'))throw Error('unexpected version '+name);
+                  }
+                  console.log('Verified 5 public modules');
+                  return;
+                }
+              }catch(e){console.log('retry',e.message,e.cause?.code||'')}
+              if(pass!==15)await new Promise(r=>setTimeout(r,24000));
+            }
+            throw Error('Public release has not yet been confirmed');
+          })().catch(e=>{console.error(e);process.exitCode=1});
+          END_CHECK
