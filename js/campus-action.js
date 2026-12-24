@@ -252,7 +252,7 @@ export function campusAction(scene,camera,hud,notify){
         streaks.push(e);
       }
     }
-    e.a.copy(from);e.b.copy(to);e.start=t;e.width=width;e.alpha=alpha;
+    e.a.copy(from);e.b.copy(to);e.start=t;e.firstFrame=true;e.width=width;e.alpha=alpha;
     e.length=length;e.smoke=smoke;e.life=smoke?.23:.068+Math.min(.068,length*.001);
     e.mesh.visible=true;e.mesh.material.color.setHex(color);
     e.mesh.position.copy(from);e.mesh.lookAt(e.b);
@@ -480,7 +480,12 @@ export function campusAction(scene,camera,hud,notify){
     const focus=enabled&&(slot===6||slot===13)&&zoom;
     const target=focus?2.35:1;
     if(camera.zoom!==target){camera.zoom=target;camera.updateProjectionMatrix();}
-    for(const e of streaks)if(e.mesh.visible)paintStreak(e,enabled?(t-e.start)/e.life:1);
+    for(const e of streaks)if(e.mesh.visible){
+      // Input between slow frames must still reach at least one render.
+      const age=(t-e.start)/e.life;
+      paintStreak(e,enabled?(e.firstFrame?Math.min(.44,age):age):1);
+      e.firstFrame=false;
+    }
     if(enabled)simulate(w,dt,t);
     for(const chip of debris)if(chip.mesh.visible){
       chip.mesh.visible=t<chip.end;chip.v.y-=9.81*dt;
