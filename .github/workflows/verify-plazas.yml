@@ -9,31 +9,54 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
       - run: |
-          curl -fLsS -o /tmp/m7.blend https://github.com/Enderingit/HAUST-Kaiyuan/releases/download/sources-v1/HAUST-Kaiyuan-M7.blend
-          sha256sum /tmp/m7.blend
-          for v in 3.13 3.11 3.12; do
-            py=$(find /opt/hostedtoolcache/Python -name "python$v" -path '*/bin/*'|head -1)
-            if [ -n "$py" ] && "$py" -m pip install --only-binary=:all: 'bpy>=5'; then break; fi
-          done
-          cat >/tmp/geometry.py <<'PY'
-          import bpy,math,collections
-          bpy.ops.wm.open_mainfile(filepath='/tmp/m7.blend',use_scripts=False,load_ui=False)
-          for o in bpy.context.scene.objects:
-            if not o.name.startswith("20_图书馆·二层"): continue
-            pts=[tuple(o.matrix_world@v.co) for v in o.data.vertices]
-            print("ORIGIN",o.matrix_world)
-            slots=collections.defaultdict(list)
-            for f in o.data.polygons:slots[f.material_index].append(f)
-            for i,faces in slots.items():
-              p=[pts[j] for f in faces for j in f.vertices]
-              print('MAT',i,o.material_slots[i].name,len(p),[[round(f(v[d] for v in p),2) for f in [min,max]]for d in range(3)])
-              levels=collections.defaultdict(list)
-              for f in faces:
-                a=[pts[j] for j in f.vertices]
-                if max(v[2] for v in a)-min(v[2] for v in a)<.005 and f.normal.z>.6:levels[round(a[0][2],3)].append((f.area,a))
-              for h,arr in sorted(levels.items())[:80]:
-                area,a=max(arr)
-                if area>.3:print("STEP",i,h,round(area,2),[(round(x,2),round(y,2)) for x,y,z in a[:4]])
-          PY
-          "$py" /tmp/geometry.py
+          node build-edgeone.mjs
+          npm install --prefix /tmp/ky playwright --no-audit --no-fund
+          python3 -m http.server 4161 --bind 127.0.0.1 -d dist >/tmp/http.log 2>&1 &
+          node <<'JS'
+          const {chromium}=require('/tmp/ky/node_modules/playwright');
+          const assert=require('node:assert/strict');
+          (async()=>{
+            const b=await chromium.launch({executablePath:'/usr/bin/google-chrome',args:['--enable-unsafe-swiftshader','--use-angle=swiftshader']});
+            try{
+              const p=await b.newPage({viewport:{width:800,height:470}});
+              const errors=[];
+              p.on('pageerror',e=>{errors.push(e.message);console.log('FAIL',e.stack)});
+              p.on('console',m=>{if(m.type()==='error')console.log('console',m.text().slice(0,280))});
+              p.setDefaultTimeout(130000);
+              await p.route('**/js/main.js*',async route=>{const r=await route.fetch();await route.fulfill({response:r,body:await r.text()+'\nwindow.qa=()=>({world,P,gear,scene,camera,mode,time,firstPerson});'})});
+              const wait=n=>p.evaluate(async n=>{while(n--)await new Promise(requestAnimationFrame)},n);
+              const url='http://127.0.0.1:4161/';
+              await p.goto(url);await p.waitForSelector('#start:enabled');
+              await p.evaluate(()=>{document.querySelectorAll('#origins button')[3].click();document.querySelector('#start').click()});
+              await p.waitForFunction(()=>window.qa?.().mode==='play');await wait(3);
+              await p.keyboard.press('m');await wait(2);
+              await p.evaluate(()=>Array.from(document.querySelectorAll('#places button')).find(el=>el.textContent.includes('北侧大楼梯')).click());
+              await wait(3);
+              const pos=()=>p.evaluate(()=>{let {P}=qa();return [P.x,P.y,P.z]});
+              console.log('stairs',await pos());
+              await p.keyboard.down('w');await wait(31);await p.keyboard.up('w');console.log('walk',await pos());assert.ok((await pos())[1]>4.5);
+              for(const key of ['1','4','8']){
+                await p.keyboard.press('v');await p.keyboard.press(key);await wait(3);
+                const result=await p.evaluate(()=>{
+                  const {gear,scene,time,world,firstPerson}=qa();
+                  gear.press(world,time);gear.release();
+                  return [gear.slot,firstPerson,scene.children.filter(m=>m.name==='开元 · 弹迹'&&m.visible&&m.scale.z>0).length];
+                });
+                await wait(1);console.log('trails',result,await p.evaluate(()=>qa().scene.children.filter(m=>m.name==='开元 · 弹迹'&&m.visible).length));
+                assert.equal(result[0],+key);if(key!=='8')assert.ok(result[2]>0);
+              }
+              await p.keyboard.press('0');await wait(6);
+              assert.deepEqual(errors,[]);await p.close();
+              for(const width of [390,844]){
+                const phone=await b.newPage({viewport:{width,height:width===390?844:390},isMobile:true,hasTouch:true});
+                await phone.goto(url);await phone.waitForSelector('#start:enabled',{state:'attached',timeout:150000});
+                const n=await phone.locator('.action-swap:visible,#joystick:visible,.touch-controls:visible').count();
+                console.log('phone',width,n);assert.equal(n,0);await phone.close();
+              }
+            }finally{await b.close()}
+          })().catch(e=>{console.error(e);process.exitCode=1})
+          JS
