@@ -232,44 +232,7 @@ export function campusAction(scene,camera,hud,notify){
   function refill(t){
     if(slot&&!reload&&charges[slot]<slots[slot].size){reload=t+1.12;label();}
   }
-  // Short, depth-tested streaks. Store both endpoints while the shot is
-  // resolved so switching cameras or cutting a hole cannot move its impact.
-  const streaks=[], muzzle=new T.Vector3(), endPoint=new T.Vector3();
-  const streakGeometry=new T.BoxGeometry(1,1,1);
-  function streak(from,to,t,color,width,alpha,smoke=false){
-    const length=from.distanceTo(to);
-    if(length<.06)return;
-    let e=streaks.find(v=>!v.mesh.visible);
-    if(!e){
-      if(streaks.length>=48)e=streaks.reduce((a,b)=>a.start<b.start?a:b);
-      else{
-        const mesh=new T.Mesh(streakGeometry,new T.MeshBasicMaterial({
-          transparent:true,depthWrite:false,toneMapped:false
-        }));
-        mesh.name='开元 · 弹迹';
-        scene.add(mesh);
-        e={mesh,a:new T.Vector3(),b:new T.Vector3()};
-        streaks.push(e);
-      }
-    }
-    e.a.copy(from);e.b.copy(to);e.start=t;e.width=width;e.alpha=alpha;
-    e.length=length;e.smoke=smoke;e.life=smoke?.23:.068+Math.min(.068,length*.001);
-    e.mesh.visible=true;e.mesh.material.color.setHex(color);
-    e.mesh.position.copy(from);e.mesh.lookAt(e.b);
-    paintStreak(e,0);
-  }
-  function paintStreak(e,u){
-    const m=e.mesh;
-    if(u>=1){m.visible=false;return;}
-    const head=e.smoke?1:Math.min(1,.21+u*1.38);
-    const tail=e.smoke?0:Math.min(.999,Math.max(0,(u-.1)/.9));
-    const width=e.width*(e.smoke?1+u*2.6:1-.48*u);
-    m.position.lerpVectors(e.a,e.b,(head+tail)*.5);
-    if(e.smoke)m.position.y+=u*.11;
-    m.scale.set(width,width,e.length*(head-tail));
-    m.material.opacity=e.alpha*(1-u*u);
-  }
-  // Sweep each moving effect
+  // Only detachable frontage pieces take damage. Sweep each moving effect
   // over its entire frame segment, including the ground and solid scenery.
   const probe=new T.Vector3(), normal=new T.Vector3(), scratch=new T.Vector3();
   const flights=[],bursts=[],points=[];
@@ -413,8 +376,6 @@ export function campusAction(scene,camera,hud,notify){
       f.v.y-=dt*f.spec.gravity;
       normal.copy(f.v).normalize();
       const hit=trace(w,p,normal,dt*f.v.length(),true);
-      const next=hit?.point??endPoint.copy(p).addScaledVector(f.v,dt);
-      streak(p,next,t,0xbfb8aa,.043,.31,true);
       if(hit||f.life<=0){
         if(hit)burst(w,hit,f.spec,t);
         f.mesh.visible=false;
@@ -463,13 +424,7 @@ export function campusAction(scene,camera,hud,notify){
         const a=i*Math.PI/4;
         center.set(i ? .069*Math.cos(a)/camera.aspect:0,i ? .069*Math.sin(a):0);
         aimRay();
-        const scatter=slot===4||slot===12;
-        const range=(slot===6||slot===13)?105:scatter?23:46;
-        const hit=trace(w,ray.ray.origin,ray.ray.direction,range,true);
-        rack.localToWorld(muzzle.set(0,.01,-spec.len-.032));
-        const end=hit?.point??ray.ray.at(range,endPoint);
-        if(normal.subVectors(end,muzzle).dot(ray.ray.direction)>0)
-          streak(muzzle,end,t,slot===15?0xc6a8ff:0xffda91,scatter?.012:slot===15?.038:.022,scatter?.47:.9);
+        const hit=trace(w,ray.ray.origin,ray.ray.direction,(slot===6||slot===13)?105:(slot===4||slot===12)?23:46,false);
         impact(w,hit,slots[slot],t);
       }
       center.set(0,0);
@@ -480,7 +435,6 @@ export function campusAction(scene,camera,hud,notify){
     const focus=enabled&&(slot===6||slot===13)&&zoom;
     const target=focus?2.35:1;
     if(camera.zoom!==target){camera.zoom=target;camera.updateProjectionMatrix();}
-    for(const e of streaks)if(e.mesh.visible)paintStreak(e,enabled?(t-e.start)/e.life:1);
     if(enabled)simulate(w,dt,t);
     for(const chip of debris)if(chip.mesh.visible){
       chip.mesh.visible=t<chip.end;chip.v.y-=9.81*dt;
@@ -496,6 +450,7 @@ export function campusAction(scene,camera,hud,notify){
       models[9].userData.rotor.rotation.z+=spin*dt*24;
     }
     shoulder=first?null:actor.root.position;
+    if(held&&slots[slot].auto)trigger(w,t);
     const grip=pose(t,pitch,actor.look),{kick,dip}=grip;
     if(first){
       pivot.position.copy(camera.position);pivot.quaternion.copy(camera.quaternion);
@@ -507,7 +462,6 @@ export function campusAction(scene,camera,hud,notify){
       rack.position.set(grip.x,grip.y,grip.z);
       rack.rotation.set(grip.angle,Math.PI,-.29*dip,'YXZ');
     }
-    if(held&&slots[slot].auto)trigger(w,t);
     flash.visible=t-last<.055;flash.position.z=-slots[slot].len-.032;
     aim.classList.toggle('hit',hitUntil>t);
   }
