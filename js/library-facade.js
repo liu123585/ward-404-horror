@@ -9,39 +9,7 @@
 // glass/relief pavilion, and a discrete courtyard curtain wall. Opening count,
 // hidden sides and exact panel artwork remain estimates. Separate exterior
 // approaches below own their own movement and do not change indoor access.
-import { T, box, canvas, glaze, group, put, sign, TAU, rod, tile, bake, asset } from './kit.js';
-
-import { GLTFLoader } from '../vendor/GLTFLoader.js';
-
-// Load original Blender stonework only near the stair. Far away (or if the
-// optional asset fails), the baked tread shell stays visible and walkable.
-let northStoneLoad;
-function northStoneDetail(w, fallback, originX, originZ, centerZ) {
-  const slot=group(w.scene);
-  slot.position.set(originX,0,originZ);
-  slot.name='开元图书馆 · 北侧石阶近景';
-  slot.visible=false;
-  let requested=false, ready=false;
-  w.anim.push((x,z)=>{
-    const d=Math.hypot(x-originX,z-centerZ,Math.max(0,(w.eye??0)-5));
-    if(!requested&&d<82){
-      requested=true;
-      northStoneLoad??=new GLTFLoader().loadAsync(asset('./assets/models/library-north-stair.glb'))
-        .then(g=>g.scene).catch(()=>null);
-      northStoneLoad.then(scene=>{
-        if(!scene)return;
-        const model=scene.clone(true);
-        model.traverse(o=>{if(o.isMesh){o.receiveShadow=true;o.castShadow=true;}});
-        slot.add(model);
-        ready=true;
-      });
-    }
-    // Hysteresis prevents toggling at the boundary. Exactly one shell is visible.
-    slot.visible=ready && d<(slot.visible?65:53);
-    fallback.visible=!slot.visible && Math.abs(x-originX)<328+(w.surveyRange||0)
-      && Math.abs(z-centerZ)<328+(w.surveyRange||0);
-  });
-}
+import { T, box, canvas, glaze, group, put, sign, TAU, rod, tile, bake } from './kit.js';
 
 const reveal = 0x443e34;
 const bronze = 0x424b49;
@@ -283,8 +251,8 @@ function silhouette(g,F,height,top) {
 // campus photo and confirmed in Ender's M7 library exterior. Model these
 // directly in game coordinates; the stair, door and roof outline are unchanged.
 function northEntranceSkylights(g,top) {
-  const span=17.25, pitch=2.18, opening=1.66, count=6;
-  const can=group(g,27.2,top-3.33,-54.05);
+  const span=26.8, pitch=2.18, opening=1.66, count=6;
+  const can=group(g,22.2,top-3.33,-54.05);
   can.name='图书馆北入口 · 六道条形天窗';
   const frame=0x575955, edge=0x9b9d93;
   const daylight=new T.MeshLambertMaterial({color:0xc2d2d3, emissive:0x526267, emissiveIntensity:.46});
@@ -340,7 +308,7 @@ export function libraryFacade(g,{ floors,height,step }) {
   // remains owned by halls.js, so no new solids cover the three sliding doors.
   const main=floors-1;
   stoneWing(g,F,-54,-60,0,26,{start:1,floors:main,step,count:6});
-  stoneWing(g,F,12,-60,0,18,{start:1,floors:main,step,count:4});
+  stoneWing(g,F,5.3,-60,0,4.6,{start:1,floors:main,step,count:1});
   curtain(g,F,-19,-59.86,0,44,step,main,{screen:true,bottom:1});
   stoneWing(g,F,64,16,-Math.PI/2,88,{floors:main,step,count:20});
   stoneWing(g,F,-64,0,Math.PI/2,120,{floors:main,step,count:26});
@@ -353,7 +321,7 @@ export function libraryFacade(g,{ floors,height,step }) {
   box(g,F.glass,0,4.11,60.04,8.8,.96,.12);
   box(g,steel,0,3.67,60.2,8.8,.12,.22);
   for(let x=-3.3;x<=3.3;x+=2.2)box(g,bronze,x,4.12,60.2,.13,1.07,.22);
-  curtain(g,F,36.24,-54,0,15.52,step,main,{bottom:1});
+  // The glazed back wall now sits behind the upper landing.
   pavilion(g,F,main,step);
 
   // The opaque and glazed lower elevations stop at the terrace/beam;
@@ -371,6 +339,7 @@ export function libraryFacade(g,{ floors,height,step }) {
       coursed(g,F.dark,u,(step+main*step)/2,side*59.9,1.03,(main-1)*step,.92);
     }
     for(const u of [-46,-27,12,24]){
+      if(side<0&&u>8)continue;
       const h=step-0.65;
       box(g,limestone,u,step+h/2,side*60.31,.66,h,.47);
     }
@@ -388,14 +357,17 @@ export function libraryFacade(g,{ floors,height,step }) {
 
 // User's north-side photo places the flight BETWEEN the relief drum and the
 // north wing under the continuous roof, not on the open plaza. Scale is estimated.
-export const libraryNorthWell=Object.freeze({l:-133.8,r:-113.78,n:52.08,s:68.36,top:4.6,steps:24,landing:3.42});
+// Ender M7, 20_图书馆·二层主入口, north slate edges. Preserve game 2F elevation.
+export const libraryNorthWell=Object.freeze({l:-133.8,r:-105.8,n:49.76,s:68.36,top:4.6,steps:30,landing:3.42});
 const northStair=libraryNorthWell;
 const northInside=(x,z)=>x>=northStair.l&&x<=northStair.r&&z>=northStair.n&&z<northStair.s;
-const northRun=(northStair.s-northStair.n)/northStair.steps;
-const northTread=z=>{
-  const i=Math.min(northStair.steps-1,Math.floor(Math.max(0,z-northStair.n)/northRun));
-  return (i+1-Number(i>=8)-Number(i>=16))*northStair.top/(northStair.steps-2);
-};
+const northRows=[];
+for(let i=0;i<30;i++){
+  const start=northStair.n+i*.472+Math.floor(i/10)*2.22;
+  const depth=.472+(i===9||i===19?2.22:0);
+  northRows.push({start,depth,z:start+depth/2,t:(i+1)*northStair.top/30});
+}
+const northTread=z=>(northRows.find(row=>z<row.start+row.depth)??northRows[29]).t;
 export const libraryNorthGround=(p,x,z)=>{
   if(northInside(x,z)&&p.y<7.9)return northTread(z);
   if(p.y>3.75&&p.y<7.9&&x>=northStair.l&&x<=northStair.r
@@ -410,28 +382,33 @@ export function libraryNorth(w,paving){
   const pale=0xc3beb1, edge=0x9f9c91, trim=0xc9c5b9, side=0xadaba3, dark=0x677475;
   const width=st.r-st.l,mid=(st.l+st.r)/2;
   const stairs=group(w.scene);
-  stairs.name='开元图书馆 · 北侧石阶远景';
-  for(let i=0;i<st.steps;i++){
-    const z=st.n+(i+.5)*northRun,t=northTread(z);
-    box(stairs,i%4===3?0xb9b5aa:pale,mid,t/2,z,width,t,northRun+.004);
-    if(i!==8&&i!==16)box(stairs,edge,mid,t+.006,z-northRun*.44,width-.08,.014,.043);
-    // Low stone lanes echo the dividers in the photo without projecting down the plaza.
+  stairs.name='开元图书馆 · 北侧三段石阶';
+  for(const [i,{start,depth,z,t}] of northRows.entries()){
+    box(stairs,i%3===0?0xbab6ac:pale,mid,t/2,z,width,t,depth+.002);
+    box(stairs,edge,mid,t+.004,start+.022,width-.04,.009,.044);
+    box(stairs,0x89877f,mid,t-.029,start-.002,width,.022,.009);
+    for(let j=1;j<20;j++)
+      box(stairs,0xaaa69b,st.l+j*width/20,t+.002,z,.012,.005,depth-.03);
+    if(depth>1)for(let j=1;j<5;j++)
+      box(stairs,edge,mid,t+.002,start+.472+j*.444,width,.006,.014);
     for(const x of [mid-width/6,mid+width/6]){
-      box(stairs,trim,x,t+.105,z,.22,.21,northRun+.006);
-      w.block(x,z,.22,northRun+.006,t+.27,t-.11);
+      box(stairs,trim,x,t+.105,z,.22,.21,depth+.004);
+      box(stairs,side,x,t+.223,z,.27,.026,depth+.004);
+      w.block(x,z,.22,depth+.004,t+.27,t-.11);
     }
   }
   const zmid=(st.s+st.n)/2;
-  northStoneDetail(w,bake(stairs),mid,st.n,zmid);
+  w.chunks.push([bake(stairs),mid,zmid,328]);
   // The flank next to the drum begins farther back; keep the first steps
   // visible obliquely from the plaza, like the reference photo.
   for(const [edgeX,dir] of [[st.l,-1],[st.r,1]]){
     const x=edgeX+dir*.30,start=st.n+(dir>0?5.14:0);
     const depth=st.s-start, wallZ=(start+st.s)/2;
-    if(dir>0) for(let i=0;st.n+i*northRun<start;i++){
-      const z=st.n+(i+.5)*northRun,t=northTread(z);
-      box(clear,trim,edgeX,t+.13,z,.24,.26,northRun);
-      w.block(edgeX,z,.24,northRun+.01,t+.34,t-.12);
+    if(dir>0)for(const row of northRows){
+      if(row.start>=start)break;
+      const d=Math.min(row.depth,start-row.start),z=row.start+d/2;
+      box(clear,trim,edgeX,row.t+.13,z,.24,.26,d);
+      w.block(edgeX,z,.24,d+.01,row.t+.34,row.t-.12);
     }
     box(clear,side,x,2.6,wallZ,.6,5.2,depth);
     for(let floor=1;floor<4;floor++){

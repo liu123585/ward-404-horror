@@ -641,8 +641,9 @@ export function libraryInterior(w) {
     if(d.at) w.routes.push({x:u,z:49,name:'图书馆 · '+d.name});
   }
   wallTo(48);
-  w.block(-108, 53, 11, 0.18);
-  for (let i = 0; i < floors; i++) pane(g, -108, i * step + 2, 53, 11, 0.09);
+  const eastGap=-102.5-libraryNorthWell.r,eastMid=libraryNorthWell.r+eastGap/2;
+  w.block(eastMid,53,eastGap,.18);
+  for(let i=0;i<floors;i++)pane(g,eastMid,i*step+2,53,eastGap,.09);
   w.block(-79, 83, 2, 8);
   w.routes.push({ x, z: 47, name: '图书馆正门' });
   for (let s of [-1, 1]) {
@@ -735,6 +736,7 @@ export function libraryInterior(w) {
     sign(g, '▲ ▼', x + 3, Y + 1.4, z - 2.62, 0.65, 0.42);
     for (let k of [-195, -175, -148, -126])
       for (let t of [59, 85, 110, 135, 160]) {
+        if(k===-126&&t===59)continue;
         box(g, stone, k, Y + step / 2, t, 0.66, step, 0.66);
         box(g, 0xfffce6, k + 3, Y + step - 0.42, t, 5, 0.095, 0.36);
       }
