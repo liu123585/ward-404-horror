@@ -12,10 +12,10 @@ jobs:
       - run: |
           curl -fLsS -o /tmp/m7.blend https://github.com/Enderingit/HAUST-Kaiyuan/releases/download/sources-v1/HAUST-Kaiyuan-M7.blend
           sha256sum /tmp/m7.blend
-          for v in 5.3.1 5.2.0 5.1.0 5.0.1; do
-            curl -fsSL -o /tmp/b.tar.xz "https://download.blender.org/release/Blender${v%.*}/blender-$v-linux-x64.tar.xz" && break
+          for v in 3.13 3.11 3.12; do
+            py=$(find /opt/hostedtoolcache/Python -name "python$v" -path '*/bin/*'|head -1)
+            if [ -n "$py" ] && "$py" -m pip install --only-binary=:all: 'bpy>=5'; then break; fi
           done
-          tar -xf /tmp/b.tar.xz -C /tmp
           cat >/tmp/geometry.py <<'PY'
           import bpy,math,collections
           bpy.ops.wm.open_mainfile(filepath='/tmp/m7.blend',use_scripts=False,load_ui=False)
@@ -37,4 +37,4 @@ jobs:
               if 10<len(heights)<120:
                 print('STEP',[(h,round(min(z for x,z,y in p if round(y,2)==h),2)) for h in heights[:40]])
           PY
-          /tmp/blender-*/blender -b --factory-startup --disable-autoexec --python-exit-code 1 -P /tmp/geometry.py
+          "$py" /tmp/geometry.py
