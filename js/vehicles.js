@@ -6,14 +6,14 @@ const steel = 0xa6b4b8,
   red = 0xef392f, metalEngine = 0x364352;
 // Player speed ceilings in m/s. Autonomous drivers use route-local speeds.
 export const specs = {
-  cycle: ['共享单车', 0.342, 1.14, 46 / 3.6, 46 / 3.6],
-  moto: ['摩托车', .337, 1.51, 59 / 3.6, 95 / 3.6],
-  skate: ['滑板', .054, .532, 31 / 3.6, 31 / 3.6],
-  ev: ['个人电动车', 0.276, 1.22, 10.1, 15.1],
-  sedan: ['轿车', 0.326, 2.63, 90 / 3.6, 128 / 3.6],
-  suv: ['SUV', 0.37, 2.74, 90 / 3.6, 128 / 3.6],
-  truck: ['环卫车', 0.445, 3.21, 58 / 3.6, 99 / 3.6],
-  parcel: ['快递三轮', 0.284, 1.68, 48 / 3.6, 72 / 3.6],
+  cycle: ['共享单车', 0.342, 1.14, 58 / 3.6, 68 / 3.6],
+  moto: ['摩托车', .337, 1.51, 90 / 3.6, 137 / 3.6],
+  skate: ['滑板', .054, .532, 53 / 3.6, 58 / 3.6],
+  ev: ['个人电动车', 0.276, 1.22, 18, 24],
+  sedan: ['轿车', 0.326, 2.63, 118 / 3.6, 170 / 3.6],
+  suv: ['SUV', 0.37, 2.74, 118 / 3.6, 170 / 3.6],
+  truck: ['环卫车', 0.445, 3.21, 82 / 3.6, 121 / 3.6],
+  parcel: ['快递三轮', 0.284, 1.68, 72 / 3.6, 93 / 3.6],
 };
 const templates = new Map();
 const windowGlass = new T.MeshPhongMaterial({
@@ -24,8 +24,9 @@ const windowGlass = new T.MeshPhongMaterial({
   depthWrite: false,
   side: T.DoubleSide,
 });
+windowGlass.userData.carPane=true;
 // Cross sections in vehicle space give the glasshouse a sloping windshield and tapered roof.
-function cabin(g, suv, col,top) {
+function cabin(g, suv, col,top,convertible) {
   const low=top<1.45;
   const
     rear = suv ? -1.85 : -1.55,
@@ -68,7 +69,20 @@ function cabin(g, suv, col,top) {
     }
   }
   put(g, geo, windowGlass, 0, 0, 0);
-  box(g, col, 0, top + 0.03, (r + f) / 2, 1.51, 0.082, f - r + 0.05);
+  if(convertible){
+    // A fixed rear hoop retains the side glass. Two rigid roof sections
+    // stack above it, slide aft, then descend into the rear body.
+    box(g,col,0,top+.024,(r-.31)/2,1.51,.066,-.31-r);
+    const roof=group(g.parent,0,top+.03,-.31);
+    roof.name='retractableTop';
+    for(let i=0;i<2;i++){
+      const panel=group(roof,0,0,.205+i*.41);
+      box(panel,col,0,0,0,1.51,.062,.411);
+      box(panel,dark,0,-.033,0,1.438,.014,.405);
+      for(const side of [-1,1])box(panel,steel,side*.733,.031,0,.014,.01,.408);
+      bake(panel);
+    }
+  }else box(g, col, 0, top + 0.03, (r + f) / 2, 1.51, 0.082, f - r + 0.05);
   for (let i = 0; i < 4; i++) {
     rod(g, col, p[i], p[i + 4], 0.047);
     rod(g, dark, p[i], p[(i + 1) % 4], 0.03);
@@ -593,7 +607,7 @@ function build(kind, col, style, edition) {
       for (let s of [-1, 1]) box(body, 0xffae32, s * 0.76, 2.78, 1.85, 0.23, 0.21, 0.34);
       }
     } else {
-      cabin(body, suv, col,top);
+      cabin(body,suv,col,top,sport||edition.startsWith('保时捷'));
     }
   }
   bake(body);
@@ -657,16 +671,17 @@ export function vehicle(scene, kind, col, serial = 0, shared = null, edition = '
   return {
     root,
     body:root.getObjectByName('vehicleBody'),
+    roof:root.getObjectByName('retractableTop'),roofPhase:0,roofOpen:false,
     kind,
     rearSeat:kind==='cycle'||(kind==='ev'&&!shared&&style>=4),
     name: kind==='cycle'?['城市单车','二八大杠','山地车'][style%3]:edition || (shared ? shared.brand + '共享电动车' : model?.[0] ?? name),
     shared: shared?.brand,
-    accel: model?.[2],
+    accel: model ? model[2]*1.94 : undefined,
     r,
     base: model?.[3] ?? base,
     response: model?.[4] ?? 8.5,
-    normal: shared ? 6.2 : model?.[1] ?? normal,
-    max: shared ? 8 : model?.[1] ?? max,
+    normal: shared ? 17 : model ? model[1]*1.24 : edition && kind==='sedan' ? 39 : normal,
+    max: shared ? 21 : model ? model[1]*1.55 : edition && kind==='sedan' ? 57 : max,
     turn,
     handlebars:['cycle','ev','moto','parcel'].includes(kind)?turn.find(part=>part.position.y===0):null,
     steeringWheel:root.getObjectByName('steeringWheel'),
@@ -684,6 +699,20 @@ export function vehicle(scene, kind, col, serial = 0, shared = null, edition = '
     lean: 0,
   };
 }
+export function animateRoof(v,dt){
+  const goal=Number(v.roofOpen);
+  if(!v.roof||v.roofPhase===goal)return;
+  const u=v.roofPhase=T.MathUtils.clamp(v.roofPhase+Math.sign(goal-v.roofPhase)*dt/3,0,1);
+  const ease=(a,b)=>T.MathUtils.smoothstep(u,a,b);
+  const lift=ease(0,.18),stack=ease(.16,.41),slide=ease(.38,.78),lower=ease(.73,1);
+  const [rear,front]=v.roof.children;
+  rear.position.y=.095*lift+.105*Math.sin(slide*Math.PI)-.76*lower;
+  rear.position.z=.205-1.745*slide;
+  front.position.y=rear.position.y+.102*lift;
+  front.position.z=rear.position.z+.41*(1-stack);
+  v.roof.rotation.x=-.09*Math.sin(slide*Math.PI);
+  v.roof.visible=u<1;
+}
 export function animate(v, d) {
   v.angle += d / v.r;
   for (let m of v.turn) m.rotation.y = v.steer;
@@ -694,11 +723,12 @@ export function animate(v, d) {
 export function seated(a, v, t) {
   a.root.visible = true;
   const passenger = v.passenger && a !== v.owner;
+  const seat=passenger?(v.seatIndex||2):1;
   let q = v.root,
     local = new T.Vector3(
-      !v.open ? (passenger ? -0.385 : 0.385) : 0,
+      !v.open ? [0,.385,-.385,.434,-.434,0][seat] : 0,
       !v.open ? (v.kind === 'truck' ? 0.48 : v.kind === 'suv' ? -0.025 : -0.205) : v.rig?.position.y || 0,
-      !v.open ? (v.kind === 'truck' ? 1.96 : 0.04) : v.kind === 'skate' ? 0 : v.kind === 'parcel' ? 0.01 : -0.215,
+      !v.open ? (v.kind === 'truck' ? 1.96 : seat>=3?-.808:0.04) : v.kind === 'skate' ? 0 : v.kind === 'parcel' ? 0.01 : -0.215,
     );
   a.root.position.copy(local.applyQuaternion(q.quaternion).add(q.position));
   a.root.quaternion.copy(q.quaternion);

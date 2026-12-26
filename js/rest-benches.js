@@ -168,7 +168,7 @@ export function restBenches(w) {
   }
   const select=(b)=>{
     const {x,z,yaw,style}=b,s=Math.sin(yaw),c=Math.cos(yaw),y=w.land(x,z);
-    if(benches.some(q=>Math.hypot(q.x-x,q.z-z)<CLEAR))return false;
+    if(benches.some(q=>Math.hypot(q.x-x,q.z-z)<(b.garden?5.3:CLEAR)))return false;
     const pos=(u,v)=>[x+c*u+s*v,z-s*u+c*v];
     const pts=[
       ...[-1.63,-.85,0,.85,1.63].flatMap(u=>[-.54,0,.45,1.58].map(v=>pos(u,v))),
@@ -191,6 +191,13 @@ export function restBenches(w) {
     benches.push({x,y:deckY,z,yaw,style,seats});
     return true;
   };
+  if(w.peonySquare){
+    const {x,z}=w.peonySquare;
+    for(const s of [-1,1])for(const u of [-11,-6,6,11])
+      select({x:x+u,z:z+s*4.85,yaw:s>0?Math.PI:0,style:'park',garden:true});
+    const first=benches[0]?.seats[1];
+    if(first)w.routes.push({name:'牡丹园 · 花圃长椅',x:first.x,y:first.y,z:first.z,yaw:first.yaw+Math.PI});
+  }
   const bins=[...choices.values()].sort((a,b)=>Math.max(...b.map(q=>q.priority))-Math.max(...a.map(q=>q.priority)));
   for(const options of bins){
     options.sort((a,b)=>b.priority-a.priority);

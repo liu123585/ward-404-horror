@@ -9,8 +9,8 @@ const pavement=surface('#c6c1b6',128,128,13);
 // treads and the small return inside the existing game lobby are estimates.
 export function planFarmNorthStair(w,q){
   const north=q.z-q.b,x=q.x,half=Math.min(25,q.a-8);
-  const s={x,north,base:q.y,half,start:north-7.25,top:north-1.44,end:north,
-    rise:1.58,insideStart:north+.71,insideEnd:north+6.08,treads:14,insideTreads:11,doorHalf:5.25};
+  const s={x,north,base:q.y,half,start:north-11.35,top:north-1.44,end:north,
+    rise:4,treads:26,doorHalf:5.25};
   s.foot=w.land(x,s.start-.27);
   s.doorY=q.y+s.rise;
   return s;
@@ -21,22 +21,16 @@ const stepAt=(s,z)=>{
   const i=Math.min(treads,Math.max(1,Math.floor((z-start)/(top-start)*treads)+1));
   return s.foot+(s.doorY-s.foot)*i/treads;
 };
-const insideStep=(s,z)=>{
-  if(z<=s.insideStart)return s.doorY;
-  const i=Math.min(s.insideTreads,Math.max(0,Math.floor((s.insideEnd-z)/(s.insideEnd-s.insideStart)*s.insideTreads)));
-  return s.base+(s.doorY-s.base)*i/s.insideTreads;
-};
-
 export function farmNorthStairFloor(w,p,x,z){
   const s=w.farmNorthStair;
-  if(!s||p.y>s.doorY+1.58||z<s.start||z>s.insideEnd)return;
+  if(!s||p.y>s.doorY+1.58||z<s.start||z>s.north)return;
   const u=Math.abs(x-s.x);
   if(z<=s.north && u<s.half) return z>=s.top?s.doorY:stepAt(s,z);
-  if(z>s.north&&u<s.doorHalf) return insideStep(s,z);
+
 }
 
 export function renderFarmNorthStair(w,s){
-  const {x,north,base,half,start,top,doorY,treads,doorHalf,insideStart,insideEnd,insideTreads}=s;
+  const {x,north,base,half,start,top,doorY,treads,doorHalf}=s;
   const g=group(w.scene,x,base,north);
   g.name='农医教学楼 · 北门室外大楼梯';
   const block=(u,z,W,D,lo,hi)=>w.block(x+u,z,W,D,hi,lo);
@@ -59,10 +53,6 @@ export function renderFarmNorthStair(w,s){
   const level=doorY-base;
   box(g,stone,0,(level-3)/2,(top+north)/2-north,2*half,level+3,north-top+.04);
   tile(g,pavement,0,level+.003,(top+north)/2-north,2*half,north-top+.035,2.1);
-  const vestibule=insideStart-north;
-  box(g,stone,0,(level-3)/2,vestibule/2,2*doorHalf,level+3,vestibule+.01);
-  tile(g,pavement,0,level+.003,vestibule/2,2*doorHalf,vestibule+.01,2.1);
-  set(insideTreads,insideStart,insideEnd,z=>insideStep(s,z),[[-doorHalf,doorHalf]],true);
   const stripLength=top-(start+.17);
   const bedBase=t=>s.foot+(doorY-s.foot)*t-base;
   for(const u of beds){
@@ -113,15 +103,19 @@ export function renderFarmNorthStair(w,s){
       box(g,stone,outer,y-base+.15,z-north,.30,.33,dz+.018);
       block(outer,z,.30,dz+.02,y-.28,y+.45);
     }
-    const axial=side*(doorHalf-.05), D=(insideEnd-insideStart)/insideTreads;
-    for(let i=0;i<insideTreads-1;i++){
-      const z=insideStart+D*(i+.5),y=insideStep(s,z);
-      box(g,edge,axial,y-base+.158,z-north,.12,.31,D);
-      block(axial,z,.12,D+.012,y-.31,y+.42);
-    }
     const u=side*(half+.19);
     box(g,edge,u,5.32,-.42,.68,10.64,.96);
     block(u,north-.42,.68,.96,base-.3,base+10.64);
+  }
+  for(const side of [-1,1]){
+    const u=side*(half-.14);
+    rod(g,hand,[u,s.foot-base+1,start-north],[u,level+1,top-north],.055);
+    for(let j=0;j<=13;j++){
+      const z=start+(top-start)*j/13;
+      box(g,hand,u,stepAt(s,z)-base+.5,z-north,.055,1,.055);
+    }
+    block(u,north-.7,.29,1.47,doorY-.25,doorY+1.16);
+    box(g,edge,u,level+.54,-.7,.29,1.47*.75,1.47);
   }
   box(g,edge,0,10.32,-.42,2*half+1,.64,.96);
   w.chunks.push([bake(g),x,north,340]);

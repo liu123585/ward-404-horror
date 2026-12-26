@@ -44,7 +44,13 @@ function goose(g,scale) {
     g.add(mesh);
     return mesh;
   });
-  return {body,neck,waves};
+  const legs=[-1,1].map(s=>{
+    const leg=group(body,s*.071,.035,-.025);
+    ellipse(leg,0xe08233,0,-.092,0,.016,.106,.016);
+    ellipse(leg,0xf0963d,0,-.202,.036,.046,.018,.085);
+    return leg;
+  });
+  return {body,neck,waves,legs};
 }
 export function flockPoint(site,t,i) {
   const angle=t*.23;
@@ -79,9 +85,40 @@ export function qinWaterfowl(w) {
       if(clear){score=s;site=candidate;}
     }
   if(!site)return;
+  // Sample a continuous dry approach rather than interpolating across lake-bed heights.
+  const surface=w.lake(site.x,site.z);
+  function findBank(){
+    for(let n=0;n<48;n++){
+      const a=n*Math.PI/24,dx=Math.cos(a),dz=Math.sin(a);
+      const path=[];
+      let dry=0;
+      for(let j=0;j<76;j++){
+        const x=site.x+dx*(site.rx+j*.25),z=site.z+dz*(site.rz+j*.25);
+        const wet=w.lake(x,z)!=null;
+        if(w.bridgeClearance(x,z)||w.onRoad(x,z,.32)||wet&&(dry||!valid(x,z)))break;
+        const y=wet?surface:w.land(x,z);
+        if(!wet&&(w.solid(x,z,.22,true,y)||Math.abs(y-path.at(-1)?.y)>.38))break;
+        path.push({x,y,z,walk:wet?0:1});
+        if(!wet&&++dry>=11)return {path,a};
+      }
+    }
+  }
+  const bank=findBank();
+  function route(t,i){
+    if(i!==0||!bank)return [...flockPoint(site,t,i),surface,0];
+    const {path,a}=bank,lap=Math.PI*2/.23;
+    const clock=t%(lap+24);
+    if(clock>=24)return [...flockPoint(site,clock-24+a/.23,0),surface,0];
+    const u=(1-Math.cos(clock*Math.PI/12))*.5*(path.length-1);
+    const k=Math.min(path.length-2,Math.floor(u)),p=path[k],q=path[k+1];
+    const mix=key=>T.MathUtils.lerp(p[key],q[key],u-k);
+    const yaw=Math.atan2(Math.cos(a),Math.sin(a))+Math.PI*T.MathUtils.smoothstep(clock,11.25,12.75);
+    return [mix('x'),mix('z'),yaw,mix('y'),mix('walk')];
+  }
   const flock=group(w.scene,site.x,w.lake(site.x,site.z),site.z);
   flock.name='琴湖 · 大白鹅';
   flock.userData.patrol=site;
+  flock.userData.shorePath=bank?.path;
   const birds=[1,.92,.87].map((s,i)=>{
     const root=group(flock);
     // Wake is fixed to the lake plane; only the goose body bobs.
@@ -90,18 +127,23 @@ export function qinWaterfowl(w) {
   const update=(x,z,t)=>{
     flock.visible=d(x,z,site)<145;
     if(!flock.visible)return;
-    for(const {root,body,neck,waves,i} of birds) {
-      const [X,Z,yaw]=flockPoint(site,t,i), phase=t*2.1+i*1.67;
-      root.position.set(X-site.x,0,Z-site.z);
-      root.rotation.y=yaw;
-      body.position.y=Math.sin(phase)*.021;
+    for(const {root,body,neck,waves,legs,i} of birds) {
+      const [X,Z,yaw,Y,walk]=route(t,i), phase=t*2.1+i*1.67;
+      root.position.set(X-site.x,Y-surface,Z-site.z);
+      const turn=yaw-root.rotation.y;
+      root.rotation.y+=Math.atan2(Math.sin(turn),Math.cos(turn))*.19;
+      body.position.y=walk*(.185+.011*Math.abs(Math.sin(t*7)))+(1-walk)*Math.sin(phase)*.021;
+      legs.forEach((leg,j)=>{
+        leg.visible=walk>.1;
+        leg.rotation.x=(j?1:-1)*walk*.48*Math.sin(t*7);
+      });
       body.rotation.z=Math.sin(phase*.52)*.035;
       neck.rotation.x=.08*Math.sin(phase*.64)+.21*Math.max(0,Math.sin(t*.67+i))**6;
       neck.rotation.y=.13*Math.sin(t*.74+i*1.33);
       for(const [j,wave] of waves.entries()) {
         const drift=(t*.54+j*.5+i*.27)%1;
         wave.scale.setScalar(1+drift*.78);
-        wave.material.opacity=(1-drift)*.30;
+        wave.material.opacity=(1-walk)*(1-drift)*.30;
       }
     }
   };

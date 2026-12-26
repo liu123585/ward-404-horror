@@ -1,3 +1,4 @@
+import {railTop} from './handrails.js';
 import { T, group, bake, box, cyl, sign, clamp, put, canvas } from './kit.js';
 
 // Taixue's game geometry, not survey dimensions. Separate decks and one shared
@@ -54,8 +55,11 @@ function taixueGeometry(w) {
       for(const rail of [outerRail,innerRail])for(const a of [.41,1.1])
         box(lane,0xd1c8bb,rail,mid+a,z+dz/2,.18,.14,len+.015).rotation.x=slope;
       // Keep both guardrails solid at deck level, not in the water below.
-      for(const rail of [outerRail,innerRail])
-        w.block(x+rail,z+dz/2,.31,dz,Math.max(h,next)+1.39,Math.min(h,next)-.18);
+      for(const rail of [outerRail,innerRail]){
+        const cap=Math.max(h,next)+1.22;
+        w.block(x+rail,z+dz/2,.31,dz,cap-.025,Math.min(h,next)-.18);
+        railTop(w,x+rail,z+dz/2,0,.31,dz,cap,'太学桥');
+      }
     }
     const postCount=Math.ceil((end-start)/2.67);
     for(let i=0;i<=postCount;i++){
@@ -208,7 +212,8 @@ function qinFootbridge(w,{x,z,yaw,at,length,width,style,label,schematic,road,coo
       const u=s*rail,[bx,bz]=at(u,v);
       for(const k of [.13,.86]) box(g,light,u,h+k,v,.16,.13,stride+.013).rotation.x=r;
       // Rail colliders only at decking elevation, not an invisible dam below.
-      w.oriented(bx,bz,yaw,.19,stride+.01,h+1.04,h-.24);
+      w.oriented(bx,bz,yaw,.19,stride+.01,h+.944,h-.24);
+      railTop(w,bx,bz,yaw,.19,stride,h+.97,label);
     }
   }
   for(const s of [-1,1]){
@@ -297,7 +302,8 @@ function qinEastFootbridge(w,{x,z,yaw,at,length,width,label,road,coords,within,a
       const split=Math.ceil(len/.65);
       for(let j=0;j<split;j++){
         const p=v+len*(j+.5)/split,y=profile(p);
-        w.oriented(...at(u,p),yaw,.27,len/split+.018,y+.98,y-.18);
+        w.oriented(...at(u,p),yaw,.27,len/split+.018,y+.933,y-.18);
+        railTop(w,...at(u,p),yaw,.27,len/split,y+.957,label);
       }
     }
   }
@@ -348,6 +354,12 @@ function qinRail(g,length,profile,rail) {
       box(g,granite,u,h+.31,j,.21,.44,d-.27).rotation.x=r;
       box(g,0xbbb9b4,u,h+.98,j,.24,.12,d-.25).rotation.x=r;
       box(g,0xaaa8a3,u,h+.066,j,.25,.132,d-.24).rotation.x=r;
+      box(g,0x756e61,u,h+.903,j,.182,.035,d-.225).rotation.x=r;
+      for(let k=1;k<7;k++){
+        const z=v+k*d/7;
+        box(g,0xcac5b9,u,profile(z)+.716,z,.117,.401,.09);
+        box(g,0x92897a,u,profile(z)+.598,z,.142,.044,.13);
+      }
       if(!center){
         const plaque=group(g,u,h+.325,j,side*Math.PI*.5);
         const panel=new T.PlaneGeometry(d-.34,.37);
@@ -459,15 +471,16 @@ function span(w, [road, a, b, width, style, schematic, name], id) {
   }
   for (const side of [-1,1]) {
     const u = side * rail, n = Math.ceil(length/2.05);
-    if (swimUnder) {
-      for (let i=0;i<count;i++) {
-        const m=(i+.5)*step, lo=Math.min(heights[i],heights[i+1]), hi=Math.max(heights[i],heights[i+1]);
-        w.oriented(...at(u,m),yaw,.26,step+.015,hi+1.28,lo-.24);
-      }
-    } else w.oriented(...at(u,length/2),yaw,0.26,length);
+    for(let i=0;i<count;i++){
+      const m=(i+.5)*step,lo=Math.min(heights[i],heights[i+1]),hi=Math.max(heights[i],heights[i+1]);
+      const top=hi+(name?1.112:1.18);
+      w.oriented(...at(u,m),yaw,.26,step+.015,top-.025,lo-.24);
+      railTop(w,...at(u,m),yaw,.26,step,top,label);
+    }
     for (let i = 0; i <= n; i++) {
       const v = length*i/n, y = profile(v);
       if(!name){
+        if(i<n)for(let k=1;k<=3;k++){const z=v+k*length/n/4;box(g,edge,u,profile(z)+.656,z,.065,.875,.061)}
         box(g,base,u,y+0.56,v,0.19,1.19,0.19);
         box(g,edge,u,y+1.19,v,0.24,0.09,0.24);
       }

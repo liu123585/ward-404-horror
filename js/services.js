@@ -118,6 +118,15 @@ function campus(w, staff, places) {
   for (const [i, b] of w.buildings.entries()) {
     const n = b.name || '校园建筑 · ' + (i + 1);
     let s = b.exteriorOnly ? null : directory.get(n);
+    if(b.taps){
+      for(const [x,z] of b.taps){
+        if(w.solid(x,z,.4,false,b.level))continue;
+        const tap=point(n,x,w.bridgeHeight(x,z),z,n+' · 接水','drink',2.32);
+        tap.yaw=Math.PI/2;
+        places.push({...tap,name:n+(s?' · 南侧接水':' · 接水')});
+        s??=tap;
+      }
+    }
     if (!s) {
       const pos = edge(b);
       if (pos) {
@@ -351,7 +360,7 @@ export function services(w, P, staff, api) {
       case 'teashop': return drinksAt(s);
       case 'arcadeShop': {
         const n=s.label;
-        if(/美发|造型|理发|发艺|发型|发廊|剪发|沙龙|hair\s*salon/i.test(n))return menu(n,[['试染发色 · 打开衣柜',()=>api.dress()]]);
+        if(/美发|造型|理发|发艺|发型|发廊|剪发|沙龙|hair\s*salon/i.test(n))return menu(n,[['查看套装 · 打开衣柜',()=>api.dress()]]);
         if(/考研|教育|自习/.test(n))return menu(n,[['坐下复习',study]]);
         if(/零食|超市|便利/.test(n))return menu(n,[...drinkChoices([water,soft]),['选购面包　¥4',()=>{
           if(pay(4)){gesture('receive',s);bell();notify('已吃完面包');}

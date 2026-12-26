@@ -143,11 +143,11 @@ export function masonry(w) {
     if(collapsed(point.x,point.z))return false;
     cache();
     let mark=marks.find(a=>a.distanceToSquared(point)<1.2);
-    if(!mark){mark=point.clone();mark.hp=6;marks.push(mark);if(marks.length>80)marks.shift();}
+    if(!mark){mark=point.clone();mark.hp=2;marks.push(mark);if(marks.length>80)marks.shift();}
     mark.hp-=spec.power;
     if(mark.hp>0&&!spec.radius)return false;
     marks.splice(marks.indexOf(mark),1);
-    const h=point.clone();h.r=spec.radius?Math.min(3.25,spec.radius):1.85;
+    const h=point.clone();h.r=spec.radius?Math.min(4.1,spec.radius):Math.min(1.85,.67+spec.power*.24);
     applyHole(h);
     const site=structureAt(point);
     if(site){

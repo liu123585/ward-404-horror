@@ -224,22 +224,7 @@ function lowerCourt(w,g,level){
     box(g,i%2?0xbab2a6:0xc8c1b4,(10-edge)/2,(bottom+h)/2,(edge-14)/2,
       10+edge,h-bottom,14+edge);
   }
-  // Rose-and-limestone radial inlay. Keep the centre free for movement.
-  for(const r of [2.45,5.4,14.1,20.9,21.48,26.4,29.5])
-    ring(r-.13,r,bottom+.006,0x867361);
-  for(let i=0;i<32;i++){
-    const a=i*TAU/32;
-    ring(5.42,20.73,bottom+.004,i%2?0xdccfbc:0xe6ded2,a+.001,TAU/32-.002,6);
-    ring(21.52,29.32,bottom+.004,i%2?0xc0b6a5:0xccc3af,a+.001,TAU/32-.002,6);
-    const face=new T.Shape();
-    face.moveTo(0,2.5);face.lineTo(-.87,5.2);face.lineTo(0,i%2?10.3:18.9);
-    face.lineTo(.87,5.2);face.closePath();
-    const petal=put(lower,new T.ShapeGeometry(face),i%2?0x967768:0xae8577,0,bottom+.009,0);
-    petal.rotation.set(-Math.PI/2,a,0,'YXZ');
-    petal.castShadow=false;
-  }
-  ring(0,2.31,bottom+.007,0xaf8a77);
-  ring(1.61,1.73,bottom+.012,0xe9ddc8);
+  // Leave the central bowl as one quiet, continuous stone floor.
   // Leave the northeast quadrant open where the flag terrace cuts across.
   for(const i of [1,2,5,6,8,10]){
     const a=i*TAU/16, u=28.4*Math.cos(a),v=28.4*Math.sin(a);
@@ -354,6 +339,13 @@ function flagSquare(w) {
   box(g,0x6a322d,0,1.15,0,1.52,.74,1.52);
   box(g,edge,0,1.55,0,1.62,.06,1.62);
   cyl(g,0xd3dade,0,11.31,0,.21,19.46,24);
+  // Twin halyard runs and the two hoist fittings stay fixed on the mast.
+  for(const side of [-1,1]){
+    rod(g,0x9b9e99,[-.22,2.15,side*.074],[-.22,20.96,side*.074],.014);
+    box(g,metal,-.245,2.17,side*.074,.115,.34,.04);
+  }
+  for(const h of [17.73,20.93])cyl(g,0xafb7bb,0,h,0,.236,.077,24);
+  for(const h of [1.62,1.72,1.82])cyl(g,metal,0,h,0,.34-(h-1.62)*.42,.087,24);
   orb(g,0xf3bd59,0,21.125,0,.16,.085,.16);
   w.block(x,z,1.62,1.62,level+21.21);
   bake(g);
@@ -386,30 +378,43 @@ function flagSquare(w) {
     w.scene,
     geo,
     new T.MeshLambertMaterial({ map: cloth, side: T.DoubleSide }),
-    x + .20,
+    x + .225,
     level+20.93,
     z,
   );
   // M7 group 26: mast to east, with the hoist fixed against the pole.
-  const pos = geo.attributes.position,
-    rest = pos.array.slice();
-  w.anim.push((px, pz, t) => {
-    flag.visible = Math.hypot(px - x, pz - z) < 480;
-    if (!flag.visible) return;
-    for (let i = 0; i < pos.count; i++) {
-      const u = rest[i * 3],
-        v = rest[i * 3 + 1],
-        a = u * 1.38 - t * 4.1 + v * 0.15;
-      pos.setXYZ(
-        i,
-        u * 0.96,
-        v + u * (Math.cos(a) * 0.023 - 0.048),
-        u * (0.052 * Math.sin(a) + 0.016 * Math.sin(2.3 * a)),
-      );
+  flag.name='国旗广场 · 旗面';
+  // Integrate a unit tangent along each row: a deeper fold shortens the
+  // projected span instead of stretching the fabric or sliding the hoist.
+  const pos=geo.attributes.position, rows=geo.parameters.heightSegments,
+    cols=geo.parameters.widthSegments, step=geo.parameters.width/cols;
+  let last=null,wind=.47,phase=0;
+  w.anim.push((px,pz,t)=>{
+    flag.visible=Math.hypot(px-x,pz-z)<480;
+    if(!flag.visible){last=null;return;}
+    const dt=last===null?0:Math.min(.16,Math.max(0,t-last));
+    last=t;
+    wind+=((w.flagBreeze??.47)-wind)*(1-Math.exp(-dt*1.45));
+    const gust=wind*(.84+.11*Math.sin(t*1.46)+.05*Math.cos(t*3.2));
+    phase+=dt*(2.1+5.5*gust);
+    for(let j=0;j<=rows;j++){
+      const v=j/rows;
+      let X=0,Y=-3.2*v,Z=0,k=j*(cols+1);
+      pos.setXYZ(k++,X,Y,Z);
+      for(let i=0;i<cols;i++){
+        const s=(i+.5)/cols, a=phase-8.9*s+.6*v;
+        const yaw=(.26+.36*gust)*Math.sin(a)*(.22+.78*s)
+          +.15*s*Math.sin(2.3*a-v*2.7)+.075*Math.sin(phase*.33);
+        const pitch=-(.06+.38*(1-gust))*s+.11*s*Math.sin(a+.8*v);
+        const flat=step*Math.cos(pitch);
+        X+=flat*Math.cos(yaw);Y+=step*Math.sin(pitch);Z+=flat*Math.sin(yaw);
+        pos.setXYZ(k++,X,Y,Z);
+      }
     }
-    pos.needsUpdate = true;
+    pos.needsUpdate=true;
     geo.computeVertexNormals();
   });
+
 }
 export function plaza(w) {
   flagSquare(w);

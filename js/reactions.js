@@ -251,15 +251,15 @@ function greenImpacts(scene){
   }
   function splash(q,t,sx,sz,crash){
     const ground=q.y+.018;
-    for(let i=0;i<(crash?16:9);i++){
-      const d=take(drops,64,0x49bc55);
+    for(let i=0;i<(crash?24:15);i++){
+      const d=take(drops,96,0x57ef70);
       d.position.set(q.x,q.y+(crash?.73:1.22),q.z);
       d.velocity.set(.8*sx+Math.random()*2-1,.25+Math.random()*1.55,.8*sz+Math.random()*2-1);
-      (d.origin??=new T.Vector3()).copy(d.position);d.base=ground;d.start=t;d.radius=.02+Math.random()*.025;
+      (d.origin??=new T.Vector3()).copy(d.position);d.base=ground;d.start=t;d.radius=.038+Math.random()*.036;
     }
-    const m=take(patches,12,0x247d39);
+    const m=take(patches,16,0x238e44);
     m.position.set(q.x+.21*sx,ground,q.z+.21*sz);
-    m.rotation.y=Math.atan2(sx,sz);m.start=t+.19;m.radius=crash?.36:.2;
+    m.rotation.y=Math.atan2(sx,sz);m.start=t+.19;m.radius=crash?.53:.3;
   }
   function tick(t){
     for(const d of drops)if(d.visible){

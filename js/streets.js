@@ -153,6 +153,20 @@ function peonies(w) {
       garden.blooms++;
     }
   }
+  // Follow the existing vacant bands. Lay short sections so the paving drapes
+  // with the ground, never spanning a road or the lake.
+  const loop=t=>[x+29*Math.cos(t),z-39+22*Math.sin(t)];
+  const onLoop=(u,v)=>Math.abs(Math.hypot((u-x)/29,(v-z+39)/22)-1)<.089;
+  const walk=(a,b,i)=>{
+    const u=(a[0]+b[0])/2,v=(a[1]+b[1])/2,du=b[0]-a[0],dv=b[1]-a[1],len=Math.hypot(du,dv);
+    if(!safe(u,v,1.31)||!safe(...a,.95)||!safe(...b,.95))return;
+    const yaw=Math.atan2(du,dv);
+    tile(path,i%2?0xcdbfa9:0xc8bca8,u,.065+(i%3)*.002,v,2.48,len+.14,1,yaw);
+    for(const s of [-1,1])tile(path,0x907d69,u+s*1.16*dv/len,.084,v-s*1.16*du/len,.11,len+.13,1,yaw);
+  };
+  for(let i=0;i<96;i++)walk(loop(i*Math.PI/48),loop((i+1)*Math.PI/48),i);
+  const spine=t=>[x+5*Math.sin(t*.37),z-64+t*3.35];
+  for(let i=0;i<16;i++)walk(spine(i),spine(i+1),i);
   // Continue the planting to the mapped winding paths beyond the paved core.
   // Keep the walking strips, road clearances and the neighbouring water clear.
   for(let row=0;row<17;row++){
@@ -164,7 +178,7 @@ function peonies(w) {
       const shade=(Math.floor(col/5)+Math.floor(row/4))%4;
       for(let k=0;k<5;k++){
         const u=X+Math.sin(2.4*k)*.88,v=Z+Math.cos(2.4*k)*.86;
-        if(!safe(u,v,.45))continue;
+        if(onLoop(u,v)||!safe(u,v,.45))continue;
         sites[shade].push([u,v,col+row*.45+k,.88+.22*Math.sin(k+col*.64),w.land(u,v)]);
         garden.blooms++;
       }

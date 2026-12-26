@@ -9,7 +9,7 @@ import { librarySouthGround, libraryNorthGround, libraryNorthWell } from './libr
 import { conference } from './civic.js';
 import { frontageWalls } from './portals.js';
 import { dormFront, libraryFeatures, readingRooms, libraryFloors, upperLearning } from './campus-detail.js';
-import { addOffices, officeExterior } from './offices.js';
+import { zhiyuan, addOffices, officeExterior } from './offices.js';
 import { dining } from './dining.js';
 import { addClassSeat, blockModelProp } from './class-seats.js';
 import { academicFacadeEnabled, academicGroundWall, academicExterior, academicWalls, academicToilets, academicBridges, academicBridgeFloor, approachFloor, buildFarm, buildPublic, preparation, publicApproaches, publicAtrium, linkGap } from './teaching.js';
@@ -254,8 +254,9 @@ function entrance(w, g, x, z, n, dorm = false, entry = null) {
     box(g,iron,x+3*ratio*s,1.65,z,.22,3.3,.36);
     if(entry) {
       if(entry.half>=3) {
-        const help = n==='嘉园餐厅'&&entry.face==='E' ? '先入一楼 · 步梯／扶梯在南侧' :
-          entry.name==='西北门' ? '西侧步梯至 3F · 东侧扶梯至 2F' :
+        const help = n==='农医教学楼'&&entry.face==='N' ? '二楼大厅' :
+          n==='嘉园餐厅'&&entry.face==='E' ? '南侧室外扶梯直达 2F' :
+          entry.name==='西北门' ? '西侧室外扶梯直达 3F · 室内扶梯至 2F' :
           n.endsWith('餐厅') && entry.face==='S' && n!=='嘉园餐厅' ? '上行扶梯 ↑ 2F' :
           n.startsWith('文科') ? '楼内导览 · 直梯' : n==='会议中心' ? '地下报告厅 · B1' : '一楼大厅';
         sign(g,help,x+s*4.7,1.9,z-.21,3,.56);
@@ -458,6 +459,7 @@ export function engineeringThreeExterior(g,q,b) {
   ring.castShadow=ring.receiveShadow=false;
 }
 export function buildHall(w, b) {
+  if(b.name==='致远楼')return zhiyuan(w,b,entrance);
   if (b.name === '会议中心') return conference(w, b, entrance, detail);
   if (dining(w, b, entrance) || buildPublic(w,b,entrance) || buildFarm(w,b,entrance)) return;
   const [l, f, r, d] = b.rect,
@@ -640,9 +642,19 @@ export function libraryInterior(w) {
     if(d.at) w.routes.push({x:u,z:49,name:'图书馆 · '+d.name});
   }
   wallTo(48);
-  const eastGap=-102.5-libraryNorthWell.r,eastMid=libraryNorthWell.r+eastGap/2;
-  w.block(eastMid,53,eastGap,.18);
-  for(let i=0;i<floors;i++)pane(g,eastMid,i*step+2,53,eastGap,.09);
+  // The drum at (-90,65) meets the north plane at x=-96.18, not -102.5.
+  // Close the entire return, including the slab edges and the 5F setback.
+  const left=libraryNorthWell.r,right=-90-Math.sqrt(13.5**2-12**2)+.32;
+  const span=right-left,mid=(left+right)/2;
+  w.block(mid,53,span,.18,step*floors);
+  for(let i=0;i<floors;i++){
+    const base=i*step;
+    box(g,0x204456,mid,base+step/2,53,span,step,.13);
+    glaze(g,mid,base+step/2,52.89,span,step,.07,{frame:iron,divisions:4,bar:.094});
+    box(g,iron,mid,base+.08,52.82,span,.16,.18);
+    box(g,iron,mid,base+3.43,52.83,span,.07,.11);
+  }
+  box(g,iron,mid,step*floors,52.82,span,.16,.18);
   w.block(-79, 83, 2, 8);
   w.routes.push({ x, z: 47, name: '图书馆正门' });
   for (let s of [-1, 1]) {
@@ -764,6 +776,14 @@ export function libraryInterior(w) {
   });
 }
 export function floor(w, p, x, z) {
+  for(const d of w.jingDecks??[]){
+    if(Math.abs(x-d.x)<1.61&&z>=d.z-.42&&z<=d.z+d.depth&&p.y>=d.y-.42&&p.y<d.y+3.6)return d.y;
+  }
+  const jia=w.jiaLanding;
+  if(jia&&Math.abs(x-jia.x)<1.56&&z>=jia.z-.42&&z<=jia.z+2.55&&p.y>=jia.y-.42&&p.y<jia.y+3.6)return jia.y;
+  for(const d of w.westDecks??[]){
+    if(x>=d.x-4.1&&x<=d.x+.45&&Math.abs(z-d.z)<1.92&&p.y>=d.y-.4&&p.y<d.y+3.6)return d.y;
+  }
   const parking = w.parkingAt?.(x,z,p.y);
   if (parking) return parking.floor;
   const north=libraryNorthGround(p,x,z);

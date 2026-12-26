@@ -743,3 +743,35 @@ export function expression(kind,variant){
     return age<(kind==='laugh'?2.02:1.4);
   }};
 }
+
+// Original procedural transients, low body, delayed reflection, and mechanical click.
+const shotBuffers=new Map();
+export function shotSound(id){
+  if(!ctx)return;
+  const [hz,length,noise,delay]=({
+    0:[69,1.36,.95,.156],1:[165,.32,.62,.066],2:[222,.19,.55,.044],3:[103,.61,.68,.118],
+    4:[92,.52,.94,.09],5:[141,.36,.74,.072],6:[109,.86,.78,.162],7:[184,.25,.58,.051],
+    8:[72,.73,.87,.092],9:[125,.22,.65,.048],10:[124,.47,.72,.08],11:[205,.17,.6,.036],
+    12:[85,.58,.93,.078],13:[130,.52,.75,.089],14:[113,.29,.75,.071],
+    '-1':[160,.21,.9,.044],'-2':[1240,.46,.95,.013]
+  })[id]||[133,.29,.65,.068];
+  if(!shotBuffers.has(id)){
+    const rate=ctx.sampleRate,b=ctx.createBuffer(1,Math.ceil(length*rate),rate),a=b.getChannelData(0);
+    let low=0,hi=0;
+    for(let i=0;i<a.length;i++){
+      const t=i/rate,n=Math.random()*2-1;
+      low+=.055*(n-low);hi+=.52*(n-hi);
+      const attack=Math.min(1,t/.0013),u=t/length;
+      const crack=(n-hi)*noise*Math.exp(-u*25);
+      const thud=(Math.sin(6.283*hz*t*(1-.43*u))*.48+low*1.42)*Math.exp(-u*8);
+      const tail=(id===0?2.8*low:id===8?hi:hi*.57)*Math.exp(-u*4);
+      const click=t>delay?.22*Math.sin(6.283*hz*6*t)*Math.exp(-(t-delay)*95):0;
+      const echo=t>delay?a[i-Math.floor(delay*rate)]*.21:0;
+      a[i]=Math.tanh(crack+thud+tail+click+echo)*attack*Math.min(1,(1-u)*20);
+    }
+    shotBuffers.set(id,b);
+  }
+  const src=ctx.createBufferSource(),g=ctx.createGain();
+  src.buffer=shotBuffers.get(id);src.playbackRate.value=.966+Math.random()*.068;
+  g.gain.value=id===0?.47:id===9?.18:.29;src.connect(g).connect(effectsBus);src.start();
+}

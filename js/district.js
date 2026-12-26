@@ -274,6 +274,7 @@ export function gatePassage(w,p,x,z,vehicle) {
   for(const d of w.doors) {
     if(Math.abs(x-d.cx)>d.width/2+4||Math.abs(z-d.cz)>d.width/2+4||
        p.y<d.arm.position.y-1.8||p.y>d.arm.position.y+2.85) continue;
+    if(!p.ride&&p.air&&!vehicle&&p.y>d.arm.position.y+(d.car?1.105:1.12))continue;
     const a=d.gate[2],parts=gateParts(p,vehicle,x,z,d.cx,d.cz,a);
     const old=gateParts(p,vehicle,p.x,p.z,d.cx,d.cz,a);
     const v=(x-d.cx)*d.si+(z-d.cz)*d.co,prev=(p.x-d.cx)*d.si+(p.z-d.cz)*d.co;
@@ -306,7 +307,7 @@ function updateLane(d,p,vehicle,dt,notify) {
   const approach=Math.max(({walk:3,cycle:6,car:11})[d.kind],Math.abs(p.speed||0)*.37+2.7);
   const traffic=(d.hold??0)>0;
   d.hold=Math.max(0,(d.hold??0)-dt);
-  const near=aligned && going && wanted===d.kind && dz<approach;
+  const near=!(p.air&&!p.ride) && aligned && going && wanted===d.kind && dz<approach;
   const wrong=aligned && (!going || wanted!==d.kind) && dz<(p.ride?5:2.5);
   if (wrong && !d.warned) notify(!going ? (along>0?'出校请走东侧':'入校请走西侧') : '请走'+laneName[wanted],1.6);
   d.warned=wrong;

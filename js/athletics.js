@@ -45,7 +45,7 @@ export const fields = [
   })),
   ...southTennisPads,
   {x:35,z:1346,a:5.8,b:11,n:'主体育场 · 羽毛球练习场',kind:'badminton'},
-  {x:-96.4,z:1348.4,a:8.05,b:2.8,n:'主体育场 · 单杠区',kind:'bars'},
+  {x:-87.6,z:1387.5,a:8.05,b:2.8,n:'主体育场 · 单杠区',kind:'bars'},
 ];
 const iron=0x344958, cream=0xf7f1dd, blue=0x246994;
 const radius=36.5, half=(400-2*Math.PI*(radius+.3))/4;
@@ -226,8 +226,9 @@ function westStadium(w,q,g) {
   const name='主体育场', college='体育学院';
   for(let i=0;i<4;i++){
     const Z=(i-1.5)*3.37;
-    sign(g,name[i],front-.84,8.075,Z+.021,2.15,1.98,'#665023',null,facing,'STXingkai,KaiTi,serif');
-    sign(g,name[i],front-.853,8.104,Z,2.15,1.98,gold,null,facing,'STXingkai,KaiTi,serif');
+    box(g,0x373e3c,front-1.09,8.08,Z,.58,.105,.107);
+    sign(g,name[i],front-1.42,8.075,Z+.021,2.15,1.98,'#665023',null,facing,'STXingkai,KaiTi,serif');
+    sign(g,name[i],front-1.44,8.104,Z,2.15,1.98,gold,null,facing,'STXingkai,KaiTi,serif');
     sign(g,college[i],front-.572,4.96-i*1.02,-17.27,.93,.90,gold,null,facing,'STXingkai,KaiTi,serif');
   }
   // Glass door leaves with pale jambs, a black canopy, and shallow approach.
@@ -528,15 +529,15 @@ function exerciseBars(w,q,g){
   for(const [i,h] of [1.6,1.87,1.97,2.17,2.45].entries()){
     const x=6.4-i*3.20;
     for(const side of [-1,1]){
-      const z=1.05*side;
-      box(g,dark,x,.06,z,.43,.12,.43);
-      cyl(g,base,x,(h+.12)/2,z,.076,h+.12);
-      w.block(q.x+x,q.z+z,.16,.16,q.y+h+.15,q.y-.12);
+      const u=x+1.05*side;
+      box(g,dark,u,.06,0,.43,.12,.43);
+      cyl(g,base,u,(h+.12)/2,0,.076,h+.12);
+      w.block(q.x+u,q.z,.16,.16,q.y+h+.15,q.y-.12);
     }
-    rod(g,metal,[x,h,-1.05],[x,h,1.05],.035);
-    w.pullUpBars.push({x:q.x+x+.72,y:q.y,z:q.z,number:i+1,height:h,reps:0});
+    rod(g,metal,[x-1.05,h,0],[x+1.05,h,0],.035);
+    w.pullUpBars.push({x:q.x+x,y:q.y,z:q.z+.54,number:i+1,height:h,reps:0});
   }
-  w.routes.push({name:'主体育场 · 南小门东南单杠区',x:q.x,z:q.z-2.48,y:q.y});
+  w.routes.push({name:'主体育场 · 南侧场外单杠区',x:q.x,z:q.z-2.48,y:q.y});
 }
 function stadium(w,q,g) {
   paint(g,q,c=>{

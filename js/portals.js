@@ -22,7 +22,7 @@ export function doorPlan(q) {
     公教3号楼:[make('东主门','E',0,4.15),short('南楼梯门','S',-19),short('北楼梯门','N',-19)],
     公教4号楼:[make('北主门','N',0,4.05),make('西小门','W',0,1.72),make('东小门','E',0,1.72),make('南小门','S',-a+9,1.7)],
     公教5号楼:[make('东主门','E',0,4.2),make('北门 · 中路','N',-30,3.06),south,make('西小门','W',0,1.68)],
-    农医教学楼:[make('北主门','N',0,5.25),make('南东门','E',b*.75,2.74),
+    农医教学楼:[make('北主门','N',0,5.25),{...make('东南门','E',b*.75,2.74),label:'东南门',labelWidth:4.85},
       make('中东门','E',0,3.02),make('南西门','W',b*.74,2.72),
       {...make('东侧中北开放门框','E',-b*.39,2.32),open:true},
       {...make('西侧中北开放门框','W',-b*.39,2.32),open:true},
@@ -59,7 +59,27 @@ export function frontageWalls(w,g,q,entrance,material,dorm=false) {
       const m=(end+start)/2, length=end-start;
       const u=side?far*a:m,v=side?m:far*b, width=side?.2:length,depth=side?length:.2;
       material(u,v,width,depth);
-      if(q.academic) w.block(x+u,z+v,width,depth,y+3.68);
+      if(face==='S'&&q.jingDecks&&start>0){
+        w.block(x+u,z+v,width,depth,y+3.64);
+        for(const d of q.jingDecks){
+          for(const [l,r] of [[start,d.v-1.6],[d.v+1.6,end]])
+            w.block(x+(l+r)/2,z+v,r-l,depth,d.y+3.64,d.y-.36);
+          w.block(d.x,z+v,3.2,.2,d.y+3.64,d.y+2.62);
+        }
+      }else if(face==='S'&&q.southDeck&&start<q.southDeck.v&&end>q.southDeck.v){
+        const m=q.southDeck.v;
+        w.block(x+u,z+v,width,depth,y+3.64);
+        w.block(x+u,z+v,width,depth,null,y+6.64);
+        for(const [l,r] of [[start,m-1.6],[m+1.6,end]])
+          w.block(x+(l+r)/2,z+v,r-l,depth,y+6.64,y+3.64);
+      }else if(face==='W' && q.decks){
+        w.block(x+u,z+v,width,depth,y+3.65);
+        for(const d of q.decks){
+          for(const [lo,hi] of [[start,d.v-1.6],[d.v+1.6,end]])
+            w.block(x+u,z+(lo+hi)/2,width,hi-lo,d.y+3.65,d.y-.35);
+          w.block(x+u,d.z,width,3.2,d.y+3.65,d.y+2.58);
+        }
+      }else if(q.academic) w.block(x+u,z+v,width,depth,y+3.68);
       else w.block(x+u,z+v,width,depth);
     };
     for(const d of [...entries,...(q.retailDoors||[]),...(q.passageDoors||[])].filter(t=>t.face===face).sort((s,t)=>s.at-t.at)) {
@@ -71,13 +91,11 @@ export function frontageWalls(w,g,q,entrance,material,dorm=false) {
   }
   for (const [i,d] of entries.entries()) {
     const {dx,dz,yaw}=d;
-    const high=q.farmNorthStair&&d.face==='N'?q.farmNorthStair:null;
+    const high=q.farmNorthStair&&d.name==='北主门'?q.farmNorthStair:null;
     if (q.confirmed) {
       const frame=group(w.scene,d.x,high?.doorY??y+(d.stair ? .48 : 0),d.z,yaw);
       if(high){
-        // This threshold serves the original lobby via a short inside run; all
-        // other farm entrances and the upper floor keep their original grade.
-        frame.scale.y=.66;
+        frame.scale.y=.95;
         w.block(d.x,d.z,2*d.half,.22,high.doorY-.035,y-.34);
       }
       entrance(w,frame,0,0,n,false,d);
@@ -135,12 +153,12 @@ export function takeEscalator(w,p,dt,forward,strafe) {
   if(!p.escalator) {
     if(p.air||p.swim||p.ride||p.flying||p.climb||p.board) return false;
     for(const s of w.escalators) {
-      if(Math.abs(p.x-s.x)>s.half-.29||Math.abs(p.y-s.y)>.28) continue;
-      const t=(p.z-s.z)*s.dir;
-      if(t<-.65||t>.4||(t<0&&forward*s.dir<=0)) continue;
+      if(Math.abs(s.axisX?p.z-s.z:p.x-s.x)>s.half-.29||Math.abs(p.y-s.y)>.28) continue;
+      const t=(s.axisX?p.x-s.x:p.z-s.z)*s.dir;
+      if(t<-.65||t>.4||(t<0&&(s.axisX?strafe:forward)*s.dir<=0)) continue;
       p.escalator={s,t};
       p.vx=p.vz=p.vy=p.windup=p.gait=0;
-      p.yaw=s.dir>0?0:Math.PI;
+      p.yaw=s.axisX?s.dir*Math.PI/2:s.dir>0?0:Math.PI;
       break;
     }
   }
@@ -148,9 +166,14 @@ export function takeEscalator(w,p,dt,forward,strafe) {
   if(!a) return false;
   const {s}=a;
   a.t=Math.min(s.run+.93,a.t+dt*2.25);
-  p.x+=(s.x-p.x)*Math.min(1,dt*6);
-  p.z=s.z+a.t*s.dir;
-  p.y=s.y+Math.max(0,Math.min(4,a.t*.5));
+  if(s.axisX){
+    p.z+=(s.z-p.z)*Math.min(1,dt*6);
+    p.x=s.x+a.t*s.dir;
+  }else{
+    p.x+=(s.x-p.x)*Math.min(1,dt*6);
+    p.z=s.z+a.t*s.dir;
+  }
+  p.y=s.y+(s.rise??4)*Math.max(0,Math.min(1,a.t/s.run));
   if(a.t>=s.run+.93) p.escalator=null;
   return true;
 }

@@ -60,6 +60,24 @@ function tree() {
     rod(g, bark, [0, 2.4 + k * 0.24, 0], [x * 0.72, 5 + k * 0.36, z * 0.72], 0.136);
     rod(g, bark, [x * 0.72, 5 + k * 0.36, z * 0.72], [x, 6.8 + k * 0.36, z], 0.078);
   }
+  // Split lateral boughs and low, clustered grass share the existing near-tree instance batch.
+  for(let i=0;i<12;i++){
+    const k=i%6,a=k*2.4,d=1.8+k*.125,side=i<6?1:-1;
+    const x=d*Math.sin(a),z=d*Math.cos(a);
+    rod(g,bark,[x*.62,4.65+k*.36,z*.62],[x*.89+side*.75*Math.cos(a),5.22+k*.36,z*.89-side*.75*Math.sin(a)],.055);
+    rod(g,bark,[0,.31,0],[.53*Math.sin(a+i),.006,.53*Math.cos(a+i)],.062);
+  }
+  const blades=[],indices=[];
+  for(let i=0;i<36;i++){
+    const a=i*2.399,r=.29+(i%7)*.056,x=r*Math.cos(a),z=r*Math.sin(a),h=.085+.019*(i%6);
+    for(let j=0;j<2;j++){
+      const dx=Math.cos(a+2*j),dz=Math.sin(a+2*j),k=blades.length/3;
+      blades.push(x-dz*.022,-.012,z+dx*.022,x+dz*.022,-.012,z-dx*.022,x+dx*.113,h,z+dz*.113);
+      indices.push(k,k+1,k+2);
+    }
+  }
+  const grass=new T.BufferGeometry();grass.setAttribute('position',new T.Float32BufferAttribute(blades,3));
+  grass.setIndex(indices);grass.computeVertexNormals();put(g,grass,0x748742,0,0,0);
   const leaves = canopy();
   for (let i = 0; i < 5; i++) {
     let a = i * 2.4,
@@ -136,7 +154,26 @@ export function foliage(w, treeSites, lightSites) {
     site[4] = w.land(x, z);
     chunks.get(k)[id].push(site);
   };
-  for (const [x, z] of treeSites) {
+  const trees=w.streetTrees=new Map(), grid=new Map(), hidden=new T.Matrix4().makeScale(0,0,0);
+  const keyAt=(x,z)=>Math.floor(x/4)+1024*Math.floor(z/4);
+  w.treeAt=(x,y,z)=>{
+    const k=keyAt(x,z);
+    for(let i=-1;i<=1;i++)for(let j=-1;j<=1;j++){
+      const row=grid.get(k+i+j*1024);
+      if(row)for(const tree of row)if(tree.visible&&y>=tree.y-.25&&y<tree.y+8&&Math.abs(tree.x-x)<.26&&Math.abs(tree.z-z)<.26)return tree;
+    }
+  };
+  for (const [x, z,block] of treeSites) {
+    const id=x.toFixed(3)+':'+z.toFixed(3),key=keyAt(x,z);
+    const tree={x,z,id,y:w.land(x,z),visible:true,hp:4,remove(){
+      if(!this.visible)return;
+      this.visible=false;
+      for(const m of this.meshes){m.setMatrixAt(this.index,hidden);m.instanceMatrix.needsUpdate=true;}
+    }};
+    block[8]=[tree,tree];
+    trees.set(id,tree);
+    if(!grid.has(key))grid.set(key,[]);
+    grid.get(key).push(tree);
     add(
       [
         [12, 0],
@@ -154,12 +191,16 @@ export function foliage(w, treeSites, lightSites) {
   for (const [key, sites] of chunks) {
     const [x, z] = key.split(':').map(Number),
       g = group(w.scene);
-    sites.forEach((ls, i) => {
-      if (ls.length) instances(g, [t, l, willow][i], ls);
-    });
     const far = group(w.scene);
-    if(sites[0].length) instances(far, farStreet, sites[0]);
-    if(sites[2].length) instances(far, farWillow, sites[2]);
+    sites.forEach((ls,i)=>{
+      if(!ls.length)return;
+      const n=g.children.length,f=far.children.length;
+      instances(g,[t,l,willow][i],ls);
+      if(i===1)return;
+      instances(far,i===2?farWillow:farStreet,ls);
+      const meshes=g.children.slice(n).concat(far.children.slice(f));
+      ls.forEach(([x,z],index)=>Object.assign(trees.get(x.toFixed(3)+':'+z.toFixed(3)),{meshes,index}));
+    });
     w.anim.push((u, v) => {
       const d = Math.hypot(u - x * 115 - 57.5, v - z * 115 - 57.5);
       const survey = w.surveyRange || 0;
@@ -383,9 +424,10 @@ export function roads(w) {
     const k=key(i,j);
     if(!treesNear.has(k)) treesNear.set(k,[]);
     treesNear.get(k).push([x,z]);
-    trees.push([x,z]);
+
     const y=w.land(x,z);
     w.block(x,z,.46,.46,y+8,y-.25);
+    trees.push([x,z,w.blocks.at(-1)]);
   }
   for(const s of [-1,1])for(let z=39;z<230;z+=23){
     const x=s*20.38;
