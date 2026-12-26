@@ -25,7 +25,7 @@ export function register(w,q,cab,x,z,a,depth,levels) {
   w.lifts.push(L);
   (q.lifts??=[]).push(L);
   for(let i=Math.floor((x-a-2)/16);i<=Math.floor((x+a+2)/16);i++)
-    for(let j=Math.floor((z-depth-5)/16);j<=Math.floor((z+depth+2)/16);j++) {
+    for(let j=Math.floor((z-depth-5)/16);j<=Math.floor((z+depth+5)/16);j++) {
       const key=i+256*j;
       if(!w.shafts.has(key)) w.shafts.set(key,[]);
       w.shafts.get(key).push(L);
@@ -36,14 +36,14 @@ export function register(w,q,cab,x,z,a,depth,levels) {
 export function nearbyLift(w,p) {
   if(p.flying || p.ride || p.swim || p.board) return;
   return w.shafts.get(Math.floor(p.x/16)+256*Math.floor(p.z/16))?.find(L=>
-    L.inside(p) || (Math.abs(p.x-L.x)<L.a+.97 && Math.abs(p.z-L.z+L.depth+.95)<1.89));
+    L.inside(p) || (Math.abs(p.x-L.x)<L.a+.97 && Math.abs((p.z-L.z)*(L.approach??1)+L.depth+.95)<1.89));
 }
 
 export function shaftBlocked(w,x,z,r,y) {
   const lifts=w.shafts.get(Math.floor(x/16)+256*Math.floor(z/16));
   if(!lifts) return false;
   for(const L of lifts) {
-    const u=Math.abs(x-L.x),v=z-L.z;
+    const u=Math.abs(x-L.x),v=(z-L.z)*(L.approach??1);
     if(u>L.a+.13+r || Math.abs(v)>L.depth+.11+r) continue;
     if (u>L.a-.10-r || v>L.depth-.12-r) return true;
     // Closed landing doors guard the entire empty shaft, not only its lip.
@@ -60,7 +60,8 @@ export function moveLifts(w,p,dt) {
     const passenger=L.inside(p) && Math.abs(p.y-L.y)<.47;
     const audible=passenger || (Math.abs(p.y-L.y)<2.3 && Math.hypot(L.x-p.x,L.z-p.z)<7);
     if(L.y!==L.target) {
-      if(passenger && p.z<L.z-L.depth+.56) p.z=Math.min(L.z-L.depth+.56,p.z+dt*2);
+      const dir=L.approach??1,offset=(p.z-L.z)*dir;
+      if(passenger && offset<.56-L.depth) p.z=L.z+dir*Math.min(.56-L.depth,offset+dt*2);
       const was=L.open;
       L.open=Math.max(0,L.open-dt*1.8);
       if(audible&&was===1&&L.open<1) cue('gateClose',.37,.85,.13);
@@ -108,12 +109,14 @@ export function slab(g,q,color,left,front,right,back,top) {
 }
 
 const steel=0x526470, pale=0xdedbd0, gold=0xdda75e;
-export function cabin(w,q,u,v,levels,panoramic=false) {
+export function cabin(w,q,u,v,levels,panoramic=false,southDoor=false) {
   const x=q.x+u, z=q.z+v, a=1.57, depth=1.56;
   const high=Math.min(...levels.slice(1).map((y,i)=>y-levels[i]))-.24;
   const cab=group(w.scene,x,q.y,z), frame=group(w.scene,x,q.y,z), doors=[];
   const L=register(w,q,cab,x,z,a,depth,levels);
   L.clearance=.88;
+  L.approach=southDoor?-1:1;
+  if(southDoor)cab.rotation.y=frame.rotation.y=Math.PI;
   const window=panoramic?new T.MeshPhongMaterial({color:0x79bace,transparent:true,opacity:.24,depthWrite:false,shininess:90}):null;
   box(cab,0x747b82,0,-.065,0,2*a,.15,2*depth);
   box(cab,pale,0,high,0,2*a,.08,2*depth);
@@ -133,7 +136,7 @@ export function cabin(w,q,u,v,levels,panoramic=false) {
     for(const s of [-1,1]) {
       box(frame,window??steel,s*a,h+pitch/2,0,.095,pitch,2*depth);
       box(frame,steel,s*(a+.88)/2,h+pitch/2,-depth,(a-.88),pitch,.14);
-      const door=box(frame.parent,0xb0bcc4,x+s*.44,Y+1.07,z-depth,.88,2.14,.08);
+      const door=box(frame.parent,0xb0bcc4,x+s*.44,Y+1.07,z-depth*L.approach,.88,2.14,.08);
       doors.push({door,i,s});
     }
     box(frame,steel,0,h+pitch/2+1.07,-depth,1.76,pitch-2.14,.14);
