@@ -441,9 +441,56 @@ export class Campus {
         g.fillRect(rnd() * 512, rnd() * 512, 4 + rnd() * 37, 1 + rnd() * 2);
       }
     });
-    map.repeat.set(0.043, 0.086);
-    this.ripple = map;
-    const estimate = new T.MeshLambertMaterial({map, emissive:0x274452});
+    // Use the swim polygons (including islands) to paint a shallow margin.
+    // This is a colour falloff only, never a second collision or height map.
+    const margin=document.createElement('canvas');
+    margin.width=1152; margin.height=1050;
+    const ctx=margin.getContext('2d');
+    ctx.fillStyle='#000';ctx.fillRect(0,0,1152,1050);
+    ctx.scale(.5,.5);ctx.translate(1152,320);
+    ctx.lineJoin='round';
+    for(const water of this.waters){
+      ctx.beginPath();
+      for(const [first,...points] of [water.pts,...water.holes??[]]){
+        if(!first)continue;
+        ctx.moveTo(...first);
+        for(const point of points)ctx.lineTo(...point);
+        ctx.closePath();
+      }
+      for(const [width,color] of [[13,'#222'],[8,'#555'],[4,'#aaa'],[2,'#eee']]){
+        ctx.strokeStyle=color;ctx.lineWidth=width;ctx.stroke();
+      }
+    }
+    const bank=new T.CanvasTexture(margin);
+    bank.flipY=false;
+    const clock={value:0};
+    this.anim.push((x,z,t)=>{clock.value=t});
+    const lakeMaterial=new T.MeshPhongMaterial({map,shininess:86,specular:0x8f9999});
+    lakeMaterial.onBeforeCompile=shader=>{
+      shader.uniforms.uBank={value:bank};
+      shader.uniforms.uClock=clock;
+      shader.vertexShader='varying vec2 lakeXZ;\n'+shader.vertexShader.replace(
+        '#include <begin_vertex>','#include <begin_vertex>\n lakeXZ=position.xz;');
+      shader.fragmentShader='varying vec2 lakeXZ; uniform sampler2D uBank; uniform float uClock;\n'+
+        shader.fragmentShader.replace('#include <map_fragment>',`
+          vec2 p=lakeXZ*.049;
+          float swell=sin(p.x*5.+p.y*12.+uClock)*.027;
+          p+=vec2(swell,.017*cos(p.x*14.-uClock)+swell);
+          vec2 drift=vec2(.019,.011)*uClock;
+          float waveA=texture2D(map,p*vec2(.71,2.02)+drift).g;
+          float waveB=texture2D(map,mat2(.58,.82,-.82,.58)*p*vec2(.88,1.42)-drift.yx).g;
+          float shoal=texture2D(uBank,(lakeXZ+vec2(1152.,320.))/vec2(2304.,2100.)).r;
+          vec3 deep=vec3(.036,.139,.144);
+          vec3 reed=vec3(.168,.243,.169);
+          diffuseColor.rgb*=mix(deep,reed,shoal)*(.84+.36*(waveA+waveB));
+        `).replace('#include <normal_fragment_maps>',`
+          #include <normal_fragment_maps>
+          vec3 waves=mat3(viewMatrix)*vec3(waveA-.235,0.,waveB-.235);
+          normal=normalize(normal+.58*waves);
+          float grazing=1.-clamp(dot(normal,normalize(vViewPosition)),0.,1.);
+          diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.37,.52,.63),.65*grazing*grazing);
+        `);
+    };
     for (const w of this.waters) {
       const points=pts=>pts.map(([x,z])=>new T.Vector2(x,-z));
       const shape=new T.Shape(points(w.pts));
@@ -457,7 +504,7 @@ export class Campus {
         geom.computeVertexNormals();
       }
       const level=grade?0:w.level??(!w.schematic&&w.pts[0][1]>840?1.6:-1.65);
-      let lake=put(this.scene,geom,w.schematic?estimate:map,0,level,0);
+      let lake=put(this.scene,geom,lakeMaterial,0,level,0);
       lake.castShadow = false;
     }
   }
@@ -641,8 +688,6 @@ export class Campus {
   }
   update(x, z, t) {
     for (let fn of this.anim) fn(x, z, t);
-    this.ripple.offset.y = Math.sin(t * 0.7) * 0.013;
-    this.ripple.offset.x = t * 0.015;
     for (let [g, a, b, r] of this.chunks) {
       const range = r + (r >= 280 ? this.surveyRange || 0 : 0);
       g.visible =
