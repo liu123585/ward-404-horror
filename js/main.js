@@ -1277,6 +1277,25 @@ function teachingLocation(){
     if(Math.abs(P.x-j.x)<=2.85&&Math.abs(P.z-j.z)<=2.85&&j.levels.includes(4*(f-1)))return 'T字连廊 · '+f+'F';
   }
 }
+let previousControls;
+function paintControls(text){
+  if(mobile||text===previousControls)return;
+  previousControls=text;
+  const items=[];
+  for(const raw of text.replace(/(WASD|Shift|空格|F)　(?=骑行|驾驶|加速|刹车|下车)/g,'$1 ').split(/　+/)){
+    const value=raw.trim();
+    if(!value)continue;
+    const cell=document.createElement('span');
+    const pair=value.match(/^(?:按住 )?([A-Za-z0-9–]+(?: [+/] [A-Za-z右键]+)?|空格|鼠标|左键|右键|滚轮(?: \/ Q)?) *(.*)$/);
+    if(pair&&pair[2]){
+      const cap=document.createElement('kbd');
+      cap.textContent=pair[1];
+      cell.append(cap,(value.startsWith('按住 ')?'按住 · ':'')+pair[2]);
+    }else cell.textContent=value;
+    items.push(cell);
+  }
+  $('tips').replaceChildren(...items);
+}
 function ui(castNow) {
   const clock = new Date().toTimeString().slice(0,5);
   if ($('wallClock').textContent !== clock) $('wallClock').textContent = clock;
@@ -1342,40 +1361,41 @@ function ui(castNow) {
   const drinkText=drinkLabel ? (mobile?'':'[G] ')+drinkLabel : '';
   if(drinkControl.textContent!==drinkText) drinkControl.textContent=drinkText;
   $('toast').hidden = time >= until;
-  $('tips').textContent = P.ride
+  let controlText = P.ride
     ? (traffic.active?.kind==='cycle'?'WASD　骑行　　最高 '+Math.round((traffic.active.max||42/3.6)*3.6)+' km/h':'WASD　驾驶　　Shift　加速') +
       '　　空格　刹车　　F　下车　 H 鸣笛　　V　视角　　P　拍照　　M　地图'
     : 'WASD 移动　Shift 长跑　空格 跳跃　左键 连招　K / 右键 踢　Alt 环视　E 互动　V 视角　P 拍照　M 地图　J 打卡册　N 昼夜';
-  if(P.ride&&traffic.active?.kind==='skate') $('tips').textContent=mobile?'摇杆 滑行　互动 小跳　空格 刹车　F 下板':'WASD 滑行　T 小跳　Shift + T 翻板　空格 刹车　F 下板　V 视角　P 拍照';
-  if(P.ride&&traffic.active?.kind==='moto') $('tips').textContent='WASD 骑摩托　Shift 加速　空格 刹车　F 下车　H 鸣笛　V 视角　P 拍照';
-  if (!P.ride && !mobile) $('tips').textContent += '　按住 X 动作轮盘　滚轮 切换装备　Esc 换装';
+  if(P.ride&&traffic.active?.kind==='skate') controlText=mobile?'摇杆 滑行　互动 小跳　空格 刹车　F 下板':'WASD 滑行　T 小跳　Shift + T 翻板　空格 刹车　F 下板　V 视角　P 拍照';
+  if(P.ride&&traffic.active?.kind==='moto') controlText='WASD 骑摩托　Shift 加速　空格 刹车　F 下车　H 鸣笛　V 视角　P 拍照';
+  if (!P.ride && !mobile) controlText += '　按住 X 动作轮盘　滚轮 切换装备　Esc 换装';
   if(!P.ride&&!P.seat&&[23,25,26].includes(self.look?.outfit))
-    $('tips').textContent=mobile?'按住动作，拖向大笑或鼓脸':'B 大笑　I 鼓脸　X 动作轮盘　WASD 移动　Shift 跑　E 互动　V 视角　M 地图　滚轮 装备　Esc 换装';
-  if(!companion?.inMatch&&!P.ride&&!gear.slot&&self.look?.outfit===20)$('tips').textContent='按住 T 面向墙体 · 近处攀爬 / 远处摆荡 · 松开脱索';
-  if(!companion?.inMatch&&!P.ride&&!gear.slot&&self.look?.outfit===21)$('tips').textContent='T 装甲飞行 / 着陆　空格上升　C 下降';
-  if(gear.slot&&!mobile)$('tips').textContent='滚轮 / Q 全部武器　1–9 快选　V 切视角　左键 射击　R 换弹　0 / 右键 收起'+
+    controlText=mobile?'按住动作，拖向大笑或鼓脸':'B 大笑　I 鼓脸　X 动作轮盘　WASD 移动　Shift 跑　E 互动　V 视角　M 地图　滚轮 装备　Esc 换装';
+  if(!companion?.inMatch&&!P.ride&&!gear.slot&&self.look?.outfit===20)controlText='按住 T 面向墙体 · 近处攀爬 / 远处摆荡 · 松开脱索';
+  if(!companion?.inMatch&&!P.ride&&!gear.slot&&self.look?.outfit===21)controlText='T 装甲飞行 / 着陆　空格上升　C 下降';
+  if(gear.slot&&!mobile)controlText='滚轮 / Q 全部武器　1–9 快选　V 切视角　左键 射击　R 换弹　0 / 右键 收起'+
     ((gear.slot===6||gear.slot===13)?'　按住 Z 放大':gear.slot===9?'　按住左键预转':'');
   if(stunts.active) $('prompt').textContent = stunts.active.title+(mobile?' · 移动取消':' · WASD 移动取消');
-  if(P.passenger) $('tips').textContent='副驾驶　鼠标环顾　F 下车';
-  if(P.seat) $('tips').textContent=P.seat.kind==='monitor'?'游戏内画面　E 切换镜头　F 起身':
+  if(P.passenger) controlText='副驾驶　鼠标环顾　F 下车';
+  if(P.seat) controlText=P.seat.kind==='monitor'?'游戏内画面　E 切换镜头　F 起身':
     P.seat.kind==='grandstand'?'看台观赛　E / F 起身':P.seat.kind==='classSeat'?'教室就座　B 拿书／放回　←／→ 翻页　V 视角　F 起身':'E 互动　F 起身';
   if(P.escalator) $('prompt').textContent=P.escalator.s.title+' · 自动上行';
   if(near?.dialog&&!near.role&&!near.actor.owner?.guard&&!near.facility) $('prompt').textContent=near.name+(mobile?' · 按住互动并拖动':' · 按住 E 移动鼠标选择');
   if (P.flying) {
     flight.display();
-    $('tips').textContent = 'WASD 巡航　空格 上升　C 下降　Shift 加速　鼠标 转向　Alt 环视　左键 空中连拳　M 地图';
-    if(gear.slot)$('tips').textContent='飞行中　左键 射击　滚轮 / Q 切换　0 收起　空格 上升　C 下降';
-    if(P.heli) $('tips').textContent='WASD 平移　空格 上升　C 下降　U 自动降落　V 视角　左键 导弹　右键 机炮　Shift 加速';
+    controlText = 'WASD 巡航　空格 上升　C 下降　Shift 加速　鼠标 转向　Alt 环视　左键 空中连拳　M 地图';
+    if(gear.slot)controlText='飞行中　左键 射击　滚轮 / Q 切换　0 收起　空格 上升　C 下降';
+    if(P.heli) controlText='WASD 平移　空格 上升　C 下降　U 自动降落　V 视角　左键 导弹　右键 机炮　Shift 加速';
     $('prompt').textContent = '';
     $('nameplate').hidden = true;
     near = null;
   }
-  if (orbit) $('tips').textContent = 'Alt 自由视角　鼠标环视　P 拍照　松开 Alt 回正';
+  if (orbit) controlText = 'Alt 自由视角　鼠标环视　P 拍照　松开 Alt 回正';
   if(companion?.inMatch){
     $('prompt').textContent='';$('nameplate').hidden=true;near=null;
   }
   const petHint=!companion?.inMatch&&pets?.hint(time);
   if(petHint)$('prompt').textContent=petHint;
+  paintControls(controlText);
   drawMap($('mini'), P);
 }
 let prev = 0,

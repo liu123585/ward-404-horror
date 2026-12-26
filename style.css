@@ -1344,3 +1344,26 @@ body:not(.mobile) #hud #radar{top:auto;right:auto;bottom:24px;left:24px;width:cl
 }
 .action-aim.scoped::after{inset:50% auto auto 50%;width:5px;height:5px;transform:translate(-50%,-50%);background:#ff6049}
 .action-aim.scoped.hit::after{background:#ffda69;box-shadow:0 0 8px #ffda69}
+
+/* Keyboard guide while Tab is held */
+#hud.details #tips {
+  display:flex; flex-wrap:wrap; justify-content:center; align-items:center; gap:6px 12px;
+  left:50%; transform:translateX(-50%); bottom:clamp(12px,4vh,42px);
+  width:max-content;max-width:min(760px,64vw);padding:12px 16px;
+  background:linear-gradient(125deg,#17192af5,#25213bf2);
+  border:1px solid #ded4ff4d;border-radius:16px;
+  box-shadow:0 9px 28px #0907244d,inset 0 1px #ffffff17;
+  font:500 13px/1.45 system-ui,sans-serif;letter-spacing:.015em;
+}
+#tips span{display:inline-flex;align-items:center;gap:6px;color:#f1eefc}
+#tips kbd {
+  display:inline-block; min-width:1.9em;padding:.24em .56em;
+  font:650 12px/1.25 system-ui,sans-serif;
+  color:#221b3e;background:linear-gradient(#fcfaff,#d8cdf9);
+  border-radius:6px;border:1px solid #fff8;
+  box-shadow:0 2px #9386bb,0 3px 4px #09091f66;
+}
+@media(max-width:820px),(max-height:480px){
+  #hud.details #tips{max-width:80vw;bottom:10px;font-size:11px;gap:5px 9px;padding:9px}
+  #tips kbd{font-size:10px}
+}
