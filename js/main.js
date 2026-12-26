@@ -1446,6 +1446,7 @@ function frame(now) {
       latest = time + 0.078;
     }
     if(gear.slot&&!canEquip())equipment(0);
+    world.greenImpacts?.tick(time);
     gear.tick(world,dt,time,mode==='play',keys.has('KeyZ'),firstPerson,self,P,pitch,flight.landing);
     renderer.render(scene, camera);
     if (mode === 'play' && night && !nightSeen && typeof progress !== 'undefined' && progress) {
