@@ -47,6 +47,15 @@ jobs:
             await press('v');await press('0');
             await p.keyboard.down('w');await wait(5);await p.keyboard.down('Shift');await wait(8);await p.keyboard.up('w');await p.keyboard.up('Shift');
             console.log("walk",await p.evaluate(()=>qa.read()));
+            await press("8");await p.mouse.click(400,235);await wait(3);await press('0');
+            await press('u');
+            if(!await p.evaluate(()=>qa.P.heli)){
+              await p.evaluate(()=>{Object.assign(qa.P,{x:-8.5,z:-49,y:qa.world.land(-8.5,-49)})});await wait(3);await press('u');
+            }
+            assert.ok(await p.evaluate(()=>qa.P.heli));
+            await p.mouse.down();await wait(3);await p.mouse.up();await p.mouse.click(400,235,{button:"right"});await wait(4);await press("u");await wait(5);
+            console.log("test landed",await p.evaluate(()=>!qa.P.heli));
+            console.log('test shop',await p.evaluate(()=>qa.world.stops.filter(s=>s.service?.kind==='arcadeShop').map(s=>s.service.label).join('|')));
             assert.deepEqual(errors,[]);
             await p.close();
             const m=await b.newPage({isMobile:true,hasTouch:true,viewport:{width:390,height:844},userAgent:"Mozilla/5.0 (Linux; Android 14) Mobile"});

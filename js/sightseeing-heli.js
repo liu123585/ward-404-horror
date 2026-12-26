@@ -4,7 +4,7 @@ import * as T from '../vendor/three.module.min.js';
 // not a model of a named aircraft. Nose +Z, rotor up +Y.
 export function sightseeingHeli(scene) {
   const root = new T.Group(), hull = new T.Group();
-  root.name = '开元空中观光 · 006';
+  root.name = '开元 · 阿帕奇 006';
   root.visible = false;
   root.add(hull);
   scene.add(root);
@@ -15,8 +15,8 @@ export function sightseeingHeli(scene) {
     materials.add(m);
     return m;
   };
-  const shell = material(0xe7e8df, .31, .07), teal = material(0x21655d, .35, .11),
-    amber = material(0xe9aa55, .42), dark = material(0x29383f, .53),
+  const shell = material(0x56604a, .31, .07), teal = material(0x313b31, .35, .11),
+    amber = material(0xc6b887, .42), dark = material(0x29383f, .53),
     glazing = material(0x254854, .16, .21), reflection = material(0x62888d, .31, .11);
   const red = material(0xff4863), green = material(0x64e6a0);
   red.emissive.setHex(0xc3182e); green.emissive.setHex(0x268849);
@@ -76,6 +76,24 @@ export function sightseeingHeli(scene) {
     rod(hull,dark,[s*1.0,-1.02,1.06],[s*1.0,-.90,1.43],.073);
     orb(hull,s>0?green:red,s*.96,-.3,-.98,.069,.067,.105);
   }
+  const alloy=material(0x89927e,.38,.27);
+  for(const s of [-1,1]){
+    box(hull,teal,s*1.48,-.21,-.08,1.73,.12,.72).rotation.z=-s*.066;
+    rod(hull,shell,[s*.66,.51,-1.46],[s*.66,.51,-.27],.27);
+    rod(hull,dark,[s*.66,.51,-1.54],[s*.66,.51,-1.46],.202);
+    rod(hull,teal,[s*1.41,-.48,-.65],[s*1.41,-.48,.55],.228);
+    for(let i=0;i<6;i++){
+      const a=i*Math.PI/3;
+      orb(hull,dark,s*1.41+.136*Math.cos(a),-.48+.136*Math.sin(a),.553,.043,.043,.018);
+    }
+    box(hull,dark,2.05*s,-.35,0,.11,.29,.4);
+    rod(hull,alloy,[2.05*s,-.51,-.78],[2.05*s,-.51,.68],.096);
+    orb(hull,dark,2.05*s,-.51,.68,.095,.095,.22);
+    box(hull,alloy,2.05*s,-.51,-.59,.38,.044,.228);
+  }
+  orb(hull,teal,0,-.58,1.21,.26,.235,.31);
+  rod(hull,dark,[0,-.63,1.29],[0,-.63,2.21],.057);
+  orb(hull,glazing,0,-.24,1.82,.21,.16,.14);
   // Tiny registration digits on the cream door sill, geometry so the craft
   // loads without network assets or an additional font.
   const bars=[[0,.060,.059,.010],[-.034,.032,.010,.047],[.034,.032,.010,.047],
@@ -105,9 +123,9 @@ export function sightseeingHeli(scene) {
   hull.add(main,rear); main.position.set(0,1.25,-.27); rear.position.set(.13,.4,-3.57);
   rod(hull,dark,[0,1.0,-.27],[0,1.30,-.27],.082);
   orb(main,dark,0,0,0,.185,.085,.185);
-  for(let i=0;i<3;i++){
+  for(let i=0;i<4;i++){
     const arm=new T.Group();
-    arm.rotation.y=i*2*Math.PI/3;main.add(arm);
+    arm.rotation.y=i*Math.PI/2;main.add(arm);
     box(arm,dark,1.55,0,0,2.84,.038,.15,false);
     box(arm,amber,2.85,0,0,.25,.039,.151,false);
   }

@@ -468,12 +468,20 @@ export function campusAction(scene,camera,hud,notify){
     let f=flights.find(f=>!f.mesh.visible);
     if(!f){
       const mesh=group(scene);
-      orb(mesh,0xfebd4a,0,0,0,.081,.081,.146);
-      orb(mesh,0xff7027,0,0,-.16,.05,.05,.128);
+      cyl(mesh,0x53594b,0,0,0,.061,.43).rotation.x=Math.PI/2;
+      orb(mesh,0x959778,0,0,.21,.062,.062,.126);
+      box(mesh,0x4c5048,0,0,-.149,.235,.014,.11);
+      box(mesh,0x4c5048,0,0,-.149,.014,.235,.11);
+      const jet=group(mesh);
+      orb(jet,new T.MeshBasicMaterial({color:0xff7725}),0,0,-.34,.052,.052,.19);
+      orb(jet,new T.MeshBasicMaterial({color:0xffef9d}),0,0,-.27,.057,.057,.083);
+      mesh.userData.jet=jet;
       f={mesh,v:new T.Vector3()};
       flights.push(f);
     }
-    f.spec=spec;f.life=2.4;f.mesh.visible=true;
+    f.mesh.userData.jet.visible=!spec.gravity;
+    f.mesh.scale.setScalar(spec.gravity?.48:1);
+    f.spec=spec;f.life=spec.gravity?2.4:4;f.mesh.visible=true;
     f.mesh.position.copy(ray.ray.origin);
     f.v.copy(ray.ray.direction).multiplyScalar(spec.speed);
     f.mesh.lookAt(scratch.copy(f.mesh.position).add(f.v));
@@ -557,6 +565,7 @@ export function campusAction(scene,camera,hud,notify){
     camera.updateMatrixWorld();
     if(spec.speed){
       aimRay();
+      converge(w,muzzle,90);
       launch(spec);
       streak(muzzle,ray.ray.at(.85,endPoint),t,0xe6bc8d,.058,.46,true);
     }else{
@@ -567,6 +576,7 @@ export function campusAction(scene,camera,hud,notify){
         aimRay();
         const scatter=slot===4||slot===12;
         const range=(slot===6||slot===13)?105:scatter?23:46;
+        converge(w,muzzle,range);
         const hit=trace(w,ray.ray.origin,ray.ray.direction,range,true);
         const end=hit?.point??ray.ray.at(range,endPoint);
         if(normal.subVectors(end,muzzle).dot(ray.ray.direction)>0)
@@ -577,7 +587,36 @@ export function campusAction(scene,camera,hud,notify){
     }
     if(!charges[slot])refill(t);
   }
-  function tick(w,dt,t,enabled,zoom,first,actor,P,pitch){
+  const sight=new T.Vector3();
+  function converge(w,origin,range){
+    gather(w);
+    const h=trace(w,ray.ray.origin,ray.ray.direction,range,true);
+    if(h)sight.copy(h.point);else ray.ray.at(range,sight);
+    sight.sub(origin);
+    if(sight.dot(ray.ray.direction)>.05)ray.ray.direction.copy(sight).normalize();
+    ray.ray.origin.copy(origin);
+  }
+  let airHeld=false,nextRound=0,nextRocket=0,wing=1;
+  function airPress(w,t,p,rocket){
+    if(!p.heli)return;
+    if(!rocket)airHeld=true;
+    if(t<(rocket?nextRocket:nextRound))return;
+    if(rocket){nextRocket=t+1.3;wing*=-1;}else nextRound=t+.092;
+    const s=Math.sin(p.yaw),c=Math.cos(p.yaw),offset=rocket?wing*2.05:0,nose=rocket?.85:2.22;
+    muzzle.set(p.x+s*nose+c*offset,p.y+(rocket?.39:.27),p.z+c*nose-s*offset);
+    camera.updateMatrixWorld();
+    ray.setFromCamera(center,camera);
+    ray.ray.origin.addScaledVector(ray.ray.direction,Math.max(0,camera.position.distanceTo(muzzle)-2.5));
+    converge(w,muzzle,126);
+    if(rocket){
+      launch(slots[8]);tone(93,39,0,.27,.13);
+    }else{
+      const hit=trace(w,muzzle,ray.ray.direction,126,true);
+      streak(muzzle,hit?.point??ray.ray.at(126,endPoint),t,0xffdb91,.029,.91);
+      impact(w,hit,slots[5],t);tone(174,58,0,.08,.1);
+    }
+  }
+  function tick(w,dt,t,enabled,zoom,first,actor,P,pitch,landing){
     const focus=enabled&&(slot===6||slot===13)&&zoom;
     const target=focus?2.35:1;
     if(camera.zoom!==target){camera.zoom=target;camera.updateProjectionMatrix();}
@@ -595,6 +634,11 @@ export function campusAction(scene,camera,hud,notify){
     }
     pivot.visible=!!slot&&enabled;
     tag.hidden=aim.hidden=!pivot.visible;
+    if(enabled&&P.heli&&!landing){
+      aim.hidden=false;
+      aim.classList.toggle('hit',hitUntil>t);
+      if(airHeld)airPress(w,t,P,false);
+    }else airHeld=false;
     if(!pivot.visible){held=false;flash.stop();return;}
     if(reload&&t>=reload){charges[slot]=slots[slot].size;reload=0;label();}
     if(slot===9){
@@ -626,5 +670,5 @@ export function campusAction(scene,camera,hud,notify){
     aim.classList.toggle('hit',hitUntil>t);
   }
   return {count:slots.length,get slot(){return slot;},select,wheel,refill,tick,pose,swap,
-    press(w,t){held=true;trigger(w,t);},release(){held=false;}};
+    press(w,t){held=true;trigger(w,t);},airPress,release(){held=airHeld=false;}};
 }

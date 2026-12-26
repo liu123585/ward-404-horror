@@ -307,7 +307,7 @@ function pause() {
   const help=document.createElement('p');help.className='campus-keys';
   help.textContent='按住 Tab 查看操作和状态　·　M 地图　·　F 上下车　·　V 视角　·　X 动作';
   $('options').append(help);
-  link(P.heli?'观光直升机 · 自动降落':'观光直升机 · 起飞',()=>{play();toggleHeli();});
+  link(P.heli?'阿帕奇 006 · 自动降落':'阿帕奇 006 · 起飞',()=>{play();toggleHeli();});
   if (tasks.active) link('退出当前任务', () => { tasks.cancel(); play(); });
 }
 function jump(s) {
@@ -728,7 +728,7 @@ function toggleHeli(){
   if(P.flying){if(P.heli)flight.toggle();return;}
   companion?.clear();
   flight.toggle(true);
-  if(P.heli) { pitch=-.28;notify('观光直升机 · WASD 平移，空格升，C 降，U 自动降落'); }
+  if(P.heli) { pitch=-.28;notify('阿帕奇 006 · WASD 平移，空格升，C 降，U 自动降落'); }
 }
 function commandPanel() {
   openPanel('command', '输入指令');
@@ -960,6 +960,9 @@ canvas.onpointerdown = (e) => {
   if(actWheel.visible){e.preventDefault();return;}
   if (mode !== 'play') return;
   if (!mobile) {
+    if(P.heli&&!flight.landing&&(e.button===0||e.button===2)){
+      gear.airPress(world,time,P,e.button===2);lock();return;
+    }
     if(gear.slot){
       if(e.button===0&&canEquip())gear.press(world,time);
       else if(e.button===2)equipment(0);
@@ -1361,7 +1364,7 @@ function ui(castNow) {
   if (P.flying) {
     flight.display();
     $('tips').textContent = 'WASD 巡航　空格 上升　C 下降　Shift 加速　鼠标 转向　Alt 环视　左键 空中连拳　M 地图';
-    if(P.heli) $('tips').textContent='WASD 平移　空格 上升　C 下降　U 自动降落　V 视角';
+    if(P.heli) $('tips').textContent='WASD 平移　空格 上升　C 下降　U 自动降落　V 视角　左键 机炮　右键 导弹';
     $('prompt').textContent = '';
     $('nameplate').hidden = true;
     near = null;
@@ -1438,7 +1441,7 @@ function frame(now) {
       latest = time + 0.078;
     }
     if(gear.slot&&!canEquip())equipment(0);
-    gear.tick(world,dt,time,mode==='play',keys.has('KeyZ'),firstPerson,self,P,pitch);
+    gear.tick(world,dt,time,mode==='play',keys.has('KeyZ'),firstPerson,self,P,pitch,flight.landing);
     renderer.render(scene, camera);
     if (mode === 'play' && night && !nightSeen && typeof progress !== 'undefined' && progress) {
       nightSeen = true;
