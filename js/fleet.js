@@ -6,7 +6,7 @@ import { T, clamp, box, sign, group, bake, mat } from './kit.js';
 import { vehicle, animate, seated, specs } from './vehicles.js';
 import { person } from './people.js';
 import { reactionPose, react } from './reactions.js';
-import { tone, speak, bell, nearEngine, vehicleCrash, brakeSound, hornSound, cue } from './sound.js';
+import { weaponSound, tone, speak, bell, nearEngine, vehicleCrash, brakeSound, hornSound, cue } from './sound.js';
 import { followLimit, districtRoadLanes, roadsideParking, localStreetNetwork, trafficOffsetPose, jamTiming } from './traffic-flow.js';
 import { findFootCar, separateFoot, carBlockedByFoot, steerPedestrian, rolledBody, carTopAt, carryCarTop, carRoofJump, vehicleHulls as hulls, vehiclePose, footprintGap, planterContact, planterImpact, vehicleContactNormal, vehicleRebound } from './vehicle-shape.js';
 import { gauge } from './dial.js';
@@ -398,7 +398,10 @@ export function fleet(w, P, models, notify) {
     flowing.delete(v);v.traffic=null;v.recoverTip=null;v.localState=null;
     clearWear(v);
     v.root.traverse(m=>{if(m.material?.userData.cabinGlass)m.visible=true;});
-    delete v.shotDamage;
+    delete v.shotDamage;v.flats=0;
+    for(const wheel of v.wheels)if(wheel.userData.flat){
+      wheel.parent.scale.y=1;wheel.parent.position.y=v.r;delete wheel.userData.flat;
+    }
     v.root.visible=false;v.root.removeFromParent();
     if(v.owner){
       const i=riders.indexOf(v.owner);
@@ -816,7 +819,7 @@ export function fleet(w, P, models, notify) {
     v.wear.total=.8;v.wearHitAt=-Infinity;
     damage(v,point.x-q.x,point.z-q.z,30,v.root.rotation.y);
     delete v.wreckFxDelay;
-    if(!spec.radius)burst.fire(v);
+    if(!spec.radius){burst.fire(v);weaponSound(15);}
   };
   function hitBarrier(v,dx,dz,speed) {
     const d=Math.hypot(dx,dz);
@@ -1162,6 +1165,7 @@ export function fleet(w, P, models, notify) {
     if (v.charging && (Math.abs(P.speed) > .05 || (forward && !stop))) disconnect(v);
     let speed = fast || bike || skate ? v.max : v.normal;
     if ((ev || v.electricCar) && v.energy <= 0) speed = 1.35;
+    if(v.flats)speed=Math.min(speed,v.flats===1?9:3.6);
     const reverse = reverseLimit[v.kind] || 3;
     const target = stop ? 0 : forward * (forward < 0 ? Math.min(reverse, speed) : speed);
     // Player input controls braking. Autonomous drivers still yield in advanceTraffic.
@@ -1405,7 +1409,7 @@ export function fleet(w, P, models, notify) {
         return 0; // Recoil is not progress along the autonomous route.
       }
     }
-    let cap=Infinity, desired=state.speed*(turn ? .70 : 1), queued=null;
+    let cap=Infinity, desired=Math.min(v.flats?3:Infinity,state.speed*(turn ? .70 : 1)), queued=null;
     if(pass)desired=Math.min(desired,2.15);
 
     for(const other of pass?[]:route.vehicles){

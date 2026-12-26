@@ -384,14 +384,17 @@ export function campusAction(scene,camera,hud,notify){
       }
     }
     for(const v of w.roadVehicles||[]){
-      if(!v.root.visible||v.wrecked||v.open||!v.passengerDoor)continue;
+      if(!v.root.visible||v.wrecked||v.kind==='skate')continue;
       if(v.root.position.distanceTo(from)>(hit?.distance??range)+5||ray.ray.distanceSqToPoint(v.root.position)>20)continue;
       v.root.updateWorldMatrix(true,true);
       const panel=ray.intersectObject(v.root,true).find(h=>h.object.visible&&h.object.isMesh&&
         (h.object.material.userData.cabinGlass||!h.object.material.transparent));
       if(panel&&panel.distance<(hit?.distance??range))
         hit={car:v,pane:panel.object.material.userData.cabinGlass?panel.object:null,point:panel.point,distance:panel.distance};
-      if(!v.traffic||!v.owner?.root.visible)continue;
+      if(hit?.car===v&&!hit.pane){
+        hit.tire=v.wheels.find(m=>!m.userData.flat&&m.getWorldPosition(scratch).distanceTo(hit.point)<=v.r+.055);
+      }
+      if(v.open||!v.traffic||!v.owner?.root.visible)continue;
       body.center.copy(v.owner.root.position);body.center.y+=v.kind==='truck'?1.55:1.37;
       const pos=ray.ray.intersectSphere(body,new T.Vector3());
       if(pos&&pos.distanceTo(from)<(hit?.distance??range))
@@ -421,11 +424,17 @@ export function campusAction(scene,camera,hud,notify){
     }
     if(hit?.car){
       hitUntil=t+.22;
+      if(hit.tire&&!spec.radius){
+        hit.tire.userData.flat=true;
+        hit.tire.parent.scale.y=.52;hit.tire.parent.position.y=hit.car.r*.54;
+        hit.car.flats=(hit.car.flats||0)+1;
+        tone(350,48,0,.19,.16);dust(hit.point,t,.48);notify('轮胎破裂',.8);return;
+      }
       if(hit.pane){
         hit.pane.visible=false;chips(hit.point,true,t,15);tone(2200,520,0,.16,.09);
         if(!spec.radius)return;
       }
-      w.hitVehicle(hit.car,hit.point,spec,hit.occupant,t);
+      w.hitVehicle(hit.car,hit.point,spec,hit.occupant&&!spec.radius,t);
       if(!hit.occupant)chips(hit.point,false,t,6);
       return;
     }
