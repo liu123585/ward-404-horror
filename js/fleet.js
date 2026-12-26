@@ -347,6 +347,17 @@ export function fleet(w, P, models, notify) {
     return list.some(v=>Math.abs(v.root.position.x-x)<r&&Math.abs(v.root.position.z-z)<r&&
       Math.abs(v.root.position.y-y)<1.65);
   };
+  // Stagger the row clear of the two west landings and pedestrian approach.
+  const hall=w.zones.find(q=>q.n==='乾园餐厅');
+  if(hall){
+    const x=hall.x-hall.a-5.55;
+    for(let i=0;i<7;i++){
+      const z=hall.z+10+i*1.44;
+      if(nearParked(x,z,1.25)||![-.91,0,.91].every(dx=>dry(x+dx,z)&&!w.onRoad(x+dx,z,.24)))continue;
+      const v=add('ev',x,z,Math.PI*.5+.09*(i%3-1));
+      v.qianWest=true;
+    }
+  }
   const districts=districtRoadLanes(w,nearParked);
   const parkingSpots=roadsideParking(w,(x,z,r)=>nearParked(x,z,r)||
     districts.some(o=>o.points.some(q=>Math.hypot(q.x-x,q.z-z)<3.3)));
