@@ -109,12 +109,12 @@ function complexion(female,outfit,role){
   const tones=female?[0xe6b598,0xd7a183,0xeac1a8,0xd9aa8b]:[0xce9876,0xd8a381,0xe0b393,0xbb835f];
   return tones[(outfit+(role?.length||0))%tones.length];
 }
-export function playerHandPalette({role,outfit=0,female=false}={}) {
+export function playerHandPalette({role,hero=false,outfit=0,female=false}={}) {
   if(outfit===25)return {skin:0x402722,sleeve:0xffb735,accent:0xcc7223};
   if(outfit===26)return {skin:0x162d48,sleeve:0x2589b2,accent:0x3cf4d3};
   if(outfit===23)return {skin:0x362247,sleeve:0x8c45d1,accent:0x8642c9};
   const [,sleeve,,accent]=uniforms[role]??styles[outfit]??styles[0];
-  return {skin:complexion(female,outfit,role),sleeve,accent:role?sleeve:accent};
+  return {skin:complexion(female,hero?22:outfit,role),sleeve,accent:role?sleeve:accent};
 }
 
 // A sewn profile: height, half-width, half-depth and fore/aft centre for each section.
@@ -158,7 +158,7 @@ const faceMaterial=new T.MeshStandardMaterial({vertexColors:true,roughness:.74,m
 const gauss=(x,y,sx,sy)=>Math.exp(-(x*x/(sx*sx)+y*y/(sy*sy)));
 function cranialMesh(g,skin,look){
   const f=!!look.female, age=look.role==='professor'||look.role==='president';
-  const variant=(((look.outfit||0)+(look.role?.length||0))%4-1.5)*.0016;
+  const variant=look.hero?-.0006:(((look.outfit||0)+(look.role?.length||0))%4-1.5)*.0016;
   const sections=[
     [-.104,.011,.014,.052],[-.101,.022,.028,.043],[-.094,f?.031:.038,.044,.033],[-.080,f?.046:.056,.062,.02],
     [-.065,f?.055:.063,.074,.011],[-.057,f?.059:.066,.078,.008],[-.032,f?.069:.072,.084,.002],[-.005,.079,.087,0],
@@ -177,7 +177,7 @@ function cranialMesh(g,skin,look){
       z+=Math.pow(c,.7)*(
         .006*gauss(cheeks,y+.026,.026,.025)
         -.005*gauss(Math.abs(x)-.035,y-.008,.024,.014)
-        +.014*gauss(x,y+.022,.012,.017)
+        +(look.hero?.015:.014+variant)*gauss(x,y+.022,.012,.017)
         +.008*gauss(x,y+.004,.011,.032)+.004*gauss(Math.abs(x)-.03,y-.022,.033,.009)
         +.008*gauss(Math.abs(x)-.011,y+.028,.008,.009)
         +.005*gauss(x,y+.053,.031,.012)
@@ -188,7 +188,9 @@ function cranialMesh(g,skin,look){
     }
     return z;
   };
-  const w=y=>point(y,1)+(f?-.002:.002)+variant;
+  const w=y=>point(y,1)+(f?-.002:.002)+variant+
+    (look.hero?-.0031:variant*1.6)*gauss(y+.069,0,.024,1)+
+    (look.hero?.0014:-variant*.65)*gauss(y+.023,0,.021,1);
   const front=(x,y)=>shape(x,y,Math.sqrt(Math.max(0,1-(x/w(y))**2)));
   const N=80,R=68,pos=[],rgb=[],idx=[],base=new T.Color(skin),shade=new T.Color();
   for(let row=0;row<=R;row++){
@@ -218,7 +220,7 @@ function cranialMesh(g,skin,look){
   put(g,geo,faceMaterial,0,0,0);
   return front;
 }
-function portrait(g, { female, role, outfit=0, dye=0 }, skin, accent) {
+function portrait(g, { female, hero, role, outfit=0, dye=0 }, skin, accent) {
   const staff = !!role, formal = ['president', 'teacher', 'professor'].includes(role);
   const shade=[[0,0],[0x543729,0x79523b],[0xc29446,0xf3d18a],[0xd8d8d4,0xf6f4ee],[0x666064,0x978f8a]][dye];
   const hair = shade?.[0]|| (role==='president'?0x343235:female?0x292421:0x222326);
@@ -237,14 +239,14 @@ function portrait(g, { female, role, outfit=0, dye=0 }, skin, accent) {
       cyl(horn,0xfff5cf,0,.048,-.004,.028,.008,16);
     }
   }
-  const front=cranialMesh(g,skin,{female,role,outfit});
+  const front=cranialMesh(g,skin,{female,hero,role,outfit});
   for(const s of [-1,1]){
     const ear=orb(g,skin,s*.078,-.018,-.008,.012,.023,.012);
     ear.rotation.z=-.18*s;
     orb(g,0xa97966,s*.084,-.019,.002,.004,.012,.005);
     if(female)orb(g,0xb49b75,s*.084,-.036,.001,.003,.004,.003);
-    const x=s*.032,y=.004,z=front(x,y);
-    const rise=s*.064;
+    const x=s*(hero?.032:.0305+.001*(outfit%4)),y=.004,z=front(x,y);
+    const rise=s*(hero?.073:.033+.024*(outfit%4));
     const eye=group(g,x,y,z+.001,s*.31);
     eye.rotation.z=rise;eye.scale.y=1.09;
     // Subtle sclera, small iris, upper/lower lids fitted over the eye socket.
@@ -284,7 +286,7 @@ function portrait(g, { female, role, outfit=0, dye=0 }, skin, accent) {
   // Continuous hairline and swept grooves, fitted to the skull.
   const pos=[], colors=[], faces=[], n=80, rows=16;
   const base=new T.Color(hair), streak=new T.Color(sheen);
-  const part=outfit%2===0?1:-1;
+  const part=hero?1:outfit%2===0?1:-1;
   for(let i=0;i<=rows;i++){
     const t=i/rows;
     for(let j=0;j<n;j++){
@@ -332,10 +334,18 @@ function portrait(g, { female, role, outfit=0, dye=0 }, skin, accent) {
       const geo=new T.BufferGeometry();geo.setAttribute('position',new T.Float32BufferAttribute(verts,3));
       geo.setIndex(faces);geo.computeVertexNormals();put(g,geo,color,0,0,0);
     };
+    // Offset the hair part and feather the silhouette without changing the skull.
+    const split=hero?(female?-.013:.019):.013*part;
+    for(let j=0;j<12;j++){
+      const u=j/11,s=split>0?-1:1;
+      lock([[split+.008*s*u,.112,.044-.02*u],[split+s*(.021+.026*u),.124+.01*u,.063-.025*u],
+        [s*(.047+.023*u),.082+.02*u,.079-.025*u],[s*(.054+.028*u),.041+.029*u,.06-.035*u]],
+        .0066,j%4?hair:sheen);
+    }
     for(const s of [-1,1]){
       for(let j=0;j<8;j++){
         const u=j/7;
-        lock([[.012,.115,.039-u*.018],[.011+s*(.029+.018*u),.101+.008*u,.063-.011*u],
+        lock([[split,.115,.039-u*.018],[split+s*(.029+.018*u),.101+.008*u,.063-.011*u],
           [s*(.048+.023*u),.066+.011*u,.074-.034*u],
           [s*(.069+.008*u),female?.004-.06*u:.029+.018*u,.043-.043*u]],.009,j%4===1?new T.Color(hair).lerp(new T.Color(sheen),.27):hair);
       }
@@ -343,7 +353,10 @@ function portrait(g, { female, role, outfit=0, dye=0 }, skin, accent) {
   }
   if(female)for(const s of [-1,1])
     trim(g,hair,[[s*.066,.039,.043],[s*.077,.002,.012],[s*.073,-.047,-.039]],.006);
-  if(female){
+  if(female&&(!staff&&outfit%3===1)){
+    orb(g,hair,0,.073,-.098,.06,.057,.055);
+    trim(g,accent,[[-.045,.062,-.126],[0,.047,-.145],[.045,.062,-.126]],.004);
+  }else if(female){
     orb(g,hair,0,.042,-.108,.052,.055,.032);
     cyl(g,accent,0,.004,-.123,.028,.016);
     const tail=cut(g,hair,[[-.217,.010,.013,-.149],[-.145,.030,.025,-.158],
@@ -731,7 +744,7 @@ export function fitLook(body, height, look) {
   const tailored=!look.role&&playerOutfit(outfit)?.cut;
   const palette = uniforms[role] ?? styles[outfit] ?? styles[0];
   const [,sleeve,bottom,accent] = palette;
-  const skin = complexion(female,outfit,role), scale = height/1.76;
+  const skin = complexion(female,look.hero?22:outfit,role), scale = height/1.76;
   const pattern = [role||'student',female,outfit,look.hero,look.skirt,look.prop].join(':');
   const joint = name => body.getObjectByName(name);
   const at = name => joint(name).getWorldPosition(new T.Vector3());
