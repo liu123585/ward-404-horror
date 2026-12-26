@@ -7,9 +7,9 @@ const skin=new T.MeshStandardMaterial({vertexColors:true,roughness:.57});
 const soft=new T.MeshStandardMaterial({color:plum,roughness:.61});
 const up=new T.Vector3(0,1,0);
 function faceAndBody(g,kind,badge){
-  const bunny=kind===25,otter=kind===26;
+  const golden=kind===25,otter=kind===26;
   const face=new T.Group(),laugh=new T.Group(),puff=new T.Group();
-  const plush=bunny?0xffb735:otter?0x2589b2:plum;
+  const plush=golden?0xffc32f:otter?0x2589b2:plum;
   const profile=new T.CatmullRomCurve3([
     [.004,.303,.005],[.27,.33,.23],[.41,.45,.325],[.47,.71,.385],
     [.462,.91,.383],[.405,1.09,.348],[.331,1.24,.298],
@@ -17,7 +17,7 @@ function faceAndBody(g,kind,badge){
     [.129,1.754,.124],[.003,1.78,.003]
   ].map(([x,y,z])=>new T.Vector3(x,y,z)));
   const rgb=[],pos=[],idx=[],rows=90,n=96;
-  const lilac=new T.Color(bunny?0xfff4d3:otter?0xd9fff6:0xe6cbff),base=new T.Color(plush),flush=new T.Color(0xff926e);
+  const lilac=new T.Color(golden?0xfff4d3:otter?0xd9fff6:0xe6cbff),base=new T.Color(plush),flush=new T.Color(0xff926e);
   const p=new T.Vector3(),tint=new T.Color();
   for(let i=0;i<=rows;i++){
     profile.getPointAt(i/rows,p);
@@ -41,12 +41,8 @@ function faceAndBody(g,kind,badge){
   const arc=(parent,color,pts,r)=>put(parent,new T.TubeGeometry(
     new T.CatmullRomCurve3(pts.map(v=>new T.Vector3(...v))),18,r,8),color,0,0,0);
   for(const s of [-1,1]){
-    if(bunny){
-      const ear=group(g,s*.109,1.857,-.03);
-      ear.rotation.z=-s*(s>0?.23:.49);
-      orb(ear,plush,0,0,0,.082,.236,.07);
-      orb(ear,0xff997e,0,.027,.044,.05,.172,.026);
-      orb(g,0xfff7da,s*.052,1.459,.236,.063,.049,.027);
+    if(golden){
+      orb(g,0xff9f4f,s*.144,1.465,.197,.044,.019,.012).rotation.y=s*.54;
     }else if(otter){
       orb(g,plush,s*.182,1.687,-.025,.082,.09,.065);
       orb(g,0xffdfa8,s*.188,1.69,.017,.048,.057,.033);
@@ -66,7 +62,7 @@ function faceAndBody(g,kind,badge){
     orb(puff,0xffa98c,s*.168,1.433,.19,.081,.069,.063);
   }
   if(otter)arc(g,ink,[[-.226,1.58,0],[-.153,1.751,0],[0,1.807,0],[.153,1.751,0],[.226,1.58,0]],.023);
-  if(otter||bunny)orb(g,ink,0,1.507,.247,.034,.021,.021);
+  if(otter)orb(g,ink,0,1.507,.247,.034,.021,.021);
   arc(face,ink,[[-.087,1.458,.237],[0,1.452,.262],[.087,1.458,.237]],.004);
   arc(puff,ink,[[-.075,1.451,.246],[0,1.47,.26],[.075,1.451,.246]],.005);
   const mouth=group(laugh,0,1.445,.259);
@@ -93,8 +89,8 @@ export function purpleMascot(body,height,look,badge){
   const scale=height/1.76,kind=look.outfit;
   const root=body.parent, shell=group(root);
   const express=faceAndBody(shell,kind,badge);
-  const coat=kind===25?0xffb735:kind===26?0x2589b2:soft;
-  shell.name=kind===25?'桂花兔':kind===26?'声波獭':'紫色奶娃';shell.scale.setScalar(scale);
+  const coat=kind===25?0xffc32f:kind===26?0x2589b2:soft;
+  shell.name=kind===25?'黄色奶龙':kind===26?'声波獭':'紫色奶娃';shell.scale.setScalar(scale);
   body.getObjectByName('Spine2').attach(shell);
   const parts=group(root),delta=new T.Vector3();
   const point=(o,v)=>root.worldToLocal(o.getWorldPosition(v));

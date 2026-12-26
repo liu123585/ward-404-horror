@@ -133,7 +133,7 @@ export function dressingRoom(scene, models, renderer) {
     });
     function update() {
       const { female,outfit }=current.look,selected=playerOutfits.find(o=>o.id===outfit);
-      hairPicker.style.display=outfit>=20?'none':'grid';
+      hairPicker.style.display=outfit>=23?'none':'grid';
       dyes.forEach((b,i)=>b.setAttribute('aria-pressed',String(current.look.dye===i)));
       bodies.forEach((b,i)=>b.setAttribute('aria-pressed',String(Number(female)===i)));
       buttons.forEach((b,i)=>b.setAttribute('aria-pressed',String(playerOutfits[i]===selected)));

@@ -429,18 +429,21 @@ export function campusAction(scene,camera,hud,notify){
     }
     if(hit?.wall){
       const broken=w.masonry.damage(hit.point,spec);
+      w.mapChanged?.();
       hitUntil=t+.16;
       chips(hit.point,false,t,broken?16:3);
       tone(broken?143:246,62,0,.12,.074);
       return;
     }
-    if(hit?.object)damage(hit.object,hit.point,spec.power,t);
+    if(hit?.object)damage(w,hit.object,hit.point,spec.power,t);
   }
-  function damage(m,q,power,t){
+  function damage(w,m,q,power,t){
     if(!m?.visible)return;
     const part=m.userData,glass=part.breakable==='窗玻璃';
     part.strength=(part.strength??(glass?1:part.breakable==='店招'?3:4))-power;
     hitUntil=t+.16;
+    part.hits=(part.hits||0)+1;
+    w.mapChanged?.(m);
     if(part.strength>0){
       if(!part.tinted){m.material=m.material.clone();part.tinted=true;}
       m.material.color.multiplyScalar(.66);tone(290,96,0,.07,.08);return;
@@ -507,7 +510,7 @@ export function campusAction(scene,camera,hud,notify){
       normal.subVectors(scratch,ray.ray.origin).normalize();
       const test=new T.Raycaster(ray.ray.origin,normal,0,dist+.05);
       const blocker=test.intersectObjects(object.parent.parent.children.filter(c=>c.isMesh),false)[0];
-      if(!blocker||blocker.distance>=dist-.08)damage(other,scratch,spec.power-1,t);
+      if(!blocker||blocker.distance>=dist-.08)damage(w,other,scratch,spec.power-1,t);
     }
   }
   function simulate(w,dt,t){

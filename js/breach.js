@@ -38,7 +38,7 @@ export function masonry(w) {
     return buildings.find(o=>!o.gone&&o.bounds.containsPoint(p)&&
       (ctx.isPointInPath(o.shape,p.x,p.z)||ctx.isPointInStroke(o.shape,p.x,p.z)));
   }
-  function collapse(o){
+  function collapse(o,silent=false){
     o.gone=true;
     const {min,max}=o.bounds,x0=Math.floor(min.x),z0=Math.floor(min.z);
     canvas.width=Math.ceil(max.x)-x0;canvas.height=Math.ceil(max.z)-z0;
@@ -65,7 +65,7 @@ export function masonry(w) {
       piece.updateMatrix();rubble.setMatrixAt(n++,piece.matrix);
     }
     rubble.count=n;w.scene.add(rubble);w.chunks.push([rubble,...o.b.c,170]);
-    w.message?.((o.b.name||'建筑')+' · 已坍塌',1.4);
+    if(!silent)w.message?.((o.b.name||'建筑')+' · 已坍塌',1.4);
   }
   const materials=new WeakMap();
   function surface(original){
@@ -148,13 +148,7 @@ export function masonry(w) {
     if(mark.hp>0&&!spec.radius)return false;
     marks.splice(marks.indexOf(mark),1);
     const h=point.clone();h.r=spec.radius?Math.min(3.25,spec.radius):1.85;
-    holes.push(h);if(holes.length>cap)holes.shift();
-    count.value=holes.length;
-    holes.forEach((p,i)=>uniforms[i].set(p.x,p.y,p.z,p.r));
-    for(const {m,box} of meshes){
-      if(box.distanceToPoint(h)>h.r+.23)continue;
-      coat(m);
-    }
+    applyHole(h);
     const site=structureAt(point);
     if(site){
       site.loss+=spec.radius?2:1;
@@ -162,11 +156,38 @@ export function masonry(w) {
     }
     return true;
   }
+  function applyHole(h){
+    holes.push(h);if(holes.length>cap)holes.shift();
+    count.value=holes.length;
+    holes.forEach((p,i)=>uniforms[i].set(p.x,p.y,p.z,p.r));
+    for(const {m,box} of meshes){
+      if(box.distanceToPoint(h)>h.r+.23)continue;
+      coat(m);
+    }
+  }
+  const key=o=>[o.b.name,...o.b.c].join('|');
+  function snapshot(){
+    return {
+      holes:holes.map(h=>[h.x,h.y,h.z,h.r]),
+      marks:marks.map(m=>[m.x,m.y,m.z,m.hp]),
+      losses:buildings.filter(o=>o.loss).map(o=>[key(o),o.loss])
+    };
+  }
+  function restore(state){
+    cache();
+    for(const [x,y,z,hp] of state.marks)marks.push(Object.assign(new T.Vector3(x,y,z),{hp}));
+    for(const [x,y,z,r] of state.holes)applyHole(Object.assign(new T.Vector3(x,y,z),{r}));
+    const losses=new Map(state.losses);
+    for(const o of buildings){
+      o.loss=losses.get(key(o))||0;
+      if(o.loss>=10)collapse(o,true);
+    }
+  }
   function open(x,z,y,r){
     if(collapsed(x,z))return true;
     if(!holes.length||y< -60)return false;
     const margin=Math.min(.45,r);
     return inHole(cut.set(x,y+.18,z),margin)&&inHole(cut.set(x,y+1.51,z),margin);
   }
-  return {trace,damage,open,holes,collapsed,buildings};
+  return {trace,snapshot,restore,damage,open,holes,collapsed,buildings};
 }

@@ -1,3 +1,5 @@
+import { mapSaves } from './map-saves.js';
+let saves;
 import { contactSide, travelPhase } from './character-gait.js';
 import {attachAtlas} from './atlas-controls.js';
 import { takeEscalator } from './portals.js';
@@ -79,7 +81,7 @@ function endExpression(){
   P.expression?.stop();P.expression=null;
 }
 function emote(kind){
-  if(![23,25,26].includes(self.look?.outfit))return notify('换上紫色奶娃、桂花兔或声波獭即可使用表情',2);
+  if(![23,25,26].includes(self.look?.outfit))return notify('换上紫色奶娃、黄色奶龙或声波獭即可使用表情',2);
   if(!canEquip()||P.air||P.climb||P.punch)return;
   endExpression();
   if(gear.slot)equipment(0);
@@ -290,6 +292,7 @@ function pause() {
   $('options').append(links);
   const link = (label, fn) => option(label, fn, links);
   link('继续漫游', play);
+  if(saves)link(saves.tag(),saves.menu);
   link('校园地图',showMap);
   link('打卡册 / 成就 / 成绩',()=>progress.show());
   link('12 关任务',showChallenges);
@@ -1443,6 +1446,7 @@ function frame(now) {
       latest = time + 0.078;
     }
     if(gear.slot&&!canEquip())equipment(0);
+    world.greenImpacts?.tick(time);
     gear.tick(world,dt,time,mode==='play',keys.has('KeyZ'),firstPerson,self,P,pitch,flight.landing);
     renderer.render(scene, camera);
     if (mode === 'play' && night && !nightSeen && typeof progress !== 'undefined' && progress) {
@@ -1592,6 +1596,7 @@ async function init() {
     },
   });
   hud.querySelector('.stunt-trigger')?.remove();
+  if(!mobile)saves=mapSaves(world,{openPanel,option,notify,play});
   prepareHome();
   await stage(97, '正在渲染校园全景…');
   frame(performance.now());

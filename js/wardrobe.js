@@ -4,9 +4,9 @@ import { T, TAU, box, orb, cyl, rod, put, group, bake } from './kit.js';
 import { purpleMascot } from './purple-mascot.js?v=20261223-52';
 
 // Stable outfit IDs are independent of picker order and of student NPC slots.
-export const playerOutfits = Object.freeze([
+const designs = Object.freeze([
   { id:23, label:'紫色奶娃 · 绿瞳', swatch:'#974cef', pack:false },
-  { id:25, label:'桂花兔 · 金桂', swatch:'#ffb736', pack:false },
+  { id:25, label:'黄色奶龙 · 校徽', swatch:'#ffb736', pack:false },
   { id:26, label:'声波獭 · 湖蓝', swatch:'#2589b2', pack:false },
   { id:0, label:'经典连帽衫', swatch:'#fffcf0' },
   { id:1, label:'经典棒球服', swatch:'#891e32' },
@@ -20,9 +20,10 @@ export const playerOutfits = Object.freeze([
   { id:21, label:'薄荷飞行员', swatch:'#54dec8', cut:'aviator', pack:false },
   { id:22, label:'赤焰赛车服', swatch:'#d53020', cut:'race', pack:false },
 ].map(Object.freeze));
-const playerOutfit = id => playerOutfits.find(o=>o.id===id);
+export const playerOutfits=Object.freeze([22,21,20,23,25,26].map(id=>designs.find(o=>o.id===id)));
+const playerOutfit = id => designs.find(o=>o.id===id);
 export const playerLook=(female,id,dye=0)=>{
-  const outfit=playerOutfit(id)??playerOutfits[0];
+  const outfit=playerOutfits.find(o=>o.id===id)??playerOutfits[0];
   return {female:!!female,outfit:outfit.id,hero:true,dye:Number.isInteger(dye)&&dye>=0&&dye<5?dye:0,...(outfit.skirt&&female?{skirt:true}:{})};
 };
 export const playerLookKey='kaiyuan.look.v3';
@@ -65,8 +66,8 @@ const styles = [
   [0x095844,0xfff3d8,0xe2c999,0x15382f,0x492b21],
   [0x326891,0x326891,0xf0e8de,0xf6d198,0x293029],
   [0x7841cf,0x4c238d,0x21133e,0xffce69,0x9c73ff],
-  [0x54dec8,0x183249,0x162535,0xffebae,0x265d59],
-  [0xd53020,0xf5efdf,0x191f28,0xffc94f,0x892322],
+  [0x638077,0x334541,0x222f31,0xd3aa62,0x265d59],
+  [0x9d241d,0x292c31,0x191f28,0xe0b569,0x892322],
 ];
 const uniforms = {
   secretary:[0xf8e5b4,0xf8e5b4,ink,0x183644],
@@ -193,12 +194,12 @@ function cranialMesh(g,skin,look){
       pos.push(x,y,shape(x,y,c));
       const cheeks=Math.max(0,c)*gauss(Math.abs(x)-.046,y+.022,.025,.023);
       const jaw=Math.max(0,c)*gauss(x,y+.08,.055,.024);
-      const tex=.014*Math.sin(j*12.31+row*77.79)+.008*Math.sin(row*9.2-j*4.4);
+      const tex=.021*Math.sin(j*12.31+row*77.79)+.008*Math.sin(row*9.2-j*4.4);
       const socket=gauss(Math.abs(x)-.034,y-.008,.024,.012);
       const crease=gauss(Math.abs(x)-.022,y+.044,.007,.019);
       const underNose=gauss(x,y+.035,.016,.005);
       const shadeMask=.21*socket+(age?.14:.055)*crease+.26*underNose+
-        (!f?.11:.025)*jaw+.16*gauss(x,y+.068,.022,.004);
+        (!f?.155:.025)*jaw+.16*gauss(x,y+.068,.022,.004);
       shade.copy(base).multiplyScalar(1+tex-Math.max(0,c)*shadeMask);
       shade.r+=cheeks*.031;shade.g-=cheeks*.017;shade.b-=cheeks*.012;
       rgb.push(shade.r,shade.g,shade.b);
@@ -254,6 +255,10 @@ function portrait(g, { female, role, outfit=0, dye=0 }, skin, accent) {
         return [bx,by,front(bx,by)+.001];
       };
       rod(g,dye?0x493a32:hair,brow(u),brow(v),(female?.00165:.0022)*(1-.72*u));
+    }
+    for(const dy of [.007,.0085]){
+      const line=[-.012,-.006,0,.006,.012].map(dx=>[dx,dy-.0028*(dx/.012)**2,.0006]);
+      trim(eye,dy===.007?0x936556:skin,line,.00062);
     }
     trim(eye,0x906451,[[-.011,.005,.001],[0,.007,.002],[.011,.005,.001]],.00055);
     orb(g,0x825b4a,s*.009,-.030,front(s*.009,-.030)-.001,.0038,.0025,.0014);
@@ -438,7 +443,18 @@ function jacket(g, look, palette, skin) {
       trim(g,race?cream:bottom,[[s*.18,1.392,.067],[s*.12,1.317,.112],[s*.012,1.247,.134]],.016);
       trim(g,accent,[[s*.151,1.145,.067],[s*.096,1.118,.112],[s*.042,1.097,.131]],.006);
     }
+    // Piped shoulder panels, webbing and metal hardware follow the garment contour.
+    for(const side of [-1,1]){
+      trim(g,0x292a29,[[.14*side,1.411,.068],[.1*side,1.298,.124],[.081*side,1.147,.129],[.092*side,1.018,.112]],race?.006:.017);
+      box(g,0x95928a,side*.086,1.168,.143,.036,.024,.008);
+      box(g,ink,side*.086,1.168,.148,.023,.013,.003);
+      for(let j=0;j<3;j++)trim(g,0x272725,[[side*.167,1.036+.024*j,.045],[side*.118,1.06+.022*j,.095],[side*.093,1.064+.022*j,.11]],.0026);
+    }
+    box(g,0xb3aba0,0,1.377,.149,.012,.038,.007);
     if(race){
+      const badge=box(g,cream,.08,1.328,.127,.074,.036,.009);
+      badge.rotation.y=.34;
+      for(let k=0;k<3;k++)box(g,ink,.059+.018*k,1.329,.14,.01,.019,.005).rotation.z=-.27;
       for(let i=0;i<6;i++)for(let j=0;j<2;j++)
         box(g,(i+j)%2?ink:cream,(i-2.5)*.042,1.28+j*.042,-.126,.042,.042,.017);
     }else{
@@ -668,7 +684,8 @@ export function fitLook(body, height, look) {
   }
   attach('torso','Spine2',new T.Vector3(),g=>jacket(g,look,palette,skin));
   const eye = at('LeftEye'); eye.x=0; eye.y-=.014*scale; eye.z-=.078*scale;
-  attach('head','Head',eye,g=>portrait(g,look,skin,accent));
+  const face=attach('head','Head',eye,g=>portrait(g,look,skin,accent));
+  if(look.hero)face.scale.multiply(new T.Vector3(.964,1.018,.98));
   for(const side of ['Left','Right']){
     const segment=(bone,next,draw)=>{
       const point=at(side+bone), vec=at(side+next).sub(point), length=vec.length()/scale;
@@ -677,6 +694,9 @@ export function fitLook(body, height, look) {
     };
     segment('Arm','ForeArm',g=>{
       cut(g,sleeve,[[-.18,.026,.026],[-.08,.058,.057],[.13,.066,.065],[.48,.061,.06],[.72,.053,.054],[.78,.056,.055],[.84,.051,.05],[1.08,.047,.047]]);
+      if(look.hero&&outfit>=21){
+        for(const [y,col] of [[.28,accent],[.33,palette[0]],[.72,ink]])cut(g,col,[[y,.065,.066],[y+.036,.065,.066]]);
+      }
       if(tailored==='varsity')for(const h of [.24,.33])cut(g,accent,[[h,.067,.067],[h+.021,.067,.067]]);
     });
     segment('ForeArm','Hand',g=>{

@@ -1,5 +1,5 @@
 import { travelPhase } from './character-gait.js';
-import { clamp } from './kit.js';
+import { T, clamp } from './kit.js';
 import { cue, tone, speak } from './sound.js';
 
 const startled = ['哎哟！看着点儿！', '小心！慢一点！', '啊！差点撞飞我了！'];
@@ -69,6 +69,7 @@ export function react(w,a,t,sx,sz,speed,crash,notify,distance=0) {
     if(!canStand(w,p,u,v,normal.y,x,z)) break;
     x=u; z=v;
   }
+  if(distance<44)(w.greenImpacts??=greenImpacts(w.scene)).splash(q,t,sx,sz,crash);
   p.reaction = { home:normal, x,y:normal.y,z, fromX:q.x,fromZ:q.z, age:t,
     ground:wasDown, run, counter, crash, yaw:Math.atan2(sx,sz), startYaw:a.root.rotation.y, notify, swings:0, next:0, strike:-10 };
   p.impact=wasDown ? t-.33 : t;
@@ -234,4 +235,47 @@ export function reactionPose(w,a,P,t,dt) {
     a.pose(a.gaitPhase,false,true,p,t);
   } else a.pose(t*12,false,moving,p,t);
   return true;
+}
+
+// Reuse a bounded set of droplets and contact patches across the whole crowd.
+function greenImpacts(scene){
+  const bead=new T.SphereGeometry(1,7,5), drops=[],patches=[];
+  function take(pool,limit,color){
+    let m=pool.find(o=>!o.visible);
+    if(!m&&pool.length>=limit){m=pool.shift();pool.push(m);}
+    if(!m){
+      m=new T.Mesh(bead,new T.MeshLambertMaterial({color,transparent:true,depthWrite:false}));
+      m.velocity=new T.Vector3();pool.push(m);scene.add(m);
+    }
+    m.visible=true;m.material.opacity=.96;return m;
+  }
+  function splash(q,t,sx,sz,crash){
+    const ground=q.y+.018;
+    for(let i=0;i<(crash?16:9);i++){
+      const d=take(drops,64,0x49bc55);
+      d.position.set(q.x,q.y+(crash?.73:1.22),q.z);
+      d.velocity.set(.8*sx+Math.random()*2-1,.25+Math.random()*1.55,.8*sz+Math.random()*2-1);
+      (d.origin??=new T.Vector3()).copy(d.position);d.base=ground;d.start=t;d.radius=.02+Math.random()*.025;
+    }
+    const m=take(patches,12,0x247d39);
+    m.position.set(q.x+.21*sx,ground,q.z+.21*sz);
+    m.rotation.y=Math.atan2(sx,sz);m.start=t+.19;m.radius=crash?.36:.2;
+  }
+  function tick(t){
+    for(const d of drops)if(d.visible){
+      const a=t-d.start,v=d.velocity;
+      if(a>.84||d.position.y<=d.base){d.visible=false;continue;}
+      const r=d.radius*(1-.48*a);
+      d.scale.set(r,r*1.46,r);d.material.opacity=Math.min(1,3*(.84-a));
+      d.position.copy(d.origin).addScaledVector(v,a);d.position.y-=4.9*a*a;
+    }
+    for(const m of patches)if(m.visible){
+      const a=t-m.start;
+      if(a>=5){m.visible=false;continue;}
+      const r=m.radius*T.MathUtils.smoothstep(a,0,.62);
+      m.scale.set(r*.69,.005,r*1.22);
+      m.material.opacity=.84*(1-T.MathUtils.smoothstep(a,2,5));
+    }
+  }
+  return {splash,tick};
 }
