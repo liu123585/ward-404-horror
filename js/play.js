@@ -338,7 +338,7 @@ export function activity(w, P, models, notify) {
     const q=a.root.position,distance=Math.hypot(P.x-q.x,P.z-q.z,3*(P.y-q.y));
     if (!react(w,a,t,sx,sz,speed,crash,notify,distance)) return false;
     shake=.055+Math.min(.1,speed*.01);
-    if (!crash) P.hitStop=.046;
+    if(!crash){P.hitStop=.046;w.reportDamage?.(10);}
     return true;
   }
   function contact(v, x, z, yaw, speed, t, companion) {
@@ -357,6 +357,7 @@ export function activity(w, P, models, notify) {
           Math.abs(height-r.y)<.7&&Math.abs(speed)>1.2){
           const dx=r.x-x,dz=r.z-z;
           if(Math.abs(dx*c-dz*s)<hull[0]-.1&&Math.abs(dx*s+dz*c)<hull[1]*.66){
+            w.reportDamage?.(22);
             p.dead=true;p.diedAt=t;p.down=p.recover=Infinity;
             notify((p.name||'行人')+' 已死亡',2);
           }
@@ -387,6 +388,7 @@ export function activity(w, P, models, notify) {
       if ((dx*s+dz*c)*dir<0 || !carBlockedByFoot(v,x,z,height,yaw,q,.31)) continue;
       const side=dx*c-dz*s<0 ? -.8 : .8;
       if (bounce(a,t,.6*s*dir+c*side,.6*c*dir-s*side,Math.abs(speed),true)) {
+        if(!v.traffic&&!P.passenger)w.reportDamage?.(15);
         p.hop=null;
         if (a.owner.companion) companion.clear();
         struck=true;

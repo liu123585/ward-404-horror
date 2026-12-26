@@ -422,6 +422,7 @@ export function campusAction(scene,camera,hud,notify){
       const dir=ray.ray.direction;
       if(!p.reaction?.crash)react(w,a,t,dir.x,dir.z,2,true,notify);
       if(!p.reaction)return;
+      w.reportDamage?.(18);
       p.health=(p.health??5)-spec.power;
       if(p.health<=0){p.dead=true;p.diedAt=t;p.down=p.recover=Infinity;}
       hitUntil=t+.16;
@@ -429,6 +430,7 @@ export function campusAction(scene,camera,hud,notify){
     }
     if(hit?.wall){
       const broken=w.masonry.damage(hit.point,spec);
+      w.reportDamage?.(broken?(spec.radius?24:10):2);
       w.mapChanged?.();
       hitUntil=t+.16;
       chips(hit.point,false,t,broken?16:3);
@@ -443,6 +445,7 @@ export function campusAction(scene,camera,hud,notify){
     part.strength=(part.strength??(glass?1:part.breakable==='店招'?3:4))-power;
     hitUntil=t+.16;
     part.hits=(part.hits||0)+1;
+    w.reportDamage?.(part.strength<=0?8:2);
     w.mapChanged?.(m);
     if(part.strength>0){
       if(!part.tinted){m.material=m.material.clone();part.tinted=true;}

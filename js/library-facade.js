@@ -399,26 +399,20 @@ export function libraryNorth(w,paving){
   }
   const zmid=(st.s+st.n)/2;
   w.chunks.push([bake(stairs),mid,zmid,328]);
-  // The flank next to the drum begins farther back; keep the first steps
-  // visible obliquely from the plaza, like the reference photo.
+  // Continuous glazing from the first riser to the return at the landing.
   for(const [edgeX,dir] of [[st.l,-1],[st.r,1]]){
-    const x=edgeX+dir*.30,start=st.n+(dir>0?5.14:0);
+    const x=edgeX+dir*.30,start=st.n;
     const depth=st.s-start, wallZ=(start+st.s)/2;
-    if(dir>0)for(const row of northRows){
-      if(row.start>=start)break;
-      const d=Math.min(row.depth,start-row.start),z=row.start+d/2;
-      box(clear,trim,edgeX,row.t+.13,z,.24,.26,d);
-      w.block(edgeX,z,.24,d+.01,row.t+.34,row.t-.12);
-    }
     box(clear,side,x,2.6,wallZ,.6,5.2,depth);
-    for(let floor=1;floor<4;floor++){
+    for(let floor=1;floor<5;floor++){
       const h=floor*4.6;
       box(clear,trim,x,h+.1,wallZ,.62,.42,depth);
-      box(clear,dark,x,h+2.18,wallZ,.22,3.48,depth-.52);
-      for(let i=0;i<=5;i++)box(clear,trim,x,h+2.17,start+.25+i*(depth-.5)/5,.28,3.54,.105);
+      box(clear,dark,x,h+2.3,wallZ,.22,4.62,depth+.04);
+      for(let i=0;i<=5;i++)box(clear,trim,x,h+2.3,start+.25+i*(depth-.5)/5,.28,4.6,.105);
     }
     box(clear,trim,x,8.07,start+.24,.75,16.14,.52);
-    w.block(x,wallZ,.58,depth+.035,8.9,-.18);
+    box(clear,trim,edgeX+dir*.17,11.5,st.s,.64,23,.28);
+    w.block(x,wallZ,.58,depth+.035,23,-.18);
   }
   box(clear,pale,mid,y-.16,st.s+st.landing/2,width,.32,st.landing);
   tile(clear,paving,mid,y+.009,st.s+st.landing/2,width-.05,st.landing,3.35);
@@ -430,7 +424,7 @@ export function libraryNorth(w,paving){
   const front=st.s, back=130, length=back-front;
   tile(clear,paving,mid,y+.014,(front+st.landing+back)/2,width,length-st.landing,3.1);
   const screen=(x,z,wid,dep)=>{
-    box(clear,0x344e54,x,y+2.05,z,wid,4.1,dep);
+    box(clear,0x344e54,x,y+2.3,z,wid,4.62,dep);
     box(clear,trim,x,y+.23,z,wid+.05,.46,dep+.05);
     w.block(x,z,wid,dep,y+4.3,y-.15);
   };
@@ -440,7 +434,7 @@ export function libraryNorth(w,paving){
     screen(edgeX,(front+back)/2,.17,length);
     for(let v=front;v<back;v+=2.6)box(clear,trim,edgeX,y+2.16,v,.33,4.32,.116);
     for(let k=2;k<5;k++){
-      box(clear,dark,edgeX,k*4.6+2,(back+front)/2,.18,4.5,length);
+      box(clear,dark,edgeX,k*4.6+2.3,(back+front)/2,.18,4.62,length);
       box(clear,trim,edgeX,k*4.6,(back+front)/2,.4,.43,length);
       w.block(edgeX,(front+back)/2,.21,length,(k+1)*4.6,k*4.6-.12);
     }
@@ -461,7 +455,7 @@ export function libraryNorth(w,paving){
     box(clear,0x9f9b92,mid,band-.19,recessRibbon-.12,width,.095,.81);
     if(k===4)continue;
     const recessGlass=0x394d50;
-    box(clear,recessGlass,mid,band+1.96,recessRibbon+.26,width-.62,2.32,.12);
+    box(clear,recessGlass,mid,band+2.3,recessRibbon+.26,width+.02,4.62,.12);
     // Photograph shows deeply shadowed window heads across the back of
     // the stair recess, while the lower flight remains out in daylight.
     box(clear,0x66645b,mid,band+3.09,recessRibbon+.08,width-.62,.095,.21);
