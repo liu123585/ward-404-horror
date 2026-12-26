@@ -182,7 +182,8 @@ export function activity(w, P, models, notify) {
       } else notify('游近岸边，再按空格上岸', 1.4);
       return;
     }
-    P.roofHop = P.carTop ? 5.6 : w.carRoofJump?.(P) ?? 5.6;
+    const vault=w.doors.some(d=>d.avatar&&Math.abs(P.x-d.cx)<d.width/2+.4&&Math.abs(P.z-d.cz)<7);
+    P.roofHop = vault ? 7.15 : P.carTop ? 5.6 : w.carRoofJump?.(P) ?? 5.6;
     P.windup = 0.085;
   }
   function allowed(x,z,r,vehicle) {

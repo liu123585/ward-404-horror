@@ -78,7 +78,7 @@ function northLaneFurniture(g,block) {
       const [x,z1]=at(a+k);
       box(g,steel,x,.62,z1,.055,1.02,.072);
     }
-    const [w,d]=dim(.14);block(X,Z,w,d);
+    const [w,d]=dim(.14);block(X,Z,w,d,1.11);
   }
   let prev=-outside;
   for(const [x,w,kind,dir,z] of northLanes){
@@ -103,7 +103,7 @@ function northLaneFurniture(g,block) {
     const near=caseList.find(q=>Math.abs(q.x-x)<.16 && Math.abs(q.z-z)<.03);
     if(near)return;
     caseList.push({x,z});
-    block(x,z,width+.025,L+.027);
+    block(x,z,width+.025,L+.027,kind==='walk'?1.69:1.15);
     box(g,0x899497,x,.065,z,width+.03,.099,L+.027);
     box(g,nickel,x,h*.49,z,width,h-.077,L);
     box(g,steel,x,h*.49,z-L/2,width*.89,h-.104,.035);
@@ -220,6 +220,7 @@ function lanes(w, g, y, side, block, loc, gate) {
         leaves.push(bake(leaf));
       }
     }
+    if(avatar&&cx===-16.25)w.routes.push({name:'开元北门 · 步行闸机',x:X,z:Z-2.3,y,yaw:a});
     w.doors.push({cx:X,cz:Z,kind,width,arm,leaves,s:side,car,si,co,gate,avatar,dir,open:0});
   }
 }
@@ -274,6 +275,7 @@ export function gatePassage(w,p,x,z,vehicle) {
   for(const d of w.doors) {
     if(Math.abs(x-d.cx)>d.width/2+4||Math.abs(z-d.cz)>d.width/2+4||
        p.y<d.arm.position.y-1.8||p.y>d.arm.position.y+2.85) continue;
+    if(d.avatar&&!p.ride&&p.air&&p.y>=d.arm.position.y+1.04)continue;
     const a=d.gate[2],parts=gateParts(p,vehicle,x,z,d.cx,d.cz,a);
     const old=gateParts(p,vehicle,p.x,p.z,d.cx,d.cz,a);
     const v=(x-d.cx)*d.si+(z-d.cz)*d.co,prev=(p.x-d.cx)*d.si+(p.z-d.cz)*d.co;
@@ -306,8 +308,9 @@ function updateLane(d,p,vehicle,dt,notify) {
   const approach=Math.max(({walk:3,cycle:6,car:11})[d.kind],Math.abs(p.speed||0)*.37+2.7);
   const traffic=(d.hold??0)>0;
   d.hold=Math.max(0,(d.hold??0)-dt);
-  const near=aligned && going && wanted===d.kind && dz<approach;
-  const wrong=aligned && (!going || wanted!==d.kind) && dz<(p.ride?5:2.5);
+  const vault=d.avatar&&!p.ride&&(p.air||p.windup>0);
+  const near=!vault && aligned && going && wanted===d.kind && dz<(d.avatar?1.55:approach);
+  const wrong=!vault && aligned && (!going || wanted!==d.kind) && dz<(p.ride?5:2.5);
   if (wrong && !d.warned) notify(!going ? (along>0?'出校请走东侧':'入校请走西侧') : '请走'+laneName[wanted],1.6);
   d.warned=wrong;
   if (near && !d.open) {
@@ -410,8 +413,8 @@ export function district(w) {
       co = Math.cos(a),
       si = Math.sin(a);
     const loc = (u, v) => [x + u * co + v * si, z - u * si + v * co];
-    function block(u, v, A, B) {
-      w.block(...loc(u, v), Math.abs(co) * A + Math.abs(si) * B, Math.abs(si) * A + Math.abs(co) * B);
+    function block(u, v, A, B, height) {
+      w.block(...loc(u, v), Math.abs(co) * A + Math.abs(si) * B, Math.abs(si) * A + Math.abs(co) * B, height==null?undefined:y+height);
     }
     if (x) {
       box(g, 0xbebcba, 0, 4.9, 0, 30, 0.58, 4);
