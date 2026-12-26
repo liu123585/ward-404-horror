@@ -1728,7 +1728,7 @@ async function init() {
     },
   });
   hud.querySelector('.stunt-trigger')?.remove();
-  if(!mobile)saves=mapSaves(world,{openPanel,option,notify,play});
+  if(!mobile)saves=mapSaves(world,{gear,openPanel,option,notify,play});
   prepareHome();
   await stage(97, '正在渲染校园全景…');
   frame(performance.now());

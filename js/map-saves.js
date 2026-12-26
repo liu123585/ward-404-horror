@@ -1,7 +1,7 @@
 import { masonry } from './breach.js';
 
 // Map-only snapshots. Rebuild from clean scene geometry on every slot change.
-export function mapSaves(w,{openPanel,option,notify,play}){
+export function mapSaves(w,{gear,openPanel,option,notify,play}){
   const key='kaiyuan.maps.v1',parts=new Map(),ids=new WeakMap(),damaged=new Map();
   let bank={active:1,slots:[null]},raw=null,blocked='',timer,dirty=false;
   const tag=()=> '地图存档 · '+bank.active+' 号';
@@ -39,6 +39,12 @@ export function mapSaves(w,{openPanel,option,notify,play}){
             m.material.color.multiplyScalar(.66**hits);
           }
         }
+        if(Array.isArray(s.trees))for(const entry of s.trees){
+          if(!Array.isArray(entry))continue;
+          const [id,hp]=entry,tree=w.streetTrees?.get(id);
+          if(tree&&Number.isFinite(hp)&&hp<4){tree.hp=hp;if(hp<=0)tree.remove();}
+        }
+        if(Array.isArray(s.ground))gear?.restoreMarks(s.ground.slice(-64).filter(a=>Array.isArray(a)&&a.length===4&&a.every(Number.isFinite)&&a[3]>0&&a[3]<=3));
         if(s.holes.length||s.marks.length||s.losses.length){
           w.masonry??=masonry(w);
           w.masonry.restore(s);
@@ -60,7 +66,8 @@ export function mapSaves(w,{openPanel,option,notify,play}){
   function flush(){
     if(!dirty)return !blocked;
     const slots=bank.slots.slice();
-    slots[bank.active-1]={...(w.masonry?.snapshot()??{holes:[],marks:[],losses:[]}),fronts:[...damaged.values()]};
+    slots[bank.active-1]={...(w.masonry?.snapshot()??{holes:[],marks:[],losses:[]}),fronts:[...damaged.values()],
+      trees:Array.from(w.streetTrees?.values()||[]).filter(t=>t.hp<4).map(t=>[t.id,t.hp]),ground:gear?.groundMarks()||[]};
     return write({...bank,slots});
   }
   w.mapChanged=m=>{
@@ -95,7 +102,7 @@ export function mapSaves(w,{openPanel,option,notify,play}){
     });
     bank.slots.forEach((s,i)=>{
       const active=i===bank.active-1;
-      const summary=s?s.holes.length+' 处破口 · '+s.losses.filter(a=>a[1]>=10).length+' 栋坍塌 · '+s.fronts.length+' 件店面损伤'+(s.marks.length?' · 局部受损':''):'完整校园';
+      const summary=s?s.holes.length+' 处破口 · '+s.losses.filter(a=>a[1]>=10).length+' 栋坍塌 · '+s.fronts.length+' 件店面损伤'+(s.trees?.length?' · '+s.trees.length+' 株树受损':'')+(s.ground?.length?' · '+s.ground.length+' 处地痕':'')+(s.marks.length?' · 局部受损':''):'完整校园';
       option((active?'继续':'载入')+' '+(i+1)+' 号 · '+summary,active?play:()=>select(i));
     });
     option('返回游戏',play);

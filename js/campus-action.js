@@ -406,7 +406,7 @@ export function campusAction(scene,camera,hud,notify){
       ray.ray.at(k,probe);
       if(w.solid(probe.x,probe.z,.015,false,probe.y)||
         (moving&&probe.y<=w.bridgeHeight(probe.x,probe.z,probe.y)))
-        return {point:probe};
+        return {point:probe,tree:w.treeAt?.(probe.x,probe.y,probe.z)};
       if(k>=limit)break;
     }
     if(!hit)return;
@@ -416,6 +416,13 @@ export function campusAction(scene,camera,hud,notify){
     return stop&&stop.distance<d-.07?{point:stop.point}:hit;
   }
   function impact(w,hit,spec,t){
+    if(hit?.tree){
+      const tree=hit.tree;
+      tree.hp-=spec.radius?4:spec.power;
+      if(tree.hp<=0)tree.remove();
+      chips(hit.point,false,t,tree.visible?5:18);hitUntil=t+.16;
+      w.mapChanged?.();return;
+    }
     if(hit?.car){
       w.vehicleHits.strike(hit,spec,t);
       chips(hit.point,hit.part==='glass',t,hit.part==='glass'?18:5);
@@ -444,7 +451,7 @@ export function campusAction(scene,camera,hud,notify){
     if(hit?.object)damage(w,hit.object,hit.point,spec.power,t);
     else if(hit?.point){
       const q=hit.point,h=w.bridgeHeight(q.x,q.z,q.y);
-      if(Math.abs(q.y-h)<.24)scar(q,h,spec);
+      if(Math.abs(q.y-h)<.24){scar(q,h,spec);w.mapChanged?.();}
       else if(q.y>h+.15){
         w.masonry.damage(q,spec);w.mapChanged?.();
         chips(q,false,t,9);
@@ -453,6 +460,7 @@ export function campusAction(scene,camera,hud,notify){
   }
   const scars=[];
   function scar(q,h,spec){
+    const size=spec.sizeOnGround??(spec.radius?1.97:.14+.035*spec.power);
     let m=scars.length<64?null:scars.shift();
     if(!m){
       m=group(scene);
@@ -467,7 +475,7 @@ export function campusAction(scene,camera,hud,notify){
       }
     }
     m.position.set(q.x,h+.028,q.z);m.rotation.y=Math.random()*6.28;
-    m.scale.setScalar(spec.radius?1.97:.14+.035*spec.power);scars.push(m);
+    m.scale.setScalar(size);scars.push(m);
   }
   function damage(w,m,q,power,t){
     if(!m?.visible)return;
@@ -743,6 +751,8 @@ export function campusAction(scene,camera,hud,notify){
     flash.tick(dt);
     aim.classList.toggle('hit',hitUntil>t);
   }
-  return {count:slots.length,get slot(){return slot;},select,wheel,refill,tick,pose,swap,
+  return {groundMarks:()=>scars.map(m=>[m.position.x,m.position.y-.028,m.position.z,m.scale.x]),
+    restoreMarks(rows){for(const [x,h,z,sizeOnGround] of rows)scar({x,z},h,{sizeOnGround});},
+    count:slots.length,get slot(){return slot;},select,wheel,refill,tick,pose,swap,
     press(w,t){held=true;trigger(w,t);},airPress,release(){held=airHeld=false;}};
 }
