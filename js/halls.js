@@ -1,3 +1,5 @@
+import {residence,galleryWall} from './jiayuan.js';
+import {artsCourt,artsSecond} from './arts-court.js';
 import { T, box, cyl, group, sign, bake, clamp, canvas, put, tile, surface, glaze } from './kit.js';
 import { engineeringLouver } from './engineering-louver.js';
 import { farmPortalFloor } from './farm-buildings.js';
@@ -238,6 +240,7 @@ function entrance(w, g, x, z, n, dorm = false, entry = null) {
       leaves[1].position.x = travel;
     }
   });
+  if(n==='嘉园2号楼'&&entry?.face==='S')return;
   // The medical school already has a two-line inscription above this entrance.
   if((n==='医学院'||n==='基础医学院') && entry?.face==='N'){
     box(g,0x263740,x,3.32,z-.39,8*ratio,.75,.10);
@@ -459,6 +462,7 @@ export function engineeringThreeExterior(g,q,b) {
   ring.castShadow=ring.receiveShadow=false;
 }
 export function buildHall(w, b) {
+  if(b.name==='文科一号楼')return artsCourt(w,b,entrance,detail,academicToilets);
   if(b.name==='致远楼')return zhiyuan(w,b,entrance);
   if (b.name === '会议中心') return conference(w, b, entrance, detail);
   if (dining(w, b, entrance) || buildPublic(w,b,entrance) || buildFarm(w,b,entrance)) return;
@@ -481,6 +485,7 @@ export function buildHall(w, b) {
   const partition = (u, v, A, B) => w.block(x + u, z + v, A, B, y + 3.65);
   tile(g, flooring, 0, 0.023, 0, 2 * a, 2 * h, 4.6);
   box(g, 0xddd8cd, 0, -0.48, 0, a * 2, 0.99, h * 2);
+  if(n==='嘉园2号楼')b.h=20.92;
   if(dorm){q.dormStyle=dormProfile(n);dormFront(w,q,g);}
   if(b.qianLink){
     q.qianLink=b.qianLink;
@@ -514,6 +519,7 @@ export function buildHall(w, b) {
   }
   const bottom = teach ? 12 : 4;
   upperLevels(w,b,g,q,teach,q.dormStyle?.skin??(teach?red:0xc7bfae));
+  if(n==='文科二号楼')artsSecond(w,g,q,b);
   upperLearning(w,q);
   academicWalls(w,g,q,b,engineering3?(u,v,A,B,paint)=>eng3UpperFront(q,u,v,A,B,paint):null);
   publicAtrium(w,g,q);
@@ -521,7 +527,11 @@ export function buildHall(w, b) {
   // The guide specifies floor counts, not measured metres. Keep all estimate windows below the roof.
   const rows = b.floors ? b.floors - (teach ? 3 : 1) : Math.max(1, Math.round((b.h - bottom) / 3.6));
   const pitch = (b.h - bottom) / rows;
-  if(dorm) dormWindows(g,q,b);
+  if(dorm) {
+    dormWindows(g,q,b);
+    if(n==='嘉园2号楼')galleryWall(w,g,q,b);
+    residence(w,g,q,b);
+  }
   for (let row = 0; !dorm&&!clad&&!q.office&&row < rows; row++) {
     const j = bottom + row * pitch;
     for (let s of [-1, 1]) {
@@ -792,6 +802,9 @@ export function floor(w, p, x, z) {
   if(south!=null) return south;
   const market=w.marketFloor(p,x,z);
   if(market!=null) return market;
+  if(w.jiaGalleries&&Math.abs(z-w.jiaGalleries[0].z)<3)for(const d of w.jiaGalleries)
+    if(z>=d.z-.22&&z<=d.z+2.34&&Math.abs(x-d.x)<6.46&&p.y>=d.y-.41&&p.y<d.y+2.58)return d.y;
+  for(const area of [w.artsYard,w.artsPorch])if(area&&Math.abs(x-area.x)<area.a+.01&&Math.abs(z-area.z)<area.depth+.01)return area.y;
   const qian=qianLinkFloor(w,p,x,z);
   if(qian!=null) return qian;
   const forecourtDeck=farmPortalFloor(w,p,x,z);

@@ -19,8 +19,8 @@ export function masonry(w) {
     // Interactive halls use their generated rectangular plan, not the survey outline.
     const [l,f,r,d]=b.renderRect||[];
     const pts=b.renderRect?[[l,f],[r,f],[r,d],[l,d]]:b.pts.slice();
-    if(b.medicalPlan){
-      for(const rect of b.medicalPlan)shape.rect(...rect);
+    if(b.medicalPlan||b.wingRects){
+      for(const rect of (b.medicalPlan||b.wingRects))shape.rect(...rect);
     }else{
       pts.forEach(([x,z],i)=>i?shape.lineTo(x,z):shape.moveTo(x,z));shape.closePath();
     }

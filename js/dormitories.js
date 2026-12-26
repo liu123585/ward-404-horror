@@ -45,9 +45,8 @@ export function dormProfile(n) {
   // https://cwyzcglb.haust.edu.cn/info/1441/25061.htm
   const bathroom=newJia?true:newJing||!ref?null:ref==='6B'||ref==='4L';
   const layout=verified?'paired':ref==='6B'?'bunks':'lofts';
-  // The later 嘉园17–19 blocks are not in the 2017 air photos; keep their
-  // existing game facade pending separate as-built evidence.
-  const exterior=newJia ? null : area==='菁园'&&i===12 ? jing12Facade : (observedDormFacade[area]??null);
+  // Later buildings use a denser window rhythm as a game approximation.
+  const exterior=newJia ? {...observedDormFacade.嘉园,spacing:4.35,recess:.24,division:3,groupby:2} : area==='菁园'&&i===12 ? jing12Facade : (observedDormFacade[area]??null);
   return {...p,area,i,layout,verified,guests,bathroom,shower:newJia,source:verified?'procurement':ref?'student-guide':'pending',exterior,accent:p.accent[(i-1)%3],
     skin:exterior?.wall??p.brick[(i+1)%3],flip:i%2===0,curtain:sheets[(i+2)%sheets.length],finishes:(i*7)%11};
 }
@@ -65,6 +64,7 @@ export function dormWindows(g,q,b) {
     const span=2*a/wins,sill=Math.min(.76,pitch*.31),head=Math.min(.5,pitch*.21);
     const frameY=pitch-sill-head, winY=f+sill+frameY/2;
     for(const s of [-1,1]){
+      if(q.n==='嘉园2号楼'&&s===1)continue;
       const v=s*h,d=.154;
       const masonry=facade?.trim??(i%2?o.accent:0xcbbba7);
       box(g,o.skin,0,f+sill*.5,v,2*a,sill,d);

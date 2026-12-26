@@ -33,14 +33,15 @@ export function doorPlan(q) {
       label:'乾园餐厅 · 西南角南门',labelWidth:6.2},north],
     工科2号楼:[make('西侧入口（游戏示意）','W',0,3.2)],
     文科一号楼:[make('东主门','E',0,4.35),make('西门','W',0,3.15),make('北小门（游戏）','N',-a*.59,1.72)],
-    文科二号楼:[make('南门东','S',a*.49,4.2),make('南门西','S',-a*.49,4.2),make('北侧小门','N',0,1.85),make('西小门（游戏）','W',0,1.65)],
+    文科二号楼:[make('南门东','S',a*.49,4.2),make('南门西','S',-a*.49,4.2),make('北侧小门','N',0,1.85),make('西小门（游戏）','W',0,1.65),make('东翼内门','S',a-6.05,2.04)],
   };
   // A supplied layout is rendered as doors in the game, not asserted as a surveyed corridor.
   const learned=q.academic&&a>=9&&b>=6.5?[make('北主门（游戏）','N',0,4.05),
     make('东小门（游戏）','E',0,1.68),make('西小门（游戏）','W',0,1.68)]:null;
   const qian=q.qianLink?[make('东侧楼门','E',0,2.65)]:null;
-  q.entries=plans[n]||learned||qian||[make('入口','N')];
-  q.confirmed=!!(plans[n]||learned||qian);
+  const jia=/^嘉园\d+号楼$/.test(n)?[make('南门','S',0,n==='嘉园2号楼'?1.68:2.55),north]:null;
+  q.entries=plans[n]||jia||learned||qian||[make('入口','N')];
+  q.confirmed=!!(plans[n]||jia||learned||qian);
   return q.entries;
 }
 
@@ -59,7 +60,8 @@ export function frontageWalls(w,g,q,entrance,material,dorm=false) {
       const m=(end+start)/2, length=end-start;
       const u=side?far*a:m,v=side?m:far*b, width=side?.2:length,depth=side?length:.2;
       material(u,v,width,depth);
-      if(face==='S'&&q.jingDecks&&start>0){
+      if(n==='嘉园2号楼'&&face==='S')w.block(x+u,z+v,width,depth,y+3.67);
+      else if(face==='S'&&q.jingDecks&&start>0){
         w.block(x+u,z+v,width,depth,y+3.64);
         for(const d of q.jingDecks){
           for(const [l,r] of [[start,d.v-1.6],[d.v+1.6,end]])

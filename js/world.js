@@ -308,9 +308,12 @@ export class Campus {
     this.running = new Set();
     this.anim = [];
 
-    // Campus guide: west row, between Jiayuan 6 and the canteen. Only the footprint is synthetic.
+    // Register the north short block and south long block against the same
+    // road anchors as the walkthrough. Keep the game's surveyed street clearances.
+    const northShort=this.buildings.find(b=>b.name==='嘉园8号楼'&&b.c[1]<315);
+    if(northShort)northShort.name='嘉园5号楼';
     this.buildings.push({
-      name: '嘉园5号楼',
+      name: northShort?'嘉园8号楼':'嘉园5号楼',
       c: [-684, 428],
       h: 19,
       floors: 6,

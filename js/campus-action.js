@@ -451,7 +451,14 @@ export function campusAction(scene,camera,hud,notify){
     if(hit?.object)damage(w,hit.object,hit.point,spec.power,t);
     else if(hit?.point){
       const q=hit.point,h=w.bridgeHeight(q.x,q.z,q.y);
-      if(Math.abs(q.y-h)<.24){scar(q,h,spec);w.mapChanged?.();}
+      if(Math.abs(q.y-h)<.24){
+        if(spec.radius&&w.soil?.apply([[q.x,q.z]])){
+          for(const m of scars)if(Math.hypot(m.position.x-q.x,m.position.z-q.z)<3)
+            m.position.y=w.bridgeHeight(m.position.x,m.position.z,m.position.y)+.028;
+          chips(q,false,t,16);
+        }else if(!spec.radius||!w.soil?.dents.some(([x,z])=>Math.hypot(q.x-x,q.z-z)<1))scar(q,h,spec);
+        w.mapChanged?.();
+      }
       else if(q.y>h+.15){
         w.masonry.damage(q,spec);w.mapChanged?.();
         chips(q,false,t,9);
