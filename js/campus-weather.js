@@ -246,10 +246,12 @@ export function campusWeather(scene, world, { mobile=false }={}) {
   function set(value){
     if(!Object.hasOwn(presets,value)) return false;
     if(mode!==value){clearFx();mode=value;}
+    world.flagBreeze={clear:.47,sunset:.25,snow:.61,rain:.94}[mode];
     return presets[mode].label;
   }
   function next(){return set(order[(order.indexOf(mode)+1)%order.length]);}
   function dispose(){
+    delete world.flagBreeze;
     clearFx(); scene.remove(root);
     root.traverse(m=>{m.geometry?.dispose();m.material?.dispose();});
   }
