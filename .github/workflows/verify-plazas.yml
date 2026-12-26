@@ -1,50 +1,51 @@
-name: Verify public Kaiyuan release
+name: Kaiyuan browser checks
 on:
   push:
     branches: [codex/verify-plazas-47]
 permissions:
   contents: read
 jobs:
-  public:
+  browser:
     runs-on: ubuntu-24.04
-    timeout-minutes: 10
+    timeout-minutes: 12
     steps:
       - uses: actions/checkout@v4
         with:
           persist-credentials: false
       - run: node build-edgeone.mjs
       - run: |
-          node <<'END_CHECK'
-          const fs=require('node:fs'),assert=require('node:assert/strict');
-          const origin='https://ward404.liuyushan.top/';
-          const version=s=>s.match(/const release = '([a-zA-Z0-9-]+)'/)?.[1];
-          const goal=version(fs.readFileSync('dist/index.html','utf8'));
-          assert.ok(goal);
-          const get=async (path,headers={})=>{
-            const res=await fetch(origin+path,{headers,signal:AbortSignal.timeout(18000)});
-            if(!res.ok)throw Error('HTTP '+res.status);
-            return res.text();
-          };
+          npm install --ignore-scripts --no-save playwright-core@1.51.1
+          python3 -m http.server 4161 --directory dist >/dev/null 2>&1 &
+          node <<'CHECK'
+          const {chromium}=require("playwright-core"),assert=require("node:assert/strict");
           (async()=>{
-            for(let pass=0;pass<16;pass++){
-              try{
-                const normal=version(await get(''));
-                const retry=version(await get('?assetRetry='+goal));
-                console.log('homepage',normal,retry,'expected',goal);
-                const mobile=version(await get('',{'User-Agent':'Mozilla/5.0 (Linux; Android 14) AppleWebKit/537.36 Chrome/130.0 Mobile Safari/537.36'}));
-                console.log('homepage mobile',mobile);
-                if(normal===goal&&retry===goal&&mobile===goal){
-                  for(const name of ["breach","campus-action","campus-life","main","map-saves","purple-mascot","reactions","wardrobe"]){
-                    const path=name==='style.css'?name:'js/'+name+'.js',v=goal;
-                    const response=await get(path+'?v='+v);
-                    if(response.replaceAll('\r\n','\n')!==fs.readFileSync('dist/'+path,'utf8').replaceAll('\r\n','\n'))throw Error('unexpected version '+name);
-                  }
-                  console.log('Verified 8 public modules');
-                  return;
-                }
-              }catch(e){console.log('retry',e.message,e.cause?.code||'')}
-              if(pass!==15)await new Promise(r=>setTimeout(r,24000));
-            }
-            throw Error('Public release has not yet been confirmed');
+          const b=await chromium.launch({channel:"chrome",args:["--use-angle=swiftshader","--enable-unsafe-swiftshader","--disable-dev-shm-usage"]});
+          try{
+            const p=await b.newPage({viewport:{width:800,height:470}});
+            let errors=[];
+            p.on("pageerror",e=>{errors.push(e.message); console.log('JS error',e.stack?.slice(0,650))});
+            p.on("console",m=>{if(m.type()==='error')console.log(m.text().slice(0,150))});
+            await p.route(/\/js\/main\.js/,async r=>{const response=await r.fetch();await r.fulfill({response,body:await response.text()+'\nwindow.qa={read:()=>[mode,gear.slot,firstPerson,...camera.position.toArray()],P,gear,world,watch,look:()=>self.look};'})});
+            await p.goto("http://127.0.0.1:4161/");
+            await p.waitForFunction(()=>window.qa&&document.querySelector('#start:enabled'),null,{timeout:180000});
+            const wait=n=>p.evaluate(n=>new Promise(done=>{function f(){if(--n<=0)done();else requestAnimationFrame(f)}requestAnimationFrame(f)}),n);
+            await p.evaluate(()=>{document.querySelectorAll('#origins button')[3].click();document.querySelector('#start').click()});
+            await wait(5);
+            const press=async key=>{await p.keyboard.press(key);await wait(2);const a=await p.evaluate(()=>qa.read());console.log('test',key,JSON.stringify(a));return a};
+            await press("8");await p.mouse.click(400,235);await wait(7);await press('0');
+            console.log('test rocket',await p.evaluate(()=>[qa.watch.level,qa.world.masonry?.holes.length]));
+            await p.evaluate(()=>qa.world.reportDamage(120));await wait(10);
+            console.log('test guards',await p.evaluate(()=>[qa.watch.level,qa.watch.pool.length,qa.watch.air?.root.visible]));
+            await p.evaluate(()=>{const q=qa.P;for(let j=0;j<13&&qa.watch.level;j++){const g=qa.watch.pool[0];g.root.visible=true;g.root.position.set(q.x,q.y+.05,q.z+.9);qa.watch.tick(.2,j)}});
+            console.log('test desk',await p.evaluate(()=>qa.read()));assert.equal(await p.evaluate(()=>qa.read()[0]),"security");
+            assert.deepEqual(errors,[]);
+            await p.close();
+            const m=await b.newPage({isMobile:true,hasTouch:true,viewport:{width:390,height:844},userAgent:"Mozilla/5.0 (Linux; Android 14) Mobile"});
+            await m.goto('http://127.0.0.1:4161/');
+            m.on("pageerror",e=>console.log('JS error',e.message));
+            await m.waitForFunction(()=>document.body.classList.contains("preview-ready"),null,{timeout:120000});
+            assert.equal(await m.locator('button:visible').count(),0);
+            console.log("mobile",await m.title());
+          }finally{await b.close()}
           })().catch(e=>{console.error(e);process.exitCode=1});
-          END_CHECK
+          CHECK

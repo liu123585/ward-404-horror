@@ -1,3 +1,5 @@
+import { campusWatch } from './watch.js';
+let watch;
 import { mapSaves } from './map-saves.js';
 let saves;
 import { contactSide, travelPhase } from './character-gait.js';
@@ -1089,7 +1091,7 @@ function move(dt, draw = true) {
     }
     // No stamina timer or cap: Shift works for the full duration of a run.
     const heading = orbit?.view ?? view;
-    const speed = (P.swim ? (fast ? 3.9 : 2.2) : fast ? 8.6 : 3.3) / Math.max(1, Math.hypot(forward, turn));
+    const speed = (P.swim ? (fast ? 3.9 : 2.2) : fast ? 12.4 : 3.3) / Math.max(1, Math.hypot(forward, turn));
     const rate = P.swim ? 6 : P.air ? 6 : forward || turn ? 13 : 17;
     P.vx = T.MathUtils.damp(P.vx || 0, (Math.sin(heading) * forward - Math.cos(heading) * turn) * speed, rate, dt);
     P.vz = T.MathUtils.damp(P.vz || 0, (Math.cos(heading) * forward + Math.sin(heading) * turn) * speed, rate, dt);
@@ -1446,6 +1448,7 @@ function frame(now) {
       latest = time + 0.078;
     }
     if(gear.slot&&!canEquip())equipment(0);
+    if(mode==='play')watch?.tick(dt,time);
     world.greenImpacts?.tick(time);
     gear.tick(world,dt,time,mode==='play',keys.has('KeyZ'),firstPerson,self,P,pitch,flight.landing);
     renderer.render(scene, camera);
@@ -1580,6 +1583,12 @@ async function init() {
     b.onclick = () => jump(q);
     $('places').append(b);
   }
+  if(!mobile)watch=campusWatch(world,P,models,hud,notify,(desk,n)=>{
+    equipment(0);resetInputs();endExpression();jump(desk);
+    openPanel('security','校保卫处 · '+n+' 星处理记录');
+    option('完成登记 · 从北门岗亭返回校园',play);
+    option('查看地图损伤与修复选项',()=>saves.menu());
+  });
   shopDirectory();
   weather=campusWeather(scene,world,{mobile});
   heli=sightseeingHeli(scene);
