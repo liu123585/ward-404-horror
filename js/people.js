@@ -8,7 +8,7 @@ import { GLTFLoader } from '../vendor/GLTFLoader.js';
 import { MeshoptDecoder } from '../vendor/meshopt_decoder.module.js';
 import { clone } from '../vendor/SkeletonUtils.js';
 const loader = new GLTFLoader().setMeshoptDecoder(MeshoptDecoder);
-function playerRacket(parent) {
+export function playerRacket(parent) {
   const g=group(parent);g.name='网球拍';
   cyl(g,0x263642,0,.065,0,.019,.13);
   cyl(g,0x485c69,0,.16,0,.015,.13);

@@ -1325,7 +1325,7 @@ function ui(castNow) {
   }
   else if (near?.role === 'president' && !P.ride && near.actor.owner.photoUntil > time)
     $('prompt').textContent = (mobile ? '' : '[E] ') + '与校长合影';
-  $('location').textContent = classroom?.location ?? teachingLocation() ?? (world.below(P) ? '乾园地下商业街 B1' : [...spots].sort((a,b)=>distance(a)-distance(b))[0].name);
+  $('location').textContent = (companion?.inMatch ? companion.active.court.n : null) ?? classroom?.location ?? teachingLocation() ?? (world.below(P) ? '乾园地下商业街 B1' : [...spots].sort((a,b)=>distance(a)-distance(b))[0].name);
   const L=nearbyLift(world,P);
   if (L) {
     const floor=L.index(L.y)+1;
