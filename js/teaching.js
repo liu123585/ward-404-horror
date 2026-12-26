@@ -792,7 +792,7 @@ function farmTower(w,pad,q){
 // outside the wall, so no cylinder or collision leaks into ground-floor rooms.
 function farmEastFront(w,pad,q){
   const door=q.entries.find(e=>e.name==='东南门'), at=door.at;
-  const R=9.42,inset=5.48,cz=at-11.79,edge=q.a;
+  const R=9.65,inset=5.71,cz=at-11.79,edge=q.a;
   const shell=group(pad,edge-inset,0,cz);
   const pale=0xe4e1d7, metal=0x445759, cap=0xc6ccc8;
   function segment(radius,base,top,color){
@@ -809,19 +809,25 @@ function farmEastFront(w,pad,q){
   }
   segment(R+.57,-.35,.16,0xaaa99e);
   segment(R+.29,.16,.32,cap);
-  segment(R,.32,4.23,pale);
-  segment(R+.04,3.94,4.02,metal);
-  segment(R+.14,4.23,4.38,cap);
-  segment(R-.13,4.38,4.41,0x879594);
+  // M7 east drum: stone cap 5.67–5.95, top rail 6.92. Preserve the road clearance.
+  segment(R,.32,5.67,pale);
+  segment(R+.04,4.40,4.71,metal);
+  segment(R+.28,5.67,5.95,0xc9baa8);
   const pitch=2*Math.acos(inset/R)/16;
+  const point=(i,h)=>[R*Math.cos((i-8)*pitch),h,R*Math.sin((i-8)*pitch)];
+  for(let j=0;j<=16;j++){
+    rod(shell,metal,point(j,5.95),point(j,6.92),.039);
+    if(j<16)for(const h of [6.24,6.89])rod(shell,metal,point(j,h),point(j+1,h),.038);
+  }
+  w.routes.push({name:q.n+' · 东门弧窗',x:q.x+edge+8.6,z:q.z+cz,yaw:-Math.PI/2});
   for(let j=0;j<16;j++){
     const t=(j-7.5)*pitch;
     const bay=group(shell,R*Math.cos(t),0,R*Math.sin(t),Math.PI/2-t);
-    box(bay,metal,0,1.61,.016,.51,2.22,.08);
-    box(bay,0x1c454f,0,1.61,.065,.37,2.08,.03);
-    glaze(bay,0,1.61,.092,.36,2.06,.06,{frame:false});
-    box(bay,cap,0,.51,.074,.57,.075,.23);
-    box(bay,metal,0,2.07,.11,.42,.041,.05);
+    box(bay,metal,0,2.31,.016,.72,3.02,.08);
+    box(bay,0x1c454f,0,2.31,.065,.61,2.88,.03);
+    glaze(bay,0,2.31,.092,.60,2.87,.06,{frame:false});
+    box(bay,cap,0,.839,.074,.79,.075,.23);
+    box(bay,metal,0,2.96,.11,.62,.041,.05);
   }
   // The existing entrance provides the sensor, sliding doors and threshold.
   const g=group(pad,edge,0,at,Math.PI/2);

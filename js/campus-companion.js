@@ -75,14 +75,15 @@ export function campusCompanion(w, P, traffic, {notify, dance, dancing, view, hu
     const available={basketball,badminton,tennis,dance:[],follow:[]}[kind];
     if(!Array.isArray(available))return false;
     const name=actor.owner.name;
-    if(kind==='basketball'||kind==='badminton'){
+    if(kind==='basketball'||kind==='badminton'||kind==='tennis'){
       if(P.ride||P.board||P.flying||actor.owner.dead)return false;
       const hoop=kind==='basketball';
       const candidates=[];
       for(const c of available){
         if(!Number.isFinite(c?.y)||w.masonry?.collapsed(c.x,c.z))continue;
         for(const u of [0,1,-1,1.65,-1.65]){
-          const start=css(c,u,hoop?4.45:-3.85),other=css(c,-u,hoop?6.55:3.85);
+          const tennisGame=kind==='tennis';
+          const start=css(c,u,hoop?4.45:tennisGame?-12.145:-3.85),other=css(c,-u,hoop?6.55:tennisGame?12.145:3.85);
           if(!safe(start.x,start.z,c.y)||!safe(other.x,other.z,c.y)||
               w.solid(start.x,start.z,.7,false,c.y))continue;
           candidates.push({c,start,other});break;
@@ -90,7 +91,9 @@ export function campusCompanion(w, P, traffic, {notify, dance, dancing, view, hu
       }
       if(!candidates.length)return false;
       // One ticket per usable court, sampled with replacement every invitation.
-      const {c,start,other}=candidates[Math.floor(Math.random()*candidates.length)];
+      candidates.sort((a,b)=>d(a.c,P)-d(b.c,P));
+      const nearby=candidates.filter(q=>d(q.c,P)<=Math.max(320,d(candidates[Math.min(2,candidates.length-1)].c,P)));
+      const {c,start,other}=nearby[Math.floor(Math.random()*nearby.length)];
       if(active)clear();
       const spot={...start,yaw:c.yaw||0};
       if(relocate)relocate(spot);else Object.assign(P,spot);
@@ -115,7 +118,15 @@ export function campusCompanion(w, P, traffic, {notify, dance, dancing, view, hu
     actor.owner.companion=true;
     if(kind==='dance') {
       const def=STUNTS[1];
-      if(!safe(p.x,p.z,p.y)||!dance(def)){clear();return false;}
+      let found=false;
+      for(let i=0;i<12;i++){
+        const yaw=P.yaw+i*Math.PI/6,x=P.x+Math.cos(yaw)*2.15,z=P.z-Math.sin(yaw)*2.15;
+        const y=floor(w,P,x,z);
+        if(Math.abs(y-P.y)>.24||!safe(x,z,y))continue;
+        p.set(x,y+.057,z);P.yaw=yaw;actor.root.rotation.set(0,yaw,0);
+        actor.root.visible=true;found=true;break;
+      }
+      if(!found||!dance(def)){clear();return false;}
       silent.start(def);
       active.last=Number.isFinite(p.y)?p.y:P.y;
     } else if(kind==='follow')notify(name+' 跟你同行 · 停稳后等同学上车');
@@ -424,7 +435,7 @@ export function campusCompanion(w, P, traffic, {notify, dance, dancing, view, hu
     q.actor.root.visible=true;
     if(q.kind==='dance'){
       if(!dancing()||d(P,q.actor.root.position)>4.6){clear();return;}
-      silent.tick(dt);silent.paint(q.actor,q.last,q.actor.root.rotation.y);
+      q.actor.pose(0,false,false,{},t);silent.tick(dt);silent.paint(q.actor,q.last,q.actor.root.rotation.y);
       label.textContent='和 '+q.name+' 一起跳舞';return;
     }
     if(P.flying){clear('起飞，已取消球赛约定');return;}

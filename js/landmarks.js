@@ -224,22 +224,7 @@ function lowerCourt(w,g,level){
     box(g,i%2?0xbab2a6:0xc8c1b4,(10-edge)/2,(bottom+h)/2,(edge-14)/2,
       10+edge,h-bottom,14+edge);
   }
-  // Rose-and-limestone radial inlay. Keep the centre free for movement.
-  for(const r of [2.45,5.4,14.1,20.9,21.48,26.4,29.5])
-    ring(r-.13,r,bottom+.006,0x867361);
-  for(let i=0;i<32;i++){
-    const a=i*TAU/32;
-    ring(5.42,20.73,bottom+.004,i%2?0xdccfbc:0xe6ded2,a+.001,TAU/32-.002,6);
-    ring(21.52,29.32,bottom+.004,i%2?0xc0b6a5:0xccc3af,a+.001,TAU/32-.002,6);
-    const face=new T.Shape();
-    face.moveTo(0,2.5);face.lineTo(-.87,5.2);face.lineTo(0,i%2?10.3:18.9);
-    face.lineTo(.87,5.2);face.closePath();
-    const petal=put(lower,new T.ShapeGeometry(face),i%2?0x967768:0xae8577,0,bottom+.009,0);
-    petal.rotation.set(-Math.PI/2,a,0,'YXZ');
-    petal.castShadow=false;
-  }
-  ring(0,2.31,bottom+.007,0xaf8a77);
-  ring(1.61,1.73,bottom+.012,0xe9ddc8);
+  // Leave the central bowl as one quiet, continuous stone floor.
   // Leave the northeast quadrant open where the flag terrace cuts across.
   for(const i of [1,2,5,6,8,10]){
     const a=i*TAU/16, u=28.4*Math.cos(a),v=28.4*Math.sin(a);

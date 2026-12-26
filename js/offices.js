@@ -138,10 +138,11 @@ function zhiyuanFront(g,q,b,stone){
       for(const dx of [-.085,-.04,0,.04,.085])box(wall,0xa3a6a1,ac+dx,base+.25,-.654,.012,.21,.012);
     }
   }
+  box(wall,stone,right,height-3.32,-.779,1.68,5.42,.058);
   for(const [i,c] of Array.from('致远楼').entries()){
     const yy=height-1.68-i*1.64;
-    sign(wall,c,right+.025,yy-.037,-.774,1.32,1.45,'#6e5d38',null);
-    sign(wall,c,right,yy,-.799,1.32,1.45,'#dfb458',null);
+    sign(wall,c,right+.025,yy-.019,-.81,1.32,1.45,'#6e5d38',null);
+    sign(wall,c,right,yy,-.814,1.32,1.45,'#dfb458',null);
   }
   // The photo shows protective grilles at the ground windows. Respect all
   // existing north entrances: no overlay and no collision in their openings.

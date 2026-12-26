@@ -1316,7 +1316,8 @@ function follow(ground, blend, v) {
   if (!Number.isFinite(ground)) ground = P.y;
   const seatedView=!!P.seat&&P.seat.kind!=='monitor';
   if(P.heli){viewHands.hide();return flight.follow(view,pitch,firstPerson);}
-  if(firstPerson&&!orbit&&!P.board&&P.seat?.kind!=='monitor'){
+  const duet=companion?.active?.kind==='dance'&&stunts.active;
+  if(!duet&&firstPerson&&!orbit&&!P.board&&P.seat?.kind!=='monitor'){
     self.root.visible=false;
     if(P.ride&&v){
       const q=v.root,truck=v.kind==='truck',suv=v.kind==='suv';
@@ -1338,7 +1339,7 @@ function follow(ground, blend, v) {
   blend = Number.isFinite(blend) ? clamp(blend,0,1) : 0;
   const lenCam = nearbyLift(world,P)?.inside(P)
     ? 1.15
-    : T.MathUtils.lerp(3.92, v?.narrow ? 5.05 : v?.kind === 'truck' ? 9 : 7.4, blend);
+    : duet?5.8:T.MathUtils.lerp(3.92, v?.narrow ? 5.05 : v?.kind === 'truck' ? 9 : 7.4, blend);
   const inGarage = world.ramp(P.x, P.z, P.y) < -3.7;
   // In seated third-person, test behind the player at lens height,
   // not avatar feet, so chair backs and desks cannot force a close-up.
@@ -1373,6 +1374,7 @@ function follow(ground, blend, v) {
   } else if(world.below(P)&&!world.entry(P.x,P.z)) camera.position.y=Math.min(camera.position.y,world.marketY-.48);
   else if (inGarage) camera.position.y = Math.min(camera.position.y, ground + 2.76);
   camera.rotation.set(pitch, Math.PI + view, 0, 'YXZ');
+  if(duet){const p=companion.active.actor.root.position;camera.lookAt((P.x+p.x)/2,ground+.96,(P.z+p.z)/2)}
 }
 function teachingLocation(){
   if(P.flying||P.ride)return;
@@ -1722,7 +1724,7 @@ async function init() {
     dancing:()=>!!stunts.active,
     dance:def=>{
       if(!safeStuntState(P,time)||!stuntRoom(world,P,def.room))return false;
-      P.vx=P.vz=0;stunts.start(def);return true;
+      equipment(0);P.vx=P.vz=0;view=P.yaw+Math.PI;pitch=-.115;stunts.start(def);return true;
     },
   });
   hud.querySelector('.stunt-trigger')?.remove();
