@@ -792,6 +792,7 @@ function action(k,event) {
   }
   if (mode !== 'play') return;
   if(classroom?.command(k))return;
+  if(k==='KeyT'&&companion?.inMatch)return companion.special();
   if(k==='KeyT'&&!P.ride&&!P.board&&!P.seat&&!P.swim&&!P.escalator&&!P.climb&&!P.washUse&&!P.chargeUse&&!companion?.active&&!stunts.active){
     if(self.look.outfit===21&&!P.heli){
       equipment(0);P.jet=!P.flying;flight.toggle();
@@ -1198,7 +1199,7 @@ function move(dt, draw = true) {
     if(P.weaponPose)P.yaw=view;
     self.root.rotation.set(0, P.expression&&!firstPerson?view+Math.PI:P.yaw, 0, 'YXZ');
     P.groundLift=(P.carTop||P.propTop)?.008:.057;
-    self.root.position.set(P.x,ground+P.groundLift,P.z);
+    self.root.position.set(P.x,ground+P.groundLift+(P.sportLift||0),P.z);
     self.pose(step, P.ride, walked > 0.00001, P, time);
     stunts.paint(self,ground,P.yaw);
   }
@@ -1614,7 +1615,7 @@ async function init() {
     notify,view:()=>view,hud,
     turnTo:yaw=>{view=yaw;},
     relocate:spot=>{jump(spot);pitch=-.17;},
-    aim:()=>({side:Number(keys.has('KeyD'))-Number(keys.has('KeyA')),depth:Number(keys.has('KeyW'))-Number(keys.has('KeyS'))}),
+    aim:()=>({fast:keys.has('ShiftLeft')||keys.has('ShiftRight'),side:Number(keys.has('KeyD'))-Number(keys.has('KeyA')),depth:Number(keys.has('KeyW'))-Number(keys.has('KeyS'))}),
     dancing:()=>!!stunts.active,
     dance:def=>{
       if(!safeStuntState(P,time)||!stuntRoom(world,P,def.room))return false;

@@ -462,14 +462,14 @@ export function person(parent, model, height = 1.76, look = model.userData.stude
         const offset = body.position.y - bindY;
         if (act.hoopPose?.release > 0) {
           l.reach(l.arm, l.elbow, 0.13 * s, 1.44 + 0.37 * act.hoopPose.release, 0.42, offset);
-        } else if (s > 0 && act.hoopPose?.bounce != null) {
-          l.reach(l.arm, l.elbow, 0.39, 0.8 + 0.3 * act.hoopPose.bounce, 0.06, offset);
+        } else if (s === (act.hoopPose?.hand||1) && act.hoopPose?.bounce != null) {
+          l.reach(l.arm, l.elbow, s*.39, 0.8 + 0.3 * act.hoopPose.bounce, 0.06, offset);
         } else if (s < 0 && act.racketPose?.tennis) {
           const swing=clamp(act.racketPose.swing||0,0,1);
           l.reach(l.arm,l.elbow,-.43+.25*swing,1.04+.27*swing,.26+.36*swing,offset);
         } else if (s > 0 && act.racketPose && !act.racketPose.tennis) {
           const swing=act.racketPose.swing||0;
-          l.reach(l.arm,l.elbow,.43-.22*swing,1.02+.38*swing,.23+.44*swing,offset);
+          l.reach(l.arm,l.elbow,.43-.22*swing,1.02+(act.racketPose.smash?.94:.38)*swing,.23+.44*swing,offset);
         } else if (act.mealPose) {
           l.reach(l.arm, l.elbow, s * 0.26, 0.965, 0.43, offset);
         }
