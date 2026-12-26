@@ -221,6 +221,9 @@ export function activity(w, P, models, notify) {
       if (!P.windup) {
         P.air = true;
         P.vy = P.roofHop ?? 5.6;
+        P.jumpSpeed=P.vy;
+        P.jumpStart=t;
+        P.jumpDrive=Math.min(1,Math.hypot(P.vx,P.vz)/6);
         P.roofHop = 0;
         P.carTop = null;
         P.propTop = null;
@@ -230,7 +233,8 @@ export function activity(w, P, models, notify) {
     P.crouch =
       P.windup > 0
         ? Math.sin((1 - P.windup / 0.085) * Math.PI * 0.76)
-        : Math.max(0, 1 - (t - (P.land ?? -2)) / 0.16);
+        : (P.landingForce||0)*T.MathUtils.smoothstep(t-(P.land??-2),0,.064)*
+          (1-T.MathUtils.smoothstep(t-(P.land??-2),.064,.265));
     if (P.climb) {
       const b = P.climb,
         u = Math.min(1, (b.age += dt) / 0.51),
@@ -291,6 +295,8 @@ export function activity(w, P, models, notify) {
       if (!P.air || P.y <= ground) {
         if (P.air) {
           P.land = t;
+          P.landingForce=clamp(-P.vy/6,.28,1.22);
+          P.jumpStart=null;
           cue('step');
         }
         P.air = false;

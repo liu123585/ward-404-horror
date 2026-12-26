@@ -32,7 +32,13 @@ jobs:
             await p.evaluate(()=>{document.querySelectorAll('#origins button')[3].click();document.querySelector('#start').click()});
             await wait(5);
             const press=async key=>{await p.keyboard.press(key);await wait(2);const a=await p.evaluate(()=>qa.read());console.log('test',key,JSON.stringify(a));return a};
-            await press("m");
+            for(let run of [false,true]){
+              if(run){await p.keyboard.down('w');await p.keyboard.down('Shift');await wait(3)}
+              await p.keyboard.press('Space');const states=await p.evaluate(async()=>{const a=[];for(let j=0;j<10;j++){await new Promise(requestAnimationFrame);const q=qa.P;a.push([q.air,q.vy,q.jumpDrive,q.crouch,q.landingForce])}return a});
+              console.log("test jump",JSON.stringify(states));assert.ok(states.some(a=>a[0]));assert.ok(states.some(a=>!a[0]&&a[4]>0));
+              if(run){await p.keyboard.up('w');await p.keyboard.up('Shift');await wait(4)}
+            }
+            await press("m");await p.fill('#placeSearch','概念');await wait(1);
             const found=await p.evaluate(()=>{const b=[...document.querySelectorAll('#places button')].find(b=>/概念/.test(b.textContent));b?.click();return b?.textContent});
             console.log('test visit',found);await wait(3);await press("e");
             console.log('test options',await p.evaluate(()=>[...document.querySelectorAll('#options button')].map(b=>b.textContent).join('|')));

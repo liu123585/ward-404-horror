@@ -334,6 +334,7 @@ function jump(s) {
   P.swimBlend = 0;
   P.climb = null;
   P.gait = 0;
+  P.jumpStart=null;P.landingForce=0;
   P.swim = P.air = false;
   P.carTop = null;
   P.propTop = null;
@@ -1149,6 +1150,7 @@ function move(dt, draw = true) {
   if (!P.air && !P.swim) sound.travel(true,P.ride,walked,traffic.active?.kind === 'cycle' ? 0 : P.speed,P.ride?traffic.active?.kind:fast?'run':'walk');
   else if (draw) sound.travel(false, false, 0, 0);
   if (P.swim && walked>.006) sound.cue('swim',fast ? .49 : .34,fast ? 1.16 : .96,fast ? .33 : .46);
+  if(P.windup>0&&!P.air)P.jumpLead=Math.cos(step)>=0?1:-1;
   game.integrate(dt, time, traffic);
   const ground = P.y;
   if (P.ride) {
