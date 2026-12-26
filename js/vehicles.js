@@ -50,6 +50,7 @@ function cabin(g, suv, col,top) {
   const pane=(points,material)=>{
     const geo=new T.BufferGeometry();
     geo.setAttribute('position',new T.Float32BufferAttribute(points.flat(),3));
+    geo.setAttribute('uv',new T.Float32BufferAttribute([0,0,0,1,1,1,1,0],2));
     geo.setIndex(points[0][0]>0?[0,1,2,0,2,3]:[0,2,1,0,3,2]);geo.computeVertexNormals();
     put(g,geo,material,0,0,0);
   };
