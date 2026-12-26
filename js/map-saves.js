@@ -22,6 +22,8 @@ export function mapSaves(w,{openPanel,option,notify,play}){
       if(!Array.isArray(data.slots)||!Number.isInteger(data.active)||data.active<1||data.active>data.slots.length)throw Error();
       for(const s of data.slots){
         if(s===null)continue;
+        if((s.craters??[]).length>24||!(s.craters??[]).every(a=>a.length===4&&a.every(Number.isFinite)&&a[2]>0&&a[2]<=4&&a[3]>0&&a[3]<=1.2)||
+           !(s.stumps??[]).every(a=>a.length===2&&a.every(Number.isFinite)))throw Error();
         if(![s.holes,s.losses,s.marks,s.fronts].every(Array.isArray)||s.holes.length>32||s.marks.length>80||
           ![...s.holes,...s.marks].every(a=>a.length===4&&a.every(Number.isFinite))||
           ![...s.losses,...s.fronts].every(a=>typeof a[0]==='string'&&Number.isFinite(a[1])))throw Error();
@@ -39,7 +41,7 @@ export function mapSaves(w,{openPanel,option,notify,play}){
             m.material.color.multiplyScalar(.66**hits);
           }
         }
-        if(s.holes.length||s.marks.length||s.losses.length){
+        if(s.stumps?.length||s.craters?.length||s.holes.length||s.marks.length||s.losses.length){
           w.masonry??=masonry(w);
           w.masonry.restore(s);
         }

@@ -67,6 +67,76 @@ export function masonry(w) {
     rubble.count=n;w.scene.add(rubble);w.chunks.push([rubble,...o.b.c,170]);
     if(!silent)w.message?.((o.b.name||'建筑')+' · 已坍塌',1.4);
   }
+  // Instance indices are shared by near and distant trees. Remove both and
+  // disable the original trunk collider in place, including its cell references.
+  const stumps=[],craters=[],empty=new T.Matrix4().makeScale(0,0,0);
+  const ground=w.bridgeHeight.bind(w);
+  w.bridgeHeight=(x,z,y)=>{
+    const top=ground(x,z,y);
+    let floor=top;
+    for(const q of craters){
+      if(Math.abs(top-q.y)>.75)continue;
+      const u=((q.x-x)**2+(q.z-z)**2)/(q.r*q.r);
+      if(u<1)floor=Math.min(floor,top-q.depth*(1-u));
+    }
+    return floor;
+  };
+  function fell(tree){
+    if(!tree||tree.gone)return;
+    tree.gone=true;stumps.push([tree.x,tree.z]);
+    if(tree.block)tree.block[5]=-Infinity;
+    for(const m of tree.parts){m.setMatrixAt(tree.index,empty);m.instanceMatrix.needsUpdate=true;}
+  }
+  function crater(point,spec){
+    const {x,z}=point,y=ground(x,z,point.y);
+    if(w.lake(x,z)!=null||Math.abs(y-w.land(x,z))>.45)return false;
+    const old=craters.find(q=>Math.hypot(x-q.x,z-q.z)<q.r*.76);
+    if(old&&old.depth>=1.2)return false;
+    const radius=spec.radius?3.6:1.08,depth=spec.radius?1.2:.24;
+    if(old){
+      old.depth=Math.min(1.2,old.depth+depth);old.r=Math.max(old.r,radius);
+      old.mesh.removeFromParent();old.mesh.geometry.dispose();old.mesh.material.dispose();
+      craters.splice(craters.indexOf(old),1);
+      return dig(old.x,old.z,old.r,old.depth);
+    }
+    return dig(x,z,radius,depth);
+  }
+  function dig(x,z,r,depth){
+    const y=ground(x,z),geo=new T.PlaneGeometry(r*2.36,r*2.36,20,20);
+    geo.rotateX(-Math.PI/2);
+    const a=geo.attributes.position,colors=[];
+    for(let i=0;i<a.count;i++){
+      const u=a.getX(i),v=a.getZ(i),d=(u*u+v*v)/(r*r);
+      const h=ground(x+u,z+v)-y;
+      a.setY(i,h-depth*Math.max(0,1-d)+(d>1?-.14:.01));
+      const c=new T.Color(d<.4&&depth>1?0x34363d:d<.58?0x493327:0x846144);
+      c.multiplyScalar(.76+Math.random()*.35);colors.push(c.r,c.g,c.b);
+    }
+    geo.setAttribute('color',new T.Float32BufferAttribute(colors,3));geo.computeVertexNormals();
+    const mesh=new T.Mesh(geo,new T.MeshLambertMaterial({vertexColors:true,side:T.DoubleSide}));
+    mesh.position.set(x,y,z);w.scene.add(mesh);
+    if(craters.length>=24){
+      const oldest=craters.shift();oldest.mesh.removeFromParent();oldest.mesh.geometry.dispose();oldest.mesh.material.dispose();
+    }
+    craters.push({x,y,z,r,depth,mesh});
+    for(const m of w.groundMeshes||[]){
+      if(!m.geometry.boundingBox)m.geometry.computeBoundingBox();
+      m.updateWorldMatrix(true,false);
+      if(m.geometry.boundingBox.clone().applyMatrix4(m.matrixWorld).distanceToPoint(mesh.position)>r+.65)continue;
+      if(m.userData.craterSurface)continue;
+      m.userData.craterSurface=true;m.material=m.material.clone();
+      m.material.customProgramCacheKey=()=> 'ky-ground-cut';
+      m.material.onBeforeCompile=s=>{
+        s.uniforms.pits={value:pitUniforms};
+        s.vertexShader='varying vec3 gp;\n'+s.vertexShader.replace('#include <project_vertex>','#include <project_vertex>\ngp=(modelMatrix*vec4(transformed,1.)).xyz;');
+        s.fragmentShader='varying vec3 gp; uniform vec4 pits[24];\n'+s.fragmentShader.replace('#include <clipping_planes_fragment>',`#include <clipping_planes_fragment>
+          for(int i=0;i<24;i++){vec4 q=pits[i];if(q.w==0.)break;
+            if(abs(gp.y-q.y)<.8&&distance(gp.xz,q.xz)<q.w*.95) discard;}`);
+      };
+    }
+    craters.forEach((q,i)=>pitUniforms[i].set(q.x,q.y,q.z,q.r));return true;
+  }
+  const pitUniforms=Array.from({length:24},()=>new T.Vector4(0,0,0,0));
   const materials=new WeakMap();
   function surface(original){
     if(materials.has(original))return materials.get(original);
@@ -127,6 +197,16 @@ export function masonry(w) {
       for(let z=Math.floor(Math.min(origin.z,end.z)/cell);z<=Math.floor(Math.max(origin.z,end.z)/cell);z++)
         for(const e of grid.get(x+128*z)||[])list.add(e);
     let best=null;
+    for(const tree of w.timber||[]){
+      if(tree.gone||Math.abs(tree.x-origin.x)>limit+4||Math.abs(tree.z-origin.z)>limit+4)continue;
+      for(const [height,r] of [[2.1,.33],[5.8,1.95]]){
+        const h=height*tree.scale;
+        cut.set(tree.x,tree.y+h,tree.z);
+        const box=new T.Box3().setFromCenterAndSize(cut,touch.set(r*2,height<3?4.2*tree.scale:3.5*tree.scale,r*2));
+        const point=ray.ray.intersectBox(box,new T.Vector3());
+        if(point&&origin.distanceTo(point)<limit){limit=origin.distanceTo(point);best={tree,point,distance:limit};}
+      }
+    }
     for(const {m,box} of list){
       if(box.distanceToPoint(origin)>limit||!ray.ray.intersectsBox(box)||!visible(m))continue;
       for(const hit of ray.intersectObject(m,false)){
@@ -143,15 +223,15 @@ export function masonry(w) {
     if(collapsed(point.x,point.z))return false;
     cache();
     let mark=marks.find(a=>a.distanceToSquared(point)<1.2);
-    if(!mark){mark=point.clone();mark.hp=6;marks.push(mark);if(marks.length>80)marks.shift();}
+    if(!mark){mark=point.clone();mark.hp=1;marks.push(mark);if(marks.length>80)marks.shift();}
     mark.hp-=spec.power;
     if(mark.hp>0&&!spec.radius)return false;
     marks.splice(marks.indexOf(mark),1);
-    const h=point.clone();h.r=spec.radius?Math.min(3.25,spec.radius):1.85;
+    const h=point.clone();h.r=spec.radius?Math.min(4.8,spec.radius):1.95;
     applyHole(h);
     const site=structureAt(point);
     if(site){
-      site.loss+=spec.radius?2:1;
+      site.loss+=spec.radius?4:1;
       if(site.loss>=10)collapse(site);
     }
     return true;
@@ -168,6 +248,7 @@ export function masonry(w) {
   const key=o=>[o.b.name,...o.b.c].join('|');
   function snapshot(){
     return {
+      stumps,craters:craters.map(q=>[q.x,q.z,q.r,q.depth]),
       holes:holes.map(h=>[h.x,h.y,h.z,h.r]),
       marks:marks.map(m=>[m.x,m.y,m.z,m.hp]),
       losses:buildings.filter(o=>o.loss).map(o=>[key(o),o.loss])
@@ -175,6 +256,8 @@ export function masonry(w) {
   }
   function restore(state){
     cache();
+    for(const [x,z] of state.stumps||[])fell(w.timber?.find(q=>q.x===x&&q.z===z));
+    for(const a of state.craters||[])dig(...a);
     for(const [x,y,z,hp] of state.marks)marks.push(Object.assign(new T.Vector3(x,y,z),{hp}));
     for(const [x,y,z,r] of state.holes)applyHole(Object.assign(new T.Vector3(x,y,z),{r}));
     const losses=new Map(state.losses);
@@ -189,5 +272,5 @@ export function masonry(w) {
     const margin=Math.min(.45,r);
     return inHole(cut.set(x,y+.18,z),margin)&&inHole(cut.set(x,y+1.51,z),margin);
   }
-  return {trace,snapshot,restore,damage,open,holes,collapsed,buildings};
+  return {fell,crater,trace,snapshot,restore,damage,open,holes,collapsed,buildings};
 }

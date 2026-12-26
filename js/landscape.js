@@ -108,6 +108,7 @@ function lamp() {
 }
 export function foliage(w, treeSites, lightSites) {
   const t = tree(), l = lamp();
+  w.timber=[];
   const geo = new T.PlaneGeometry();
   const leaves = canopy();
   const willow = new T.Group();
@@ -171,12 +172,23 @@ export function foliage(w, treeSites, lightSites) {
   for (const [key, sites] of chunks) {
     const [x, z] = key.split(':').map(Number),
       g = group(w.scene);
+    const nearParts=[];
     sites.forEach((ls, i) => {
+      const start=g.children.length;
       if (ls.length) instances(g, [t, l, willow][i], ls);
+      nearParts[i]=g.children.slice(start);
     });
     const far = group(w.scene);
     if(sites[0].length) instances(far, farStreet, sites[0]);
+    const split=far.children.length;
     if(sites[2].length) instances(far, farWillow, sites[2]);
+    for(const id of [0,2]){
+      const parts=nearParts[id].concat(id?far.children.slice(split):far.children.slice(0,split));
+      sites[id].forEach(([x,z,,scale,y],index)=>{
+        const block=w.trunkBoxes.get(x+','+z);
+        w.timber.push({x,y,z,scale,index,parts,block});
+      });
+    }
     w.anim.push((u, v) => {
       const d = Math.hypot(u - x * 115 - 57.5, v - z * 115 - 57.5);
       const survey = w.surveyRange || 0;
@@ -385,6 +397,7 @@ export function roads(w) {
   };
   // Only street verges receive new tree instances. Preserve garden beds and
   // other deliberate scene plants; remove the random meadow/bank rows.
+  w.trunkBoxes=new Map();
   const treesNear = new Map(), gap = 10.5;
   function streetTree(x,z) {
     const ring=w.flagRing;
@@ -403,6 +416,7 @@ export function roads(w) {
     trees.push([x,z]);
     const y=w.land(x,z);
     w.block(x,z,.46,.46,y+8,y-.25);
+    w.trunkBoxes.set(x+','+z,w.blocks.at(-1));
   }
   for(const s of [-1,1])for(let z=39;z<230;z+=23){
     const x=s*20.38;
@@ -523,6 +537,7 @@ export function roads(w) {
     const [x, z] = key.split(':').map(Number);
     bake(g);
     w.drape(g);
+    (w.groundMeshes??=[]).push(...g.children.filter(m=>m.isMesh));
     for(const m of g.children)if(m.material===asphalt||m.material===walk)m.userData.groundRoad=true;
     w.chunks.push([g, x * 165, z * 165, 435]);
   }

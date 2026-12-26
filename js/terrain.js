@@ -294,6 +294,7 @@ export function terrain(w, raw) {
       tiles.set(tileKey(x / 128, z / 128), { n, a, geo });
       let m = put(w.scene, geo, grass, x + 64, 0, z + 64);
       m.castShadow = false;
+      (w.groundMeshes??=[]).push(m);
       w.chunks.push([m, x + 64, z + 64, 530]);
     }
   // Match fine border vertices to the visible coarse edge at each LOD change.

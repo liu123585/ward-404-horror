@@ -404,7 +404,7 @@ export function campusAction(scene,camera,hud,notify){
       ray.ray.at(k,probe);
       if(w.solid(probe.x,probe.z,.015,false,probe.y)||
         (moving&&probe.y<=w.bridgeHeight(probe.x,probe.z,probe.y)))
-        return {point:probe};
+        return {point:probe.clone(),ground:moving&&probe.y<=w.bridgeHeight(probe.x,probe.z,probe.y)};
       if(k>=limit)break;
     }
     if(!hit)return;
@@ -414,6 +414,11 @@ export function campusAction(scene,camera,hud,notify){
     return stop&&stop.distance<d-.07?{point:stop.point}:hit;
   }
   function impact(w,hit,spec,t){
+    if(hit?.tree||hit?.ground){
+      if(hit.tree)w.masonry.fell(hit.tree);
+      else if(!w.masonry.crater(hit.point,spec))return;
+      w.mapChanged?.();dust(hit.point,t,spec.radius||1.4);hitUntil=t+.17;return;
+    }
     if(hit?.car){
       hitUntil=t+.22;
       if(hit.pane){
@@ -548,6 +553,9 @@ export function campusAction(scene,camera,hud,notify){
     dust(point,t,spec.radius);
     if(!hit.wall&&!hit.object&&!hit.ped)w.reportDamage?.(6);
     impact(w,hit,spec,t);
+    for(const tree of w.timber||[])if(!tree.gone&&Math.hypot(tree.x-point.x,tree.y-point.y,tree.z-point.z)<spec.radius){
+      w.masonry.fell(tree);w.mapChanged?.();
+    }
     if(!object||hit.wall)return;
     // Keep splash on adjacent panels of this frontage, never the next shop.
     for(const other of object.parent.children){
