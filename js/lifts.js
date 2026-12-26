@@ -1,4 +1,4 @@
-import { group, box, sign, bake, clamp } from './kit.js';
+import { T, group, box, sign, bake, clamp } from './kit.js';
 import { cue } from './sound.js';
 
 // One rule for the library, dining hall and normal halls. Absolute elevations
@@ -108,12 +108,13 @@ export function slab(g,q,color,left,front,right,back,top) {
 }
 
 const steel=0x526470, pale=0xdedbd0, gold=0xdda75e;
-export function cabin(w,q,u,v,levels) {
+export function cabin(w,q,u,v,levels,panoramic=false) {
   const x=q.x+u, z=q.z+v, a=1.57, depth=1.56;
   const high=Math.min(...levels.slice(1).map((y,i)=>y-levels[i]))-.24;
   const cab=group(w.scene,x,q.y,z), frame=group(w.scene,x,q.y,z), doors=[];
   const L=register(w,q,cab,x,z,a,depth,levels);
   L.clearance=.88;
+  const window=panoramic?new T.MeshPhongMaterial({color:0x79bace,transparent:true,opacity:.24,depthWrite:false,shininess:90}):null;
   box(cab,0x747b82,0,-.065,0,2*a,.15,2*depth);
   box(cab,pale,0,high,0,2*a,.08,2*depth);
   box(cab,0xfff3ca,0,high-.06,0,1.86,.06,.83);
@@ -123,14 +124,14 @@ export function cabin(w,q,u,v,levels) {
   for(let i=0;i<levels.length;i++)
     box(cab,gold,.91+i%2*.14,1.25+Math.floor(i/2)*.085,depth-.19,.067,.055,.03);
   for(const s of [-1,1]) {
-    box(cab,0xa5b1ba,s*(a-.075),high/2,0,.08,high,2*depth);
+    box(cab,window??0xa5b1ba,s*(a-.075),high/2,0,.08,high,2*depth);
     box(cab,gold,s*(a-.15),1,0,.08,.08,2*depth);
   }
   bake(cab);
   for(const [i,Y] of levels.entries()) {
     const h=Y-q.y, pitch=(levels[i+1]??(Y+high+.24))-Y;
     for(const s of [-1,1]) {
-      box(frame,steel,s*a,h+pitch/2,0,.095,pitch,2*depth);
+      box(frame,window??steel,s*a,h+pitch/2,0,.095,pitch,2*depth);
       box(frame,steel,s*(a+.88)/2,h+pitch/2,-depth,(a-.88),pitch,.14);
       const door=box(frame.parent,0xb0bcc4,x+s*.44,Y+1.07,z-depth,.88,2.14,.08);
       doors.push({door,i,s});
@@ -144,7 +145,7 @@ export function cabin(w,q,u,v,levels) {
   w.chunks.push([frame,x,z,82]);
   w.anim.push((px,pz)=>{
     const near=Math.abs(px-x)<65 && Math.abs(pz-z)<65;
-    cab.visible=near && Math.abs(w.eye-L.y)<6;
+    cab.visible=near && (panoramic||Math.abs(w.eye-L.y)<6);
     if(!near && L.hidden) return;
     L.hidden=!near;
     for(const {door,i,s} of doors) {

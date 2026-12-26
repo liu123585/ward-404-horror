@@ -254,7 +254,8 @@ function entrance(w, g, x, z, n, dorm = false, entry = null) {
     box(g,iron,x+3*ratio*s,1.65,z,.22,3.3,.36);
     if(entry) {
       if(entry.half>=3) {
-        const help = n==='嘉园餐厅'&&entry.face==='E' ? '先入一楼 · 步梯／扶梯在南侧' :
+        const help = n==='农医教学楼'&&entry.face==='N' ? '二楼大厅' :
+          n==='嘉园餐厅'&&entry.face==='E' ? '先入一楼 · 步梯／扶梯在南侧' :
           entry.name==='西北门' ? '西侧室外扶梯直达 3F · 室内扶梯至 2F' :
           n.endsWith('餐厅') && entry.face==='S' && n!=='嘉园餐厅' ? '上行扶梯 ↑ 2F' :
           n.startsWith('文科') ? '楼内导览 · 直梯' : n==='会议中心' ? '地下报告厅 · B1' : '一楼大厅';

@@ -1,6 +1,6 @@
 import { farmNorthStairFloor, planFarmNorthStair, renderFarmNorthStair } from './farm-entry-stairs.js';
 import { T, cyl, box, group, sign, rod, bake, tile, clamp, canvas, put, glaze } from './kit.js';
-import { slab, upperLevels } from './lifts.js';
+import { cabin, slab, upperLevels } from './lifts.js';
 import { frontageWalls } from './portals.js';
 import { station } from './venues.js';
 import { classroomRows, switchback, updateClassDoors } from './school-layout.js';
@@ -48,6 +48,10 @@ export function academicWalls(w,g,q,b,frontStyle) {
     const y=floors[i], local=y-base, pitch=(floors[i+1]??(base+b.h))-y;
     if(pitch<.1) continue;
     const cut=number ? links.filter(l=>l.levels.includes(local)).map(l=>linkFace(q,l)).filter(Boolean) : [];
+    if(q.farmNorthStair){
+      cut.push(q.towerDoor);
+      if(i===1)cut.push({face:'N',at:0,half:q.farmNorthStair.doorHalf});
+    }
     for(const face of ['N','S','E','W']){
       const side=face==='E'||face==='W', dir=face==='N'||face==='W'?-1:1, span=side?q.b:q.a;
       let last=-span;
@@ -65,6 +69,7 @@ export function academicWalls(w,g,q,b,frontStyle) {
         const u=side?dir*q.a:d.at, v=side?d.at:dir*q.b;
         box(g,stone,u,local+pitch-.22,v,side?.38:d.half*2,.42,side?d.half*2:.38);
         const [du,dv]=side?[dir*.14,0]:[0,dir*.14], yaw={N,E,S,W}[face];
+        if(q.farmNorthStair)continue;
         sign(g,'露天连廊 · '+(i+1)+'F',u+du,local+pitch-.41,v+dv,3.55,.35,'#fff3d2','#2e5358',yaw);
       }
       wall(span);
@@ -95,6 +100,14 @@ export function publicApproaches(w,g,q){
   }
 }
 export function approachFloor(w,p,x,z){
+  const q=w.farmTeaching, tower=q?.tower;
+  if(tower&&Math.abs(x-tower.entry)<1.95&&z<tower.front&&z>=tower.front-1.56&&p.y<q.y+2){
+    return tower.foot+(q.y-tower.foot)*Math.ceil((z-tower.front+1.56)/.39)/4;
+  }
+  if(tower&&x>=tower.left&&x<=tower.right&&z>=tower.front&&z<=tower.north+.1){
+    if(tower.lift.inside({x,z}))return tower.lift.y;
+    return tower.lift.levels[tower.lift.index(p.y)];
+  }
   const farmStair=farmNorthStairFloor(w,p,x,z);
   if(farmStair!=null)return farmStair;
   for(const a of w.academicStairs??[]) {
@@ -348,6 +361,10 @@ function pendingSchoolFront(_w,g,_q,index,u,v,A,B,base=0,height=3.6) {
 function classroomClearance(q,face,i){
   const ranges=[], d=face==='N'?-1:1, plant=publicNumber(q);
   const near=q.n==='农医教学楼'?q.b-5.3:plant?3.15:Math.max(3.65,q.b-8);
+  if(face==='N'&&q.towerDoor){
+    ranges.push([-37,-25]);
+    if(i===1)ranges.push([-6,6]);
+  }
   if(i===0) for(const e of q.entries??[]){
     if(e.face===face)ranges.push([e.at-e.half-.74,e.at+e.half+.74]);
     const reach=plant?5.1:7.2;
@@ -713,44 +730,56 @@ export function academicBridges(w) {
   publicPavingSamples(w,zones);
 }
 
-// Owner's entrance photo shows a continuous dark glazed field inside the
-// pale stone recess. Keep the existing aperture and floor collision; no
-// additional openings or exact dimensions are implied by the reference.
-const farmEntranceRail=0x444c4c;
-const farmEntranceGlass=new T.MeshLambertMaterial({color:0x324952});
-const farmEntranceGlassAlt=new T.MeshLambertMaterial({color:0x3e5358});
-export function farmNorthGlazing(g,q){
-  const s=q.farmNorthStair, half=s.doorHalf, v=-q.b, cutY=3.59, top=7.57;
-  const frame=group(g,0,0,v);
-  frame.name='农医教学楼 · 北主门深色玻璃立面';
-  box(frame,0x515353,0,(cutY+top)/2,.025,2*half,top-cutY,.11);
-  const bays=8, pitch=2*half/bays;
-  const rows=[[cutY+.095,4.26],[4.33,5.82],[5.89,top-.09]];
-  for(let i=0;i<bays;i++){
-    const x=-half+(i+.5)*pitch;
-    for(const [row,[a,b]] of rows.entries())
-      box(frame,(i*3+row)%5===1?farmEntranceGlassAlt:farmEntranceGlass,x,(a+b)/2,-.044,pitch-.087,b-a,.048);
+// Adapt the supplied walk-through's two separate routes to the existing north
+// frontage. The west shaft has no exterior door. All six stops face the lobby.
+function farmTower(w,pad,q){
+  const {x,y,z,b}=q, north=z-b, left=-35.65,right=-25.85,front=-7.4;
+  const g=group(pad,0,0,-b), u=q.towerDoor.at, steel=0x48555d, rim=0xb6b5ad;
+  const lift=cabin(w,q,-33.95,-b-1.85,q.lifts[0].levels,true);
+  lift.name=q.n+' · 北塔玻璃电梯';
+  q.tower={left:x+left,right:x+right,front:north+front,north,lift,entry:x+u,foot:w.land(x+u,north+front-1.56)};
+  for(let j=0;j<4;j++){
+    const top=(q.tower.foot-y)*(3-j)/4;
+    box(g,rim,u,top-.55,front-1.56+.39*(j+.5),3.9,1.1,.392);
   }
-  for(let i=0;i<=bays;i++)
-    box(frame,farmEntranceRail,-half+i*pitch,(cutY+top)/2,-.076,.067,top-cutY,.075);
-  for(const y of [cutY+.047,4.295,5.855,top-.04])
-    box(frame,farmEntranceRail,0,y,-.080,2*half+.065,.071,.082);
-  box(frame,0xcacbc4,0,top+.17,-.063,2*half+.08,.26,.22);
-  return (u,z,A,B,draw,level,pitchY)=>{
-    if(B>=A||Math.abs(z-v)>.01||Math.abs(level-4)>.01)return false;
-    // Only the center bay changes; north wings retain their existing windows.
-    const L=u-A/2,R=u+A/2;
-    if(L>=half||R<=-half)return false;
-    for(const [a,b] of [[L,Math.min(R,-half)],[Math.max(L,half),R]])
-      if(b-a>.02)draw((a+b)/2,z,b-a,B);
-    // Existing floor structure is unchanged. The pale lintel fills the strip
-    // above the dark-glass field instead of drawing windows behind the panes.
-    const y0=top+.30,y1=level+pitchY;
-    if(y1-y0>.018)
-      box(g,0xc3c6c3,(Math.max(L,-half)+Math.min(R,half))/2,(y0+y1)/2,z,
-        Math.min(R,half)-Math.max(L,-half),y1-y0,.20);
-    return true;
+  box(g,rim,-30.75,-.59,front,9.8,1.18,.32);
+  const wall=(cx,cz,width,depth,base,height,color)=>{
+    box(g,color,cx,base+height/2,cz,width,height,depth);
+    w.block(x+cx,north+cz,width,depth,y+base+height,y+base-.31);
   };
+  wall(right,-3.7,.2,7.4,0,24,rim);
+  wall(left,-5.36,.21,4.1,0,24,rim);
+  for(const [lo,hi] of [[left,u-1.48],[u+1.48,right]]){
+    wall((lo+hi)/2,front,hi-lo,.26,0,24,0x9c9d98);
+    for(let j=1;j<32;j++)box(g,0x818681,(lo+hi)/2,j*.75,front-.14,hi-lo,.017,.026);
+  }
+  wall(u,front,2.96,.22,2.93,21.07,steel);
+  for(const s of [-1,1]){
+    box(g,steel,u+s*1.47,1.48,front,.12,2.96,.49);
+    box(g,rim,u+s*1.57,13.52,front-.28,.14,20.96,.38);
+    box(g,steel,left,12,-1.85+s*1.56,.23,24,.16);
+  }
+  box(g,steel,u,3.08,front-.88,4.42,.18,2.1);
+  sign(g,'一层入口  ·  玻璃电梯',u,3.42,front-.24,3.78,.57,'#f6edda','#374953');
+  sign(g,'电梯  →',u,3.21,-.22,2.59,.53,'#fff','#24515b');
+  box(g,0xbfbfb8,-30.75,24.21,-3.7,10.39,.44,7.98);
+  for(let j=0;j<5;j++)sign(g,'农医教学楼'[j],-33.39,21.16-j*1.92,front-.19,1.64,1.64,'#f9db9d',null);
+  for(let i=0;i<6;i++){
+    const h=i*4;
+    // Solid floor only in front of and beside the open shaft.
+    box(g,0xd8d7ca,-30.75,h-.119,-5.405,9.8,.25,3.99);
+    box(g,0xd8d7ca,-29.115,h-.119,-1.705,6.53,.25,3.41);
+    box(g,0xfef0c1,u,h+3.69,-4.95,1.8,.075,.48);
+    box(g,steel,left,h+.09,-1.85,.23,.18,3.26);
+    if(i>0)for(const s of [-1,1]){
+      box(g,0x477080,u+s*.69,h+2.09,front-.145,1.29,2.89,.068);
+      box(g,0x899da2,u+s*.69,h+2.62,front-.195,1.3,.073,.05);
+    }
+    if(i>0)box(g,steel,u,h+2,front-.185,.066,3.98,.079);
+    sign(g,(i+1)+'F',-31.93,h+1.53,-2.31,1,.61,'#fff','#22525b',Math.PI/2);
+  }
+  w.routes.push({name:q.n+' · 北塔一层门',x:x+u,y:q.tower.foot,z:north+front-1.65,yaw:0},
+    {name:lift.name,x:lift.x,y,z:lift.z-3.07,yaw:0});
 }
 
 export function buildFarm(w,b,entrance,detail){
@@ -763,11 +792,16 @@ export function buildFarm(w,b,entrance,detail){
   b.floors=6;b.h=24;
   w.zones.push(q); w.farmTeaching=q;
   w.farmNorthStair=q.farmNorthStair=planFarmNorthStair(w,q);
+  q.towerDoor={at:-28.95,half:1.65,face:'N'};
+  q.passageDoors=[q.towerDoor];
   tile(pad,0xd7d3c6,0,.021,0,2*a,2*h);
   box(pad,stone,0,-.28,0,2*a,.55,2*h);
   frontageWalls(w,pad,q,entrance,(u,v,A,B)=>schoolFront(w,pad,q,0,u,v,A,B));
   upperLevels(w,b,pad,q,false,0xc6c5b7);
-  academicWalls(w,pad,q,b,farmNorthGlazing(pad,q));
+  academicWalls(w,pad,q,b);
+  farmTower(w,pad,q);
+  box(pad,stone,0,1.99,-h,10.5,3.98,.22);
+  box(pad,0x293f4a,0,7.36,-h-.04,10.58,.48,.2);
   box(pad,cream,0,24,0,2*a+.72,.34,2*h+.72);
   academicExterior(w,pad,q,b);
   for(let i=0;i<28;i++){
