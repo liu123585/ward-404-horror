@@ -102,7 +102,7 @@ export function inspection(world, fleet, P, camera, notify) {
   }
   function display() {
     const height = P.y-world.bridgeHeight(P.x,P.z);
-    info.textContent = (landing ? '平稳降落' : P.heli?'观光直升机':'飞天巡查') + ' · 离地 ' + Math.max(0,height).toFixed(1) +
+    info.textContent = (landing ? '平稳降落' : P.heli?'阿帕奇 006':'飞天巡查') + ' · 离地 ' + Math.max(0,height).toFixed(1) +
       ' m　X ' + P.x.toFixed(1) + '　Y ' + P.y.toFixed(1) + '　Z ' + P.z.toFixed(1);
   }
   return {toggle,step,follow,display,stop,get landing(){return !!landing;}};
