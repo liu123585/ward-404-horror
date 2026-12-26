@@ -60,24 +60,25 @@ function tree() {
     rod(g, bark, [0, 2.4 + k * 0.24, 0], [x * 0.72, 5 + k * 0.36, z * 0.72], 0.136);
     rod(g, bark, [x * 0.72, 5 + k * 0.36, z * 0.72], [x, 6.8 + k * 0.36, z], 0.078);
   }
-  // Additional fork tips and small outer sprays use the same wind and instance batches.
-  const leaves = canopy();
-  const spray=new T.PlaneGeometry();
-  for(let i=0;i<6;i++){
-    const angle=i*2.4, radius=1.8+i*.125;
-    const end=[.72*radius*Math.sin(angle),5+i*.36,.72*radius*Math.cos(angle)];
-    const fork=angle+(i%2?.56:-.56);
-    const tip=[3.02*Math.sin(fork),end[1]+.78,3.02*Math.cos(fork)];
-    rod(g,bark,end,tip,.056);
-    for(const s of [-1,1]){
-      const m=put(g,spray,leaves,tip[0],tip[1]+.34,tip[2],3.8,3.12);
-      m.rotation.set(s*.61,fork+s*.73,i*1.32,'YXZ');
-    }
-    const root=put(g,new T.CylinderGeometry(.085,.039,1,5),white,
-      .33*Math.sin(angle),.16,.33*Math.cos(angle),1,1,1);
-    root.quaternion.setFromUnitVectors(new T.Vector3(0,1,0),
-      new T.Vector3(-.76*Math.sin(angle),.65,-.76*Math.cos(angle)).normalize());
+  // Split lateral boughs and low, clustered grass share the existing near-tree instance batch.
+  for(let i=0;i<12;i++){
+    const k=i%6,a=k*2.4,d=1.8+k*.125,side=i<6?1:-1;
+    const x=d*Math.sin(a),z=d*Math.cos(a);
+    rod(g,bark,[x*.62,4.65+k*.36,z*.62],[x*.89+side*.75*Math.cos(a),5.22+k*.36,z*.89-side*.75*Math.sin(a)],.055);
+    rod(g,bark,[0,.31,0],[.53*Math.sin(a+i),.006,.53*Math.cos(a+i)],.062);
   }
+  const blades=[],indices=[];
+  for(let i=0;i<36;i++){
+    const a=i*2.399,r=.29+(i%7)*.056,x=r*Math.cos(a),z=r*Math.sin(a),h=.085+.019*(i%6);
+    for(let j=0;j<2;j++){
+      const dx=Math.cos(a+2*j),dz=Math.sin(a+2*j),k=blades.length/3;
+      blades.push(x-dz*.022,-.012,z+dx*.022,x+dz*.022,-.012,z-dx*.022,x+dx*.113,h,z+dz*.113);
+      indices.push(k,k+1,k+2);
+    }
+  }
+  const grass=new T.BufferGeometry();grass.setAttribute('position',new T.Float32BufferAttribute(blades,3));
+  grass.setIndex(indices);grass.computeVertexNormals();put(g,grass,0x748742,0,0,0);
+  const leaves = canopy();
   for (let i = 0; i < 5; i++) {
     let a = i * 2.4,
       x = i === 4 ? 0 : Math.sin(a) * 2.05,

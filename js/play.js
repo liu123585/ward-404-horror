@@ -1,3 +1,4 @@
+import {railAt} from './handrails.js';
 import { fallStep } from './object-fall.js';
 import { farmPortalFootOnly } from './farm-buildings.js';
 import { librarySouthFootOnly, libraryNorthFootOnly } from './library-facade.js';
@@ -14,6 +15,8 @@ import { target, react } from './reactions.js';
 const propGap=([u,v,a,b,c,s],x,z)=>Math.max(Math.abs((x-u)*c-(z-v)*s)-a,Math.abs((x-u)*s+(z-v)*c)-b);
 export function propSurface(w,x,z,feet,next,ground) {
   let best;
+  const rail=railAt(w,x,z,feet);
+  if(rail&&rail.top>ground+.012&&rail.top>=next-.012&&!w.solid(x,z,.09,false,rail.top+1.38))best={key:rail,y:rail.top};
   const probe=(key,pose,y)=>{
     if(y<=ground+.012||y>feet+.008||y<next-.012||(best&&y<=best.y)||
        propGap(pose,x,z)>.008)return;
@@ -182,7 +185,7 @@ export function activity(w, P, models, notify) {
       } else notify('游近岸边，再按空格上岸', 1.4);
       return;
     }
-    P.roofHop = P.carTop ? 5.6 : w.carRoofJump?.(P) ?? 5.6;
+    P.roofHop = P.carTop ? 5.6 : Math.max(w.carRoofJump?.(P)??5.6,w.handRails?.has(Math.floor(P.x/8)*4096+Math.floor(P.z/8))?6.02:5.6);
     P.windup = 0.085;
   }
   function allowed(x,z,r,vehicle) {
@@ -191,7 +194,8 @@ export function activity(w, P, models, notify) {
     if(P.ride && farmPortalFootOnly(w,x,z,r))return false;
     if(P.ride&&w.market.flights.some(({rect:[l,f,a,b]})=>x+r>l&&x-r<a&&z+r>f&&z-r<b)) return false;
     if(w.below(P)&&!w.arcade(x,z,r)) return false;
-    if (w.solid(x, z, r, false, P.y)) return false;
+    const rail=P.propTop?.key?.section&&railAt(w,x,z,P.y,.18);
+    if (w.solid(x, z, r, false, rail?Math.max(rail.top,P.y):P.y)) return false;
     if(!P.ride&&blocksPlanterFoot(w,P,x,z,r))return false;
     const lift=nearbyLift(w,P);
     if (lift?.inside(P) && lift.target!==lift.y && !lift.inside({ x,z })) return false;
@@ -258,7 +262,8 @@ export function activity(w, P, models, notify) {
     const onFoot=!P.ride&&!P.board&&!P.swim&&!P.climb&&!P.flying;
     const descending=!P.air||P.vy<=0;
     const lead=P.air?P.y+P.vy*dt-6.2*dt*dt:P.y;
-    const prop=onFoot&&descending?propSurface(w,P.x,P.z,P.y,lead,ground):null;
+    const track=onFoot&&leftProp?.key?.section&&!P.air&&railAt(w,P.x,P.z,P.y,.18);
+    const prop=track&&Math.abs(track.top-P.y)<.2?{key:track,y:track.top}:onFoot&&descending?propSurface(w,P.x,P.z,P.y,lead,ground):null;
     P.propTop=null;
     if(prop)ground=prop.y;
     else if(onFoot&&leftProp&&P.y>ground+.025&&!P.air){P.air=true;P.vy=0;}
@@ -294,6 +299,12 @@ export function activity(w, P, models, notify) {
       }
       if (!P.air || P.y <= ground) {
         if (P.air) {
+          if(prop?.key?.section){
+            const rail=prop.key;
+            const delta=(P.x-rail.x)*rail.c-(P.z-rail.z)*rail.s;
+            P.x-=delta*rail.c;P.z+=delta*rail.s;
+            const speed=P.vx*rail.s+P.vz*rail.c;P.vx=speed*rail.s;P.vz=speed*rail.c;
+          }
           P.land = t;
           P.landingForce=clamp(-P.vy/6,.28,1.22);
           P.jumpStart=null;

@@ -1,3 +1,4 @@
+import {railTop} from './handrails.js';
 import { farmNorthStairFloor, planFarmNorthStair, renderFarmNorthStair } from './farm-entry-stairs.js';
 import { T, cyl, box, group, sign, rod, bake, tile, clamp, canvas, put, glaze } from './kit.js';
 import { cabin, slab, upperLevels } from './lifts.js';
@@ -440,7 +441,8 @@ function guard(w,g,x,z,y,u,v,long,width,alongX) {
   box(g,steel,u,y+.24,v,a,.055,b);
   for(let p=-long/2+.17;p<long/2;p+=.71) box(g,steel,u+(alongX?p:0),y+.67,v+(alongX?0:p),.049,1.01,.049);
   const Y=g.position.y+y;
-  w.block(x+u,z+v,a,b,Y+1.18,Y-.32);
+  w.block(x+u,z+v,a,b,Y+1.156,Y-.32);
+  railTop(w,x+u,z+v,alongX?Math.PI/2:0,width,long,Y+1.18,'公教中庭');
 }
 export function publicAtrium(w,g,q){
   if(!q.atrium)return;
@@ -592,12 +594,10 @@ function gradedWalk(w,g,l,h,len,rise) {
         box(g,0x526062,...point(start+k,rail,.572),wide,1.106,.042);
     }
     const sections=Math.ceil(len/.8),run=len/sections;
-    // A standing hop rises 1.26 m. Keep the guard solid through its apex:
-    // otherwise a player can enter the thin rail from above and get trapped
-    // inside it on landing. The extra clearance applies only at the edge.
-    const guardTop=1.43;
+    const guardTop=1.147;
     for(let i=0;i<sections;i++){
       const a=-len/2+(i+.5)*run,[u,y,v]=point(a,rail,0),edgeRise=Math.abs(slope)*run/2;
+      railTop(w,x+u,z+v,alongX?Math.PI/2:0,.12,run,base+y+edgeRise+1.177,'公教连廊');
       w.block(x+u,z+v,alongX?run+.008:.12,alongX?.12:run+.008,base+y+edgeRise+guardTop,base+y-edgeRise-.15);
     }
     // Neutral mineral frame on links that already have stacked decks.
