@@ -1245,7 +1245,7 @@ function follow(ground, blend, v) {
   const room = world.zones.find((q) => q.contains ? q.contains(P.x, P.z) : Math.abs(P.x - q.x) < q.a && Math.abs(P.z - q.z) < q.b);
   if (room) {
     const height=room.heightAt?.(P) ?? (room.n.includes('会议')?8:room.n==='图书馆'?world.lift.step:4);
-    const base=room.floorAt || room.lifts ? ground : room.y;
+    const base=room.floorAt || room.lifts || room.n==='图书馆' ? ground : room.y;
     camera.position.y = Math.min(camera.position.y, base + height - 0.45);
   } else if(world.below(P)&&!world.entry(P.x,P.z)) camera.position.y=Math.min(camera.position.y,world.marketY-.48);
   else if (inGarage) camera.position.y = Math.min(camera.position.y, ground + 2.76);

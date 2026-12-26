@@ -8,7 +8,7 @@ import { librarySpec } from './landmarks.js';
 import { librarySouthGround, libraryNorthGround, libraryNorthWell } from './library-facade.js';
 import { conference } from './civic.js';
 import { frontageWalls } from './portals.js';
-import { dormFront, libraryFeatures, libraryFloors, upperLearning } from './campus-detail.js';
+import { dormFront, libraryFeatures, readingRooms, libraryFloors, upperLearning } from './campus-detail.js';
 import { addOffices, officeExterior } from './offices.js';
 import { dining } from './dining.js';
 import { addClassSeat, blockModelProp } from './class-seats.js';
@@ -612,11 +612,10 @@ export function libraryInterior(w) {
     x = -161,
     z = 79;
   // Game estimate: retain the north frontage and make the centre opening distinct
-  // from two smaller side entries. Build wall meshes and colliders from the same cuts.
+  // from the west entry. Build wall meshes and colliders from the same cuts.
   const libDoors=[
     {name:'北侧西门（示意）',at:-18,half:1.74},
     {name:'正门',at:0,half:4.35},
-    {name:'北侧东门（示意）',at:18,half:1.74},
   ];
   let from=-48;
   const wallTo=(end)=>{
@@ -720,7 +719,7 @@ export function libraryInterior(w) {
       if(s>0&&i>0){
         const r=libraryNorthWell, floorNorth=53.5, floorSouth=172.5;
         for(const [a,b,z0,z1] of [[inner,r.l,floorNorth,floorSouth],[r.r,outer,floorNorth,floorSouth],
-          [r.l,r.r,r.s,floorSouth]]){
+          [r.l,r.r,i===1?r.s:130,floorSouth]]){
           box(g,stone,(a+b)/2,Y-.16,(z0+z1)/2,b-a,.32,z1-z0);
         }
       }else box(g, stone, (outer + inner) / 2, Y - 0.16, 113, Math.abs(outer - inner), 0.32, 119);
@@ -736,23 +735,21 @@ export function libraryInterior(w) {
     sign(g, '▲ ▼', x + 3, Y + 1.4, z - 2.62, 0.65, 0.42);
     for (let k of [-195, -175, -148, -126])
       for (let t of [59, 85, 110, 135, 160]) {
-        if(k===-126&&t===59)continue;
+        if(k===-126&&t<130&&i>0)continue;
         box(g, stone, k, Y + step / 2, t, 0.66, step, 0.66);
         box(g, 0xfffce6, k + 3, Y + step - 0.42, t, 5, 0.095, 0.36);
       }
-    for (let u of [-185, -134])
-      for (let v of [69, 95, 118]) {
-        detail(w, u, Y, u===-134&&v===69?77:v, '书库');
-        let chunk = w.chunks.at(-1);
-        chunk[0].userData.floor = Y;
-      }
+    for(const [u,v] of readingRooms[i]){
+      detail(w,u,Y,v,'书库');
+      w.chunks.at(-1)[0].userData.floor=Y;
+    }
   }
   bake(g);
   w.chunks.push([g, x, z, 362]);
   const south=group(w.scene,-142,.24,173,Math.PI);
   entrance(w,south,0,0,'开元图书馆',false,{name:'南门',at:0,half:4.4,face:'S'});
   w.chunks.push([bake(south),-142,173,150]);
-  const q={ x:-142,z:113,a:65,b:60,n:'图书馆',y:0 };
+  const q={ x:-142,z:113,a:65,b:60,n:'图书馆',y:0,heightAt:p=>p.x>-133.8&&p.x< -105.8&&p.z<130&&p.y>3.9?25:step };
   w.zones.push(q);
   const lift=w.lift=register(w,q,cab,x,z,2.5,2.5,Array.from({length:floors},(_,i)=>i*step));
   libraryFeatures(w,lift);
