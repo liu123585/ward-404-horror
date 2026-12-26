@@ -1,3 +1,4 @@
+import {softGround} from './soil.js';
 import { jingNewSuit } from './jing-dorm-new.js';
 import { planQianDormLinks } from './qian-dorm-links.js';
 import { librarySouthBounds, librarySouthCut } from './library-facade.js';
@@ -293,6 +294,7 @@ export function terrain(w, raw) {
       }
       tiles.set(tileKey(x / 128, z / 128), { n, a, geo });
       let m = put(w.scene, geo, grass, x + 64, 0, z + 64);
+      tiles.get(tileKey(x/128,z/128)).mesh=m;
       m.castShadow = false;
       w.chunks.push([m, x + 64, z + 64, 530]);
     }
@@ -329,6 +331,7 @@ export function terrain(w, raw) {
       ? a.getY(k) * (1 - s - t) + right * s + down * t
       : a.getY(k + n + 2) * (s + t - 1) + right * (1 - t) + down * (1 - s));
   };
+  softGround(w,tiles,tileKey);
   const g = group(w.scene);
   for (let i = 0; i < 90; i++) {
     let x = 151 + i * 0.4,
