@@ -5,7 +5,7 @@ const distance=(p,q)=>Math.hypot(p.x-q.x,p.z-q.z);
 function cruiser(scene,index){
   const heavy=index>=2,kind=heavy?'suv':'sedan';
   const v=vehicle(scene,kind,heavy?0x23302f:0xe8edf1);
-  const g=v.root,h=heavy?1.84:1.59;
+  const g=v.root,h=heavy?1.912:1.665;
   const lamps=[];
   box(g,0x1b232c,0,h,0,1.24,.062,.24);
   for(const side of [-1,1]){
@@ -19,6 +19,12 @@ function cruiser(scene,index){
     rod(g,0x202427,[side*.52,h,-.36],[side*.55,h+.38,-.49],.012);
     if(heavy)box(g,0x1a2328,side*.7,h-.03,-.16,.065,.09,1.41);
   }
+  const z=heavy?2.414:2.342;
+  for(const s of [-1,1]){
+    rod(g,0x303a43,[.41*s,.4,z],[.41*s,.883,z-.046],.032);
+    rod(g,0x303a43,[.41*s,.46,z],[.75*s,.46,z-.024],.027);
+  }
+  for(const y of [.46,.8])rod(g,0x303a43,[-.414,y,z],[.414,y,z],.024);
   box(g,0xe4edf1,0,h+.075,0,.36,.086,.21);
   g.visible=false;
   return {v,lamps,kind,wait:0};

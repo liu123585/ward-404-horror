@@ -26,10 +26,11 @@ const windowGlass = new T.MeshPhongMaterial({
 });
 // Cross sections in vehicle space give the glasshouse a sloping windshield and tapered roof.
 function cabin(g, suv, col,top) {
+  const low=top<1.45;
   const
     rear = suv ? -1.85 : -1.55,
     front = 1.25,
-    r = suv ? -1.53 : -0.96,
+    r = suv ? -1.53 : low?-.68:-0.96,
     f = 0.51;
   const p = [
     [-0.858, 0.98, rear],
@@ -46,16 +47,25 @@ function cabin(g, suv, col,top) {
   geo.setIndex([0, 4, 5, 0, 5, 1, 2, 6, 7, 2, 7, 3]);
   geo.setAttribute('uv', new T.Float32BufferAttribute(new Float32Array(16), 2));
   geo.computeVertexNormals();
-  for (const side of [-1,1]) box(
-    g,
-    windowGlass,
-    0.797 * side,
-    (top + 0.98) / 2,
-    (rear - 0.31) / 2,
-    0.024,
-    top - 0.98,
-    -rear - 0.31,
-  ).rotation.z = 0.14 * side;
+  const pane=(points,material)=>{
+    const geo=new T.BufferGeometry();
+    geo.setAttribute('position',new T.Float32BufferAttribute(points.flat(),3));
+    geo.setIndex(points[0][0]>0?[0,1,2,0,2,3]:[0,2,1,0,3,2]);geo.computeVertexNormals();
+    put(g,geo,material,0,0,0);
+  };
+  for(const s of [-1,1]){
+    const a=[s*.858,.98,rear],b=[s*.73,top,r],c=[s*.855,.98,-.31],d=[s*.75,top,-.31];
+    const foot=[s*.859,.98,rear+(low?.61:.2)],head=[s*.732,top,r+(low?.1:.075)];
+    pane([foot,head,d,c],windowGlass);
+    pane([a,b,head,foot],col);
+    rod(g,col,foot,head,.025);
+    if(low){
+      const fin=[s*.805,.985,-1.97];
+      pane([fin,b,head,foot],col);
+      rod(g,col,fin,b,.038);
+      rod(g,dark,foot,c,.023);
+    }
+  }
   put(g, geo, windowGlass, 0, 0, 0);
   box(g, col, 0, top + 0.03, (r + f) / 2, 1.51, 0.082, f - r + 0.05);
   for (let i = 0; i < 4; i++) {
@@ -66,7 +76,7 @@ function cabin(g, suv, col,top) {
     rod(g, dark, [s * 0.86, 0.98, -0.31], [s * 0.73, top, -0.31], 0.055);
     box(g, 0x283641, s * 0.396, 1.09, -0.32, 0.49, 0.49, 0.15);
     box(g, 0x273341, s * 0.396, 1.29, -0.32, 0.32, 0.22, 0.16);
-    box(g, steel, s * 0.65, top + 0.095, (r + f) / 2, 0.036, 0.068, f - r);
+    if(!low)box(g, steel, s * 0.65, top + 0.095, (r + f) / 2, 0.036, 0.068, f - r);
     box(g, dark, s * 0.67, 0.47, suv ? -2.32 : -2.25, 0.33, 0.06, 0.09);
   }
 }
@@ -272,7 +282,7 @@ function bodyKit(g,id,col,len,top,base){
   }
   sign(g,audi?'A U D I':benz?'Mercedes-Benz':bmw?'B M W':porsche?'P O R S C H E':ct?'CADILLAC':wedge?'Lamborghini':'X I A O M I',0,rev?.662:.89,-z-.043,.614,.067,'#fafafa','#202932');
   sign(g,executive?'KY · '+id.split(' ')[1]:rev?'KY · V12':wedge?'KY · V10':ct?'KY · CT5':yu?'KY · YU7':'KY · SU7',0,rev?.538:.656,rev?-z-.105:-z-.04,.48,.126,'white',executive||ct||wedge?'#215489':'#23765d');
-  box(g,0x223242,0,top+.078,yu?-.47:-.23,1.321,.014,yu?1.71:1.23);
+  box(g,0x223242,0,top+.078,wedge?-.08:yu?-.47:-.23,1.321,.014,wedge?1.11:yu?1.71:1.23);
 }
 function camper(g,col){
   box(g,col,0,1.91,-.92,2.14,1.56,3.73);
@@ -511,7 +521,33 @@ function build(kind, col, style, edition) {
     passengerDoor.scale.x = -1;
     root.add(passengerDoor);
     if(custom)bodyKit(body,edition,col,len,top,base);
-    else for (let [lo, hi] of [
+    else if(!truck){
+      // Rounded shoulders converge toward each bumper, keeping the hinge line fixed.
+      for(const end of [-1,1]){
+        const pts=[],idx=[],length=len/2;
+        const start=end>0?edge:-back;
+        for(const [z,w,y] of [[start,a,.985],[start+(length-start)*.55,a+.01,.97],[length-.14,a-.016,.917],[length,a-.1,.828]]){
+          const n=pts.length/3;
+          for(const [x,h] of [[-w+.09,.436],[-w,.516],[-w,y-.1],[-w+.034,y-.038],[-w+.126,y],[0,y+.014],[w-.126,y],[w-.034,y-.038],[w,y-.1],[w,.516],[w-.09,.436]])pts.push(x,h,end*z);
+          if(n)for(let i=n;i<n+10;i++)idx.push(i-11,i,i+1,i-11,i+1,i-10);
+        }
+        for(let j=1;j<10;j++)idx.push(33,34+j,33+j);
+        if(end<0)idx.reverse();
+        const shell=new T.BufferGeometry();
+        shell.setAttribute('position',new T.Float32BufferAttribute(pts,3));shell.setIndex(idx);shell.computeVertexNormals();
+        put(body,shell,new T.MeshPhongMaterial({color:col,side:T.DoubleSide,shininess:45}),0,0,0);
+        for(const s of [-1,1]){
+          const point=t=>[s*(a+.026),r+.029+(r+.064)*Math.sin(t),end*base/2+(r+.066)*Math.cos(t)];
+          for(let j=0;j<14;j++)rod(body,dark,point(j*Math.PI/14),point((j+1)*Math.PI/14),.024);
+          box(body,dark,s*.633,.489,end*(length-.016),.455,.107,.133);
+          if(end>0){
+            box(body,0x222830,s*.652,.786,length+.008,.507,.158,.067);
+            for(let i=0;i<2;i++)cyl(body,lamp,s*(.57+.154*i),.782,length+.052,.054,.033,16).rotation.x=Math.PI/2;
+            rod(body,0xbddbef,[s*.432,.84,length+.051],[s*.823,.84,length+.051],.011);
+          }
+        }
+      }
+    }else for (let [lo, hi] of [
       [-len / 2, back],
       [edge, len / 2],
     ])
@@ -534,8 +570,8 @@ function build(kind, col, style, edition) {
 
     if(!custom){
     for (let s of [-1, 1]) {
-      box(body, red, s * a * 0.73, truck ? 1 : 0.82, -len / 2 - 0.015, a * 0.48, 0.13, 0.06);
-      box(body, lamp, s * a * 0.74, truck ? 1 : 0.8, len / 2 + 0.016, a * 0.47, 0.13, 0.065);
+      box(body, red, s * a * 0.73, truck ? 1 : 0.73, -len / 2 - 0.015, a * 0.48, 0.13, 0.06);
+      if(truck)box(body, lamp, s * a * 0.74, truck ? 1 : 0.8, len / 2 + 0.016, a * 0.47, 0.13, 0.065);
       box(body, dark, s * a, 0.49, 0, 0.05, 0.09, base - 0.7);
       if (!truck) box(body, steel, s * (a + 0.012), 0.91, -0.72, 0.035, 0.046, 0.21);
     }
