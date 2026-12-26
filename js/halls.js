@@ -9,7 +9,7 @@ import { librarySouthGround, libraryNorthGround, libraryNorthWell } from './libr
 import { conference } from './civic.js';
 import { frontageWalls } from './portals.js';
 import { dormFront, libraryFeatures, readingRooms, libraryFloors, upperLearning } from './campus-detail.js';
-import { addOffices, officeExterior } from './offices.js';
+import { zhiyuan, addOffices, officeExterior } from './offices.js';
 import { dining } from './dining.js';
 import { addClassSeat, blockModelProp } from './class-seats.js';
 import { academicFacadeEnabled, academicGroundWall, academicExterior, academicWalls, academicToilets, academicBridges, academicBridgeFloor, approachFloor, buildFarm, buildPublic, preparation, publicApproaches, publicAtrium, linkGap } from './teaching.js';
@@ -459,6 +459,7 @@ export function engineeringThreeExterior(g,q,b) {
   ring.castShadow=ring.receiveShadow=false;
 }
 export function buildHall(w, b) {
+  if(b.name==='致远楼')return zhiyuan(w,b,entrance);
   if (b.name === '会议中心') return conference(w, b, entrance, detail);
   if (dining(w, b, entrance) || buildPublic(w,b,entrance) || buildFarm(w,b,entrance)) return;
   const [l, f, r, d] = b.rect,

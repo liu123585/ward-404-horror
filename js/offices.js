@@ -1,4 +1,5 @@
-import { T, box, cyl, group, sign, bake, rod, canvas, put } from './kit.js';
+import { cabin } from './lifts.js';
+import { T, glaze, box, cyl, group, sign, bake, rod, canvas, put } from './kit.js';
 import { station } from './venues.js';
 
 // Nothing here represents a real floor plan, visitor record, or identity.
@@ -500,4 +501,105 @@ export function lessons(n,{floor=1,order=0,track}={}) {
   const groups=(ids)=>ids.map(k=>({name:majors[k][0],list:roll(majors[k][1],(floor-1+order)%majors[k][1].length)}));
   const focus=groups(core), extra=groups(other), featured=focus[0].list[0];
   return {subject,legacy,groups:focus,extra,featured,list:[...focus.flatMap(g=>g.list),...legacy,...extra.flatMap(g=>g.list)]};
+}
+// Reference hall 54 is 71 by 18, five levels. Keep the project map centre,
+// the original charging area and world-axis lift doors. Office fit-out is illustrative.
+export function zhiyuan(w,b,entrance){
+  const [l,f,r,d]=b.rect,x=(l+r)/2,z=(f+d)/2,y=b.level,n=b.name;
+  const yaw=Math.PI+23*Math.PI/180,c=Math.cos(yaw),s=Math.sin(yaw);
+  const a=35.5,h=9,g=group(w.scene,x,y,z,yaw);
+  const at=(u,v)=>({x:x+c*u+s*v,z:z-s*u+c*v});
+  const q={x,z,y,n,a,b:h,office:true,levels:5,step:3.6,
+    contains:(X,Z)=>Math.abs(c*(X-x)-s*(Z-z))<a&&Math.abs(s*(X-x)+c*(Z-z))<h};
+  w.zones.push(q);
+  const gate={...at(0,-h),label:'致远楼',labelWidth:4.6,yaw,dx:-s,dz:-c,name:'正门',at:0,side:false,half:3,face:'N'};
+  q.entries=[gate];
+  const face=group(w.scene,gate.x,y,gate.z,yaw);
+  entrance(w,face,0,0,n,false,gate);
+  w.chunks.push([bake(face),x,z,130]);
+  w.routes.push({...at(0,-h-4),yaw,y,name:n});
+  const block=(u,v,A,D,top,low)=>{
+    const p=at(u,v);w.oriented(p.x,p.z,yaw,A,D,y+top,y+low);
+  };
+  const stone=officeMasonry(),ivory=0xdedbcb,frame=0x384b4c;
+  const levels=[0,4,7.6,11.2,14.8].map(k=>k+y);
+  for(const side of [-1,1]){
+    const p=at(side*31,2);
+    const lift=cabin(w,q,p.x-x,p.z-z,levels,true);
+    lift.name=n+(p.x<x?' · 西侧电梯':' · 东侧电梯');
+    w.routes.push({x:p.x,z:p.z-3.35,y,yaw:0,name:lift.name});
+    sign(g,'直梯',side*31,3.18,-1.6,2,.5);
+  }
+  q.floorAt=p=>levels[q.lifts[0].index(p.y)];
+  q.heightAt=p=>q.lifts[0].index(p.y)===0?4:3.6;
+  box(g,ivory,0,-.29,0,71,.58,18);
+  block(0,h,71,.24,b.h,-.4);
+  for(const k of [-1,1]){
+    block(k*19.25,-h,32.5,.23,b.h,-.4);
+    block(k*a,0,.25,18,b.h,-.4);
+    box(g,stone,k*19.25,2,-h,32.5,4,.19);
+    for(let j=0;j<10;j++){
+      const u=k*(4.95+3.09*j);
+      box(g,frame,u,1.96,-h-.106,2.49,2.37,.044);
+      glaze(g,u,1.96,-h-.163,2.46,2.32,.06,{divisions:3});
+    }
+    box(g,stone,k*a,b.h/2,0,.38,b.h,18);
+    for(const H of levels)for(let j=-2;j<=2;j++){
+      box(g,frame,k*(a+.21),H-y+1.8,3.18*j,.13,2.38,2.34);
+      glaze(g,k*(a+.306),H-y+1.8,3.18*j,.065,2.26,2.29,{divisions:2});
+      box(g,ivory,k*(a+.37),H-y+.59,3.18*j,.49,.135,2.62);
+    }
+  }
+  block(0,-h,6,.2,b.h,3.53);
+  box(g,stone,0,2,h,71,4,.3);
+  box(g,stone,0,11.2,h-.14,71,14.4,.23);
+  for(const H of levels.slice(1)){
+    const outline=new T.Shape();
+    outline.moveTo(-a,-h);outline.lineTo(a,-h);outline.lineTo(a,h);outline.lineTo(-a,h);outline.closePath();
+    for(const L of q.lifts){
+      const hole=new T.Path();
+      for(const [i,j] of [[-1,-1],[-1,1],[1,1],[1,-1]]){
+        const X=L.x-x+i*L.a,Z=L.z-z+j*L.depth;
+        hole[i===-1&&j===-1?'moveTo':'lineTo'](c*X-s*Z,s*X+c*Z);
+      }
+      hole.closePath();outline.holes.push(hole);
+    }
+    put(g,new T.ExtrudeGeometry(outline,{depth:.22,bevelEnabled:false}),ivory,0,H-y,0).rotation.x=Math.PI/2;
+  }
+  officeExterior(g,q,b);
+  box(g,ivory,0,b.h,0,71.76,.36,18.8);
+  for(const k of [-1,1]){
+    box(g,stone,0,b.h+.48,k*8.87,71,.71,.24);
+    box(g,stone,k*35.38,b.h+.48,0,.24,.71,17.9);
+    box(g,ivory,k*31,b.h+1,2,5.6,2.04,5.8);
+    box(g,frame,k*31,b.h+2.1,2,5.9,.19,6.05);
+    for(let j=0;j<6;j++)box(g,frame,k*31,b.h+.58+j*.18,-.93,3.1,.095,.09);
+    box(g,ivory,k*4.38,1.95,-10.2,.52,3.9,.61);
+    block(k*4.38,-10.2,.52,.61,3.9,-.2);
+  }
+  box(g,frame,0,4.1,-10.72,10.2,.25,3.68);
+  box(g,0xc7ac75,0,4.08,-12.58,10.2,.12,.06);
+  for(const k of [-1,1])box(g,0xdfe4da,2*k,3.924,-11.98,2.4,.05,.17);
+  const desk=(u,v,label,kind)=>{
+    box(g,0x8b664b,u,.53,v,3.55,1.06,.91);
+    box(g,ivory,u,1.09,v,3.71,.065,1.05);
+    block(u,v,3.61,1,1.15,-.15);
+    sign(g,label,u,2.46,v,3.62,.62,'#f5e2bd','#2b4e53');
+    const p=at(u,v-1.47);
+    return station(w,p.x,y,p.z,label,kind,{site:n,yaw,label,radius:2.2,...(kind==='reception'?{q}:{})});
+  };
+  q.reception=desk(-4,-2,'接待大厅','reception');
+  w.routes.push({...q.reception,name:n+' · 办公大厅'});
+  q.rooms=['教务处','学生工作处','人事处','财务处'].map((label,i)=>{
+    const u=[-21,-10,10,21][i];
+    for(const k of [-1,1]){
+      box(g,ivory,u+k*5.1,2,4,.16,4,9.8);
+      block(u+k*5.1,4,.16,9.8,3.7,-.25);
+      glaze(g,u+k*3.36,1.87,-.87,3.47,3.71,.11,{divisions:2});
+      block(u+k*3.36,-.87,3.47,.12,3.7,-.25);
+    }
+    return desk(u,4.6,label,'office');
+  });
+  parking(w,{x,y,z,a:(r-l)/2});cycleCanopy(w,{x,y,z,b:(d-f)/2});
+  w.chunks.push([bake(g),x,z,410]);
 }
