@@ -148,7 +148,7 @@ const woodBasket = 0x8e5e32,
   creamTrim = 0xffebbf;
 // Local +Z is forward. Form the hood and rear quarters around the working doors.
 function bodyKit(g,id,col,len,top,base){
-  const wedge=id.startsWith('兰'),ct=id.startsWith('凯'),yu=id.endsWith('YU7');
+  const rev=id.endsWith('Revuelto'),wedge=id.startsWith('兰'),ct=id.startsWith('凯'),yu=id.endsWith('YU7');
   const audi=id.startsWith('奥迪'),benz=id.startsWith('奔驰'),bmw=id.startsWith('宝马'),porsche=id.startsWith('保时捷');
   const executive=audi||benz||bmw||porsche;
   const nose=porsche?.758:executive?.905:wedge?.72:ct?.91:yu?.87:.79,z=len/2;
@@ -179,13 +179,34 @@ function bodyKit(g,id,col,len,top,base){
     }
     const line=(c,x,y,u,v,r=.018,d=z+.035)=>rod(g,c,[s*x,y,d],[s*u,v,d],r);
     box(g,dark,s*.63,nose-.093,z+.008,.39,.13,.03);
-    line(lamp,.46,nose-.12,.794,nose-.054);
+    if(!rev)line(lamp,.46,nose-.12,.794,nose-.054);
     if(ct)line(lamp,.794,.855,.794,.49,.024);
-    else if(wedge)line(lamp,.633,nose-.087,.522,nose-.032);
-    else line(lamp,.46,nose-.12,.735,nose-.14,.014);
-    box(g,red,s*.645,.808,-z-.016,.346,.072,.046);
+    else if(wedge&&!rev)line(lamp,.633,nose-.087,.522,nose-.032);
+    else if(!rev)line(lamp,.46,nose-.12,.735,nose-.14,.014);
+    if(rev){
+      const yLight=(d,color,h)=>{
+        line(color,.43,h,.667,h,.013,d);
+        for(const t of [-1,1])line(color,.667,h,.802,h+t*.056,.014,d);
+      };
+      yLight(-z-.063,0xff2920,.815);
+      yLight(z+.058,0xf4ffff,.635);
+      box(g,dark,s*.62,.513,z+.049,.411,.128,.056);
+      for(let j=0;j<4;j++)box(g,0x404347,s*(.48+j*.072),.52,z+.081,.011,.107,.016).rotation.z=s*.32;
+      // Trapezoidal intake throat behind the door, with a painted return lip.
+      const lip=[[.956,.49,-.46],[.957,.903,-.42],[.953,.949,-1.15],[.952,.806,-1.03],[.956,.49,-.46]];
+      for(let j=1;j<lip.length;j++){
+        const pt=([x,y,d])=>[s*x,y,d];
+        rod(g,j===2?col:dark,pt(lip[j-1]),pt(lip[j]),.019);
+      }
+      for(let j=0;j<5;j++)box(g,0x181d23,s*.95,.579+j*.067,-.584-.043*j,.019,.064,.23+.092*j);
+      const tip=[s*.155,.813,-z-.087];
+      cyl(g,dark,...tip,.137,.128,6).rotation.x=Math.PI/2;
+      const v=i=>[tip[0]+.136*Math.cos(i*Math.PI/3),tip[1]+.136*Math.sin(i*Math.PI/3),-z-.156];
+      for(let j=0;j<6;j++)rod(g,steel,v(j),v(j+1),.013);
+      for(let j=0;j<3;j++)box(g,dark,s*(.24+j*.23),.405,-z+.02,.024,.155,.41).rotation.x=.22;
+    }else box(g,red,s*.645,.808,-z-.016,.346,.072,.046);
     if(ct)line(red,.793,.82,.793,.545,.035,-z-.036);
-    if(wedge){
+    if(wedge&&!rev){
       box(g,dark,s*.65,.984,-1.934,.058,.19,.095);
       box(g,dark,s*.938,.725,-.864,.038,.22,.43).rotation.x=-.32;
       cyl(g,steel,s*.632,.502,-z-.069,.079,.14,12).rotation.x=Math.PI/2;
@@ -238,15 +259,19 @@ function bodyKit(g,id,col,len,top,base){
     for(let i=0;i<7;i++)box(g,steel,0,.589+i*.046,z+.054,.64+.031*i,.012,.013);
     for(let i=0;i<3;i++)for(let j=-1;j<=1;j++)box(g,[0x952b27,0xe4bd52,0x183758][(i+j+3)%3],j*(.057-i*.01),.793-i*.037,z+.075,.055-i*.01,.032,.018);
   }else if(wedge){
-    box(g,dark,0,1.084,-1.934,1.86,.055,.255);
+    if(rev){
+      for(let j=0;j<5;j++)box(g,0x242a31,0,.996+j*.022,-2.05+.11*j,1.31-.065*j,.028,.086).rotation.x=-.18;
+      box(g,col,0,.976,-2.182,1.62,.043,.135);
+      box(g,dark,0,.369,z-.082,1.8,.043,.34);
+    }else box(g,dark,0,1.084,-1.934,1.86,.055,.255);
     sign(g,'♉',0,.648,z+.061,.105,.09,'#f5bf46','#121317',0);
   }else{
     sign(g,'mi',0,nose-.082,z+.054,.142,.093,'#fafbfe','#687784',0);
     box(g,red,0,.832,-z-.03,1.37,.039,.025);
     box(g,red,0,.785,-z-.03,1.24,.018,.025);
   }
-  sign(g,audi?'A U D I':benz?'Mercedes-Benz':bmw?'B M W':porsche?'P O R S C H E':ct?'CADILLAC':wedge?'Lamborghini':'X I A O M I',0,.89,-z-.043,.614,.067,'#fafafa','#202932');
-  sign(g,executive?'KY · '+id.split(' ')[1]:wedge?'KY · V10':ct?'KY · CT5':yu?'KY · YU7':'KY · SU7',0,.656,-z-.04,.48,.126,'white',executive||ct||wedge?'#215489':'#23765d');
+  sign(g,audi?'A U D I':benz?'Mercedes-Benz':bmw?'B M W':porsche?'P O R S C H E':ct?'CADILLAC':wedge?'Lamborghini':'X I A O M I',0,rev?.662:.89,-z-.043,.614,.067,'#fafafa','#202932');
+  sign(g,executive?'KY · '+id.split(' ')[1]:rev?'KY · V12':wedge?'KY · V10':ct?'KY · CT5':yu?'KY · YU7':'KY · SU7',0,rev?.538:.656,rev?-z-.105:-z-.04,.48,.126,'white',executive||ct||wedge?'#215489':'#23765d');
   box(g,0x223242,0,top+.078,yu?-.47:-.23,1.321,.014,yu?1.71:1.23);
 }
 function camper(g,col){
@@ -453,7 +478,7 @@ function build(kind, col, style, edition) {
     const edge = truck ? 2.65 : 1.24,
       back = truck ? 1.21 : -0.31,
       h = truck ? 1.67 : 0.985,
-      top = truck ? 2.46 : sport ? 1.392 : edition.startsWith('保时捷') ? 1.426 : suv ? 1.8 : 1.55;
+      top = truck ? 2.46 : edition.endsWith('Revuelto') ? 1.307 : sport ? 1.392 : edition.startsWith('保时捷') ? 1.426 : suv ? 1.8 : 1.55;
     const door = group(root, a, 0, edge);
     door.name = 'door';
     const width = edge - back;
