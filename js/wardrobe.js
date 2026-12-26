@@ -253,7 +253,7 @@ function portrait(g, { female, role, outfit=0, dye=0 }, skin, accent) {
         const bx=x+s*(t-.48)*.036, by=.022+.004*Math.sin(t*2.85)-.003*t*t;
         return [bx,by,front(bx,by)+.001];
       };
-      rod(g,hair,brow(u),brow(v),(female?.00165:.0022)*(1-.72*u));
+      rod(g,dye?0x493a32:hair,brow(u),brow(v),(female?.00165:.0022)*(1-.72*u));
     }
     trim(eye,0x906451,[[-.011,.005,.001],[0,.007,.002],[.011,.005,.001]],.00055);
     orb(g,0x825b4a,s*.009,-.030,front(s*.009,-.030)-.001,.0038,.0025,.0014);
