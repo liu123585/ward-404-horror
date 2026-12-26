@@ -383,6 +383,20 @@ export function campusAction(scene,camera,hud,notify){
         if(distance<(hit?.distance??range))hit={ped:actor,distance,point:pos};
       }
     }
+    for(const v of w.roadVehicles||[]){
+      if(!v.root.visible||v.wrecked||v.open||!v.passengerDoor)continue;
+      if(v.root.position.distanceTo(from)>(hit?.distance??range)+5||ray.ray.distanceSqToPoint(v.root.position)>20)continue;
+      v.root.updateWorldMatrix(true,true);
+      const panel=ray.intersectObject(v.root,true).find(h=>h.object.visible&&h.object.isMesh&&
+        (h.object.material.userData.cabinGlass||!h.object.material.transparent));
+      if(panel&&panel.distance<(hit?.distance??range))
+        hit={car:v,pane:panel.object.material.userData.cabinGlass?panel.object:null,point:panel.point,distance:panel.distance};
+      if(!v.traffic||!v.owner?.root.visible)continue;
+      body.center.copy(v.owner.root.position);body.center.y+=v.kind==='truck'?1.55:1.37;
+      const pos=ray.ray.intersectSphere(body,new T.Vector3());
+      if(pos&&pos.distanceTo(from)<(hit?.distance??range))
+        hit={car:v,occupant:true,point:pos,distance:pos.distanceTo(from)};
+    }
     if(!hit&&!moving)return;
     const d=hit?.distance??range;
     const limit=hit?.wall?0:hit?d-.26:d;
@@ -394,17 +408,28 @@ export function campusAction(scene,camera,hud,notify){
       if(k>=limit)break;
     }
     if(!hit)return;
-    if(hit.wall||hit.ped)return hit;
+    if(hit.wall||hit.ped||hit.car||hit.tree)return hit;
     const front=hit.object.parent.parent;
     const stop=ray.intersectObjects(front.children.filter(child=>child.isMesh),false)[0];
     return stop&&stop.distance<d-.07?{point:stop.point}:hit;
   }
   function impact(w,hit,spec,t){
+    if(hit?.car){
+      hitUntil=t+.22;
+      if(hit.pane){
+        hit.pane.visible=false;chips(hit.point,true,t,15);tone(2200,520,0,.16,.09);
+        if(!spec.radius)return;
+      }
+      w.hitVehicle(hit.car,hit.point,spec,hit.occupant,t);
+      if(!hit.occupant)chips(hit.point,false,t,6);
+      return;
+    }
     if(hit?.ped){
       const a=hit.ped,p=a.owner;
       if(p.dead)return;
       const dir=ray.ray.direction;
-      if(!p.reaction?.crash)react(w,a,t,dir.x,dir.z,2,true,notify);
+      if(p.reaction?.crash)w.greenImpacts?.splash(a.root.position,t,dir.x,dir.z,true);
+      else react(w,a,t,dir.x,dir.z,2,true,notify);
       if(!p.reaction)return;
       w.reportDamage?.(18);
       p.health=(p.health??5)-spec.power;
@@ -475,7 +500,7 @@ export function campusAction(scene,camera,hud,notify){
       if(!chip)break;
       chip.mesh.visible=true;chip.mesh.position.copy(q);
       chip.mesh.scale.set(.6+Math.random()*1.4,.45+Math.random()*1.5,glass?.19:1.24);
-      chip.bounces=0;
+
       chip.v.set(Math.sin(i*5)*1.3,.65+(i%4)*.46,Math.cos(i*5)*1.3).addScaledVector(ray.ray.direction,-.85);
       chip.end=t+.84+(i%4)*.14;
     }
@@ -508,9 +533,17 @@ export function campusAction(scene,camera,hud,notify){
     if(!b){
       const mat=new T.MeshBasicMaterial({color:0xffac43,transparent:true,depthWrite:false,side:T.DoubleSide});
       b={mesh:orb(scene,mat,0,0,0,1,1,1)};
-      b.mesh.castShadow=false;bursts.push(b);
+      b.mesh.castShadow=false;
+      b.ring=new T.Mesh(new T.RingGeometry(.87,1,56),new T.MeshBasicMaterial({
+        color:0xffcf72,transparent:true,depthWrite:false,side:T.DoubleSide,blending:T.AdditiveBlending}));
+      b.ring.rotation.x=-Math.PI/2;scene.add(b.ring);
+      b.fire=Array.from({length:7},()=>orb(scene,mat.clone(),0,0,0,1,1,1));
+      bursts.push(b);
     }
     b.mesh.visible=true;b.mesh.position.copy(point);b.start=t;b.radius=spec.radius;
+    b.ring.position.copy(point);b.ring.position.y+=.15;
+    for(const v of w.roadVehicles||[])if(v!==hit.car&&v.root.visible&&!v.wrecked&&v.root.position.distanceTo(point)<spec.radius)
+      w.hitVehicle(v,point,spec,false,t);
     tone(98,32,0,.32,.19);
     dust(point,t,spec.radius);
     if(!hit.wall&&!hit.object&&!hit.ped)w.reportDamage?.(6);
@@ -548,7 +581,16 @@ export function campusAction(scene,camera,hud,notify){
       }
     }
     for(const b of bursts)if(b.mesh.visible){
-      const age=Math.min(1,(t-b.start)/.34);
+      const age=Math.min(1,(t-b.start)/.72);
+      b.ring.visible=age<.55;b.ring.scale.setScalar(b.radius*Math.sqrt(age*2));b.ring.material.opacity=.78*(1-age/.55);
+      b.fire.forEach((m,i)=>{
+        const a=i*2.4,r=b.radius*Math.sqrt(age)*.52;
+        m.visible=age<1;m.position.copy(b.mesh.position);
+        m.position.x+=Math.cos(a)*r;m.position.z+=Math.sin(a)*r;m.position.y+=age*(2+i%3);
+        m.scale.setScalar(b.radius*(.1+.21*Math.sin(age*Math.PI)));
+        m.material.color.setRGB(1-age*.85,.66*(1-age)**3,.06);
+        m.material.opacity=.9*(1-age);
+      });
       b.mesh.visible=age<1;
       b.mesh.scale.setScalar(b.radius*(.07+.6*Math.sqrt(age)));
       b.mesh.material.opacity=.75*(1-age);
@@ -658,10 +700,9 @@ export function campusAction(scene,camera,hud,notify){
       chip.mesh.position.addScaledVector(chip.v,dt);
       const p=chip.mesh.position,y=w.bridgeHeight(p.x,p.z,p.y)+.025;
       if(p.y<y&&chip.v.y<0){
-        if(++chip.bounces>2){chip.mesh.visible=false;continue}
-        p.y=y;chip.v.multiplyScalar(.48);chip.v.y*=-.74;
+        chip.mesh.visible=false;continue;
       }
-      chip.mesh.rotation.x+=12*dt;chip.mesh.rotation.z+=7*dt;
+
     }
     pivot.visible=!!slot&&enabled;
     tag.hidden=aim.hidden=!pivot.visible;

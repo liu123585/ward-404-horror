@@ -244,22 +244,22 @@ function greenImpacts(scene){
     let m=pool.find(o=>!o.visible);
     if(!m&&pool.length>=limit){m=pool.shift();pool.push(m);}
     if(!m){
-      m=new T.Mesh(bead,new T.MeshLambertMaterial({color,transparent:true,depthWrite:false}));
+      m=new T.Mesh(bead,new T.MeshBasicMaterial({color,transparent:true,depthWrite:false}));
       m.velocity=new T.Vector3();pool.push(m);scene.add(m);
     }
     m.visible=true;m.material.opacity=.96;return m;
   }
   function splash(q,t,sx,sz,crash){
     const ground=q.y+.018;
-    for(let i=0;i<(crash?16:9);i++){
-      const d=take(drops,64,0x49bc55);
+    for(let i=0;i<(crash?24:12);i++){
+      const d=take(drops,96,0x58ff50);
       d.position.set(q.x,q.y+(crash?.73:1.22),q.z);
       d.velocity.set(.8*sx+Math.random()*2-1,.25+Math.random()*1.55,.8*sz+Math.random()*2-1);
-      (d.origin??=new T.Vector3()).copy(d.position);d.base=ground;d.start=t;d.radius=.02+Math.random()*.025;
+      (d.origin??=new T.Vector3()).copy(d.position);d.base=ground;d.start=t;d.radius=.045+Math.random()*.045;
     }
-    const m=take(patches,12,0x247d39);
+    const m=take(patches,12,0x31c948);
     m.position.set(q.x+.21*sx,ground,q.z+.21*sz);
-    m.rotation.y=Math.atan2(sx,sz);m.start=t+.19;m.radius=crash?.36:.2;
+    m.rotation.y=Math.atan2(sx,sz);m.start=t+.19;m.radius=crash?.53:.26;
   }
   function tick(t){
     for(const d of drops)if(d.visible){

@@ -24,6 +24,7 @@ const windowGlass = new T.MeshPhongMaterial({
   depthWrite: false,
   side: T.DoubleSide,
 });
+windowGlass.userData.cabinGlass=true;
 // Cross sections in vehicle space give the glasshouse a sloping windshield and tapered roof.
 function cabin(g, suv, col,top,convertible) {
   const low=top<1.45;

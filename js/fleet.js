@@ -5,7 +5,7 @@ import { chargerEnds, startCharger, stepCharger } from './charging-action.js';
 import { T, clamp, box, sign, group, bake, mat } from './kit.js';
 import { vehicle, animate, seated, specs } from './vehicles.js';
 import { person } from './people.js';
-import { reactionPose } from './reactions.js';
+import { reactionPose, react } from './reactions.js';
 import { tone, speak, bell, nearEngine, vehicleCrash, brakeSound, hornSound, cue } from './sound.js';
 import { followLimit, districtRoadLanes, roadsideParking, localStreetNetwork, trafficOffsetPose, jamTiming } from './traffic-flow.js';
 import { findFootCar, separateFoot, carBlockedByFoot, steerPedestrian, rolledBody, carTopAt, carryCarTop, carRoofJump, vehicleHulls as hulls, vehiclePose, footprintGap, planterContact, planterImpact, vehicleContactNormal, vehicleRebound } from './vehicle-shape.js';
@@ -397,6 +397,8 @@ export function fleet(w, P, models, notify) {
     if(state)unlink(v,state.route);
     flowing.delete(v);v.traffic=null;v.recoverTip=null;v.localState=null;
     clearWear(v);
+    v.root.traverse(m=>{if(m.material?.userData.cabinGlass)m.visible=true;});
+    delete v.shotDamage;
     v.root.visible=false;v.root.removeFromParent();
     if(v.owner){
       const i=riders.indexOf(v.owner);
@@ -794,6 +796,28 @@ export function fleet(w, P, models, notify) {
       notify('车辆已报废 · 按 F 下车');
     }
   }
+  w.roadVehicles=list;
+  w.hitVehicle=(v,point,spec,occupant,t)=>{
+    const q=v.root.position;
+    if(occupant&&v.owner&&v.traffic){
+      const a=v.owner;
+      if(v.localState)escapeAmbient(v);else unlink(v,v.traffic.route);
+      v.traffic=null;v.cruise=0;a.riding=null;
+      const side=new T.Vector3(v.kind==='truck'?1.6:1.32,0,0).applyQuaternion(v.root.quaternion).add(q);
+      side.y=w.bridgeHeight(side.x,side.z,q.y)+.045;
+      a.root.position.copy(side);a.owner={name:'司机',k:1};
+      react(w,a,t,Math.sin(v.root.rotation.y),Math.cos(v.root.rotation.y),2,true,notify);
+      Object.assign(a.owner,{dead:true,diedAt:t,down:Infinity,recover:Infinity});
+      return;
+    }
+    v.shotDamage=(v.shotDamage||0)+spec.power;
+    if(!spec.radius&&v.shotDamage<10)return;
+    v.wear??={front:0,rear:0,left:0,right:0,marks:{},heavyHits:0};
+    v.wear.total=.8;v.wearHitAt=-Infinity;
+    damage(v,point.x-q.x,point.z-q.z,30,v.root.rotation.y);
+    delete v.wreckFxDelay;
+    if(!spec.radius)burst.fire(v);
+  };
   function hitBarrier(v,dx,dz,speed) {
     const d=Math.hypot(dx,dz);
     if(!v||!d||!Number.isFinite(speed)||Math.abs(speed)<2.9||v.wrecked||
