@@ -1,3 +1,5 @@
+import { campusPets } from './campus-pets.js';
+let pets;
 import { traversal } from './traversal.js';
 let powers;
 import { mapSaves } from './map-saves.js';
@@ -535,6 +537,7 @@ function interact(event) {
   if(P.board||P.chargeUse||P.washUse||P.braking||P.escalator) return;
   if(P.seat) return facilities.nearby()?.enter();
   if(companion?.inMatch){companion.action();return;}
+  if(pets?.feed(time))return;
   if(companion?.active && near?.actor===companion.active.actor&&!P.ride&&!P.flying)return companionMenu(event);
   const vehicleAction=traffic.extra?.();
   if(vehicleAction) return vehicleAction.enter();
@@ -1371,6 +1374,8 @@ function ui(castNow) {
   if(companion?.inMatch){
     $('prompt').textContent='';$('nameplate').hidden=true;near=null;
   }
+  const petHint=!companion?.inMatch&&pets?.hint(time);
+  if(petHint)$('prompt').textContent=petHint;
   drawMap($('mini'), P);
 }
 let prev = 0,
@@ -1547,6 +1552,7 @@ async function init() {
   classroomPeople=classroomLife(world,models,mobile);
   classroom=classroomSession(world,P,hud);
   await stage(93, '正在绘制校园导览图…');
+  pets=campusPets(world,P,spots,notify);
   drawMap=guide(world,[...spots,...progress.marks]);
   for (const q of spots) {
     const b = document.createElement('button');
