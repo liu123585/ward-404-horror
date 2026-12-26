@@ -500,6 +500,15 @@ export function person(parent, model, height = 1.76, look = model.userData.stude
       } else if(skater)l.ankle(.68*(1-(s<0?.84:.70)*scoot),-.42,.72+.24*scoot);
       else l.ankle(0, -0.43, 1);
       const gestureTarget=s<0?service?.right:service?.left, wrist=wrists[s<0?0:1];
+      if(act.tether){
+        const wall=act.tether.close,phase=Math.sin(now*8)*s;
+        l.arm(s*.3,wall?.55+.48*phase:1,.52);
+        l.elbow(s*.08,.94,.26);
+        if(wall){l.thigh(.16*s,-.66,.49-.44*phase);l.knee(.04*s,-.86,-.4);}
+      }else if(act.jet&&act.flying){
+        l.arm(s*.42,-.96,-.26);l.elbow(s*.14,-1,-.22);
+        l.thigh(s*.1,-.95,-.2+s*.14);l.knee(0,-.98,-.28);
+      }
       if(act.weaponPose&&wrist&&!ride&&!act.seat){
         const h=act.weaponPose,d=s>0?h.reach:0;
         l.reach(l.arm,l.elbow,h.x+(s>0?.045:0),h.y-.071+d*Math.sin(h.angle)-(s>0?.21*h.draw:0),
