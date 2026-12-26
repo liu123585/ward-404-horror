@@ -129,10 +129,12 @@ const skins=[0xb4775c,0xb9876c,0xb48266,0x986b58,0xaf7c64];
 const masonryProfiles={
   public:{panels:'clay',wall:0xb6856e,band:0xdfd9ca,frame:0x606b71,core:0x65666a,spacing:3.55,size:.65,hSill:.88,recess:.18},
   farm:{panels:'gray',wall:0xc3c6c3,band:0xd6d7d1,frame:0x385359,core:0x286066,spacing:2.8,size:.59,hSill:.84,recess:.16},
+  artsRed:{panels:'russet',wall:0x994f40,band:0xd3d1c6,frame:0x485759,core:0x493f3c,spacing:3.72,size:.66,hSill:.83,recess:.265},
   art:{panels:'orange',wall:0xbe7350,band:0xe4ddd0,frame:0x738183,core:0x665d62,spacing:3.9,size:.69,hSill:.78,recess:.20},
   eng:{panels:'tile',wall:0xd4d0c1,band:0xe5e1d5,frame:0x46555b,core:0x3a6876,spacing:3.32,size:.71,hSill:.89,recess:.18},
 };
 const palette={
+  russet:['#a45645','#886b60',.25,.072,18],
   clay:['#b18a75','#a3806f',.25,.068,14],
   orange:['#bd7953','#9d745e',.25,.070,15],
   gray:['#c6c9c6','#a6aaa7',.58,.255,9],
@@ -142,7 +144,7 @@ const palette={
 const media=new Map(), facadePlane=new T.PlaneGeometry();
 function courseMaterials(key){
   if(media.has(key)) return media.get(key);
-  const [tone,mortar,jointW,jointH,grain]=palette[key], brick=key==='clay'||key==='orange'||key==='paver', across=8, tall=16;
+  const [tone,mortar,jointW,jointH,grain]=palette[key], brick=key==='russet'||key==='clay'||key==='orange'||key==='paver', across=8, tall=16;
   let state=33949+key.length*33;
   const noise=()=>((state=(Math.imul(state,1664525)+1013904223)>>>0)/4294967296);
   const map=canvas(256,256,(ctx,W,H)=>{
@@ -171,7 +173,8 @@ function courseMaterials(key){
 function academicSkin(q){
   if(publicNumber(q))return masonryProfiles.public;
   if(q.n==='农医教学楼'||q.n==='农、林、动科学院'||q.n==='医学院')return masonryProfiles.farm;
-  if(/^文科[一二]号楼$/.test(q.n))return masonryProfiles.art;
+  if(q.n==='文科一号楼')return masonryProfiles.artsRed;
+  if(q.n==='文科二号楼')return masonryProfiles.art;
   if(/^工科[1-9]号楼$/.test(q.n))return masonryProfiles.eng;
   return null;
 }
@@ -290,6 +293,22 @@ export function academicExterior(_w,g,q,b){
     const w=e.half*2-.03,x=e.u+e.dx*.18,z=e.v+e.dz*.18;
     box(g,skin.band,x,3.92,z,e.side?.72:w+.42,.24,e.side?w+.42:.72);
     box(g,skin.core,x,3.78,z,e.side?.63:w+.23,.064,e.side?w+.23:.63);
+    if(/^文科[一二]号楼$/.test(q.n)&&e.face==='E'&&H>9){
+      // Fit the granite piers and blue transom above the existing playable doorway.
+      const top=Math.min(H-.85,14.45), dy=top-4.52, cols=6;
+      const port=group(g,e.u,4.52,e.v,-Math.PI/2);
+      for(const s of [-1,1]){
+        box(port,0xbcbdb8,s*(w/2+.26),dy/2,-.42,.53,dy,.92);
+        box(port,0xe5e2d8,s*(w/2+.45),dy/2,-.93,.09,dy,.15);
+      }
+      box(port,0xc5c3bd,0,dy,-.5,w+1.3,.31,1.19);
+      for(let i=0;i<cols;i++){
+        const u=(i+.5-cols/2)*w/cols;
+        box(port,[0x416879,0x375c6b,0x476e7d][i%3],u,dy/2,-.46,w/cols,dy,.15);
+        box(port,0x829398,u-w/cols/2,dy/2,-.59,.07,dy,.16);
+      }
+      for(let j=0;j<dy;j+=2.05)box(port,0xa4afb0,0,j,-.59,w,.076,.13);
+    }
     if(q.n==='文科一号楼'&&e.half>=4) {
       // Source photo validates the shape/material of one large public lobby
       // edge. This attaches to its existing game entrance, not a survey.
