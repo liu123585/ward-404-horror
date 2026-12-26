@@ -79,7 +79,7 @@ function endExpression(){
   P.expression?.stop();P.expression=null;
 }
 function emote(kind){
-  if(![23,25,26].includes(self.look?.outfit))return notify('换上紫色奶娃、桂花兔或声波獭即可使用表情',2);
+  if(![23,25,26].includes(self.look?.outfit))return notify('换上紫色奶娃、黄色奶龙或声波獭即可使用表情',2);
   if(!canEquip()||P.air||P.climb||P.punch)return;
   endExpression();
   if(gear.slot)equipment(0);
