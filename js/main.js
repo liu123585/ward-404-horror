@@ -966,7 +966,7 @@ canvas.onpointerdown = (e) => {
   if (mode !== 'play') return;
   if (!mobile) {
     if(P.heli&&!flight.landing&&(e.button===0||e.button===2)){
-      gear.airPress(world,time,P,e.button===2);lock();return;
+      gear.airPress(world,time,P,e.button===0);lock();return;
     }
     if(gear.slot){
       if(e.button===0&&canEquip())gear.press(world,time);
@@ -1360,7 +1360,7 @@ function ui(castNow) {
   if (P.flying) {
     flight.display();
     $('tips').textContent = 'WASD 巡航　空格 上升　C 下降　Shift 加速　鼠标 转向　Alt 环视　左键 空中连拳　M 地图';
-    if(P.heli) $('tips').textContent='WASD 平移　空格 上升　C 下降　U 自动降落　V 视角　左键 机炮　右键 导弹';
+    if(P.heli) $('tips').textContent='WASD 平移　空格 上升　C 下降　U 自动降落　V 视角　左键 导弹　右键 机炮　Shift 加速';
     $('prompt').textContent = '';
     $('nameplate').hidden = true;
     near = null;

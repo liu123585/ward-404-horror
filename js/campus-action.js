@@ -30,7 +30,7 @@ const slots=[
   {name:'突击步枪',size:30,rate:.14,power:2,tint:0x93a36b,len:.55,auto:true},
   {name:'狙击步枪',size:4,rate:1.15,power:5,tint:0x79b5db,len:.74},
   {name:'榴弹发射器',size:4,rate:.82,power:5,tint:0xf7ba47,len:.42,speed:19,gravity:13,radius:2.2},
-  {name:'火箭筒',size:1,rate:1.35,power:6,tint:0x9eae61,len:.68,speed:34,gravity:0,radius:3.6},
+  {name:'火箭筒',size:1,rate:1.35,power:6,tint:0x9eae61,len:.68,speed:52,gravity:0,radius:5.6},
   {name:'加特林',size:96,rate:.067,power:1,tint:0xe75239,len:.59,auto:true},
   {name:'银沙 · 转轮',base:1,size:6,rate:.39,power:4,tint:0xebbd79,len:.31},
   {name:'夜航 · 紧凑冲锋枪',base:2,size:38,rate:.082,power:1,tint:0x3abdee,len:.32,auto:true},
@@ -635,10 +635,10 @@ export function campusAction(scene,camera,hud,notify){
     if(!p.heli)return;
     if(!rocket)airHeld=true;
     if(t<(rocket?nextRocket:nextRound))return;
-    if(rocket){nextRocket=t+1.3;wing*=-1;}else nextRound=t+.092;
+    if(rocket){nextRocket=t+.48;wing*=-1;}else nextRound=t+.092;
     const s=Math.sin(p.yaw),c=Math.cos(p.yaw),offset=rocket?wing*2.05:0,nose=rocket?.85:2.22;
     muzzle.set(p.x+s*nose+c*offset,p.y+(rocket?.39:.27),p.z+c*nose-s*offset);
-    camera.updateMatrixWorld();
+    gather(w);center.set(0,0);camera.updateMatrixWorld();
     ray.setFromCamera(center,camera);
     ray.ray.origin.addScaledVector(ray.ray.direction,Math.max(0,camera.position.distanceTo(muzzle)-2.5));
     converge(w,muzzle,126);

@@ -75,7 +75,7 @@ export function inspection(world, fleet, P, camera, notify) {
       if (t === 1) stop();
       return;
     }
-    const speed = (P.heli ? 17 : fast ? 150 : 29)*dt / Math.max(1, Math.hypot(forward, strafe));
+    const speed = (P.heli ? (fast?48:32) : fast ? 150 : 29)*dt / Math.max(1, Math.hypot(forward, strafe));
     const s = Math.sin(yaw), c = Math.cos(yaw);
     const x=clamp(P.x+(s*forward-c*strafe)*speed,limits[0],limits[1]);
     const z=clamp(P.z+(c*forward+s*strafe)*speed,limits[2],limits[3]);
@@ -94,10 +94,10 @@ export function inspection(world, fleet, P, camera, notify) {
       camera.position.set(P.x+Math.sin(yaw)*1.65,P.y+1.15,P.z+Math.cos(yaw)*1.65);
       camera.rotation.set(pitch,Math.PI+yaw,0,'YXZ');return;
     }
-    const back = (P.heli?10:6.6) + Math.min(h*.052, 12);
+    const back = (P.heli?14:6.6) + Math.min(h*.052, 12);
     const dist = back*Math.cos(pitch);
     camera.position.set(P.x-Math.sin(yaw)*dist,
-      Math.max(world.land(P.x,P.z)+.45, P.y+1.18-back*Math.sin(pitch)),P.z-Math.cos(yaw)*dist);
+      Math.max(world.land(P.x,P.z)+.45, P.y+(P.heli?3.65:2.03)-back*Math.sin(pitch)),P.z-Math.cos(yaw)*dist);
     camera.rotation.set(pitch, Math.PI+yaw, 0, 'YXZ');
   }
   function display() {
