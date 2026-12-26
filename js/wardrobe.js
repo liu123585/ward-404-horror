@@ -150,6 +150,8 @@ function glass(g) {
 }
 // Continuous sculpted surface, rather than a collection of round facial parts.
 // The front of each ring is shaped by cheek, eye socket, nose and philtrum.
+const strands=new T.MeshStandardMaterial({vertexColors:true,roughness:.49,metalness:.03});
+const irisGlaze=new T.MeshPhongMaterial({color:0x473228,specular:0xd8c8b0,shininess:52});
 const faceMaterial=new T.MeshStandardMaterial({vertexColors:true,roughness:.74,metalness:0});
 const gauss=(x,y,sx,sy)=>Math.exp(-(x*x/(sx*sx)+y*y/(sy*sy)));
 function cranialMesh(g,skin,look){
@@ -186,7 +188,7 @@ function cranialMesh(g,skin,look){
   };
   const w=y=>point(y,1)+(f?-.002:.002)+variant;
   const front=(x,y)=>shape(x,y,Math.sqrt(Math.max(0,1-(x/w(y))**2)));
-  const N=64,R=54,pos=[],rgb=[],idx=[],base=new T.Color(skin),shade=new T.Color();
+  const N=80,R=68,pos=[],rgb=[],idx=[],base=new T.Color(skin),shade=new T.Color();
   for(let row=0;row<=R;row++){
     const y=-.106+.225*row/R;
     for(let j=0;j<N;j++){
@@ -194,7 +196,8 @@ function cranialMesh(g,skin,look){
       pos.push(x,y,shape(x,y,c));
       const cheeks=Math.max(0,c)*gauss(Math.abs(x)-.046,y+.022,.025,.023);
       const jaw=Math.max(0,c)*gauss(x,y+.08,.055,.024);
-      const tex=.011*Math.sin(j*12.31+row*77.79)+.004*Math.sin(row*9.2-j*4.4);
+      const grain=gauss(Math.abs(x)-.04,y+.008,.04,.035);
+      const tex=.008*grain*Math.cos(x*2207+y*4991)+.011*Math.sin(j*12.31+row*77.79)+.004*Math.sin(row*9.2-j*4.4);
       const socket=gauss(Math.abs(x)-.034,y-.008,.024,.012);
       const crease=gauss(Math.abs(x)-.022,y+.044,.007,.019);
       const underNose=gauss(x,y+.035,.016,.005);
@@ -244,7 +247,7 @@ function portrait(g, { female, role, outfit=0, dye=0 }, skin, accent) {
     eye.rotation.z=rise;eye.scale.y=1.09;
     // Subtle sclera, small iris, upper/lower lids fitted over the eye socket.
     orb(eye,0xbeb7ab,0,0,0,.014,.0043,.0043);
-    orb(eye,0x44382e,-s*.001,-.0004,.0035,.005,.0042,.002);
+    orb(eye,irisGlaze,-s*.001,-.0004,.0035,.005,.0042,.002);
     orb(eye,0x261f1b,-s*.001,-.0004,.005,.0025,.0026,.001);
     orb(eye,0xe3d7c4,-.0016,.0014,.006,.0013,.0013,.0008);
     trim(eye,0x524039,[[-.014,0,0],[-.007,.0043,.0034],[.004,.0045,.0034],[.014,.0005,0]],.00105);
@@ -306,7 +309,7 @@ function portrait(g, { female, role, outfit=0, dye=0 }, skin, accent) {
   cap.setAttribute('position',new T.Float32BufferAttribute(pos,3));
   cap.setAttribute('color',new T.Float32BufferAttribute(colors,3));
   cap.setIndex(faces);cap.computeVertexNormals();
-  put(g,cap,faceMaterial,0,0,0);
+  put(g,cap,strands,0,0,0);
   if(!staff&&outfit!==20){
     // Tapered locks follow the forehead and temples, with a visible side part.
     const lock=(points,width,color)=>{
@@ -491,6 +494,16 @@ function jacket(g, look, palette, skin) {
       for(let i=0;i<6;i++)for(let j=0;j<2;j++)
         box(g,(i+j)%2?ink:cream,(i-2.5)*.042,1.28+j*.042,-.126,.042,.042,.017);
     }else{
+      for(const s of [-1,1]){
+        const wing=group(g,s*.11,1.32,-.146);
+        wing.rotation.z=s*.18;
+        for(let i=0;i<3;i++){
+          const fin=box(wing,i===0?accent:0x394e56,s*(.075-i*.009),.065-i*.067,-.041,.234-i*.031,.053,.025);
+          fin.rotation.z=s*.36;
+        }
+        orb(g,0x30515a,.18*s,1.395,.003,.085,.074,.111);
+        orb(g,0xdceee7,.185*s,1.411,.024,.079,.054,.095);
+      }
       box(g,ink,0,1.228,-.142,.247,.317,.094);
       box(g,0xb7fcf0,0,1.245,-.199,.182,.186,.036);
       for(const s of [-1,1]){

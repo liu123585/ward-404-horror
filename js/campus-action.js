@@ -457,17 +457,43 @@ export function campusAction(scene,camera,hud,notify){
     tone(glass?2140:238,glass?640:62,0,.15,.09);
     chips(q,glass,t,10);
   }
+  const plumes=[];
+  let haze;
+  function dust(q,t,size){
+    if(!haze){
+      const c=document.createElement('canvas');c.width=c.height=96;
+      const ctx=c.getContext('2d'),grad=ctx.createRadialGradient(48,48,0,48,48,47);
+      grad.addColorStop(0,'#fff');grad.addColorStop(.43,'rgba(255,255,255,.52)');grad.addColorStop(1,'rgba(255,255,255,0)');
+      ctx.fillStyle=grad;ctx.fillRect(0,0,96,96);haze=new T.CanvasTexture(c);
+    }
+    for(let i=0;i<7;i++){
+      let p=plumes.find(p=>!p.m.visible);
+      if(!p&&plumes.length<42){
+        const m=new T.Sprite(new T.SpriteMaterial({map:haze,transparent:true,depthWrite:false}));
+        scene.add(m);p={m,dir:new T.Vector3(),at:new T.Vector3()};plumes.push(p);
+      }
+      if(!p)break;
+      const a=Math.random()*6.283;
+      p.at.copy(q);p.start=t;p.life=.9+Math.random()*.98;p.size=size*(.65+Math.random()*.38);
+      p.dir.set(Math.cos(a),Math.random()*.64+.31,Math.sin(a)).addScaledVector(ray.ray.direction,-.54);
+      p.m.visible=true;p.m.position.copy(q);p.m.material.color.setHex(i%2?0x827b71:0xb9ad98);
+      p.m.material.opacity=.6;p.m.scale.setScalar(.24);
+    }
+  }
   function chips(q,glass,t,n){
+    if(!glass&&n>=10)dust(q,t,1.52);
     for(let i=0;i<n;i++){
-      let chip=debris.find(a=>!a.mesh.visible);
+      let chip=debris.find(a=>!a.mesh.visible&&a.glass===glass);
       if(!chip&&debris.length<50){
-        chip={mesh:box(scene,glass?0xb8e3ed:0xa79578,0,0,0,.068,.04,.019),v:new T.Vector3()};
+        chip={glass,mesh:box(scene,glass?0xb8e3ed:0xa79578,0,0,0,.068,.04,.019),v:new T.Vector3()};
         debris.push(chip);
       }
       if(!chip)break;
       chip.mesh.visible=true;chip.mesh.position.copy(q);
+      chip.mesh.scale.set(.6+Math.random()*1.4,.45+Math.random()*1.5,glass?.19:1.24);
+      chip.bounces=0;
       chip.v.set(Math.sin(i*5)*1.3,.65+(i%4)*.46,Math.cos(i*5)*1.3).addScaledVector(ray.ray.direction,-.85);
-      chip.end=t+.48+(i%4)*.055;
+      chip.end=t+.84+(i%4)*.14;
     }
   }
   function launch(spec){
@@ -502,6 +528,8 @@ export function campusAction(scene,camera,hud,notify){
     }
     b.mesh.visible=true;b.mesh.position.copy(point);b.start=t;b.radius=spec.radius;
     tone(98,32,0,.32,.19);
+    dust(point,t,spec.radius);
+    if(!hit.wall&&!hit.object&&!hit.ped)w.reportDamage?.(6);
     impact(w,hit,spec,t);
     if(!object||hit.wall)return;
     // Keep splash on adjacent panels of this frontage, never the next shop.
@@ -633,9 +661,22 @@ export function campusAction(scene,camera,hud,notify){
       e.firstFrame=false;
     }
     if(enabled)simulate(w,dt,t);
+    for(const p of plumes)if(p.m.visible){
+      const a=(t-p.start)/p.life;
+      if(a>=1){p.m.visible=false;continue}
+      p.m.position.copy(p.at).addScaledVector(p.dir,p.size*(.08+.55*Math.sqrt(a)));
+      p.m.position.y+=a*a*.82;
+      p.m.scale.setScalar(p.size*(.3+1.34*Math.sqrt(a)));
+      p.m.material.opacity=.56*(1-a)**2;
+    }
     for(const chip of debris)if(chip.mesh.visible){
       chip.mesh.visible=t<chip.end;chip.v.y-=9.81*dt;
       chip.mesh.position.addScaledVector(chip.v,dt);
+      const p=chip.mesh.position,y=w.bridgeHeight(p.x,p.z,p.y)+.025;
+      if(p.y<y&&chip.v.y<0){
+        if(++chip.bounces>2){chip.mesh.visible=false;continue}
+        p.y=y;chip.v.multiplyScalar(.48);chip.v.y*=-.74;
+      }
       chip.mesh.rotation.x+=12*dt;chip.mesh.rotation.z+=7*dt;
     }
     pivot.visible=!!slot&&enabled;

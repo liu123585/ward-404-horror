@@ -200,9 +200,9 @@ export function fleet(w, P, models, notify) {
     if(b.phase>0)drawLead(v,outlet,b.connector,v.charging);
     if(b.phase>=1)cancelChargeUse();
   }
-  let serial = 0;
+  let serial = 0, bikeSerial=1;
   function add(kind, x, z, yaw = 0, color = colors[list.length % 4], levelOffset = 0, shared = null, edition = '') {
-    const id = kind === 'ev' && !shared ? serial++ : 0;
+    const id = kind==='cycle'?bikeSerial++%3:kind === 'ev' && !shared ? serial++ : 0;
     if (kind === 'ev' && !shared)
       color = new T.Color()
         .setHSL(
@@ -214,6 +214,8 @@ export function fleet(w, P, models, notify) {
         .getHex();
     const v = vehicle(scene, kind, color, id, shared,edition);
     if(edition)w.routes.push({name:'试驾 · '+edition,x:x+1.39,y:w.bridgeHeight(x+1.39,z),z,yaw:0});
+    if((kind==='cycle'||kind==='ev'&&!shared&&id<6)&&!w.routes.some(r=>r.name==='试骑 · '+v.name))
+      w.routes.push({name:'试骑 · '+v.name,x:x+1.12,z,yaw:-Math.PI/2});
     driveDefaults(v);
     v.root.position.set(x, w.bridgeHeight(x, z) + levelOffset + 0.055, z);
     v.root.rotation.order = 'YXZ';

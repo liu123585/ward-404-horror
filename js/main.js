@@ -1374,8 +1374,8 @@ function ui(castNow) {
   if (!P.ride && !mobile) $('tips').textContent += '　按住 X 动作轮盘　滚轮 切换装备　Esc 换装';
   if(!P.ride&&!P.seat&&[23,25,26].includes(self.look?.outfit))
     $('tips').textContent=mobile?'按住动作，拖向大笑或鼓脸':'B 大笑　I 鼓脸　X 动作轮盘　WASD 移动　Shift 跑　E 互动　V 视角　M 地图　滚轮 装备　Esc 换装';
-  if(!P.ride&&!gear.slot&&self.look?.outfit===20)$('tips').textContent='按住 T 面向墙体 · 近处攀爬 / 远处摆荡 · 松开脱索';
-  if(!P.ride&&!gear.slot&&self.look?.outfit===21)$('tips').textContent='T 装甲飞行 / 着陆　空格上升　C 下降';
+  if(!companion?.inMatch&&!P.ride&&!gear.slot&&self.look?.outfit===20)$('tips').textContent='按住 T 面向墙体 · 近处攀爬 / 远处摆荡 · 松开脱索';
+  if(!companion?.inMatch&&!P.ride&&!gear.slot&&self.look?.outfit===21)$('tips').textContent='T 装甲飞行 / 着陆　空格上升　C 下降';
   if(gear.slot&&!mobile)$('tips').textContent='滚轮 / Q 全部武器　1–9 快选　V 切视角　左键 射击　R 换弹　0 / 右键 收起'+
     (gear.slot===6?'　按住 Z 放大':gear.slot===9?'　按住左键预转':'');
   if(stunts.active) $('prompt').textContent = stunts.active.title+(mobile?' · 移动取消':' · WASD 移动取消');
@@ -1522,6 +1522,14 @@ async function init() {
   traffic = fleet(world, P, models, notify);
   flight = inspection(world, traffic, P, camera, notify);
   game = activity(world, P, models, notify);
+  powers=traversal(world,P,notify);
+  if(!mobile)watch=campusWatch(world,P,models,hud,notify,(desk,n)=>{
+    equipment(0);resetInputs();endExpression();jump(desk);
+    openPanel('security','校保卫处 · '+n+' 星处理记录');
+    option('完成登记 · 从北门岗亭返回校园',play);
+    option('查看地图损伤与修复选项',()=>saves.menu());
+  });
+
   spots.push(
     { name: '国旗广场', x: world.flag.x - 4.65, z: world.flag.z - 27, yaw: .17 },
     { name: '世纪广场 · 大鼎', x: 0, z: world.dingZ - 27, yaw: 0 },
@@ -1600,13 +1608,6 @@ async function init() {
     b.onclick = () => jump(q);
     $('places').append(b);
   }
-  powers=traversal(world,P,notify);
-  if(!mobile)watch=campusWatch(world,P,models,hud,notify,(desk,n)=>{
-    equipment(0);resetInputs();endExpression();jump(desk);
-    openPanel('security','校保卫处 · '+n+' 星处理记录');
-    option('完成登记 · 从北门岗亭返回校园',play);
-    option('查看地图损伤与修复选项',()=>saves.menu());
-  });
   shopDirectory();
   weather=campusWeather(scene,world,{mobile});
   heli=sightseeingHeli(scene);
