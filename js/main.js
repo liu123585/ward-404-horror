@@ -808,7 +808,7 @@ function action(k,event) {
     if(k==='Punch')return gear.press(world,time);
     if(['KeyF','KeyE','KeyG','KeyK','KeyP','AltLeft','AltRight','KeyU'].includes(k))equipment(0);
   }
-  if(k==='KeyE'&&companion?.active&&(keys.has('ShiftLeft')||keys.has('ShiftRight')))
+  if(companion?.active&&(companion.inMatch?k==='Backspace':k==='KeyE'&&(keys.has('ShiftLeft')||keys.has('ShiftRight'))))
     return companion.clear('已取消约定');
   if(k==='KeyL')return tour?.toggle();
   if(k==='KeyY')return nextWeather();
@@ -852,6 +852,7 @@ window.addEventListener('keydown', (e) => {
   if(mobile)return;
   if(e.code==='Tab'&&mode==='play'){e.preventDefault();hud.classList.add('details');return;}
   if (e.target.matches?.('input') && e.code !== 'Escape') return;
+  if(e.code==='Backspace'&&mode==='play'&&companion?.inMatch)e.preventDefault();
   if(e.code==='KeyX'&&mode==='play'){
     e.preventDefault();
     if(gear.slot)equipment(0);

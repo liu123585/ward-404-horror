@@ -542,7 +542,7 @@ export function campusCompanion(w, P, traffic, {notify, dance, dancing, view, hu
     }
     const score=q.arc?.score??q.match.state.score;
     label.textContent=(q.kind==='basketball'?'篮球单挑':q.kind==='tennis'?'网球抢七':'羽毛球')+
-      '　'+score.player+' : '+score.npc+'　'+hint+cancelHint;
+      '　'+score.player+' : '+score.npc+'　'+hint+(isMobile?'':' · 退格键退出比赛');
   }
   return { special,invite,tick,action,clear,get active(){return active;}, get inMatch(){return !!active?.match;} };
 }
