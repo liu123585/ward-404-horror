@@ -319,7 +319,7 @@ function pause() {
   });
   link('开元环游 · L',()=>{play();requestAnimationFrame(()=>tour.toggle());});
   const help=document.createElement('p');help.className='campus-keys';
-  help.textContent='Y 天气　·　N 昼夜　·　Tab 操作　·　M 地图　·　F 上下车　·　V 视角　·　X 动作';
+  help.textContent=keyLabels('Y 天气　·　N 昼夜　·　Tab 操作　·　M 地图　·　F 上下车　·　V 视角　·　X 动作');
   $('options').append(help);
   link(P.heli?'阿帕奇 006 · 自动降落':'阿帕奇 006 · 起飞',()=>{play();toggleHeli();});
   if (tasks.active) link('退出当前任务', () => { tasks.cancel(); play(); });
@@ -733,10 +733,10 @@ function environmentMenu(){
     }
   }
   const refresh=()=>choices.forEach(f=>f());
-  row('天气 · Y',[['clear','晴天'],['sunset','夕阳'],['rain','大雨'],['snow','大雪']],()=>preset,v=>{
+  row(keyLabels('天气 · Y'),[['clear','晴天'],['sunset','夕阳'],['rain','大雨'],['snow','大雪']],()=>preset,v=>{
     preset=v;if(v==='sunset')light=false;
   });
-  row('光照 · N',[[false,'白天'],[true,'夜晚'],[null,'跟随本机时间']],()=>light,v=>{
+  row(keyLabels('光照 · N'),[[false,'白天'],[true,'夜晚'],[null,'跟随本机时间']],()=>light,v=>{
     light=v;if(preset==='sunset')preset='clear';
   });
   refresh();
@@ -891,6 +891,9 @@ try{
   if(prev&&letters.every(k=>/^[A-Z]$/.test(prev[k]))&&new Set(letters.map(k=>prev[k])).size===letters.length)
     mapping=Object.fromEntries(letters.map(k=>[k,prev[k]]));
 }catch{}
+function keyLabels(text){
+  return text.replace(/\b(?:WASD|[A-Z])\b/g,key=>[...key].map(k=>mapping[k]??k).join(''));
+}
 function mappedKey(code){
   if(!/^Key[A-Z]$/.test(code))return code;
   const action=letters.find(k=>mapping[k]===code[3]);
@@ -898,10 +901,12 @@ function mappedKey(code){
 }
 function saveControls(){
   try{localStorage.setItem(storageKey,JSON.stringify(mapping));}catch{notify('键位仅在本次游戏生效');}
-  waiting=null;showControls();
+  const scroll=panel.querySelector('article').scrollTop;
+  waiting=null;showControls();panel.querySelector('article').scrollTop=scroll;
 }
 function showControls(){
   waiting=null;openPanel('controls','键位设置');
+  panel.querySelector('article').scrollTop=0;
   const base=$('options'), bar=document.createElement('div'),hint=document.createElement('p');
   bar.className='keyBar';base.append(bar,hint);
   option('恢复默认',()=>{for(const k of letters)mapping[k]=k;saveControls();},bar);
@@ -1051,7 +1056,7 @@ function aerial() {
 
 
 $('drinkControl').onclick = ()=>action('KeyG');
-$('close').onclick = closePanel;
+$('close').onclick = ()=>mode==='controls'?leaveControls():closePanel();
 document.querySelectorAll('[data-map]').forEach((el) => (el.onclick = showMap));
 function look(x, y, m) {
   view -= x * m;
@@ -1504,7 +1509,10 @@ function ui(castNow) {
   }
   const petHint=!companion?.inMatch&&pets?.hint(time);
   if(petHint)$('prompt').textContent=petHint;
-  paintControls(controlText);
+  const prompt=$('prompt');
+  const rebound=prompt.textContent.replace(/\[([A-Z])\]/g,(_,key)=>'['+(mapping[key]??key)+']');
+  if(rebound!==prompt.textContent)prompt.textContent=rebound;
+  paintControls(keyLabels(controlText));
   drawMap($('mini'), P);
 }
 let prev = 0,

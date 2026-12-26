@@ -1387,3 +1387,9 @@ body:not(.mobile) #hud #radar{top:auto;right:auto;bottom:24px;left:24px;width:cl
 .keyList kbd {font:600 13px system-ui;min-width:31px;padding:4px 8px;background:#e1e9ee;color:#153442;box-shadow:0 2px #859da6;border-radius:5px;text-align:center}
 #options .keyList button:is(:hover,[aria-pressed=true]) {border-color:#ecc980;background:#235a67}
 @media(max-width:540px){.keyList{grid-template-columns:1fr}}
+#panel:is([data-kind="controls"],[data-kind="environment"]) article {background:#102837;color:#f3f8fa;border:1px solid #325266}
+#panel:is([data-kind="controls"],[data-kind="environment"]) h2 {color:#f2f6fa}
+#panel:is([data-kind="controls"],[data-kind="environment"]) #options {width:100%;max-width:none;display:block}
+#panel[data-kind="environment"] article {width:min(450px,92vw)}
+#panel[data-kind="controls"] .keyList button {color:#f3f8fa;background:#183343;border-color:#344f5c}
+#panel[data-kind="controls"] .keyList button:is(:hover,[aria-pressed=true]) {background:#235a67;border-color:#ecc980}
