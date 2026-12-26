@@ -86,7 +86,7 @@ function endExpression(){
   P.expression?.stop();P.expression=null;
 }
 function emote(kind){
-  if(![23,25,26].includes(self.look?.outfit))return notify('换上紫色奶娃、黄色奶龙或声波獭即可使用表情',2);
+  if(![23,25,26,27,28,29].includes(self.look?.outfit))return notify('换上动物或机器人装扮即可使用表情',2);
   if(!canEquip()||P.flying||P.air||P.climb||P.punch)return;
   endExpression();
   if(gear.slot)equipment(0);
@@ -1486,7 +1486,7 @@ function ui(castNow) {
   if(P.ride&&traffic.active?.kind==='skate') controlText=mobile?'摇杆 滑行　互动 小跳　空格 刹车　F 下板':'WASD 滑行　T 小跳　Shift + T 翻板　空格 刹车　F 下板　V 视角　P 拍照';
   if(P.ride&&traffic.active?.kind==='moto') controlText='WASD 骑摩托　Shift 加速　空格 刹车　F 下车　H 鸣笛　V 视角　P 拍照';
   if (!P.ride && !mobile) controlText += '　按住 X 动作轮盘　滚轮 切换装备　Esc 换装';
-  if(!P.ride&&!P.seat&&[23,25,26].includes(self.look?.outfit))
+  if(!P.ride&&!P.seat&&[23,25,26,27,28,29].includes(self.look?.outfit))
     controlText=mobile?'按住动作，拖向大笑或鼓脸':'B 大笑　I 鼓脸　X 动作轮盘　WASD 移动　Shift 跑　E 互动　V 视角　M 地图　滚轮 装备　Esc 换装';
   if(!companion?.inMatch&&!P.ride&&!gear.slot&&self.look?.outfit===20)controlText='按住 T 面向墙体 · 近处攀爬 / 远处摆荡 · 松开脱索';
   if(!companion?.inMatch&&!P.ride&&!gear.slot&&self.look?.outfit===21)controlText='T 装甲飞行 / 着陆　空格上升　C 下降';
@@ -1561,7 +1561,7 @@ function frame(now) {
       animateRoof(v,dt);
       if(v.roofPhase===Number(v.roofOpen))movingRoofs.delete(v);
     }
-    if(P.expression&&(![23,25,26].includes(self.look?.outfit)||!canEquip()||gear.slot||P.air||P.punch||P.climb||keys.has('KeyW')||keys.has('KeyA')||keys.has('KeyS')||keys.has('KeyD')||!P.expression.update()))endExpression();
+    if(P.expression&&(![23,25,26,27,28,29].includes(self.look?.outfit)||!canEquip()||gear.slot||P.air||P.punch||P.climb||keys.has('KeyW')||keys.has('KeyA')||keys.has('KeyS')||keys.has('KeyD')||!P.expression.update()))endExpression();
     let castNow = crowd(mode === 'home' ? originView.spot : P, time, dt);
     if (mode === 'play') {
       castNow = castNow.concat(staff.update(dt, time));

@@ -5,6 +5,9 @@ import { purpleMascot } from './purple-mascot.js?v=20261223-52';
 
 // Stable outfit IDs are independent of picker order and of student NPC slots.
 const designs = Object.freeze([
+  { id:27, label:'蓝色大肥鱼 · 琴湖', swatch:'#1479ec', pack:false },
+  { id:28, label:'橘核 · 编程伙伴', swatch:'#ef7536', pack:false },
+  { id:29, label:'薄荷 · 对话伙伴', swatch:'#20b89d', pack:false },
   { id:23, label:'紫色奶娃 · 绿瞳', swatch:'#974cef', pack:false },
   { id:25, label:'黄色奶龙 · 校徽', swatch:'#ffb736', pack:false },
   { id:26, label:'声波獭 · 湖蓝', swatch:'#2589b2', pack:false },
@@ -20,7 +23,7 @@ const designs = Object.freeze([
   { id:21, label:'凌空 · 飞甲', swatch:'#54dec8', cut:'aviator', pack:false },
   { id:22, label:'赤焰赛车服', swatch:'#d53020', cut:'race', pack:false },
 ].map(Object.freeze));
-export const playerOutfits=Object.freeze([22,21,20,23,25,26].map(id=>designs.find(o=>o.id===id)));
+export const playerOutfits=Object.freeze([22,21,20,23,25,26,27,28,29].map(id=>designs.find(o=>o.id===id)));
 const playerOutfit = id => designs.find(o=>o.id===id);
 // Indexed by outfit ID and body variant. Saved custom dyes no longer override a set.
 const outfitHair = {22:[1,2],21:[4,3],20:[0,3]};
@@ -112,6 +115,7 @@ function complexion(female,outfit,role){
   return tones[(outfit+(role?.length||0))%tones.length];
 }
 export function playerHandPalette({role,hero=false,outfit=0,female=false}={}) {
+  if(outfit>=27&&outfit<=29)return {skin:0x16314a,sleeve:[0x1479ec,0xef7536,0x20b89d][outfit-27],accent:0xe5ffff};
   if(outfit===25)return {skin:0x402722,sleeve:0xffb735,accent:0xcc7223};
   if(outfit===26)return {skin:0x162d48,sleeve:0x2589b2,accent:0x3cf4d3};
   if(outfit===23)return {skin:0x362247,sleeve:0x8c45d1,accent:0x8642c9};
@@ -251,16 +255,28 @@ function portrait(g, { female, hero, role, outfit=0, dye=0 }, skin, accent) {
     orb(g,0xa97966,s*.084,-.019,.002,.004,.012,.005);
     if(female)orb(g,0xb49b75,s*.084,-.036,.001,.003,.004,.003);
     const x=s*(hero?.032:.0305+.001*(outfit%4)),y=.001,z=front(x,y);
-    const rise=s*(hero?.073:.033+.024*(outfit%4));
-    const eye=group(g,x,y,z+.002,s*.41);
-    eye.rotation.z=rise;eye.scale.set(female?1.19:1.12,female?1.38:1.21,1);
-    // Subtle sclera, small iris, upper/lower lids fitted over the eye socket.
-    orb(eye,0xece6df,0,0,0,.014,.0043,.0043);
-    orb(eye,irisGlaze,-s*.001,-.0001,.0035,.0056,.0046,.002);
-    orb(eye,0x261f1b,-s*.001,-.0004,.005,.0025,.0026,.001);
-    orb(eye,0xffffff,-.0016,.0014,.006,.0013,.0013,.0008);
-    trim(eye,0x342423,[[-.014,0,0],[-.007,.0043,.0034],[.004,.0045,.0034],[.014,.0005,0]],.00105);
-    trim(eye,skin,[[-.014,0,0],[-.006,-.0042,.0029],[.005,-.004,.003],[.014,.0005,0]],.0014);
+    // Fit both eyelid edges directly to the cheek plane. Clip the iris to the almond opening.
+    const lid=(t,upper)=>y+.00115*t+(upper?.00515:-.0038)*(1-t*t)*(1-.17*t);
+    const pos=[],rgb=[],faces=[],tone=new T.Color();
+    for(let j=0;j<=32;j++)for(let k=0;k<=9;k++){
+      const t=j/16-1,u=k/9,bx=x+s*t*.0148,by=lid(t,false)*(1-u)+lid(t,true)*u;
+      const r=Math.hypot(bx-x+s*.00055,by-y-.0006);
+      const bulge=(1-t*t)*Math.sin(u*Math.PI);
+      pos.push(bx,by,front(bx,by)+.00062+.0019*bulge);
+      tone.setHex(r<.0027?0x170f0c:r<.005?0x593928:r<.0059?0x261918:0xe4d7c9);
+      tone.multiplyScalar(.88-.44*u**4);
+      rgb.push(tone.r,tone.g,tone.b);
+      const a=j*10+k;if(j&&k)faces.push(a-11,a-1,a,a-11,a,a-10);
+    }
+    if(s<0)faces.reverse();
+    const surface=new T.BufferGeometry();
+    surface.setAttribute('position',new T.Float32BufferAttribute(pos,3));surface.setAttribute('color',new T.Float32BufferAttribute(rgb,3));
+    surface.setIndex(faces);surface.computeVertexNormals();put(g,surface,faceMaterial,0,0,0);
+    orb(g,0xfff6ed,x-.0016,y+.0015,front(x-.0016,y+.0015)+.0026,.00091,.00091,.0006);
+    for(const [up,off,color,r] of [[true,0,0x38251f,female?.00093:.00072],[false,0,0x9e6960,.00046],[true,.003,0xac7663,.00038]]){
+      trim(g,color,Array.from({length:9},(_,j)=>{const t=j/4-1,bx=x+s*t*.0148,by=lid(t,up)+off*(1-.6*t*t);
+        return [bx,by,front(bx,by)+.00066]}),r);
+    }
     // Tapered brows following the orbital ridge.
     for(let j=0;j<7;j++){
       const u=j/7, v=(j+1)/7;
@@ -270,10 +286,7 @@ function portrait(g, { female, hero, role, outfit=0, dye=0 }, skin, accent) {
       };
       rod(g,dye?0x493a32:hair,brow(u),brow(v),(female?.0019:.0025)*(1-.72*u));
     }
-    for(const dy of [.007,.0085]){
-      const line=[-.012,-.006,0,.006,.012].map(dx=>[dx,dy-.0028*(dx/.012)**2,.0006]);
-      trim(eye,dy===.007?0xb68770:skin,line,.00062);
-    }
+
     orb(g,0x825b4a,s*.009,-.030,front(s*.009,-.030)-.001,.0026,.00145,.001);
   }
   // Two curved surfaces share a smile line and taper to the corners.
@@ -764,7 +777,7 @@ export function fitLook(body, height, look) {
   // Keep the skinned source untouched for unstyled actors; animation still solves its bone chains.
   body.traverse(o => { if (o.isSkinnedMesh) o.visible = false; });
   const {role, outfit = 0, female = false} = look;
-  if(look.hero&&[23,25,26].includes(outfit))return purpleMascot(body,height,look,crestPatch);
+  if(look.hero&&[23,25,26,27,28,29].includes(outfit))return purpleMascot(body,height,look,crestPatch);
   const tailored=!look.role&&playerOutfit(outfit)?.cut;
   const palette = uniforms[role] ?? styles[outfit] ?? styles[0];
   const [,sleeve,bottom,accent] = palette;

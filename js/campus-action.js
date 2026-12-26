@@ -610,7 +610,7 @@ export function campusAction(scene,camera,hud,notify){
     if(!slot)return null;
     const kick=Math.max(0,1-(t-last)/.17);
     const dip=reload?Math.sin(Math.PI*T.MathUtils.clamp((reload-t)/1.12,0,1)):0;
-    const wide=[23,25,26].includes(look?.outfit);
+    const wide=[23,25,26,27,28,29].includes(look?.outfit);
     const progress=reload?T.MathUtils.clamp(1-(reload-t)/1.12,0,1):0;
     const draw=T.MathUtils.smoothstep(progress,.14,.44)-T.MathUtils.smoothstep(progress,.54,.83);
     return {kick,dip,draw,angle:pitch+.107*kick-.37*dip,x:wide?-.423:slot>=8&&slot<=9?-.279:-.227,
