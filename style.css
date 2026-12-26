@@ -1376,3 +1376,14 @@ body:not(.mobile) #hud #radar{top:auto;right:auto;bottom:24px;left:24px;width:cl
 }
 #panel[data-kind="environment"] button[aria-pressed="true"]::before { content:"✓  "; }
 #panel[data-kind="environment"] #options > button { width:100%; background:#e2c783; color:#172e31; }
+#panel[data-kind="controls"] article {width:min(760px,94vw);max-height:90vh;overflow:auto}
+#panel[data-kind="controls"] #options {display:block; overflow:visible;max-height:none}
+#panel[data-kind="controls"] h3 {color:#eac991;margin:16px 0 7px;font-size:15px}
+#panel[data-kind="controls"] p {font-size:14px;color:#d5e7ed}
+.keyBar,.keyList {display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:7px}
+.keyBar {position:sticky;top:0;background:#162d39;padding:6px;z-index:1;border-radius:12px}
+#options .keyList>* {display:flex;align-items:center;justify-content:space-between;gap:6px;padding:8px 12px;background:#183343;border:1px solid #344f5c;color:#f3f8fa;border-radius:9px;font-size:14px;min-height:41px}
+#options .keyList>div {color:#b6c9cf;background:#142933}
+.keyList kbd {font:600 13px system-ui;min-width:31px;padding:4px 8px;background:#e1e9ee;color:#153442;box-shadow:0 2px #859da6;border-radius:5px;text-align:center}
+#options .keyList button:is(:hover,[aria-pressed=true]) {border-color:#ecc980;background:#235a67}
+@media(max-width:540px){.keyList{grid-template-columns:1fr}}

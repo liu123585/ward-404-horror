@@ -302,6 +302,7 @@ function pause() {
   const link = (label, fn) => option(label, fn, links);
   link('继续漫游', play);
   link('天气与昼夜', environmentMenu);
+  link('键位设置',showControls);
   if(saves)link(saves.tag(),saves.menu);
   link('校园地图',showMap);
   link('打卡册 / 成就 / 成绩',()=>progress.show());
@@ -876,32 +877,99 @@ function action(k,event) {
   if (k === 'KeyM') showMap();
   if (k === 'KeyH') traffic.horn(time);
 }
+const bindings = [
+  ['移动与视角','W前进','S后退','A向左','D向右','V切换视角','P拍照','!Shift|加速','!空格|跳跃 / 刹车 / 上升','!Alt|自由观察'],
+  ['校园互动','E互动 / 长按社交','F上下车 / 起身','G喝水','X按住打开动作轮盘','B拿放书 / 大笑','I表情','!← →|课堂翻页'],
+  ['导航与环境','M地图','L环游','J成就','Y切换天气','N切换昼夜','!Esc|暂停 / 返回','!Tab|查看状态','!Enter|指令'],
+  ['驾驶与装备','H鸣笛','O停车收放硬顶','U直升机起降','C飞行下降','T特殊动作','K出拳','Q切换装备','R补充弹药','Z瞄准','!0–9|选择装备','!鼠标左 / 右|直升机导弹 / 机炮','!Backspace|取消比赛']
+];
+const letters=bindings.flatMap(([, ...items])=>items.filter(x=>x[0]!=='!').map(x=>x[0]));
+const storageKey='kaiyuan.controls.1';
+let mapping=Object.fromEntries(letters.map(k=>[k,k])), waiting=null;
+try{
+  const prev=JSON.parse(localStorage.getItem(storageKey));
+  if(prev&&letters.every(k=>/^[A-Z]$/.test(prev[k]))&&new Set(letters.map(k=>prev[k])).size===letters.length)
+    mapping=Object.fromEntries(letters.map(k=>[k,prev[k]]));
+}catch{}
+function mappedKey(code){
+  if(!/^Key[A-Z]$/.test(code))return code;
+  const action=letters.find(k=>mapping[k]===code[3]);
+  return action?'Key'+action:'Unbound';
+}
+function saveControls(){
+  try{localStorage.setItem(storageKey,JSON.stringify(mapping));}catch{notify('键位仅在本次游戏生效');}
+  waiting=null;showControls();
+}
+function showControls(){
+  waiting=null;openPanel('controls','键位设置');
+  const base=$('options'), bar=document.createElement('div'),hint=document.createElement('p');
+  bar.className='keyBar';base.append(bar,hint);
+  option('恢复默认',()=>{for(const k of letters)mapping[k]=k;saveControls();},bar);
+  option(panelFrom==='home'?'返回首页':'返回暂停菜单',leaveControls,bar);
+  hint.textContent='点击字母，再按新键。已使用的字母会互换，Esc 取消。';
+  for(const [name,...rows] of bindings){
+    const h=document.createElement('h3'),list=document.createElement('div');
+    h.textContent=name;list.className='keyList';base.append(h,list);
+    for(const row of rows){
+      const fixed=row[0]==='!', k=row[0];
+      const [code,label]=fixed?row.slice(1).split('|'):[mapping[k],row.slice(1)];
+      const el=document.createElement(fixed?'div':'button'),badge=document.createElement('kbd');
+      badge.textContent=code;el.append(label,badge);list.append(el);
+      if(!fixed){
+        el.dataset.bind=k;
+        el.onclick=()=>{
+          base.querySelector('[aria-pressed=true]')?.removeAttribute('aria-pressed');
+          el.setAttribute('aria-pressed','true');waiting=k;hint.textContent='请为「'+label+'」按下字母键';
+        };
+      }
+    }
+  }
+}
+function leaveControls(){
+  waiting=null;
+  if(panelFrom==='home')closePanel();
+  else {mode='play';pause();}
+}
+$('keySettings').onclick=showControls;
 window.addEventListener('keydown', (e) => {
   if(mobile)return;
-  if(e.code==='Tab'&&mode==='play'){e.preventDefault();hud.classList.add('details');return;}
-  if (e.target.matches?.('input') && e.code !== 'Escape') return;
-  if(e.code==='Backspace'&&mode==='play'&&companion?.inMatch)e.preventDefault();
-  if(e.code==='KeyX'&&mode==='play'){
+  if(mode==='controls'){
+    if(e.repeat)return;
+    if(e.code==='Escape'){e.preventDefault();waiting?showControls():leaveControls();}
+    else if(waiting&&!e.ctrlKey&&!e.metaKey&&!e.altKey&&/^Key[A-Z]$/.test(e.code)){
+      e.preventDefault();
+      const letter=e.code[3],other=letters.find(k=>mapping[k]===letter);
+      if(other)mapping[other]=mapping[waiting];
+      mapping[waiting]=letter;saveControls();
+    }
+    return;
+  }
+  const code=mappedKey(e.code);
+  if(code==='Tab'&&mode==='play'){e.preventDefault();hud.classList.add('details');return;}
+  if (e.target.matches?.('input') && code !== 'Escape') return;
+  if(code==='Backspace'&&mode==='play'&&companion?.inMatch)e.preventDefault();
+  if(code==='KeyX'&&mode==='play'){
     e.preventDefault();
     if(gear.slot)equipment(0);
     if(!e.repeat)actWheel.open('key');
     return;
   }
-  if(actWheel.visible){e.preventDefault();if(e.code==='Escape')actWheel.close(false);return;}
-  if(mode==='play'&&classroom?.intercept(e.code))e.preventDefault();
-  if (mode === 'play' && ['Space','Enter','NumpadEnter','AltLeft','AltRight'].includes(e.code)) e.preventDefault();
+  if(actWheel.visible){e.preventDefault();if(code==='Escape')actWheel.close(false);return;}
+  if(mode==='play'&&classroom?.intercept(code))e.preventDefault();
+  if (mode === 'play' && ['Space','Enter','NumpadEnter','AltLeft','AltRight'].includes(code)) e.preventDefault();
   if (!e.repeat) {
-    keys.add(e.code);
-    action(e.code,e);
+    keys.add(code);
+    action(code,e);
   }
 });
 window.addEventListener('keyup', e => {
-  if(e.code==='Tab')hud.classList.remove('details');
-  keys.delete(e.code);
-  if(e.code==='KeyT')powers?.release();
-  if(e.code==='KeyE'&&socialWheel){socialWheel.close(true,'key');return;}
-  if(e.code==='KeyX'){actWheel.close(mode==='play','key');return;}
-  if (e.code !== 'AltLeft' && e.code !== 'AltRight') return;
+  const code=mappedKey(e.code);
+  if(code==='Tab')hud.classList.remove('details');
+  keys.delete(code);
+  if(code==='KeyT')powers?.release();
+  if(code==='KeyE'&&socialWheel){socialWheel.close(true,'key');return;}
+  if(code==='KeyX'){actWheel.close(mode==='play','key');return;}
+  if (code !== 'AltLeft' && code !== 'AltRight') return;
   if (orbit) e.preventDefault();
   if (!keys.has('AltLeft') && !keys.has('AltRight')) endOrbit();
 });
