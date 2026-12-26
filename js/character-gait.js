@@ -7,8 +7,8 @@ const smooth = x => x*x*(3-2*x);
 export function gaitStyle(speed) {
   const run=smooth(unit((speed-2.95)/2.25)), sprint=smooth(unit((speed-5.5)/3.1));
   const stride=unit(speed/.9);
-  const cycle=1.58+.34*unit(speed/3.4)+.72*run+1.17*sprint;
-  const support=.62-.255*run-.055*sprint;
+  const cycle=1.32+.56*unit(speed/3.4)+.83*run+1.21*sprint;
+  const support=.605-.246*run-.067*sprint;
   return {run,stride,cycle,support,sprint};
 }
 export function travelPhase(phase,meters,speed) {
@@ -29,11 +29,11 @@ export function footfall(phase,side,gait,out={}) {
   const planted=p<support, u=planted?p/support:(p-support)/(1-support);
   const span=cycle*support*stride;
   out.phase=p; out.planted=planted;
-  out.z=(planted?.5-u:smooth(u)-.5-.092*run*Math.sin(2*Math.PI*u))*span;
+  out.z=(planted?.5-u:smooth(u)-.5-(.085+.09*run)*Math.sin(tau*u))*span;
   // Hips pass over a stationary foot. Swing raises toes before accelerating,
   // peaks during recovery, then decelerates into heel-first contact.
-  const arc=Math.sin(Math.PI*(u+.14*run*Math.sin(Math.PI*u)));
-  out.y=planted?0:arc*arc*(.119+.235*run+.099*sprint)*stride;
+  const arc=Math.sin(Math.PI*(u+(.09+.055*run)*Math.sin(Math.PI*u)));
+  out.y=planted?0:arc*arc*(.081+.219*run+.092*sprint)*stride;
   const heel=.19*(1-.48*run), push=.31+.33*run;
   out.pitch=-stride*(planted?heel*(1-smooth(unit(u/.22)))-push*smooth(unit((u-.70)/.30)):
     -push*(1-smooth(unit(u/.46)))+heel*smooth(unit((u-.62)/.38)));

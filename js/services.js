@@ -6,7 +6,7 @@ import { group, box, cyl, orb } from './kit.js';
 import { bell, tone } from './sound.js';
 import { station } from './venues.js';
 import { sports } from './courts.js';
-import { libraryFloors } from './campus-detail.js';
+import { libraryFloors, readingRooms } from './campus-detail.js';
 import { lessons } from './offices.js';
 import { floor } from './halls.js';
 import { closestClassSeat } from './class-seats.js';
@@ -31,16 +31,16 @@ function campus(w, staff, places) {
       }
       for (let i = 0; i < w.lift.floors; i++) {
         const Y = i * w.lift.step;
-        for (const u of [-185, -134]) for (const v of [69, 95, 118]) {
+        for (const [u,v,label] of readingRooms[i]) {
           for (let k = -2; k <= 2; k++) {
-            if(i<4) point(n,u+3.25*k,Y,v+2.99,libraryFloors[i].sections[0]+' · 选书','book',1.96).collection=i;
+            if(i<4) point(n,u+3.25*k,Y,v+2.99,label+' · 选书','book',1.96).collection=i;
             for (const dz of [0, -3])
               point(n, u + 3.25 * k, Y, v + dz, '阅览桌 · 自习', 'study', 2.26);
           }
         }
       }
       places.push({name:'图书馆 · 楼层导览',x:-168,z:56.8},
-        { name: '图书馆 · 自习', x: -185, z: 69 });
+        { name: '图书馆 · 自习', x: -146,y:w.lift.step*4, z: 143 });
       continue;
     }
     const front = z - b;
@@ -328,7 +328,7 @@ export function services(w, P, staff, api) {
           if(pay(6)) {gesture('swipe',s); bell(); notify('店内选购完成');}
         }],['查看店铺标注',()=>notify('店名、地址据资料，货架与门面按游戏示意')]]);
       case 'libraryguide': return menu('图书馆 · 楼层功能',libraryFloors.map((o,i)=>[
-        (i+1)+'F '+o.label,()=>notify('请走到直梯，进入轿厢后选 '+(i+1)+'F'),
+        (i+1)+'F '+o.label,()=>menu((i+1)+'F · 选择阅览区',readingRooms[i].map(([x,z,name])=>[name,()=>jump({x,z:z-8,y:w.lift.levels[i],yaw:0})])),
       ]));
       case 'libraryservice':
         return menu(s.floor+'F '+s.label,[

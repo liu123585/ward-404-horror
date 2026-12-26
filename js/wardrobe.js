@@ -21,9 +21,9 @@ export const playerOutfits = Object.freeze([
   { id:22, label:'赤焰赛车服', swatch:'#d53020', cut:'race', pack:false },
 ].map(Object.freeze));
 const playerOutfit = id => playerOutfits.find(o=>o.id===id);
-export const playerLook=(female,id)=>{
+export const playerLook=(female,id,dye=0)=>{
   const outfit=playerOutfit(id)??playerOutfits[0];
-  return {female:!!female,outfit:outfit.id,hero:true,...(outfit.skirt&&female?{skirt:true}:{})};
+  return {female:!!female,outfit:outfit.id,hero:true,dye:Number.isInteger(dye)&&dye>=0&&dye<5?dye:0,...(outfit.skirt&&female?{skirt:true}:{})};
 };
 export const playerLookKey='kaiyuan.look.v3';
 export function readPlayerLook(storage) {
@@ -31,7 +31,7 @@ export function readPlayerLook(storage) {
     let saved;
     try { saved=JSON.parse(storage.getItem(playerLookKey)); } catch {}
     if (saved?.outfit===24) return playerLook(saved.female,23);
-    if (saved && typeof saved.female==='boolean' && playerOutfit(saved.outfit)) return playerLook(saved.female,saved.outfit);
+    if (saved && typeof saved.female==='boolean' && playerOutfit(saved.outfit)) return playerLook(saved.female,saved.outfit,saved.dye);
     const prev=storage.getItem('kaiyuan.look.v2');
     if(prev!==null){
       const n=Number(prev);
@@ -94,12 +94,12 @@ const uniformOutfit = outfit => outfit >= 4 && outfit <= 7;
 
 /** NPC-only looks; slots stay bounded so visible meshes can reuse their rig and outfit. */
 export function studentLook(slot) {
-  const choices = [4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 5, 4, 7, 6, 1, 2];
+  const choices = [19,15,16,18,17,7,14,19,6,4,18,17,11,0,15,14,2,9,12,5,19,16,1,10];
   const i = ((slot % choices.length) + choices.length) % choices.length;
   const female = i % 2 === 0;
   const outfit = choices[i];
   const prop = ['book', null, 'pack', null, 'cup', 'pack', null, 'pack'][i % 8];
-  return { female, outfit, prop, skirt: female && (outfit === 4 || outfit === 6 || outfit === 1) };
+  return { female, outfit, dye:[0,1,2,0,3,1,0,4,1,0,2,0,4,1,0,3,0,1,0,0,3,0,1,0][i], prop, skirt: female && [1,4,6,14,16].includes(outfit) };
 }
 // Stable complexion per look, shared by sleeves, hands and the portrait.
 function complexion(female,outfit,role){
@@ -212,10 +212,11 @@ function cranialMesh(g,skin,look){
   put(g,geo,faceMaterial,0,0,0);
   return front;
 }
-function portrait(g, { female, role, outfit=0 }, skin, accent) {
+function portrait(g, { female, role, outfit=0, dye=0 }, skin, accent) {
   const staff = !!role, formal = ['president', 'teacher', 'professor'].includes(role);
-  const hair = role==='president'?0x343235:female?0x292421:0x222326;
-  const sheen=role==='president'?0x535053:female?0x41332b:0x343437;
+  const shade=[[0,0],[0x543729,0x79523b],[0xc29446,0xf3d18a],[0xd8d8d4,0xf6f4ee],[0x666064,0x978f8a]][dye];
+  const hair = shade?.[0]|| (role==='president'?0x343235:female?0x292421:0x222326);
+  const sheen=shade?.[1]||(role==='president'?0x535053:female?0x41332b:0x343437);
   if(outfit===20){
     // Open-faced hood, swept horns and two fin-shaped ears.
     orb(g,0x512690,0,.026,-.057,.112,.137,.086);
@@ -406,7 +407,7 @@ function jacket(g, look, palette, skin) {
       trim(g,accent,[[s*.03,1.345,.132],[s*.109,1.344,.112],[s*.176,1.339,.072]],.007);
     }
   }
-  const tailored=look.hero&&playerOutfit(outfit)?.cut;
+  const tailored=!look.role&&playerOutfit(outfit)?.cut;
   if(tailored==='dragon'){
     orb(g,top,0,1.435,-.047,.205,.104,.126);
     orb(g,0xe3d0ff,0,1.219,.099,.127,.189,.046);
@@ -644,7 +645,7 @@ export function fitLook(body, height, look) {
   body.traverse(o => { if (o.isSkinnedMesh) o.visible = false; });
   const {role, outfit = 0, female = false} = look;
   if(look.hero&&[23,25,26].includes(outfit))return purpleMascot(body,height,look,crestPatch);
-  const tailored=look.hero&&playerOutfit(outfit)?.cut;
+  const tailored=!look.role&&playerOutfit(outfit)?.cut;
   const palette = uniforms[role] ?? styles[outfit] ?? styles[0];
   const [,sleeve,bottom,accent] = palette;
   const skin = complexion(female,outfit,role), scale = height/1.76;
@@ -652,7 +653,7 @@ export function fitLook(body, height, look) {
   const joint = name => body.getObjectByName(name);
   const at = name => joint(name).getWorldPosition(new T.Vector3());
   function attach(id, bone, pos, draw, rot, length=1) {
-    const key = pattern+':'+id;
+    const key = pattern+':'+id+(id==='head'?':'+(look.dye||0):'');
     if (!patterns.has(key)) {
       const model = new T.Group();
       draw(model);

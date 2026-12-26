@@ -118,9 +118,18 @@ export function dormFront(w,q,g) {
     {site:n,entries:entries.filter(a=>a.q===q),observed:observed?.map(p=>p.title),radius:1.5});
 }
 
+// lib.haust.edu.cn/fw/rgzn/gzfb.htm (zones), info/1055/1146.htm (204).
+// Within each zone desk layout is authored for gameplay.
+export const readingRooms=[
+  [[-100,113,'基藏书库'],[-145,125,'特藏书库']],
+  [[-184,82,'工学图书借阅书库'],[-146,154,'医学 · 农学图书借阅书库'],[-108,150,'204 · 红色书屋｜中外报刊阅览室']],
+  [[-184,76,'社科图书借阅书库'],[-151,115,'新书借阅书库'],[-184,150,'语言文字类图书借阅书库'],[-146,154,'理学类图书借阅书库'],[-105,151,'参考工具书藏阅书库']],
+  [[-183,72,'样本图书藏阅书库'],[-146,116,'外文藏阅室'],[-111,151,'中文过刊藏阅室']],
+  [[-182,70,'电子阅览室'],[-146,151,'自修阅览室']]
+];
 export const libraryFloors=[
   {label:'基藏书库／特藏',sections:['基藏书库','特藏文献']},
-  {label:'办证借还／工医农／现刊',sections:['工学医农','现刊','办证·检索·打印／自助还书']},
+  {label:'工医农／204 红色书屋',sections:['工学借阅','报刊 · 红色书屋','办证·检索·自助还书']},
   {label:'社科／新书／语言理学',sections:['社会科学','新书','语言文字／理学／工具书']},
   {label:'样本／外文／过刊',sections:['样本与外文','过刊']},
   {label:'电子阅览／自修／教研',sections:['电子阅览','自修','教学研究']},
@@ -147,6 +156,29 @@ export function libraryFeatures(w,lift) {
       const p=station(w,g.position.x+x,y,g.position.z+z-1.39,name+' · 服务台','libraryservice',
         {site:'图书馆',floor:i+1,label:name,radius:1.35});
       if(j===0) w.routes.push({name:'图书馆 '+(i+1)+'F · '+o.label,...{x:p.x,y,z:p.z,yaw:0}});
+    }
+    for(const [u,v,name] of readingRooms[i]){
+      const x=u+161,z=v-74,red=name.includes('204'),paint=red?0x8d2024:0x27565d;
+      const wall=(a,b,width,depth)=>{
+        box(g,cream,x+a,1.94,z+b,width,3.88,depth);
+        box(g,paint,x+a,.56,z+b,width+.03,1.12,depth+.03);
+        w.block(u+a,v+b,width,depth,y+3.94,y-.15);
+      };
+      for(const side of [-1,1]){
+        wall(side*9.3,0,.18,13);
+        wall(side*5.66,-6.5,7.44,.18);
+      }
+      wall(0,6.5,18.6,.18);
+      sign(g,name,x,3.12,z-6.62,10.1,.86,'#fff0ca',red?'#902229':'#174b53');
+      if(red){
+        box(g,paint,x,2.13,z+6.34,16,3.8,.11);
+        sign(g,'红  色  书  屋',x,3.14,z+6.23,7.6,1.06,'#ffe0a2','#902229');
+      }
+      if(name==='电子阅览室')for(let k=-2;k<=2;k++)for(const dz of [0,-3]){
+        box(g,iron,x+k*3.25,1.18,z+dz+.49,1.04,.65,.1);
+        box(g,glass,x+k*3.25,1.18,z+dz+.42,.97,.58,.04);
+      }
+      w.routes.push({name:'图书馆 '+(i+1)+'F · '+name,x:u,y,z:v-8,yaw:0});
     }
     const board=station(w,-154,y,71.35,(i+1)+'F · 楼层导览','libraryguide',
       {site:'图书馆',floor:i+1,radius:1.58});

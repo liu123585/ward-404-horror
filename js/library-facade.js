@@ -226,11 +226,11 @@ function silhouette(g,F,height,top) {
   }
   // Low centre terrace, leaving the wells open from above. Below this roof
   // elevation the established fifth-floor game slab/rooms remain in place.
-  box(g,0x68675f,0,t-.11,0,iw-.5,.22,16.5);
+  for(const [a,b] of [[-iw/2+.25,8.2],[36.2,iw/2-.25]])box(g,0x68675f,(a+b)/2,t-.11,0,b-a,.22,16.5);
   box(g,0x777871,-1,t-.11,0,12.7,.22,id-.38);
   for(const side of [-1,1]){
     const x=side*29;
-    box(g,0x586746,x,t-.06,side*6.42,35.6,.13,2.65);
+    if(side>0)box(g,0x586746,x,t-.06,side*6.42,35.6,.13,2.65);
     box(g,0x586746,side*45.35,t-.06,side*24.25,2.1,.13,33.8);
     box(g,0xaeaa9d,side*2.8,t+.27,side*23.25,8.8,.55,26.4);
     box(g,0x6f716a,side*2.8,t+.61,side*23.25,9.2,.13,26.8);
@@ -358,7 +358,7 @@ export function libraryFacade(g,{ floors,height,step }) {
 // User's north-side photo places the flight BETWEEN the relief drum and the
 // north wing under the continuous roof, not on the open plaza. Scale is estimated.
 // Ender M7, 20_图书馆·二层主入口, north slate edges. Preserve game 2F elevation.
-export const libraryNorthWell=Object.freeze({l:-133.8,r:-105.8,n:49.76,s:68.36,top:4.6,steps:30,landing:3.42});
+export const libraryNorthWell=Object.freeze({l:-133.8,r:-105.8,n:49.76,s:68.36,top:4.6,steps:30,landing:4.4});
 const northStair=libraryNorthWell;
 const northInside=(x,z)=>x>=northStair.l&&x<=northStair.r&&z>=northStair.n&&z<northStair.s;
 const northRows=[];
@@ -425,7 +425,39 @@ export function libraryNorth(w,paving){
   // Reference: 720yun public campus panorama, library north forecourt
   // scene 3475095. The upper connecting bands sit deep behind the broad stair.
   // Leave the entire existing 2F walking route below these bands unchanged.
-  const recessRibbon=st.s+2.15;
+  const recessRibbon=130;
+  // Open east court at the upper landing. No central doorway into stacks.
+  const front=st.s, back=130, length=back-front;
+  tile(clear,paving,mid,y+.014,(front+st.landing+back)/2,width,length-st.landing,3.1);
+  const screen=(x,z,wid,dep)=>{
+    box(clear,0x344e54,x,y+2.05,z,wid,4.1,dep);
+    box(clear,trim,x,y+.23,z,wid+.05,.46,dep+.05);
+    w.block(x,z,wid,dep,y+4.3,y-.15);
+  };
+  screen(mid,back,width,.18);
+  for(const edgeX of [st.l,st.r]){
+    const west=edgeX===st.l;
+    const spans=west?[[front,93],[97,back]]:[[front,back]];
+    for(const [a,b] of spans){
+      screen(edgeX,(a+b)/2,.17,b-a);
+      for(let v=a;v<b;v+=2.6)box(clear,trim,edgeX,y+2.16,v,.33,4.32,.116);
+    }
+    for(let k=2;k<5;k++){
+      box(clear,dark,edgeX,k*4.6+2,(back+front)/2,.18,4.5,length);
+      box(clear,trim,edgeX,k*4.6,(back+front)/2,.4,.43,length);
+      w.block(edgeX,(front+back)/2,.21,length,(k+1)*4.6,k*4.6-.12);
+    }
+    for(let v=76;v<126;v+=6)box(clear,trim,edgeX,y+9,v,.29,18,.12);
+  }
+  for(let v=front;v<=back;v+=3)box(clear,trim,st.l,y+4.35,v,.32,.42,3.03);
+  for(let i=0;i<=12;i++)box(clear,trim,st.l+i*width/12,y+2.1,back,.11,4.2,.34);
+  for(let v of [82,107,119])for(let side of [-1,1]){
+    const x=mid+side*9.6;
+    box(clear,side>0?0xb7ab97:0xb4afa0,x,y+.27,v,2.4,.54,6);
+    box(clear,0x556e42,x,y+.61,v,2.16,.32,5.8);
+    w.block(x,v,2.4,6,y+.77,y-.1);
+  }
+  w.routes.push({name:'图书馆 · 二楼室外东院',x:mid,z:86,y,yaw:0});
   for(let k=2;k<=4;k++){
     const band=k*4.6;
     box(clear,0xbeb9ae,mid,band+.15,recessRibbon,width,.58,.86);
@@ -441,7 +473,8 @@ export function libraryNorth(w,paving){
     box(clear,0xb9b4ab,mid,band+3.32,recessRibbon,width,.36,.67);
     w.block(mid,recessRibbon,width,.21,band+3.41,band+.37);
   }
-  // Rear of the recess joins the existing 2F floor; no new door name is asserted.
+  for(let x=st.l;x<=st.r;x+=2.75)box(clear,trim,x,14,back,.14,10,.19);
+  w.block(mid,back,width,.21,23,9);
   w.routes.push({name:'图书馆 · 北侧大楼梯',x:mid,z:st.n-2.3,y:0,yaw:0},
     {name:'图书馆 · 北侧二楼平台',x:mid,z:st.s+1.78,y,yaw:Math.PI});
   w.chunks.push([bake(clear),mid,zmid,328]);
