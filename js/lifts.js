@@ -178,7 +178,7 @@ export function upperLevels(w,b,g,q,teach,skin) {
       }
       box(g,0xf8efcb,s*(a-3.1),floor+step-.34,h-6,2.6,.08,.29);
     }
-    box(g,0x997951,0,floor+.016,0,2*a-.3,.02,.16);
+    if(!q.courts)box(g,0x997951,0,floor+.016,0,2*a-.3,.02,.16);
     sign(g,(i+1)+' F   /   '+q.n,0,floor+1.64,-h+.16,Math.min(a,8),.83,'#ffe5ad','#344955',0);
   }
   if(!q.academic) w.block(x,z-h,6,.23,y+b.h,y+3.5);

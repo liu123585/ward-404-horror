@@ -195,8 +195,9 @@ export const academicFacadeEnabled=q=>!!academicSkin(q);
 export function academicGroundWall(w,g,q,u,v,A,B){
   schoolFront(w,g,q,publicNumber(q),u,v,A,B,0,3.72);
 }
+const farmWingSkin={...masonryProfiles.farm,spacing:4.58,size:.46,hSill:.55,recess:.265};
 function schoolFront(_w,g,q,index,u,v,A,B,base=0,height=3.6) {
-  const skin=academicSkin(q);
+  const skin=q.courts?farmWingSkin:academicSkin(q);
   if(!skin)return pendingSchoolFront(_w,g,q,index,u,v,A,B,base,height);
   const side=A<B,len=side?B:A;
   const s=Math.sign(side?u:v)||1, along=side?v:u, origin=side?u:v;
@@ -272,6 +273,11 @@ function schoolFront(_w,g,q,index,u,v,A,B,base=0,height=3.6) {
     }
     if(skin===masonryProfiles.eng&&!side&&i%2===1&&base>.1) {
       span(band,b+.14,lo-.045,hi+.022,.17,.23,.157);
+    }
+    if(q.courts&&!topFarm&&pitch>3.8){
+      for(const k of [-1,1])span(0xe2e1d8,t+k*(wide/2+.095),lo-.1,hi+.18,.18,.49,.196);
+      span(0x39595e,t+wide/2+.53,lo,hi,.35,.12,.118);
+      span(0xabb6b1,t+wide/2+.53,lo+.73,lo+.79,.39,.13,.185);
     }
     if(topFarm)span(0x35646b,t,lo-.20,lo-.105,wide+.18,.18,.14);
     edge=b;
@@ -835,13 +841,87 @@ function farmEastFront(w,pad,q){
   for(let j=0;j<5;j++)sign(g,q.n[j],0,21.35-j*3.54,.61,1.61,1.61,'#ffdf9e',null,0);
 }
 
+// Fit two open courts to the existing six-storey circulation. The stair and
+// classroom axes are game constraints, not claims about the actual interior.
+function farmWings(w,g,q){
+  const {x,y,z,a,b}=q,white=0xe6e3da,edge=0x85908e,frame=0x374e53;
+  const north=group(g,0,0,-b);
+  // Distinct 31.4 m centre with a deep, two-storey glazed recess.
+  for(const s of [-1,1]){
+    box(north,white,s*12.45,14.08,-.97,6.5,19.84,1.97);
+    box(north,edge,s*9.29,8.38,-1.02,.18,8.58,2.12);
+    for(let j=1;j<26;j++)box(north,0xb6b8b2,s*12.45,4+j*.75,-1.969,6.47,.019,.035);
+    for(let i=0;i<4;i++){
+      const h=6+4*i;
+      box(north,frame,s*11.64,h,-2,1.2,2.94,.12);
+      glaze(north,s*11.64,h,-2.09,1.03,2.77,.08,{frame:false});
+    }
+    box(north,frame,s*7.27,8.27,-.44,3.75,8.44,.15);
+    glaze(north,s*7.27,8.27,-.56,3.69,8.38,.09,{divisions:3});
+    w.block(x+s*12.45,z-b-.98,6.5,2,y+24,y+3.66);
+    w.block(x+s*7.27,z-b-.46,3.76,.21,y+12.5,y+3.8);
+  }
+  box(north,frame,0,10.24,-.51,10.9,4.46,.16);
+  glaze(north,0,10.24,-.64,10.9,4.46,.11,{divisions:8});
+  for(const [lo,hi] of [[12.45,13.79],[17.05,18.88],[20.65,24.03]])
+    box(north,white,0,(lo+hi)/2,-1.02,18.5,hi-lo,2.04);
+  for(const [lo,hi] of [[13.79,17.05],[18.88,20.65]]){
+    box(north,frame,0,(lo+hi)/2,-1.61,18.54,hi-lo,.15);
+    glaze(north,0,(lo+hi)/2,-1.74,18.48,hi-lo,.12,{divisions:13});
+  }
+  box(north,white,0,24.16,6.5,31.63,.29,17.47);
+  // The lift still stops at six levels. The tall cap is a non-occupiable crown.
+  box(north,0xbabbb4,-30.75,29.69,-3.66,9.75,11.18,7.42);
+  box(north,white,-30.75,35.43,-3.66,10.21,.32,7.94);
+  box(north,frame,-28.95,29.78,-7.42,2.82,11.02,.14);
+  for(let i=0;i<20;i++)box(north,edge,-28.95,24.7+i*.51,-7.54,2.84,.086,.18);
+  w.block(x-30.75,z-b-3.66,9.75,7.42,y+35.59,y+24);
+  // Through courts, side galleries and a central bridge on the upper floors.
+  for(const c of q.courts){
+    const u=c.x-x,v=c.z-z;
+    for(const s of [-1,1]){
+      for(let j=-3;j<=3;j++){
+        box(g,white,u+s*c.a,12,v+j*5.94,.46,24,.47);
+        w.block(c.x+s*c.a,c.z+j*5.94,.46,.47,y+24);
+      }
+      for(let j=-2;j<=2;j++){
+        box(g,white,u+j*5.82,12,v+s*c.depth,.48,24,.48);
+        w.block(c.x+j*5.82,c.z+s*c.depth,.48,.48,y+24);
+      }
+      for(const level of [8,12,16,20,24]){
+        guard(w,g,x,z,level,u+s*c.a,v,2*c.depth,.13,false);
+        guard(w,g,x,z,level,u,v+s*c.depth,2*c.a,.13,true);
+      }
+    }
+    tile(g,0xb9b9ae,u,.044,v,2*c.a,2*c.depth);
+    for(const k of [-1,1]){
+      box(g,0xb4afa2,u,.31,v+k*8,10,.53,2.6);
+      box(g,0x607948,u,.65,v+k*8,9.57,.36,2.19);
+      w.block(x+u,z+v+k*8,10,2.6,y+.83,y-.2);
+    }
+  }
+  slab(g,{x,z,openings:q.openings},white,-a-.22,-b-.22,a+.22,b+.22,24);
+  for(const s of [-1,1]){
+    const width=a-35;
+    box(g,white,s*(a-width/2),24.73,0,width,1.48,2*b+.54);
+    box(g,edge,s*(a-width/2),25.55,0,width+.41,.16,2*b+.8);
+    for(let i=0;i<7;i++){
+      const v=-b+6.9+i*10;
+      box(g,frame,s*(a-8.6),25.78,v,5,.32,5.92);
+      for(let j=-1;j<=1;j++)box(g,0x628089,s*(a-8.6)+1.58*j,25.98,v,1.49,.12,5.76);
+    }
+  }
+}
+
 export function buildFarm(w,b,entrance,detail){
   if(b.name!=='农医教学楼') return false;
   const [l,f,r,d]=b.rect,q={x:(l+r)/2,z:(f+d)/2,a:(r-l)/2,b:(d-f)/2,y:b.level,n:b.name,academic:true};
   const {x,z,a,b:h,y,n}=q,pad=group(w.scene,x,y,z);
   const sx=4.45, low=-13, high=16, rise=4, run=high-low;
   const hole={x,z:z-2.5,a:a-17.7,depth:18.5,top:4};
-  q.openings=[hole];q.singleLift={u:a-4.7,v:-h+6.6};
+  q.courts=[-1,1].map(s=>({x:x+s*20,z:z-2.5,a:13.92,depth:18.5}));
+  q.openings=[hole,...q.courts.flatMap(c=>[8,12,16,20,24].map(top=>({...c,top})))];
+  q.singleLift={u:a-4.7,v:-h+6.6};
   b.floors=6;b.h=24;
   w.zones.push(q); w.farmTeaching=q;
   w.farmNorthStair=q.farmNorthStair=planFarmNorthStair(w,q);
@@ -856,7 +936,7 @@ export function buildFarm(w,b,entrance,detail){
   farmEastFront(w,pad,q);
   box(pad,stone,0,1.99,-h,10.5,3.98,.22);
   box(pad,0x293f4a,0,7.36,-h-.04,10.58,.48,.2);
-  box(pad,cream,0,24,0,2*a+.72,.34,2*h+.72);
+  farmWings(w,pad,q);
   academicExterior(w,pad,q,b);
   for(let i=0;i<28;i++){
     const t=(i+1)/28, j=low+run*(i+.5)/28;
@@ -896,6 +976,7 @@ export function buildFarm(w,b,entrance,detail){
       if(p.y>stairs-1.15) return stairs;
     }
     if(Math.abs(u)<hole.a && v>-21 && v<high && p.y<y+6.1) return y;
+    if(q.courts.some(c=>Math.abs(X-c.x)<c.a&&Math.abs(Z-c.z)<c.depth))return y;
     return liftFloor(p);
   };
   q.teachLevels=q.lifts[0].levels;

@@ -113,6 +113,7 @@ export function campusWeather(scene, world, { mobile=false }={}) {
     return world.solid?.(x,z,.25,true,y+.65);
   }
   function roofed(x,y,z){
+    if(world.farmTeaching?.courts?.some(c=>Math.abs(x-c.x)<c.a&&Math.abs(z-c.z)<c.depth))return false;
     // Generic hollows and access corridors still stop flakes below their roofs.
     return world.buildings?.some(b=>b.rect&&x>b.rect[0]&&x<b.rect[2]&&z>b.rect[1]&&z<b.rect[3]&&
       y>(b.level??0)-.9&&y<(b.level??0)+(b.h??12)) ||
