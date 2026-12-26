@@ -75,22 +75,24 @@ export function campusCompanion(w, P, traffic, {notify, dance, dancing, view, hu
     const available={basketball,badminton,tennis,dance:[],follow:[]}[kind];
     if(!Array.isArray(available))return false;
     const name=actor.owner.name;
-    if(kind==='basketball'||kind==='badminton'){
+    if(kind==='basketball'||kind==='badminton'||kind==='tennis'){
       if(P.ride||P.board||P.flying||actor.owner.dead)return false;
-      const hoop=kind==='basketball';
+      const hoop=kind==='basketball', singles=kind==='tennis';
       const candidates=[];
       for(const c of available){
         if(!Number.isFinite(c?.y)||w.masonry?.collapsed(c.x,c.z))continue;
-        for(const u of [0,1,-1,1.65,-1.65]){
-          const start=css(c,u,hoop?4.45:-3.85),other=css(c,-u,hoop?6.55:3.85);
+        for(const u of singles?[-.9,-1.65,0,-2.4]:[0,1,-1,1.65,-1.65]){
+          const start=css(c,u,hoop?4.45:singles?-12.145:-3.85),other=css(c,-u,hoop?6.55:singles?10.9:3.85);
           if(!safe(start.x,start.z,c.y)||!safe(other.x,other.z,c.y)||
               w.solid(start.x,start.z,.7,false,c.y))continue;
-          candidates.push({c,start,other});break;
+          candidates.push({c,start,other,distance:d(c,P)});break;
         }
       }
       if(!candidates.length)return false;
-      // One ticket per usable court, sampled with replacement every invitation.
-      const {c,start,other}=candidates[Math.floor(Math.random()*candidates.length)];
+      // A distant campus cluster is only eligible when no closer court is playable.
+      candidates.sort((a,b)=>a.distance-b.distance);
+      const nearby=candidates.filter(q=>q.distance<=candidates[0].distance+150);
+      const {c,start,other}=nearby[Math.floor(Math.random()*nearby.length)];
       if(active)clear();
       const spot={...start,yaw:c.yaw||0};
       if(relocate)relocate(spot);else Object.assign(P,spot);
@@ -102,7 +104,7 @@ export function campusCompanion(w, P, traffic, {notify, dance, dancing, view, hu
       P.pickup=true;matchStart(active);
       if(hoop)active.match.check('player');
       status.hidden=false;
-      notify(name+' · '+c.n+(hoop?' · 你先攻，E 投篮':' · 你先发球，E 挥拍'));
+      notify(name+' · '+c.n+(hoop?' · 你先攻，E 投篮':singles?' · 右区底线，E 发球':' · 你先发球，E 挥拍'));
       return true;
     }
     const sorts=available.filter(q=>Number.isFinite(q?.y)).sort((a,b)=>
