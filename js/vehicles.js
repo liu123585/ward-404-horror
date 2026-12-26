@@ -728,6 +728,7 @@ export function seated(a, v, t) {
       !v.open ? (v.kind === 'truck' ? 0.48 : v.kind === 'suv' ? -0.025 : -0.205) : v.rig?.position.y || 0,
       !v.open ? (v.kind === 'truck' ? 1.96 : 0.04) : v.kind === 'skate' ? 0 : v.kind === 'parcel' ? 0.01 : -0.215,
     );
+  if(passenger&&v.seatNumber>=3)local.set([0,0,0,.43,-.43,0][v.seatNumber],-.245,-.69);
   a.root.position.copy(local.applyQuaternion(q.quaternion).add(q.position));
   a.root.quaternion.copy(q.quaternion);
   a.pose(0, true, false, { vehicle: v, passenger }, t);

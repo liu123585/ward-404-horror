@@ -882,7 +882,7 @@ const bindings = [
   ['移动与视角','W前进','S后退','A向左','D向右','V切换视角','P拍照','!Shift|加速','!空格|跳跃 / 刹车 / 上升','!Alt|自由观察'],
   ['校园互动','E互动 / 长按社交','F上下车 / 起身','G喝水','X按住打开动作轮盘','B拿放书 / 大笑','I表情','!← →|课堂翻页'],
   ['导航与环境','M地图','L环游','J成就','Y切换天气','N切换昼夜','!Esc|暂停 / 返回','!Tab|查看状态','!Enter|指令'],
-  ['驾驶与装备','H鸣笛','O停车收放硬顶','U直升机起降','C飞行下降','T特殊动作','K出拳','Q切换装备','R补充弹药','Z瞄准','!0–9|选择装备','!鼠标左 / 右|直升机导弹 / 机炮','!Backspace|取消比赛']
+  ['驾驶与装备','H鸣笛','!Ctrl+1–5|主驾、副驾、后排左、右、中','O停车收放硬顶','U直升机起降','C飞行下降','T特殊动作','K出拳','Q切换装备','R补充弹药','Z瞄准','!0–9|选择装备','!鼠标左 / 右|直升机导弹 / 机炮','!Backspace|取消比赛']
 ];
 const letters=bindings.flatMap(([, ...items])=>items.filter(x=>x[0]!=='!').map(x=>x[0]));
 const storageKey='kaiyuan.controls.1';
@@ -951,6 +951,14 @@ window.addEventListener('keydown', (e) => {
     return;
   }
   const code=mappedKey(e.code);
+  if(mode==='play'&&P.ride&&e.ctrlKey&&/^(Digit|Numpad)[1-6]$/.test(code)){
+    e.preventDefault();
+    if(!e.repeat){
+      if(companion?.active?.seated===traffic.active&&code.endsWith('2'))notify('副驾驶有人');
+      else traffic.switchSeat(Number(code.at(-1)));
+    }
+    return;
+  }
   if(code==='Tab'&&mode==='play'){e.preventDefault();hud.classList.add('details');return;}
   if (e.target.matches?.('input') && code !== 'Escape') return;
   if(code==='Backspace'&&mode==='play'&&companion?.inMatch)e.preventDefault();
@@ -1329,6 +1337,7 @@ function follow(ground, blend, v) {
       const q=v.root,truck=v.kind==='truck',suv=v.kind==='suv';
       const skate=v.kind==='skate';
       if(v.open)camera.position.set(0,skate?1.59:1.485,skate?.03:-.215);
+      else if(P.passenger&&v.seatNumber>=3)camera.position.set([0,0,0,.43,-.43,0][v.seatNumber],1.18,-.64);
       else camera.position.set(P.passenger?-.385:.385,truck?1.98:suv?1.395:1.285,truck?1.62:-.04);
       camera.position.applyQuaternion(q.quaternion).add(q.position);
       camera.rotation.set(pitch-(skate?0:v.open?.17:.127)-clamp(q.rotation.x,-.27,.27),Math.PI+view,0,'YXZ');
@@ -1409,7 +1418,7 @@ function paintControls(text){
     const value=raw.trim();
     if(!value)continue;
     const cell=document.createElement('span');
-    const pair=value.match(/^(?:按住 )?([A-Za-z0-9–]+(?: [+/] [A-Za-z右键]+)?|空格|鼠标|左键|右键|滚轮(?: \/ Q)?) *(.*)$/);
+    const pair=value.match(/^(?:按住 )?(Ctrl[+]1–[25]|[A-Za-z0-9–]+(?: [+/] [A-Za-z右键]+)?|空格|鼠标|左键|右键|滚轮(?: \/ Q)?) *(.*)$/);
     if(pair&&pair[2]){
       const cap=document.createElement('kbd');
       cap.textContent=pair[1];
@@ -1418,6 +1427,7 @@ function paintControls(text){
     items.push(cell);
   }
   $('tips').replaceChildren(...items);
+  $('tips').classList.toggle('in-car',!!P.ride);
 }
 function ui(castNow) {
   const clock = new Date().toTimeString().slice(0,5);
@@ -1498,7 +1508,11 @@ function ui(castNow) {
   if(gear.slot&&!mobile)controlText='滚轮 / Q 全部武器　1–9 快选　V 切视角　左键 射击　R 换弹　0 / 右键 收起'+
     ((gear.slot===6||gear.slot===13)?'　按住 Z 放大':gear.slot===9?'　按住左键预转':'');
   if(stunts.active) $('prompt').textContent = stunts.active.title+(mobile?' · 移动取消':' · WASD 移动取消');
-  if(P.ride&&traffic.active?.roof)controlText+='　O 收放硬顶';
+  if(P.ride&&traffic.active?.passengerDoor){
+    if(P.passenger)controlText='F 下车　V 视角　Alt 环视　M 地图';
+    controlText+=traffic.active.kind==='truck'?'　Ctrl+1–2 换座':'　Ctrl+1–5 换座';
+    if(traffic.active.roof&&!P.passenger)controlText+=traffic.active.roofOpen?'　O 停车关篷':'　O 停车开篷';
+  }
   if(P.passenger) controlText='副驾驶　鼠标环顾　F 下车';
   if(P.seat) controlText=P.seat.kind==='monitor'?'游戏内画面　E 切换镜头　F 起身':
     P.seat.kind==='grandstand'?'看台观赛　E / F 起身':P.seat.kind==='classSeat'?'教室就座　B 拿书／放回　←／→ 翻页　V 视角　F 起身':'E 互动　F 起身';

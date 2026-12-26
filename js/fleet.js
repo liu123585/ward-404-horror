@@ -552,7 +552,7 @@ export function fleet(w, P, models, notify) {
     P.braking = P.passenger = false;
     if (!current) return;
     const v = current;
-    v.passenger = false;
+    v.passenger = false;v.seatNumber=0;
     if (water) {
       disconnect(v);
       v.root.position.copy(v.bank || v.spawn);
@@ -720,7 +720,7 @@ export function fleet(w, P, models, notify) {
       P.ride = true;
       if (v.shared) notify(v.name+' · 电量 '+Math.round(v.energy)+'% · 按 F 停车下车');
       else if (v.kind === 'ev') v.personal = true;
-      P.passenger = v.passenger = b.passenger;
+      P.passenger = v.passenger = b.passenger;v.seatNumber=b.passenger?2:1;
       if (b.passenger) notify('副驾驶 · 环顾车内，按 F 下车');
       if(v.kind==='skate') notify('滑板 · T 小跳，Shift + T 翻板');
       P.yaw = b.yaw;
@@ -1020,11 +1020,22 @@ export function fleet(w, P, models, notify) {
     }
     return true;
   }
+  function switchSeat(n){
+    const v=current;
+    if(!v||P.board||v.open||!v.passengerDoor||P.braking)return notify('这时无法换座');
+    if(n===6)n=3;
+    if(n>2&&v.kind==='truck')return notify('货车只有前排');
+    if(n===1&&v.traffic)return notify('驾驶位有人');
+    if(n===2&&v.guest)return notify('副驾驶有人');
+    if(!P.passenger&&n!==1){P.speed=0;v.cruise=0;}
+    v.seatNumber=n;P.passenger=v.passenger=n!==1;
+    notify('已切换到'+['','主驾驶','副驾驶','后排左窗','后排右窗','后排中间'][n]);
+  }
   function passengerView(camera, view, pitch, player) {
     if (!P.passenger || P.board || !current) return false;
     const q = current.root, truck = current.kind === 'truck';
     player.root.visible = false;
-    camera.position.set(-.385, truck ? 2.08 : current.kind === 'suv' ? 1.47 : 1.28, truck ? 2.07 : .16)
+    camera.position.set(current.seatNumber>=3?[0,0,0,.43,-.43,0][current.seatNumber]:-.385, truck ? 2.08 : current.kind === 'suv' ? 1.47 : 1.28, truck ? 2.07 : current.seatNumber>=3?-.62:.16)
       .applyQuaternion(q.quaternion).add(q.position);
     camera.rotation.set(pitch - q.rotation.x, Math.PI + view, 0, 'YXZ');
     return true;
@@ -1559,7 +1570,7 @@ export function fleet(w, P, models, notify) {
     return carried;
   }
   return {
-    list, riders, trafficLanes, extra, passengerView, blockPlanterMove, blockVehicleMove, hitBarrier, trick,
+    list, riders, trafficLanes, extra, switchSeat, passengerView, blockPlanterMove, blockVehicleMove, hitBarrier, trick,
     chargeTransition, cancelChargeUse,
     nearest,
     toggle,
