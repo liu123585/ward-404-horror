@@ -782,6 +782,59 @@ function farmTower(w,pad,q){
     {name:lift.name,x:lift.x,y,z:lift.z-3.07,yaw:0});
 }
 
+// East frontage fitted to the playable road. Only build the circular segment
+// outside the wall, so no cylinder or collision leaks into ground-floor rooms.
+function farmEastFront(w,pad,q){
+  const door=q.entries.find(e=>e.name==='东南门'), at=door.at;
+  const R=9.42,inset=5.48,cz=at-11.79,edge=q.a;
+  const shell=group(pad,edge-inset,0,cz);
+  const pale=0xe4e1d7, metal=0x445759, cap=0xc6ccc8;
+  function segment(radius,base,top,color){
+    const limit=Math.acos(inset/radius);
+    const pts=Array.from({length:33},(_,j)=>{
+      const t=limit*(j/16-1);
+      return new T.Vector2(radius*Math.cos(t),radius*Math.sin(t));
+    });
+    const geo=new T.ExtrudeGeometry(new T.Shape(pts),{depth:top-base,bevelEnabled:false});
+    put(shell,geo,color,0,top,0).rotation.x=Math.PI/2;
+    const outline=pts.map(p=>[q.x+edge-inset+p.x,q.z+cz+p.y]);
+    const half=pts[32].y;
+    w.blocks.push([q.x+edge,q.z+cz-half,q.x+edge+radius-inset,q.z+cz+half,outline,q.y+top]);
+  }
+  segment(R+.57,-.35,.16,0xaaa99e);
+  segment(R+.29,.16,.32,cap);
+  segment(R,.32,4.23,pale);
+  segment(R+.04,3.94,4.02,metal);
+  segment(R+.14,4.23,4.38,cap);
+  segment(R-.13,4.38,4.41,0x879594);
+  const pitch=2*Math.acos(inset/R)/16;
+  for(let j=0;j<16;j++){
+    const t=(j-7.5)*pitch;
+    const bay=group(shell,R*Math.cos(t),0,R*Math.sin(t),Math.PI/2-t);
+    box(bay,metal,0,1.61,.016,.51,2.22,.08);
+    box(bay,0x1c454f,0,1.61,.065,.37,2.08,.03);
+    glaze(bay,0,1.61,.092,.36,2.06,.06,{frame:false});
+    box(bay,cap,0,.51,.074,.57,.075,.23);
+    box(bay,metal,0,2.07,.11,.42,.041,.05);
+  }
+  // The existing entrance provides the sensor, sliding doors and threshold.
+  const g=group(pad,edge,0,at,Math.PI/2);
+  for(const s of [-1,1]){
+    box(g,pale,3*s,1.93,.29,.44,3.86,.75);
+    box(g,metal,3*s,.21,.33,.46,.42,.77);
+  }
+  box(g,0x50666a,0,3.68,1.48,6.26,.11,2.65);
+  for(let k=-2;k<=2;k++){
+    box(g,cap,k*1.49,3.59,1.48,.09,.095,2.68);
+    rod(g,metal,[k*1.49,4.86,.23],[k*1.49,4.05,2.6],.036);
+  }
+  box(g,metal,0,3.78,2.87,6.34,.37,.11);
+  box(g,0xf4d8a4,0,3.56,2.85,6.22,.04,.09);
+  box(g,0x566665,0,13.98,.39,2.53,18.8,.33);
+  for(const s of [-1,1])box(g,brass,s*1.23,13.98,.58,.045,18.8,.05);
+  for(let j=0;j<5;j++)sign(g,q.n[j],0,21.35-j*3.54,.61,1.61,1.61,'#ffdf9e',null,0);
+}
+
 export function buildFarm(w,b,entrance,detail){
   if(b.name!=='农医教学楼') return false;
   const [l,f,r,d]=b.rect,q={x:(l+r)/2,z:(f+d)/2,a:(r-l)/2,b:(d-f)/2,y:b.level,n:b.name,academic:true};
@@ -800,6 +853,7 @@ export function buildFarm(w,b,entrance,detail){
   upperLevels(w,b,pad,q,false,0xc6c5b7);
   academicWalls(w,pad,q,b);
   farmTower(w,pad,q);
+  farmEastFront(w,pad,q);
   box(pad,stone,0,1.99,-h,10.5,3.98,.22);
   box(pad,0x293f4a,0,7.36,-h-.04,10.58,.48,.2);
   box(pad,cream,0,24,0,2*a+.72,.34,2*h+.72);
