@@ -146,6 +146,13 @@ export function person(parent, model, height = 1.76, look = model.userData.stude
       act.talk > now
         ? clamp(Math.min((now - (act.talkStart ?? now - 0.45)) * 5, (act.talk - now) * 4), 0, 1)
         : 0;
+    const jumping=act.air&&!act.flying&&!ride&&!act.climb&&!act.swim&&!b;
+    const launched=jumping&&act.jumpStart!=null;
+    const drive=launched?act.jumpDrive||0:0;
+    const v=jumping?(act.vy||0)/(act.jumpSpeed||5.6):0;
+    const fold=launched?T.MathUtils.smoothstep(now-act.jumpStart,0,.22)*T.MathUtils.smoothstep(v,-.91,-.13):0;
+    const spread=jumping?1-T.MathUtils.smoothstep(v,-.82,.06):0;
+    const lead=act.jumpLead||1;
     const beat = now * 6,
       down = act.down > now,
       lean = b
@@ -153,7 +160,7 @@ export function person(parent, model, height = 1.76, look = model.userData.stude
         : swim * 1.1 + (gait?.run??run) * (gait ? .13+.046*gait.sprint : .145) + dip * 0.18 + .24*plugWeight+.23*washLean + (act.climb?.age ? 0.48 : 0);
     const skater=vehicle?.kind==='skate', sk=skater?(vehicle.skateMotion??{}):null;
     const scoot=sk?.push??0, carve=sk?.carve??0, load=sk?.preload??0, air=sk?.tuck??0, land=sk?.land??0;
-    body.rotation.x = lean;
+    body.rotation.x = lean+(jumping?.11*fold+.045*spread:0);
     body.rotation.z = 0;
     body.rotation.y = skater ? (.91-.49*scoot+.29*carve)*(b?.seat??1) : 0;
     body.position.x = 0;
@@ -164,6 +171,12 @@ export function person(parent, model, height = 1.76, look = model.userData.stude
       (moving ? 0.036 * stride * Math.abs(Math.sin(t)) : -0.006 * Math.sin(now * 3)) -
       0.16 * dip - .15*plugWeight - .045*washLean -
       0.108 * swim;
+    if(jumping){
+      body.position.y=bindY+.88*(1-Math.cos(body.rotation.x));
+      body.position.z=-.88*Math.sin(body.rotation.x);
+      body.rotation.y=lead*fold*(.043+.123*drive);
+      body.rotation.z=-lead*.054*drive*fold;
+    }
     if (gait) {
       const q=gait.stride, phase=t*2;
       // A small lateral weight shift and a soft roll, not a rigid whole-body bounce.
@@ -377,8 +390,12 @@ export function person(parent, model, height = 1.76, look = model.userData.stude
         l.thigh(0.1 * s, -0.35, 1);
         l.knee(0, -1, 0);
       } else if (act.air) {
-        l.thigh(0.12 * s, -0.83, 0.64 + s * 0.35);
-        l.knee(0, -1, -0.7);
+        // The take-off foot trails the raised knee. Open the legs before contact.
+        const side=s*lead, split=side*(.16+.55*drive);
+        const thigh=.17+fold*(.85+split)+spread*(.09+split*.29);
+        const shin=-.24-fold*(.65-split*.42)-.11*spread;
+        l.thigh(s*(.095+.09*spread),-Math.cos(thigh),Math.sin(thigh));
+        l.knee(0,-Math.cos(shin),Math.sin(shin));
         if (act.punch && act.combo !== 2) {
           const reach = act.punch;
           if (s === (act.combo === 0 ? 1 : -1)) {
@@ -388,7 +405,16 @@ export function person(parent, model, height = 1.76, look = model.userData.stude
             l.arm(s*(1-.55*reach), -.2-.6*reach, .15+.45*reach);
             l.elbow(-s*.22, -.32+1.20*reach, .72);
           }
-        } else l.arm(s, -0.2, 0.15);
+        } else {
+          const swing=fold*(.18-split*1.24)-.22*spread;
+          l.arm(s*(.24+.47*spread+.18*fold),-.88+.24*fold,swing);
+          l.elbow(-s*.16,-.79+.43*fold,.28+.61*fold+swing*.65);
+        }
+      } else if(act.crouch&&!act.punch&&!ride&&!act.seat&&!act.swim&&!act.climb){
+        const load=act.crouch;
+        l.pedal(l.thigh,l.knee,s*.117,.112,lead*s*.105-.028,body.position.y-bindY);
+        l.arm(s*(.16+.21*load),-1,(act.windup?-.66:.43)*load);
+        l.elbow(-s*.12,-.86,.31+.32*load);
       } else if (act.punch) {
         let j = act.punch;
         if (act.combo === 2 && s > 0) {
