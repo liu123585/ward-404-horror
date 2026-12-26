@@ -743,3 +743,39 @@ export function expression(kind,variant){
     return age<(kind==='laugh'?2.02:1.4);
   }};
 }
+
+// Base thump, attack duration, decay, bolt delay and high-frequency mix.
+// Ordered by the equipment wheel, then aircraft cannon and explosion.
+const shotVoices=[null,
+  [164,.023,.28,.062,.73],[210,.014,.15,.04,.85],[98,.042,.49,.109,.6],
+  [79,.086,.56,.255,.42],[136,.025,.31,.065,.63],[92,.038,.92,.31,.87],
+  [118,.034,.24,.047,.53],[62,.18,.75,.16,.22],[176,.012,.14,.036,.67],
+  [113,.031,.43,.154,.8],[251,.016,.12,.033,.92],[70,.102,.65,.19,.48],
+  [123,.027,.53,.097,.75],[87,.049,.29,.072,.51],[52,.16,1.21,.23,.32]
+];
+const shotCache=new Map();
+export function shotBuffer(context,id){
+  const [hz,attack,tail,bolt,bright]=shotVoices[id],rate=context.sampleRate;
+  const buffer=context.createBuffer(1,Math.ceil(rate*tail),rate),out=buffer.getChannelData(0);
+  let low=0,mid=0,phase=0;
+  for(let i=0;i<out.length;i++){
+    const t=i/rate,n=Math.random()*2-1,k=t-bolt;
+    low+=.045*(n-low);mid+=.39*(n-mid);
+    phase+=Math.PI*2*hz*(.68+1.9*Math.exp(-t/.027))/rate;
+    const crack=(n-mid)*bright*Math.exp(-t/attack);
+    const body=Math.sin(phase)*.68*Math.exp(-t/(attack+.047));
+    const latch=k<0?0:Math.exp(-k/.009)*(.29*n+.18*Math.sin(k*hz*54));
+    const echo=low*2.3*Math.exp(-t*4.6/tail)*(1+.36*Math.cos(t*87));
+    const blast=(id===8||id===15)?mid*.82*Math.exp(-t/.2):0;
+    out[i]=Math.tanh(crack+body+latch+echo+blast)*Math.min(1,t*1600,(tail-t)*200);
+  }
+  return buffer;
+}
+export function weaponSound(id){
+  if(!ctx||!effectsBus||!shotVoices[id])return;
+  if(!shotCache.has(id))shotCache.set(id,shotBuffer(ctx,id));
+  const src=ctx.createBufferSource(),vol=ctx.createGain();
+  src.buffer=shotCache.get(id);src.playbackRate.value=.97+Math.random()*.06;
+  vol.gain.value=[2,7,9,11,14].includes(id)?.5:.76;
+  src.connect(vol).connect(effectsBus);src.start();
+}

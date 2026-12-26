@@ -1,5 +1,5 @@
 import { T, group, box, cyl, bake, orb, put } from './kit.js';
-import { tone } from './sound.js';
+import { tone, weaponSound } from './sound.js';
 
 // Keep the frontage in its original chunk for culling. Only its detachable
 // pieces stay independent. Structural walls and navigation remain intact.
@@ -544,7 +544,7 @@ export function campusAction(scene,camera,hud,notify){
     b.ring.position.copy(point);b.ring.position.y+=.15;
     for(const v of w.roadVehicles||[])if(v!==hit.car&&v.root.visible&&!v.wrecked&&v.root.position.distanceTo(point)<spec.radius)
       w.hitVehicle(v,point,spec,false,t);
-    tone(98,32,0,.32,.19);
+    weaponSound(15);
     dust(point,t,spec.radius);
     if(!hit.wall&&!hit.object&&!hit.ped)w.reportDamage?.(6);
     impact(w,hit,spec,t);
@@ -619,8 +619,7 @@ export function campusAction(scene,camera,hud,notify){
     if(!slot||reload||t-last<spec.rate||(slot===9&&spin<.78))return;
     last=t;charges[slot]--;label();
     muzzle.copy(flash.fireAt(slot,spec,charges[slot]));
-    tone(spec.speed?88:slot===9?180:(slot===4||slot===12)?105:212,42,0,.112,.14);
-    tone(900,110,0,.037,.05);
+    weaponSound(slot);
     camera.updateMatrixWorld();
     if(spec.speed){
       aimRay();
@@ -668,11 +667,11 @@ export function campusAction(scene,camera,hud,notify){
     ray.ray.origin.addScaledVector(ray.ray.direction,Math.max(0,camera.position.distanceTo(muzzle)-2.5));
     converge(w,muzzle,126);
     if(rocket){
-      launch(slots[8]);tone(93,39,0,.27,.13);
+      launch(slots[8]);weaponSound(8);
     }else{
       const hit=trace(w,muzzle,ray.ray.direction,126,true);
       streak(muzzle,hit?.point??ray.ray.at(126,endPoint),t,0xffdb91,.029,.91);
-      impact(w,hit,slots[5],t);tone(174,58,0,.08,.1);
+      impact(w,hit,slots[5],t);weaponSound(14);
     }
   }
   function tick(w,dt,t,enabled,zoom,first,actor,P,pitch,landing){
