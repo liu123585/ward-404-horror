@@ -1511,7 +1511,7 @@ async function init() {
   staff = campusLife(world, P, models, notify);
   facilities = services(world, P, staff, {
     play, notify, jump, openPanel, option, view: () => view, balance: () => cash,
-    visitInvite:()=>tasks?.active===4,
+    dress:pause,visitInvite:()=>tasks?.active===4,
     note:(k,v)=>progress?.note(k,v),
     face(yaw, keepView=false) {if(!keepView){view=yaw; pitch=-.16;}},
     pay(cost) {

@@ -361,9 +361,27 @@ export function activity(w, P, models, notify) {
       const friend=companion?.active;
       if (a.owner.companion && (friend?.actor!==a || friend.seated || friend.boarding)) continue;
       const q=a.root.position, dx=q.x-x, dz=q.z-z;
+      const shape=vehicleHulls[v.kind];
+      if(shape&&!p.door&&!p.role&&!p.guard&&!p.companion&&!p.hop&&!(p.talk>t)&&Math.abs(speed)>4&&
+        Math.abs(height-q.y)<.55&&Math.abs(dx*c-dz*s)<shape[0]+.22){
+        const gap=(dx*s+dz*c)*dir-shape[1], lead=Math.min(8,.38*Math.abs(speed));
+        if(gap>0&&gap<lead){
+          const once=!(p.closeUntil>t);
+          p.closeUntil=t+2;
+          if(once&&Math.random()<.015){
+            const dist=(dx*c-dz*s<0?-1:1)*(shape[0]+.64)-dx*c+dz*s;
+            const ax=c*dist,az=-s*dist;
+            if([.25,.5,.75,1].every(f=>{
+              const u=q.x+ax*f,vz=q.z+az*f;
+              return !w.solid(u,vz,.32,false,q.y)&&w.lake(u,vz)==null&&Math.abs(w.bridgeHeight(u,vz)-q.y)<.38;
+            }))p.hop={t,x:q.x,z:q.z,ax,az};
+          }
+        }
+      }
       if ((dx*s+dz*c)*dir<0 || !carBlockedByFoot(v,x,z,height,yaw,q,.31)) continue;
       const side=dx*c-dz*s<0 ? -.8 : .8;
       if (bounce(a,t,.6*s*dir+c*side,.6*c*dir-s*side,Math.abs(speed),true)) {
+        p.hop=null;
         if (a.owner.companion) companion.clear();
         struck=true;
       }
