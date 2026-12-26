@@ -2,11 +2,11 @@ import { travelPhase } from './character-gait.js';
 import { T, group, orb, clamp, isMobile } from './kit.js';
 import { floor } from './halls.js';
 import { startBoarding, advanceBoarding, boardingPose } from './boarding.js';
-import { playerStunts, STUNTS } from './stunts.js';
+import { stuntRoom, STUNTS } from './stunts.js';
 import { tone } from './sound.js';
 import { createBasketballMatch, createBadmintonMatch, createTennisTiebreak } from './campus-match-rules.js';
 
-export function campusCompanion(w, P, traffic, {notify, dance, dancing, view, hud, relocate, turnTo=()=>{}, aim=()=>({side:0,depth:0})}) {
+export function campusCompanion(w, P, traffic, {notify, dance, dancing, duet, view, hud, relocate, turnTo=()=>{}, aim=()=>({side:0,depth:0})}) {
   let active=null;
   const basketball=[w.courts?.court,...(w.jiaCourts||[]),...(w.stadiumBasketCourts||[]),...(w.jingWestBasketCourts||[])];
   const badminton=(w.fields||[]).filter(q=>q.kind==='badminton');
@@ -27,7 +27,6 @@ export function campusCompanion(w, P, traffic, {notify, dance, dancing, view, hu
   const upAxis=new T.Vector3(0,1,0),flightAxis=new T.Vector3();
   orb(felt,0xe5ff36,0,0,0,.082,.082,.082);
   ball.visible=bird.visible=felt.visible=false;
-  const silent=playerStunts({start:()=>null,finish:()=>null});
   const status=hud.ownerDocument.createElement('aside');
   status.className='companion-status';status.hidden=true;
   const label=hud.ownerDocument.createElement('span'), cancel=hud.ownerDocument.createElement('button');
@@ -45,7 +44,7 @@ export function campusCompanion(w, P, traffic, {notify, dance, dancing, view, hu
     const {owner,boarding,seated}=active;
     if(boarding?.hinge)boarding.hinge.rotation.y=0;
     if(seated) leaveSeat(active,seated);
-    owner.companion=false;P.pickup=false; active.match?.cancel(); silent.stop(); active=null;
+    owner.companion=false;P.pickup=false; active.match?.cancel(); if(active.kind==="dance"&&dancing())duet.stop(); active=null;
     P.hoopPose=P.racketPose=P.defensePose=null;P.sportLift=0;
     ball.visible=bird.visible=felt.visible=false;status.hidden=true;
     if(msg)notify(msg);
@@ -116,10 +115,27 @@ export function campusCompanion(w, P, traffic, {notify, dance, dancing, view, hu
     active={actor,owner:actor.owner,kind,court,name,trail:[{x:P.x,z:P.z,y:P.y}],seated:null,boarding:null};
     actor.owner.companion=true;
     if(kind==='dance') {
-      const def=STUNTS[1];
-      if(!safe(p.x,p.z,p.y)||!dance(def)){clear();return false;}
-      silent.start(def);
-      active.last=Number.isFinite(p.y)?p.y:P.y;
+      // Pick two level footprints and an unobstructed camera side before starting audio.
+      const bearing=Math.atan2(p.x-P.x,p.z-P.z);
+      for(const turn of [0,Math.PI,Math.PI/2,-Math.PI/2]){
+        const a=bearing+turn,s=Math.sin(a),c=Math.cos(a);
+        const x=P.x+2.08*s,z=P.z+2.08*c,y=floor(w,P,x,z);
+        if(!safe(x,z,y)||Math.abs(P.y-y)>.18)continue;
+        for(const sign of [1,-1]){
+          const yaw=a+sign*Math.PI/2;
+          const mx=(P.x+x)/2,mz=(P.z+z)/2;
+          let free=true;
+          for(let i=.5;i<=5;i+=.5)
+            if(w.solid(mx+i*Math.sin(yaw),mz+i*Math.cos(yaw),.18,false,P.y+1.3)){free=false;break;}
+          if(!free||!stuntRoom(w,{x,z,y,yaw},STUNTS[1].room)||
+             !stuntRoom(w,{...P,yaw},STUNTS[1].room))continue;
+          active.stage={x,z,y,yaw,mx,mz};break;
+        }
+        if(active.stage)break;
+      }
+      if(!active.stage||!dance(STUNTS[1])){clear();return false;}
+      const {x,y,z,yaw}=active.stage;
+      P.yaw=yaw;p.set(x,y+.04,z);actor.root.visible=true;
     } else if(kind==='follow')notify(name+' 跟你同行 · 停稳后等同学上车');
     else notify(name+' 跟你去 '+(court.n||'球场')+' · E 可取消');
     status.hidden=false;
@@ -426,7 +442,12 @@ export function campusCompanion(w, P, traffic, {notify, dance, dancing, view, hu
     q.actor.root.visible=true;
     if(q.kind==='dance'){
       if(!dancing()||d(P,q.actor.root.position)>4.6){clear();return;}
-      silent.tick(dt);silent.paint(q.actor,q.last,q.actor.root.rotation.y);
+      const {x,y,z,yaw}=q.stage;
+      // Walkers skip companions. Reset the rig before applying each additive pose.
+      q.actor.root.position.set(x,y+.04,z);
+      q.actor.root.rotation.set(0,yaw,0,'YXZ');
+      q.actor.pose(0,false,false,{groundLift:.04},t);
+      duet.paintPartner(q.actor,y,yaw);
       label.textContent='和 '+q.name+' 一起跳舞';return;
     }
     if(P.flying){clear('起飞，已取消球赛约定');return;}

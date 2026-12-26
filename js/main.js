@@ -1300,6 +1300,7 @@ function move(dt, draw = true) {
     self.root.visible = true;
     P.weaponPose=gear.pose(time,pitch,self.look);
     if(P.weaponPose)P.yaw=view;
+    if(companion?.active?.stage&&stunts.active)P.yaw=companion.active.stage.yaw;
     self.root.rotation.set(0, P.expression&&!firstPerson?view+Math.PI:P.yaw, 0, 'YXZ');
     P.groundLift=(P.carTop||P.propTop)?.008:.057;
     self.root.position.set(P.x,ground+P.groundLift+(P.sportLift||0),P.z);
@@ -1313,6 +1314,14 @@ function follow(ground, blend, v) {
   if (!Number.isFinite(ground)) ground = P.y;
   const seatedView=!!P.seat&&P.seat.kind!=='monitor';
   if(P.heli){viewHands.hide();return flight.follow(view,pitch,firstPerson);}
+  const stage=companion?.active?.stage;
+  if(stage&&stunts.active){
+    viewHands.hide();self.root.visible=true;
+    const {mx,mz,yaw}=stage;
+    const distance=Math.max(4.25,2.15/(camera.aspect*Math.tan(camera.fov*Math.PI/360)));
+    camera.position.set(mx+distance*Math.sin(yaw),ground+1.58,mz+distance*Math.cos(yaw));
+    camera.lookAt(mx,ground+.92,mz);return;
+  }
   if(firstPerson&&!orbit&&!P.board&&P.seat?.kind!=='monitor'){
     self.root.visible=false;
     if(P.ride&&v){
@@ -1714,9 +1723,10 @@ async function init() {
     turnTo:yaw=>{view=yaw;},
     relocate:spot=>{jump(spot);pitch=-.17;},
     aim:()=>({fast:keys.has('ShiftLeft')||keys.has('ShiftRight'),side:Number(keys.has('KeyD'))-Number(keys.has('KeyA')),depth:Number(keys.has('KeyW'))-Number(keys.has('KeyS'))}),
-    dancing:()=>!!stunts.active,
+    duet:stunts,dancing:()=>!!stunts.active,
     dance:def=>{
-      if(!safeStuntState(P,time)||!stuntRoom(world,P,def.room))return false;
+      if(!safeStuntState(P,time))return false;
+      P.windup=0;endExpression();
       P.vx=P.vz=0;stunts.start(def);return true;
     },
   });

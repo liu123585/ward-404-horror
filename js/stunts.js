@@ -533,6 +533,9 @@ export function playerStunts(audio,scene){
         if(tail>=stageTail)stop();
       }
     },
+    paintPartner(actor,ground,yaw){
+      if(active)paintStunt(actor,ground,yaw,active,elapsed/active.seconds);
+    },
     paint(actor,ground,yaw){
       if(active){
         paintStunt(actor,ground,yaw,active,elapsed/active.seconds);
