@@ -26,7 +26,7 @@ function driveDefaults(v) {
   if (!Number.isFinite(v.steer)) v.steer = 0;
   if (!Number.isFinite(v.lean)) v.lean = 0;
 }
-const acceleration = { cycle:3.6, moto:5.75, skate:3.7, sedan:6.8, suv:6.55, truck:4.65, parcel:5 };
+const acceleration = { cycle:9, moto:13, skate:8.3, sedan:14, suv:12, truck:8, parcel:8.5 };
 const reverseLimit = { cycle:3.6, moto:2.45, skate:2.45, ev:5.5, sedan:9, suv:9, truck:7.75, parcel:6.65 };
 // Signed clearance between oriented game footprints, positive when separated.
 // Bounding tests in the caller eliminate the many mounts outside this tile.
@@ -1124,7 +1124,7 @@ export function fleet(w, P, models, notify) {
     const rate = P.braking
       ? 36
       : stop
-        ? 13
+        ? Math.max(16,v.max*.62)
         : !forward
           ? 2.1
           : target * P.speed < 0
