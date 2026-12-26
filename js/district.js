@@ -1,7 +1,7 @@
 import { isSouthGate, southClosure } from './south-closure.js';
 import { parking } from './parking.js';
 import { qianCharging } from './qian-charging.js';
-import { jingCharging } from './jing-charging.js';
+import { jingCharging, fillBays } from './jing-charging.js';
 import { T, canvas, group, box, sign, cyl, bake, instances, tile } from './kit.js';
 import { station } from './venues.js';
 import { cue } from './sound.js';
@@ -518,11 +518,14 @@ export function district(w) {
       if(row) sites.push(row);
       continue;
     }
+    const longer=jingCharging(w,q);
+    if(longer){sites.push(longer);continue;}
     const x = q.x + q.a - 11, z = q.z - q.b - 6;
     const site=[x,z,0,1,w.land(x,z)];
     sites.push(site);
     shortSites.push(site);
   }
+  for(const site of sites)if(site[5])fillBays(w,site);
   w.sheds = sites;
   instances(w.scene, shed, shortSites);
   parking(w);

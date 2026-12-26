@@ -13,7 +13,7 @@ const edge=(q,s)=>q.z+s*q.b;
 // Only the four sides described by the player are constructed. Width, outlet
 // count and exact distance from the dorm are game clearances, not a survey.
 function placement(w,q,{direction,faces}){
-  const left=q.x-q.a+5,right=q.x+q.a-5,target=30;
+  const left=q.x-q.a+5,right=q.x+q.a-5,target=52;
   const face=faces[0], dual=faces.length>1;
   const offsets=dual?[-3.85,-2.45,-1.15,0,1.15,2.45,3.85]:
     [-.66*face,0,1.16*face,2.55*face,3.85*face];
