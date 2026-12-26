@@ -48,7 +48,7 @@ jobs:
               const w=qa.world;
               const {masonry}=await import('/js/breach.js');
               w.masonry??=masonry(w);
-              const o=w.masonry.buildings.find(o=>o.b.name==='图书馆');
+              const o=w.masonry.buildings.find(o=>o.bounds.max.x-o.bounds.min.x>18&&o.bounds.max.z-o.bounds.min.z>18);
               const q=qa.P;
               const v=o.bounds.min.clone();o.bounds.getCenter(v);
               for(let i=0;i<5;i++)w.masonry.damage(v.clone().set(v.x+i*4,4,v.z),{power:6,radius:3.6});
