@@ -1072,7 +1072,7 @@ function move(dt, draw = true) {
     }
     return;
   }
-  if(P.seat || takeEscalator(world,P,dt,Math.cos(view)*forward+Math.sin(view)*turn)) {
+  if(P.seat || takeEscalator(world,P,dt,Math.cos(view)*forward+Math.sin(view)*turn,Math.sin(view)*forward-Math.cos(view)*turn)) {
     if(draw) {
       self.root.visible=true;
       self.root.position.set(P.x,P.y+.057,P.z);

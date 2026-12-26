@@ -59,7 +59,14 @@ export function frontageWalls(w,g,q,entrance,material,dorm=false) {
       const m=(end+start)/2, length=end-start;
       const u=side?far*a:m,v=side?m:far*b, width=side?.2:length,depth=side?length:.2;
       material(u,v,width,depth);
-      if(face==='S'&&q.southDeck&&start<q.southDeck.v&&end>q.southDeck.v){
+      if(face==='S'&&q.jingDecks&&start>0){
+        w.block(x+u,z+v,width,depth,y+3.64);
+        for(const d of q.jingDecks){
+          for(const [l,r] of [[start,d.v-1.6],[d.v+1.6,end]])
+            w.block(x+(l+r)/2,z+v,r-l,depth,d.y+3.64,d.y-.36);
+          w.block(d.x,z+v,3.2,.2,d.y+3.64,d.y+2.62);
+        }
+      }else if(face==='S'&&q.southDeck&&start<q.southDeck.v&&end>q.southDeck.v){
         const m=q.southDeck.v;
         w.block(x+u,z+v,width,depth,y+3.64);
         w.block(x+u,z+v,width,depth,null,y+6.64);
@@ -146,12 +153,12 @@ export function takeEscalator(w,p,dt,forward,strafe) {
   if(!p.escalator) {
     if(p.air||p.swim||p.ride||p.flying||p.climb||p.board) return false;
     for(const s of w.escalators) {
-      if(Math.abs(p.x-s.x)>s.half-.29||Math.abs(p.y-s.y)>.28) continue;
-      const t=(p.z-s.z)*s.dir;
-      if(t<-.65||t>.4||(t<0&&forward*s.dir<=0)) continue;
+      if(Math.abs(s.axisX?p.z-s.z:p.x-s.x)>s.half-.29||Math.abs(p.y-s.y)>.28) continue;
+      const t=(s.axisX?p.x-s.x:p.z-s.z)*s.dir;
+      if(t<-.65||t>.4||(t<0&&(s.axisX?strafe:forward)*s.dir<=0)) continue;
       p.escalator={s,t};
       p.vx=p.vz=p.vy=p.windup=p.gait=0;
-      p.yaw=s.dir>0?0:Math.PI;
+      p.yaw=s.axisX?s.dir*Math.PI/2:s.dir>0?0:Math.PI;
       break;
     }
   }
@@ -159,8 +166,13 @@ export function takeEscalator(w,p,dt,forward,strafe) {
   if(!a) return false;
   const {s}=a;
   a.t=Math.min(s.run+.93,a.t+dt*2.25);
-  p.x+=(s.x-p.x)*Math.min(1,dt*6);
-  p.z=s.z+a.t*s.dir;
+  if(s.axisX){
+    p.z+=(s.z-p.z)*Math.min(1,dt*6);
+    p.x=s.x+a.t*s.dir;
+  }else{
+    p.x+=(s.x-p.x)*Math.min(1,dt*6);
+    p.z=s.z+a.t*s.dir;
+  }
   p.y=s.y+(s.rise??4)*Math.max(0,Math.min(1,a.t/s.run));
   if(a.t>=s.run+.93) p.escalator=null;
   return true;

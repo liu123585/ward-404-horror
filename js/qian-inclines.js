@@ -137,3 +137,63 @@ export function southIncline(w,q){
   movingSteps(w,g,run,rise,30);
   w.chunks.push([g,x,z,140]);
 }
+
+// Jingyuan's two flights run parallel to the south wall, in opposite directions.
+export function jingFlights(w,q){
+  const wall=q.z+q.b,run=11.21,west=6.95,east=west+run;
+  const glass=new T.MeshPhongMaterial({color:0x74a7b0,transparent:true,opacity:.36,depthWrite:false});
+  const rail=0x354448, metal=0x92a1a6;
+  q.jingDecks=[];
+  for(const first of [true,false]){
+    const dir=first?1:-1, floor=first?2:3, x=q.x+(first?west:east), z=wall+(first?6.25:2.42);
+    const y=first?w.land(x,z):q.y+4,rise=q.y+4*(floor-1)-y;
+    const title='菁园餐厅 · 南侧折返扶梯 ↑ '+floor+'F';
+    const v=first?east+1.55:west-1.55, width=3.12, depth=first?7.59:3.79;
+    const deck={x:q.x+v,v,z:wall,y:y+rise,depth};
+    q.jingDecks.push(deck);
+    (w.jingDecks??=[]).push(deck);
+    (w.escalators??=[]).push({x,z,y,run,rise,dir,axisX:true,half:1.08,title,floor});
+    w.routes.push({name:title,x:x-dir*1.58,z,y:first?w.land(x-1.58,z):y,yaw:dir*Math.PI/2});
+    const g=group(w.scene,x,y,z,dir*Math.PI/2);
+    const ramp=(paint,u,h,W,H)=>box(g,paint,u,rise/2+h,run/2,W,H,Math.hypot(run,rise)).rotation.x=-Math.atan2(rise,run);
+    ramp(metal,0,-.36,2.42,.51);
+    if(first)box(g,rail,0,-.08,-1.05,2.45,.18,2.12);
+    for(const side of [-1,1]){
+      const u=side*1.08;
+      ramp(glass,u,.54,.07,.91);
+      rod(g,rail,[u,1.06,0],[u,1.06+rise,run],.075);
+      for(let j=0;j<=10;j++)box(g,metal,u,rise*j/10+.52,run*j/10,.061,1,.065);
+      for(let j=0;j<8;j++){
+        const t=(j+.5)/8;
+        w.block(x+dir*run*t,z-dir*u,run/8+.01,.1,y+rise*t+1.32,y+rise*t-.42);
+      }
+    }
+    bake(g);movingSteps(w,g,run,rise,34);
+    w.chunks.push([g,x,z,130]);
+    const landing=group(w.scene,deck.x,deck.y,wall);
+    box(landing,metal,0,-.15,depth/2,width,.31,depth+.02);
+    for(const s of [-1,1]){
+      const offset=s*1.48;
+      for(const dz of [.2,depth-.14]){
+        const h=deck.y-q.y;
+        box(landing,rail,offset,-h/2,dz,.16,h,.17);
+        w.block(deck.x+offset,wall+dz,.16,.17,deck.y,q.y-.2);
+      }
+      const guard=(lo,hi)=>{
+        const mid=(lo+hi)/2;
+        box(landing,glass,offset,.55,mid,.07,1.04,hi-lo);
+        box(landing,rail,offset,1.08,mid,.10,.10,hi-lo);
+        w.block(deck.x+offset,wall+mid,.12,hi-lo,deck.y+1.11,deck.y-.32);
+      };
+      if(s===dir)guard(0,depth);
+      else{
+        guard(0,1.22);
+        if(first)guard(3.6,5.08);
+      }
+    }
+    box(landing,glass,0,.52,depth,width,1.04,.08);
+    box(landing,rail,0,1.08,depth,width,.10,.12);
+    w.block(deck.x,wall+depth,width,.1,deck.y+1.13,deck.y-.32);
+    w.chunks.push([bake(landing),deck.x,wall,150]);
+  }
+}

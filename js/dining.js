@@ -1,6 +1,6 @@
 import { T, box, group, bake, sign, put, canvas, cyl, surface } from './kit.js';
 import { frontageWalls, escalator } from './portals.js';
-import { westInclines, southIncline } from './qian-inclines.js';
+import { westInclines, southIncline, jingFlights } from './qian-inclines.js';
 import { cabin } from './lifts.js';
 import { station, stairs } from './venues.js';
 import { qianRoofM7 } from './qian-roof-m7.js';
@@ -540,27 +540,12 @@ function jingStairTower(g, profile, half, width, y) {
 function jingSouthFront(g, q, profile) {
   const d=q.entries.find(e=>e.face==='S');
   if(!d) return;
-  // Separate south entrance in the player's photo: dark bronze and a shallow
-  // metal lintel, not the east plaza brand fascia. The visual glazed incline
-  // is fitted against the existing solid wing; the real playable escalator
-  // remains just inside the existing south door.
   const w=Math.min(q.a*.85,2*d.half+1.35);
   box(g, 0x716052,0,4.16,-.45,w,.35,.83);
   box(g, 0xaaa399,0,4.364,-.47,w+.06,.075,.91);
   sign(g,'菁 园 餐 厅',0,4.19,-.88,w*.78,.46,'#bc6558',null);
 
-  const lo=-q.a+.34, hi=-d.half-.68, length=Math.min(10.3,hi-lo);
-  if(length<3.5) return;
-  const u=hi-length*.5, depth=-.36, width=length*.96;
-  box(g,0x79868a,u,1.19,depth,width,2.38,.23);
-  box(g,0xabb1b1,u,2.375,depth-.05,width,.10,.29);
-  // Apparent rise and glazing framework, independently of the play route.
-  windowRow(g,profile,u,4.63,depth-.12,width,4.2,Math.max(4,Math.round(width/1.26)),false);
-  const diagonal=-Math.atan(3.0/width);
-  for(const h of [3.12,4.24])
-    box(g,0x3e4b4c,u,h,depth-.25,Math.hypot(width,3.0),.12,.17).rotation.z=diagonal;
-  box(g,0xa5adaf,u,6.77,depth-.11,width+.19,.32,.43);
-  sign(g,'时 尚 餐 厅',u,6.78,depth-.35,width*.67,.4,'#695149',null);
+  sign(g,'时 尚 餐 厅',-12.45,7.55,-.5,7.2,.67,'#fff4ca','#634f43');
 }
 function diningFacade(w, facade, q, entrance) {
   const { a, b, n } = q, profile = exterior[n], { tile, bronze } = appearance();
@@ -609,7 +594,7 @@ function diningFacade(w, facade, q, entrance) {
     const cap=jing?Math.min(16.2,half*.48):curve?Math.min(8.6,half*.36):0;
     const tower=jing?Math.min(9.4,half*.38):0;
     for (const y of [4,8]) {
-      const exit=key==='S'&&y===4?q.southDeck:key==='W'&&q.decks?.find(d=>d.rise===y);
+      const exit=key==='S'?(q.jingDecks?.[y/4-1]??(y===4?q.southDeck:null)):key==='W'&&q.decks?.find(d=>d.rise===y);
       if(exit){
         const mid=-exit.v;
         for(const [lo,hi] of [[-half+cap,mid-1.6],[mid+1.6,half]])
@@ -685,6 +670,7 @@ export function dining(w, b, entrance) {
   w.zones.push(q);
   const facade = group(w.scene, x, y, z);
   if(n==='乾园餐厅') westInclines(w,q);
+  if(jing)jingFlights(w,q);
   if(jia)southIncline(w,q);
   diningFacade(w, facade, q, entrance);
   qianRoofM7(facade, q);
@@ -730,6 +716,14 @@ export function dining(w, b, entrance) {
       u:i ? ((stores.length-1)/2-j)*baseWidth :
         j<split ? 4+(split-j-.5)*baseWidth : -4-(j-split+.5)*baseWidth,
     }));
+    if(jing&&i===1){
+      // Keep the photographed sequence on either side of the upper landing.
+      const door=q.jingDecks[0].v;
+      for(const [lo,hi,start,end] of [[door+2,a-.5,0,2],[-a+.5,door-2,2,slots.length]]){
+        const width=(hi-lo)/(end-start);
+        for(let j=start;j<end;j++)Object.assign(slots[j],{width,u:hi-width*(j-start+.5)});
+      }
+    }
     for(const [j,{store,width,rot,u,v}] of slots.entries()){
       const si=Math.sin(rot),co=Math.cos(rot), flipped=Math.abs(si)>.5;
       const local=(dx,dz)=>[u+dx*co+dz*si,v-dx*si+dz*co];
