@@ -641,9 +641,19 @@ export function libraryInterior(w) {
     if(d.at) w.routes.push({x:u,z:49,name:'图书馆 · '+d.name});
   }
   wallTo(48);
-  const eastGap=-102.5-libraryNorthWell.r,eastMid=libraryNorthWell.r+eastGap/2;
-  w.block(eastMid,53,eastGap,.18);
-  for(let i=0;i<floors;i++)pane(g,eastMid,i*step+2,53,eastGap,.09);
+  // The drum at (-90,65) meets the north plane at x=-96.18, not -102.5.
+  // Close the entire return, including the slab edges and the 5F setback.
+  const left=libraryNorthWell.r,right=-90-Math.sqrt(13.5**2-12**2)+.32;
+  const span=right-left,mid=(left+right)/2;
+  w.block(mid,53,span,.18,step*floors);
+  for(let i=0;i<floors;i++){
+    const base=i*step;
+    box(g,0x204456,mid,base+step/2,53,span,step,.13);
+    glaze(g,mid,base+step/2,52.89,span,step,.07,{frame:iron,divisions:4,bar:.094});
+    box(g,iron,mid,base+.08,52.82,span,.16,.18);
+    box(g,iron,mid,base+3.43,52.83,span,.07,.11);
+  }
+  box(g,iron,mid,step*floors,52.82,span,.16,.18);
   w.block(-79, 83, 2, 8);
   w.routes.push({ x, z: 47, name: '图书馆正门' });
   for (let s of [-1, 1]) {
