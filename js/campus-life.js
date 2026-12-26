@@ -36,9 +36,10 @@ export function dressingRoom(scene, models, renderer) {
   // Draw the thumbnails off-screen. Resizing the game canvas would erase its paused frame.
   let target;
   const portraits = new Map();
-  function preview(canvas) {
-    if (portraits.has(chosen)) {
-      canvas.getContext('2d').putImageData(portraits.get(chosen), 0, 0);
+  function preview(canvas,close=false) {
+    const cacheKey=chosen+(close?':head':'');
+    if (portraits.has(cacheKey)) {
+      canvas.getContext('2d').putImageData(portraits.get(cacheKey), 0, 0);
       return;
     }
     const width = canvas.width / 2, height = canvas.height, stride = width * 4;
@@ -53,12 +54,12 @@ export function dressingRoom(scene, models, renderer) {
       a.position.set(0, 0, 0);
       a.rotation.set(0, 0, 0);
       current.pose();
-      // Frame the taller ears without shrinking ordinary portraits.
-      const ears=current.look.outfit===25;
-      lens.position.z=ears?4.15:3.58;
-      lens.lookAt(0,ears?1.035:.91,0);
+      lens.position.z=close?.85:3.58;
+      const focus=close?(current.look.female?1.55:1.66):.91;
+      lens.position.y=close?focus:1.13;
+      lens.lookAt(0,focus,0);
       for (let i = 0; i < 2; i++) {
-        a.rotation.y = i ? Math.PI - 0.46 : 0.23;
+        a.rotation.y = close?(i?-.96:0):i ? Math.PI - 0.46 : 0.23;
         renderer.render(studio, lens);
         renderer.readRenderTargetPixels(target, 0, 0, width, height, pixels);
         for (let y = 0; y < height; y++) {
@@ -66,7 +67,7 @@ export function dressingRoom(scene, models, renderer) {
           image.data.set(pixels.subarray(from, from + stride), (2 * y + i) * stride);
         }
       }
-      portraits.set(chosen, image);
+      portraits.set(cacheKey, image);
       canvas.getContext('2d').putImageData(image, 0, 0);
     } finally {
       renderer.setRenderTarget(previous);
@@ -83,6 +84,10 @@ export function dressingRoom(scene, models, renderer) {
     photo.width = 444;
     photo.height = 300;
     photo.setAttribute('role','img');
+    let close=false;
+    photo.tabIndex=0;photo.setAttribute('role','button');
+    photo.onclick=()=>{close=!close;update();};
+    photo.onkeydown=e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();photo.click();}};
     const caption = document.createElement('figcaption');
     caption.setAttribute('role','status');
     figure.append(photo,caption);
@@ -138,9 +143,11 @@ export function dressingRoom(scene, models, renderer) {
       bodies.forEach((b,i)=>b.setAttribute('aria-pressed',String(Number(female)===i)));
       buttons.forEach((b,i)=>b.setAttribute('aria-pressed',String(playerOutfits[i]===selected)));
       const label=(female?'女主':'男主')+' · '+selected.label;
-      caption.textContent=label;
-      photo.setAttribute('aria-label',label+'，正反面试穿预览');
-      preview(photo);
+      if(outfit>=23)close=false;
+      photo.style.cursor=outfit>=23?'default':close?'zoom-out':'zoom-in';
+      caption.textContent=label+(outfit>=23?'':close?' · 点图看全身':' · 点图看脸');
+      photo.setAttribute('aria-label',caption.textContent);
+      preview(photo,close);
       onChange(current);
     }
     update();
