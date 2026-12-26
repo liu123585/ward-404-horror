@@ -72,29 +72,6 @@ function courses(w,progress) {
   return {starts,routes};
 }
 
-function light(parent, geometry, alpha, y = 0, color = 0xffcf42) {
-  const mesh = new T.Mesh(geometry, new T.MeshBasicMaterial({
-    color, transparent: true, opacity: alpha, depthWrite: false, side: T.DoubleSide, fog: false,
-  }));
-  mesh.position.y = y;
-  parent.add(mesh);
-  return mesh;
-}
-function column(w, q) {
-  const g = group(w.scene, q.x, q.y + 0.12, q.z);
-  light(g, new T.CylinderGeometry(2.2, 2.5, 10, 36, 1, true), 0.21, 5);
-  light(g, new T.RingGeometry(2.07, 2.52, 48), 0.95).rotation.x = -Math.PI / 2;
-  for (let i = 0; i < 6; i++) {
-    const beam = light(g, new T.CylinderGeometry(2.12, 2.47, 8, 5, 1, true, i * Math.PI / 3, 0.078),
-      0.63, 4, 0xffed8a);
-    beam.rotation.y = i * 0.1;
-  }
-  const badge = group(g, 0, 3.65, 0);
-  for (const yaw of [0, Math.PI])
-    sign(badge, String(q.index).padStart(2,'0')+'   '+q.name, 0, 0, 0, 5.5, 0.76, '#ffe998', '#48300a', yaw);
-  return g;
-}
-
 function notice(hud) {
   const panel = document.createElement('div'), success = document.createElement('div');
   panel.style.cssText = 'position:absolute;top:clamp(61px,9vh,88px);left:20px;max-width:56%;' +
@@ -157,14 +134,17 @@ function raceTeam(w, models, start, route) {
 export function missions(w,P,models,fleet,hud,notify,credit,progress) {
   const {starts,routes}=courses(w,progress);
   const { panel, success, prize } = notice(hud);
-  const columns = starts.map((q) => column(w, q));
-  const disc = group(w.scene), hoop = group(w.scene);
-  light(disc, new T.RingGeometry(0.91, 1, 48), 0.96).rotation.x = -Math.PI / 2;
-  light(disc, new T.CylinderGeometry(1, 1, 0.95, 48, 1, true), 0.34, 0.42);
-  light(disc, new T.CylinderGeometry(0.045, 0.045, 6, 8, 1, true), 0.79, 3, 0xffeda0);
-  light(hoop, new T.TorusGeometry(4, 0.29, 8, 48), 0.34);
-  light(hoop, new T.TorusGeometry(4, 0.1, 8, 48), 1, 0, 0xfff2a3);
-  disc.visible = hoop.visible = false;
+  // Only the current objective is visible, with two flags framing the checkpoint.
+  const flags=group(w.scene);
+  for(const side of [-1,1]){
+    const post=group(flags);
+    box(post,0x18394b,0,1.25,0,.08,2.5,.08);
+    box(post,0x18bca8,0,1.88,0,.32,1.32,.12);
+    box(post,0xf3fffa,0,2.35,0,.33,.14,.13);
+    box(post,0xf3fffa,0,1.41,0,.33,.14,.13);
+    post.userData.side=side;
+  }
+  flags.visible=false;
   let active=0, step=0, timer=0, target, finishAt=0, team, racing=false, rank=1, lap=0, splits=[];
   const bikes = [];
   let completed = 0;
@@ -206,28 +186,20 @@ export function missions(w,P,models,fleet,hud,notify,credit,progress) {
   title.textContent = '开元风云人物';
   title.hidden = !(completed & 8);
   document.getElementById('place').append(title);
-  w.missionPins = starts;
+  w.missionPins = [];
   const inside = (q) => distance(P, q) <= q.radius && Math.abs(P.y - q.y) < 1.35;
-  const nearby=()=>!active&&!P.air&&!P.swim&&!P.flying&&!P.passenger&&starts.find(inside);
   function aim() {
     const route = routes[active - 1];
     target = route[step];
     w.missionPins = [{ ...target, active: true, index: step + 1 }];
-    const gate=active===3||starts[active-1].race;
-    disc.visible = !gate;
-    hoop.visible = gate;
-    if (gate) {
-      const last=step?route[step-1]:starts[active-1];
-      hoop.position.set(target.x, target.y + 1.05, target.z);
-      hoop.rotation.y = Math.atan2(target.x - last.x, target.z - last.z);
-    } else {
-      disc.position.set(target.x, target.y + 0.12, target.z);
-      disc.scale.set(target.radius, 1, target.radius);
-    }
+    const last=step?route[step-1]:starts[active-1];
+    flags.position.set(target.x,target.y,target.z);
+    flags.rotation.y=Math.atan2(target.x-last.x,target.z-last.z);
+    for(const post of flags.children)post.position.x=post.userData.side*target.radius;
+    flags.visible=true;
   }
-  function accept() {
-    const q = nearby();
-    if (!q || P.board || P.braking) return false;
+  function accept(q) {
+    if(active||!starts.includes(q)||distance(P,q)>6||P.board||P.flying)return false;
     active = q.index;
     step = 0;
     timer=([90,480][active-1]??0);
@@ -252,8 +224,8 @@ export function missions(w,P,models,fleet,hud,notify,credit,progress) {
     target = null;
     team?.reset();
     panel.hidden = true;
-    disc.visible = hoop.visible = false;
-    w.missionPins = starts;
+    flags.visible=false;
+    w.missionPins = [];
     if (message) notify(message, 3.5);
   }
   function pass(t) {
@@ -289,39 +261,30 @@ export function missions(w,P,models,fleet,hud,notify,credit,progress) {
     if (active === 3 && !racing) return '骑到起点发车';
     if(starts[active-1].race) {
       if(kind!=='ev'||P.passenger) return '请骑电驴，副座不可比赛';
-      if(!racing) return '骑到光柱才开始计时';
+      if(!racing) return '骑到起点才开始计时';
     } else if(active>=5&&kind) return '请下车步行';
     return target?.rule?.()||'';
   }
   function tick(dt, time) {
     if (time >= finishAt) success.hidden = true;
-    columns.forEach((g, i) => {
-      g.visible = !active && distance(P, starts[i]) < 230;
-      if (g.visible) {
-        g.rotation.y = time * 0.72;
-        g.children.at(-1).rotation.y = Math.atan2(P.x - g.position.x, P.z - g.position.z) - g.rotation.y;
-      }
-    });
     if(!active)return;
     const q=starts[active-1];
-    if(P.flying)return end('飞行巡查不计入任务，返回光柱后可重试。');
+    if(P.flying)return end('飞行巡查不计入任务，从暂停菜单可重试。');
     if(q.race&&!racing&&P.ride&&!P.passenger&&!P.board&&fleet.active?.kind==='ev'&&distance(P,q)<5.5){
       racing=true;notify('已发车 · 按顺序经过每道计时门',2.05);
     }
     if(q.race&&racing) lap+=dt;
     if (timer > 0 && (timer -= dt) <= 0)
-      return end(active === 1 ? '老师已经点完名啦！回到光柱可重试。' : '订单超时，回到光柱可重试。');
+      return end(active === 1 ? '老师已经点完名啦！从暂停菜单可重试。' : '订单超时，从暂停菜单可重试。');
     if (active === 3) {
       if (!racing && P.ride && !P.board && fleet.active?.kind === 'ev' && distance(P, starts[2]) < 5) {
         racing = true;
-        notify('发车！按顺序穿过光环，争取第一。', 1.6);
+        notify('发车！按顺序通过计时门，争取第一。', 1.6);
       }
       const result = team.advance(P, racing ? dt : 0, time, step);
       if (result.lost) return end('被同学抢先冲线了，回起点再来！');
       rank = result.rank;
     }
-    disc.scale.y = 0.85 + Math.sin(time * 4) * 0.2;
-    hoop.rotation.z = time * 0.6;
     if (!requirement() && !P.board && !P.air && !P.swim && inside(target)) {
       if (active === 2) {
         if (step % 2 === 0) {
@@ -342,12 +305,12 @@ export function missions(w,P,models,fleet,hud,notify,credit,progress) {
     if (panel.textContent !== caption) panel.textContent = caption;
   }
   return {
-    starts,routes,tick,accept,nearby,
+    starts,routes,tick,accept,
     get target(){return target;},
     get step(){return step;},
     get completed(){return completed;},
     get active(){return active;},
     get timed(){return !!active&&(active<=3||!!starts[active-1].race);},
-    cancel() { end('已退出任务，可随时回到金色光柱再来。'); },
+    cancel() { end('已退出任务，可随时在「玩法比赛」中重新开始。'); },
   };
 }

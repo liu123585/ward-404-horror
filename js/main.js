@@ -14,7 +14,7 @@ import { fleet } from './fleet.js';
 import { seated } from './vehicles.js';
 import { campusAction } from './campus-action.js';
 import { firstPersonHands } from './first-person.js';
-import { T, group, sky, clamp, orb, sign, box, bake, isIOS, asset } from './kit.js';
+import { T, sky, clamp, box, bake, isIOS, asset } from './kit.js';
 import { Campus } from './world.js';
 import { cast, walkers } from './people.js';
 import { classroomLife } from './class-seats.js';
@@ -106,7 +106,6 @@ let view = 0.138,
   pitch = -0.071,
   near,
   cash = 100,
-  count = 0,
   until = 0,
   latest = 0,
   ratio = isIOS
@@ -157,12 +156,6 @@ const spots = [
   { name: '菁园12号楼', x: -349, z: 1261, yaw: 0 },
   { name: '西侧步行拱桥', x: -365, z: 683, yaw: -Math.PI / 2 },
 ];
-const marks = [
-  ['龙门石窟', -6, -20],
-  ['洛阳牡丹', 0, 0], // positioned at the shared garden after campus assembly
-  ['隋唐应天门', -9, 259],
-  ['洛阳牛肉汤', -359, 1281],
-].map(([name, x, z]) => ({ name, x, z, mark: true }));
 const distance = (a, b = P) => Math.hypot(a.x - b.x, a.z - b.z);
 function resize() {
   turned = mobile && force && innerHeight > innerWidth;
@@ -260,7 +253,7 @@ function option(s, fn, parent = $('options')) {
   return b;
 }
 function showChallenges(){
-  openPanel('progress','任务一览 · '+progress.state.finished.size+'/12');
+  openPanel('progress','玩法比赛 · '+progress.state.finished.size+'/12');
   const nav=document.createElement('nav');nav.className='progress-nav';$('options').append(nav);
   option('打卡册',()=>progress.show('book'),nav);
   option('三园成绩',()=>progress.show('times'),nav);
@@ -268,7 +261,17 @@ function showChallenges(){
   const grid=document.createElement('section');grid.className='progress-entries';$('options').append(grid);
   for(const q of tasks.starts) {
     const done=(tasks.completed&(1<<(q.index-1)))!==0;
-    option((done?'✓　':'○　')+String(q.index).padStart(2,'0')+'　'+q.name,()=>jump(q),grid);
+    option((done?'✓　':'○　')+String(q.index).padStart(2,'0')+'　'+q.name,()=>{
+      if(tasks.active===q.index)return play();
+      if(tasks.active)tasks.cancel();
+      jump(q);
+      if(!tasks.accept(q))return notify('起点暂时不可用，请重新选择比赛');
+      if(q.index===4){
+        const host=staff.stations.find(p=>p.role==='president'&&p.site.includes('会议'));
+        if(host)Object.assign(host,{talkStart:time,talk:time+3,line:2});
+      }
+      latest=0;
+    },grid);
   }
 }
 function saveBalance(delta=0){
@@ -298,7 +301,7 @@ function pause() {
   if(saves)link(saves.tag(),saves.menu);
   link('校园地图',showMap);
   link('打卡册 / 成就 / 成绩',()=>progress.show());
-  link('12 关任务',showChallenges);
+  link('玩法比赛',showChallenges);
   link('回到北门', () => jump(spots[0]));
   link('回到首页', () => {
     flight.stop();
@@ -562,21 +565,13 @@ function interact(event) {
     }
     return;
   }
-  if (tasks.accept()) {
-    if (tasks.active === 4) {
-      const host = staff.stations.find((p) => p.role === 'president' && p.site.includes('会议'));
-      if (host) Object.assign(host, { talkStart: time, talk: time + 3, line: 2 });
-    }
-    latest = 0;
-    return;
-  }
   const record=progress.near();
   if(record) {progress.collect(record);sound.bell();latest=0;return;}
   const service = facilities.nearby();
   if (service) { service.enter(); latest = 0; return; }
   if (near?.facility || near?.actor?.owner?.reaction) return;
   if (!near) {
-    notify('走近同学、店铺或金色光柱再互动');
+    notify('走近同学或店铺再互动');
     return;
   }
   if (near.role) {
@@ -611,16 +606,8 @@ function interact(event) {
     saveBalance(-near.price);
     facilities.gesture(near.price?'swipe':'receive',near);
     notify(near.price ? '已购买' + near.shop + '　−¥' + near.price : '快递已取出，记得带回宿舍！');
-  } else {
-    sound.bell();
-    near.done = true;
-    near.button.textContent = '已收集 · ' + near.name;
-    near.model.visible = false;
-    count++;
-    notify(count === 4 ? '集齐四枚洛阳印记，开元留念！' : '收集了「' + near.name + '」印记');
   }
   $('cash').textContent = '¥ ' + cash;
-  $('count').textContent = '印记 ' + count + '/4';
   near = null;
 }
 // The real-time clock never changes when previewing either lighting preset.
@@ -1300,7 +1287,6 @@ function ui(castNow) {
     limit = 4.6;
   for (let q of [
     ...world.stops,
-    ...marks,
     ...castNow
       .filter((a) => a.root.visible && !a.owner?.reaction)
       .map((a) => ({ ...a.owner, actor: a, x: a.root.position.x, z: a.root.position.z })),
@@ -1324,9 +1310,7 @@ function ui(castNow) {
     ? (mobile ? '' : '[E] ') +
       (near.shop
         ? facilities.drinkShop(near) ? near.name+' · 饮品菜单' : near.shop + (near.price ? '　¥' + near.price : '')
-        : near.mark
-          ? '收集 · ' + near.name
-          : near.name)
+        : near.name)
     : '';
   const tag = $('nameplate');
   tag.hidden = true;
@@ -1339,10 +1323,7 @@ function ui(castNow) {
       tag.style.top = (1 - v.y) * 50 + '%';
     }
   }
-  const start = tasks.nearby();
-  if (start) $('prompt').textContent = (mobile ? '' : '[E] ') +
-    (start.index === 4 ? '向校长接取 · ' : '接取 · ') + start.name;
-  else if(progress.near()) {
+  if(progress.near()) {
     const q=progress.near();
     $('prompt').textContent=(mobile?'':'[E] ')+(q.checkpoint?'打卡 · ':'看看 · ')+q.name;
   }
@@ -1448,7 +1429,6 @@ function frame(now) {
     const shake = game.tick(castNow, dt, time, traffic);
     if (!P.flying && Number.isFinite(shake)) camera.position.y += shake;
     if (P.swim && mode === 'play') camera.position.y = Math.max(camera.position.y, P.y + 1.04);
-    for (let m of marks) m.model.rotation.y = time * 0.72;
     if(mode==='play' && P.seat?.kind==='monitor') watchCampus(world,renderer,P,camera,time);
     camera.updateMatrixWorld();
     if (mode === 'play') {
@@ -1514,8 +1494,6 @@ async function init() {
   world.noteDoor=(x,y,z,opening)=>sound.doorSound(Math.hypot(P.x-x,P.z-z,2*(P.y-y)),opening);
   world.message = notify;
   await world.assemble(data, dem, stage);
-  const peonyRelic=marks.find(m=>m.name==='洛阳牡丹');
-  Object.assign(peonyRelic,{x:world.garden.x+6.4,z:world.garden.z});
   await stage(85, '正在就位多车种车队与 NPC…');
   traffic = fleet(world, P, models, notify);
   flight = inspection(world, traffic, P, camera, notify);
@@ -1573,27 +1551,8 @@ async function init() {
   crowd = walkers(world, models, mobile, traffic.list);
   classroomPeople=classroomLife(world,models,mobile);
   classroom=classroomSession(world,P,hud);
-  for (const m of marks) {
-    m.model = group(scene, m.x, 1.36 + world.bridgeHeight(m.x, m.z), m.z);
-    orb(m.model, 0xffbd37, 0, 0, 0, 0.32, 0.32, 0.08);
-    sign(m.model, '洛', 0, 0, -0.092, 0.49, 0.52, '#852c20', null, Math.PI, 'KaiTi,serif');
-    sign(m.model, '洛', 0, 0, 0.092, 0.49, 0.52, '#852c20', null, 0, 'KaiTi,serif');
-  }
   await stage(93, '正在绘制校园导览图…');
-  drawMap=guide(world,[...spots,...marks,...progress.marks]);
-  for (const q of tasks.starts) {
-    const b = document.createElement('button');
-    b.textContent='任务 '+String(q.index).padStart(2,'0')+' · '+q.name;
-    b.onclick = () => jump(q);
-    $('places').append(b);
-  }
-  for (const m of marks) {
-    const b = document.createElement('button');
-    b.textContent = '印记 · ' + m.name;
-    b.onclick = () => jump({ x: m.x, z: m.z - 2.5, yaw: 0 });
-    m.button = b;
-    $('places').append(b);
-  }
+  drawMap=guide(world,[...spots,...progress.marks]);
   for (const q of spots) {
     const b = document.createElement('button');
     b.textContent = q.name;

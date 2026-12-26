@@ -191,7 +191,7 @@ export function campusProgress(w,P,api) {
       for(const [i,id] of raceKeys.entries()){
         const r=state.races[id],node=element(area,'article');
         element(node,'h3',names[i]);
-        if(!r.length)element(node,'p','暂无成绩。前往对应金色光柱，从头按顺序通关。');
+        if(!r.length)element(node,'p','暂无成绩。在暂停菜单的「玩法比赛」中选择赛道。');
         else {graph(node,r[0]);r.forEach((o,j)=>element(node,'p',(j+1)+'　'+clock(o.seconds)+'　'+o.date));}
       }
       element(area,'p','仅保存本设备的前 5 圈，不发送网络数据。');
