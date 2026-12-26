@@ -439,7 +439,8 @@ export function person(parent, model, height = 1.76, look = model.userData.stude
           const swing=clamp(act.racketPose.swing||0,0,1);
           l.reach(l.arm,l.elbow,-.43+.25*swing,1.04+.27*swing,.26+.36*swing,offset);
         } else if (s > 0 && act.racketPose && !act.racketPose.tennis) {
-          l.reach(l.arm, l.elbow, 0.43, 1.02, 0.23, offset);
+          const swing=act.racketPose.swing||0;
+          l.reach(l.arm,l.elbow,.43-.22*swing,1.02+.38*swing,.23+.44*swing,offset);
         } else if (act.mealPose) {
           l.reach(l.arm, l.elbow, s * 0.26, 0.965, 0.43, offset);
         }
@@ -497,9 +498,10 @@ export function person(parent, model, height = 1.76, look = model.userData.stude
       cup.rotation.set(drinkTarget[3],0,0);
       cup.visible=true;
     } else if(drink?.cup?.parent===root) drink.cup.visible=false;
-    if(act.racketPose?.tennis&&hand&&!ride){
+    if((act.racketPose?.tennis||act.racketPose?.badminton)&&hand&&!ride){
       racket??=playerRacket(root);
       root.worldToLocal(hand.getWorldPosition(grip));
+      racket.scale.setScalar(act.racketPose.badminton?.84:1);
       racket.position.copy(grip);
       const swing=clamp(act.racketPose.swing||0,0,1);
       racket.rotation.set(.36+swing*.64,.09+swing*.54,.44-swing*1.12,'YXZ');

@@ -523,7 +523,7 @@ function companionMenu(event) {
 function interact(event) {
   if(P.board||P.chargeUse||P.washUse||P.braking||P.escalator) return;
   if(P.seat) return facilities.nearby()?.enter();
-  if(companion?.inMatch && companion.action())return;
+  if(companion?.inMatch){companion.action();return;}
   if(companion?.active && near?.actor===companion.active.actor&&!P.ride&&!P.flying)return companionMenu(event);
   const vehicleAction=traffic.extra?.();
   if(vehicleAction) return vehicleAction.enter();
@@ -1573,7 +1573,11 @@ async function init() {
   heli=sightseeingHeli(scene);
   tour=campusTour(world,P,{notify,spots});
   companion=campusCompanion(world,P,traffic,{
-    notify,view:()=>view,hud,dancing:()=>!!stunts.active,
+    notify,view:()=>view,hud,
+    turnTo:yaw=>{view=yaw;},
+    relocate:spot=>{jump(spot);pitch=-.17;},
+    aim:()=>({side:Number(keys.has('KeyD'))-Number(keys.has('KeyA')),depth:Number(keys.has('KeyW'))-Number(keys.has('KeyS'))}),
+    dancing:()=>!!stunts.active,
     dance:def=>{
       if(!safeStuntState(P,time)||!stuntRoom(world,P,def.room))return false;
       P.vx=P.vz=0;stunts.start(def);return true;
