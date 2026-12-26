@@ -59,7 +59,13 @@ export function frontageWalls(w,g,q,entrance,material,dorm=false) {
       const m=(end+start)/2, length=end-start;
       const u=side?far*a:m,v=side?m:far*b, width=side?.2:length,depth=side?length:.2;
       material(u,v,width,depth);
-      if(face==='W' && q.decks){
+      if(face==='S'&&q.southDeck&&start<q.southDeck.v&&end>q.southDeck.v){
+        const m=q.southDeck.v;
+        w.block(x+u,z+v,width,depth,y+3.64);
+        w.block(x+u,z+v,width,depth,null,y+6.64);
+        for(const [l,r] of [[start,m-1.6],[m+1.6,end]])
+          w.block(x+(l+r)/2,z+v,r-l,depth,y+6.64,y+3.64);
+      }else if(face==='W' && q.decks){
         w.block(x+u,z+v,width,depth,y+3.65);
         for(const d of q.decks){
           for(const [lo,hi] of [[start,d.v-1.6],[d.v+1.6,end]])

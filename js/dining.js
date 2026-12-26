@@ -1,6 +1,6 @@
 import { T, box, group, bake, sign, put, canvas, cyl, surface } from './kit.js';
 import { frontageWalls, escalator } from './portals.js';
-import { westInclines } from './qian-inclines.js';
+import { westInclines, southIncline } from './qian-inclines.js';
 import { cabin } from './lifts.js';
 import { station, stairs } from './venues.js';
 import { qianRoofM7 } from './qian-roof-m7.js';
@@ -609,14 +609,14 @@ function diningFacade(w, facade, q, entrance) {
     const cap=jing?Math.min(16.2,half*.48):curve?Math.min(8.6,half*.36):0;
     const tower=jing?Math.min(9.4,half*.38):0;
     for (const y of [4,8]) {
-      const exit=key==='W' && q.decks?.find(d=>d.rise===y);
+      const exit=key==='S'&&y===4?q.southDeck:key==='W'&&q.decks?.find(d=>d.rise===y);
       if(exit){
         const mid=-exit.v;
-        for(const [lo,hi] of [[-half,mid-1.6],[mid+1.6,half]])
+        for(const [lo,hi] of [[-half+cap,mid-1.6],[mid+1.6,half]])
           exteriorBay(g,profile,(lo+hi)/2,hi-lo,y,false);
         for(const s of [-1,1])box(g,profile.sash,mid+s*1.6,y+1.5,0,.13,3,.39);
         box(g,profile.wall,mid,y+3.5,0,3.25,1,.4);
-        sign(g,(1+y/4)+'F  乾园餐厅',mid,y+2.78,-.23,3.13,.44,'#fff','#215c5f');
+        sign(g,(1+y/4)+'F  '+n,mid,y+2.78,-.23,3.13,.44,'#fff','#215c5f');
       }else exteriorBay(g,profile,(cap-tower)/2,2*half-cap-tower,y,main);
       if(curve) diningRoundedEnd(g,profile,half,cap,y,jing);
       if(jing) jingStairTower(g,profile,half,tower,y);
@@ -626,9 +626,14 @@ function diningFacade(w, facade, q, entrance) {
     if(n==='菁园餐厅'&&key==='S') jingSouthFront(g,q,profile);
     if (!main) continue;
     const canopy = n==='乾园餐厅' ? 2.85 : 2.45, span=2*half-.34;
-    box(g,profile.trim,0,4.2,-canopy*.47,span,.67,canopy);
-    box(g,n==='乾园餐厅'?profile.copper:profile.sill,0,3.867,-canopy*.47,span-.09,.08,canopy-.105);
-    box(g,profile.sill,0,4.53,-canopy*.98,span,.06,.11);
+    const gap=q.southDeck?.v;
+    const pieces=gap?[[-span/2,-gap-1.56],[-gap+1.56,span/2]]:[[-span/2,span/2]];
+    for(const [left,right] of pieces){
+      const c=(left+right)/2,len=right-left;
+      box(g,profile.trim,c,4.2,-canopy*.47,len,.67,canopy);
+    box(g,n==='乾园餐厅'?profile.copper:profile.sill,c,3.867,-canopy*.47,len-.09,.08,canopy-.105);
+    box(g,profile.sill,c,4.53,-canopy*.98,len,.06,.11);
+    }
     const panelWidth=jing ? Math.min(29,2*half-cap-tower-.48) : Math.min(n==='乾园餐厅'?32:29,half*1.13);
     // The prominent gridded blue-green slab sits proud of the wings.
     // Use original mirrored-glass tones, never the actual image as a texture.
@@ -658,10 +663,12 @@ function diningFacade(w, facade, q, entrance) {
         sign(g,'必胜客',u,4.23,-2.696,w,.53,'#c83d39',null);
       }
       // Continuous narrow railing picked out against the blue-green panes.
-      const depth=-canopy*.86, intervals=Math.max(3,Math.round(span/2.55));
-      for (const y of [4.69,4.98,5.26]) box(g,profile.sash,0,y,depth,span,.038,.047);
+      for(const [left,right] of pieces){
+      const depth=-canopy*.86, intervals=Math.max(3,Math.round((right-left)/2.55));
+      for (const y of [4.69,4.98,5.26]) box(g,profile.sash,(left+right)/2,y,depth,right-left,.038,.047);
       for (let j=0;j<=intervals;j++)
-        box(g,profile.sash,-span/2+j*span/intervals,4.91,depth,.047,.74,.047);
+        box(g,profile.sash,left+j*(right-left)/intervals,4.91,depth,.047,.74,.047);
+      }
     }
   }
   box(facade, profile.wall,0,12.13,0,2*a+.55,.26,2*b+.55);
@@ -678,6 +685,7 @@ export function dining(w, b, entrance) {
   w.zones.push(q);
   const facade = group(w.scene, x, y, z);
   if(n==='乾园餐厅') westInclines(w,q);
+  if(jia)southIncline(w,q);
   diningFacade(w, facade, q, entrance);
   qianRoofM7(facade, q);
   if (n === "乾园餐厅") b.roofLabelLift = .86;

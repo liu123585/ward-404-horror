@@ -75,6 +75,12 @@ export function westInclines(w,q) {
     w.block(x,deck.z-dir*1.85,3.8,.1,y+rise+1.1,y+rise-.32);
     sign(g,'餐厅入口  '+(dir>0?'←':'→'),.18,rise+2.58,d+1.73,2.38,.49,'#fff','#215c5f');
     bake(g);
+    movingSteps(w,g,run,rise,count);
+    w.chunks.push([g,x,z,155]);
+  }
+}
+
+function movingSteps(w,g,run,rise,count){
     // One moving flight in two instanced draws, kept out of the static mesh batch.
     const step=run/count, matrix=new T.Matrix4();
     for(const edge of [false,true]){
@@ -91,9 +97,43 @@ export function westInclines(w,q) {
         }
         mesh.instanceMatrix.needsUpdate=true;
       };
-      move(x,z,0);
+      move(0,0,0);
       w.anim.push(move);
     }
-    w.chunks.push([g,x,z,155]);
+}
+
+// Jiayuan: the outdoor flight is on the right when facing the south facade.
+export function southIncline(w,q){
+  const v=22.9,x=q.x+v,wall=q.z+q.b,run=8.93,z=wall+2.47+run;
+  const y=w.land(x,z),rise=q.y+4-y, half=1.09;
+  const title='嘉园餐厅 · 南侧室外扶梯 ↑ 2F';
+  w.jiaLanding=q.southDeck={x,z:wall,y:q.y+4,v};
+  (w.escalators??=[]).push({x,z,y,run,rise,dir:-1,half,title,floor:2});
+  w.routes.push({name:title,x,y:w.land(x,z+1.9),z:z+1.9,yaw:Math.PI});
+  const g=group(w.scene,x,y,z,Math.PI),steel=0x53656b;
+  const glass=new T.MeshPhongMaterial({color:0x85b2b6,transparent:true,opacity:.37,depthWrite:false});
+  box(g,steel,0,-.09,-.64,2.44,.18,1.34);
+  box(g,steel,0,rise/2-.37,run/2,2.47,.48,Math.hypot(rise,run)).rotation.x=-Math.atan2(rise,run);
+  box(g,0xa0aaa7,0,rise-.146,run+1.24,3.12,.3,2.53);
+  for(const s of [-1,1]){
+    const u=s*half;
+    box(g,glass,u,rise/2+.58,run/2,.075,.83,Math.hypot(rise,run)).rotation.x=-Math.atan2(rise,run);
+    rod(g,0x233138,[u,1.04,0],[u,rise+1.04,run],.075);
+    for(let j=0;j<=10;j++)box(g,steel,u,rise*j/10+.54,run*j/10,.065,.97,.063);
+    for(const f of [.47,.84]){
+      const h=rise*f-.45;
+      box(g,steel,s*.84,h/2,run*f,.17,h,.23);
+      w.block(x+s*.84,z-run*f,.17,.23,y+h);
+    }
+    box(g,glass,u,rise+.5,run+1.24,.08,1,2.48);
+    box(g,steel,u,rise+1.04,run+1.24,.12,.09,2.48);
+    box(g,steel,u,.51,-.58,.17,1.02,1.16);
+    w.block(x+u,z-run/2,.15,run,y+rise+1.12,y-.4);
+    w.block(x+u,wall+1.24,.14,2.5,q.y+5.1,q.y+3.6);
   }
+  box(g,0xeec659,0,.024,-.14,2.04,.035,.082);
+  sign(g,'上行  ↑  二楼',0,.036,-.77,1.93,.55,'#fff','#20745b').rotation.set(-Math.PI/2,0,Math.PI);
+  bake(g);
+  movingSteps(w,g,run,rise,30);
+  w.chunks.push([g,x,z,140]);
 }
