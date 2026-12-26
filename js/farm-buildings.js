@@ -182,16 +182,23 @@ function curtain(g,center,y,w,h,columnScale) {
 function animalCurtain(g,center,w,h){
   const doorH=h*.325, canopyY=doorH+.40, pierW=.66, cols=5;
   const bay=(w-2*pierW)/3, rows=6, dx=bay/cols, dy=(h-doorH)/rows;
-  box(g,dark,center,h/2,-.43,w,h,.20);
+  // Leave the centre bay open at ground level. Sidelights stay glazed.
+  box(g,dark,center,(h+doorH)/2,-.43,w,h-doorH,.20);
   for(let i=0;i<3;i++){
     const x=center+(i-1)*(bay+pierW);
-    box(g,curtainGlass,x,h/2,-.28,bay-.078,h-.11,.077);
+    const lo=i===1?doorH:0;
+    box(g,curtainGlass,x,(h+lo)/2,-.28,bay-.078,h-lo-.11,.077);
+    if(i===1)for(const s of [-1,1]){
+      const span=bay/2-2.4;
+      box(g,curtainGlass,x+s*(2.4+span/2),doorH/2,-.28,span,doorH,.14);
+    }
     for(let j=0;j<=cols;j++)
-      box(g,frame,x+(j-cols/2)*dx,h/2,-.226,.052,h,.058);
+      box(g,frame,x+(j-cols/2)*dx,(h+lo)/2,-.226,.052,h-lo,.058);
     for(let j=0;j<=rows;j++)
       box(g,frame,x,doorH+j*dy,-.224,bay,.066,.071);
     for(let j=0;j<cols;j++){
       const u=x+(j+.5-cols/2)*dx;
+      if(i===1&&Math.abs(u-center)<2.4+dx/2)continue;
       box(g,0x273840,u,doorH*.31,-.201,dx-.12,doorH*.58,.014);
       box(g,0x637071,u+dx*.18,doorH*.305,-.151,.043,.36,.12);
       for(const r of [1,3,5]) if((i+j+r)%3===0)
@@ -253,6 +260,28 @@ function facingPath(w,b,xc,zc,yaw) {
     return;
   }
 }
+// Gameplay link between the two doors in the supplied walk-through.
+// Only the public ground passage is modeled, not the labs either side.
+function animalLobby(w,parent,b,x,north,south) {
+  const z=(north+south)/2, length=south-north, g=group(parent,x,0,z);
+  box(g,0xd0c9ba,0,.005,0,4.76,.05,length+.42);
+  box(g,0xf5eee0,0,3.38,0,4.82,.28,length+.4);
+  for(const s of [-1,1]){
+    box(g,0xded8ca,s*2.41,1.66,0,.18,3.32,length+.24);
+    box(g,0x647277,s*2.302,.42,0,.045,.84,length);
+    for(const end of [-1,1]){
+      box(g,frame,s*2.31,1.63,end*length/2,.16,3.26,.64);
+      box(g,curtainGlass,s*2.19,1.54,end*(length/2-.85),.075,3,1.55);
+      box(g,sill,s*2.12,1.18,end*(length/2-1.44),.09,.48,.068);
+    }
+  }
+  for(const s of [-1,1]){
+    box(g,frame,0,3.36,s*length/2,4.82,.39,.76);
+    sign(g,s>0?'动物科技学院 · 南门':'动物科技学院 · 北门',0,3.36,s*(length/2+.39),4.62,.37,'#fff4d6','#284653',s>0?0:Math.PI);
+    w.routes.push({name:'动物科技学院 · '+(s>0?'南门':'北门内院'),x,y:b.level,z:z+s*(length/2+3.4),yaw:s>0?Math.PI:0});
+  }
+  for(let i=-2;i<=2;i++)box(g,0xfff7ce,0,3.20,i*length/5,1.48,.063,.34);
+}
 export function farmShell(w,parent,b) {
   const p=b.pts, H=b.h, id=b.farmId;
   const data=p.slice(1).map(([X,Z],i)=>[...p[i],X,Z,Math.hypot(X-p[i][0],Z-p[i][1])]);
@@ -260,6 +289,8 @@ export function farmShell(w,parent,b) {
   const extreme=id===2?Math.max(...p.map(q=>q[1])):Math.min(...p.map(q=>q[1]));
   const primary=data.filter(([x,z,X,Z,L])=>Math.abs(z-extreme)<1.4&&Math.abs(Z-extreme)<1.4)
     .sort((a,b)=>b[4]-a[4])[0];
+  const passageX=id===2?(p[3][0]+p[4][0])/2:null;
+  if(id===2)animalLobby(w,parent,b,passageX,p[9][1],(p[3][1]+p[4][1])/2);
   for(const [x,z,X,Z,L] of data) {
     if(L<.13)continue;
     const xc=(x+X)/2,zc=(z+Z)/2,yaw=Math.atan2(z-Z,X-x)+(area>0?Math.PI:0);
@@ -267,6 +298,13 @@ export function farmShell(w,parent,b) {
     if(primary&&xc===(primary[0]+primary[2])/2&&zc===(primary[1]+primary[3])/2){
       heroWall(piece,L,H,id);
       facingPath(w,b,xc,zc,yaw);
+    }else if(id===2&&x===p[9][0]&&z===p[9][1]){
+      const c=(passageX-xc)/Math.cos(yaw);
+      smallWindows(piece,-L/2,c-2.4,0,3.65);
+      smallWindows(piece,c+2.4,L/2,0,3.65);
+      panel(piece,c,3.53,4.8,.25);
+      for(let f=1;f<5;f++)smallWindows(piece,-L/2,L/2,H*f/5,H*(f+1)/5,3.34,f===4);
+      box(piece,sill,c,3.74,1.12,8.5,.18,2.74);
     }else{
       const count=Math.max(2,Math.round(H/3.6));
       for(let f=0;f<count;f++)smallWindows(piece,-L/2,L/2,H*f/count,H*(f+1)/count,3.34,f===count-1&&L>18);

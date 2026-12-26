@@ -477,7 +477,12 @@ export class Campus {
       }
       if(b.name==='菁园热水房'){waterHouse(this,g,b);continue;}
       if(b.farmId) {
-        this.blocks.push([...bounds(b.pts),b.pts]);
+        if(b.farmId===2){
+          const [l,f,r,d]=bounds(b.pts), cx=(b.pts[3][0]+b.pts[4][0])/2;
+          // Clip each broad-phase bound but keep polygon tests in the side yards.
+          this.blocks.push([l,f,cx-2.32,d,b.pts],[cx+2.32,f,r,d,b.pts],
+            [cx-2.32,f,cx+2.32,d,b.pts,b.level+b.h,b.level+3.19]);
+        }else this.blocks.push([...bounds(b.pts),b.pts]);
         farmShell(this,g,b);
         continue;
       }
