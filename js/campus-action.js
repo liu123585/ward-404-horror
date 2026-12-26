@@ -307,7 +307,7 @@ export function campusAction(scene,camera,hud,notify){
   const ray=new T.Raycaster(),center=new T.Vector2(), debris=[];
   const charges=slots.map(q=>q.size);
   let slot=0, spin=0, last=-10, reload=0, wheelAt=-Infinity, held=false, shoulder=null, hitUntil=0;
-  const label=()=>{tag.textContent=slot+'  '+slots[slot].name+'   '+(reload?'换弹中':charges[slot]+' / '+slots[slot].size);};
+  const label=()=>{tag.textContent=slot+'  '+slots[slot].name+'   '+(reload?'换弹中':charges[slot]+' / ∞');};
   function select(n,first){
     if(slot!==n){last=-10;spin=0;flash.stop();}
     slot=n;held=false;reload=0;
@@ -591,7 +591,6 @@ export function campusAction(scene,camera,hud,notify){
   function trigger(w,t){
     const spec=slots[slot];
     if(!slot||reload||t-last<spec.rate||(slot===9&&spin<.78))return;
-    if(!charges[slot])return refill(t);
     last=t;charges[slot]--;label();
     muzzle.copy(flash.fireAt(slot,spec,charges[slot]));
     tone(spec.speed?88:slot===9?180:(slot===4||slot===12)?105:212,42,0,.112,.14);
@@ -609,7 +608,7 @@ export function campusAction(scene,camera,hud,notify){
         center.set(i ? .069*Math.cos(a)/camera.aspect:0,i ? .069*Math.sin(a):0);
         aimRay();
         const scatter=slot===4||slot===12;
-        const range=(slot===6||slot===13)?105:scatter?23:46;
+        const range=(slot===6||slot===13)?320:scatter?42:110;
         converge(w,muzzle,range);
         const hit=trace(w,ray.ray.origin,ray.ray.direction,range,true);
         const end=hit?.point??ray.ray.at(range,endPoint);
@@ -619,7 +618,7 @@ export function campusAction(scene,camera,hud,notify){
       }
       center.set(0,0);
     }
-    if(!charges[slot])refill(t);
+    if(!charges[slot]){charges[slot]=spec.size;label();}
   }
   const sight=new T.Vector3();
   function converge(w,origin,range){
@@ -652,7 +651,8 @@ export function campusAction(scene,camera,hud,notify){
   }
   function tick(w,dt,t,enabled,zoom,first,actor,P,pitch,landing){
     const focus=enabled&&(slot===6||slot===13)&&zoom;
-    const target=focus?2.35:1;
+    aim.classList.toggle('scoped',focus);
+    const target=focus?(slot===6?4:2.6):1;
     if(camera.zoom!==target){camera.zoom=target;camera.updateProjectionMatrix();}
     for(const e of streaks)if(e.mesh.visible){
       // Input between slow frames must still reach at least one render.

@@ -77,14 +77,14 @@ let world,
 let firstPerson=false;
 const gear=campusAction(scene,camera,hud,notify);
 const canEquip=()=>mode==='play'&&!P.ride&&!P.board&&!P.seat&&!P.chargeUse&&!P.washUse&&
-  !P.tether&&!P.swim&&!P.flying&&!P.escalator&&!P.drinkPose?.show&&!P.mealPose&&!companion?.inMatch&&
+  !P.tether&&!P.swim&&!P.heli&&!flight?.landing&&!P.escalator&&!P.drinkPose?.show&&!P.mealPose&&!companion?.inMatch&&
   !actWheel.visible&&!stunts.active&&!orbit;
 function endExpression(){
   P.expression?.stop();P.expression=null;
 }
 function emote(kind){
   if(![23,25,26].includes(self.look?.outfit))return notify('换上紫色奶娃、黄色奶龙或声波獭即可使用表情',2);
-  if(!canEquip()||P.air||P.climb||P.punch)return;
+  if(!canEquip()||P.flying||P.air||P.climb||P.punch)return;
   endExpression();
   if(gear.slot)equipment(0);
   P.expression=sound.expression(kind,self.look.outfit);
@@ -1050,6 +1050,7 @@ function move(dt, draw = true) {
     flight.step(dt, orbit?.view ?? view, forward, turn, axis('Space','KeyC'), fast);
     game.updateSwing(time);
     if (draw) {
+      P.weaponPose=gear.pose(time,pitch,self.look);
       self.root.visible = !P.heli;
       self.root.position.set(P.x, P.y+.057, P.z);
       self.root.rotation.set(0,P.yaw,0,'YXZ');
@@ -1350,7 +1351,7 @@ function ui(castNow) {
   if(!companion?.inMatch&&!P.ride&&!gear.slot&&self.look?.outfit===20)$('tips').textContent='按住 T 面向墙体 · 近处攀爬 / 远处摆荡 · 松开脱索';
   if(!companion?.inMatch&&!P.ride&&!gear.slot&&self.look?.outfit===21)$('tips').textContent='T 装甲飞行 / 着陆　空格上升　C 下降';
   if(gear.slot&&!mobile)$('tips').textContent='滚轮 / Q 全部武器　1–9 快选　V 切视角　左键 射击　R 换弹　0 / 右键 收起'+
-    (gear.slot===6?'　按住 Z 放大':gear.slot===9?'　按住左键预转':'');
+    ((gear.slot===6||gear.slot===13)?'　按住 Z 放大':gear.slot===9?'　按住左键预转':'');
   if(stunts.active) $('prompt').textContent = stunts.active.title+(mobile?' · 移动取消':' · WASD 移动取消');
   if(P.passenger) $('tips').textContent='副驾驶　鼠标环顾　F 下车';
   if(P.seat) $('tips').textContent=P.seat.kind==='monitor'?'游戏内画面　E 切换镜头　F 起身':
@@ -1360,6 +1361,7 @@ function ui(castNow) {
   if (P.flying) {
     flight.display();
     $('tips').textContent = 'WASD 巡航　空格 上升　C 下降　Shift 加速　鼠标 转向　Alt 环视　左键 空中连拳　M 地图';
+    if(gear.slot)$('tips').textContent='飞行中　左键 射击　滚轮 / Q 切换　0 收起　空格 上升　C 下降';
     if(P.heli) $('tips').textContent='WASD 平移　空格 上升　C 下降　U 自动降落　V 视角　左键 导弹　右键 机炮　Shift 加速';
     $('prompt').textContent = '';
     $('nameplate').hidden = true;

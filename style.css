@@ -1335,3 +1335,12 @@ body:not(.mobile) #hud #radar{top:auto;right:auto;bottom:24px;left:24px;width:cl
 #hud.details #tips{bottom:24px;left:55%;width:max-content;max-width:60%;white-space:normal;text-align:center;background:#171426dc;color:#fff;border-radius:8px}
 #hud .action-load{bottom:5%;right:3%;border-color:#c2a2ff;border-radius:3px;background:#151227be;font-size:14px}
 .campus-keys{font:13px/1.6 system-ui;color:#485567}
+
+.action-aim.scoped,.action-aim.scoped.hit{
+  width:65vmin;height:65vmin;transform:translate(-50%,-50%);
+  border:3px solid #171d23;box-shadow:0 0 0 150vmax #050910df,inset 0 0 4vmin #07172780;
+  background:linear-gradient(#111b,#111b) center/1px 100% no-repeat,
+             linear-gradient(#111b,#111b) center/100% 1px no-repeat;
+}
+.action-aim.scoped::after{inset:50% auto auto 50%;width:5px;height:5px;transform:translate(-50%,-50%);background:#ff6049}
+.action-aim.scoped.hit::after{background:#ffda69;box-shadow:0 0 8px #ffda69}
