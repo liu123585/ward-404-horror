@@ -1,3 +1,5 @@
+import { traversal } from './traversal.js';
+let powers;
 import { campusWatch } from './watch.js';
 let watch;
 import { mapSaves } from './map-saves.js';
@@ -77,7 +79,7 @@ let world,
 let firstPerson=false;
 const gear=campusAction(scene,camera,hud,notify);
 const canEquip=()=>mode==='play'&&!P.ride&&!P.board&&!P.seat&&!P.chargeUse&&!P.washUse&&
-  !P.swim&&!P.flying&&!P.escalator&&!P.drinkPose?.show&&!P.mealPose&&!companion?.inMatch&&
+  !P.tether&&!P.swim&&!P.flying&&!P.escalator&&!P.drinkPose?.show&&!P.mealPose&&!companion?.inMatch&&
   !actWheel.visible&&!stunts.active&&!orbit;
 function endExpression(){
   P.expression?.stop();P.expression=null;
@@ -196,7 +198,7 @@ function endOrbit() {
   lastView = time;
 }
 function resetInputs() {
-  gear.release();
+  powers?.release();gear.release();
   endOrbit();
   keys.clear();
   hud.classList.remove('details');
@@ -282,6 +284,7 @@ function pause() {
   facilities?.wash?.cancel();
   openPanel('pause','开元风云');
   wardrobe.menu($('options'), (actor) => {
+    if(P.jet&&P.flying&&actor.look.outfit!==21&&!flight.landing)flight.toggle();
     self = actor;
     if (P.board) boardingPose(self, P, P.board, time);
     else if (P.ride) seated(self, traffic.active, time);
@@ -316,6 +319,7 @@ function pause() {
   if (tasks.active) link('退出当前任务', () => { tasks.cancel(); play(); });
 }
 function jump(s) {
+  powers?.release();P.jet=false;
   classroom?.reset();
   tour?.relocated();
   companion?.clear();
@@ -505,7 +509,7 @@ function companionMenu(event) {
   ]:[
     {id:'basketball',title:'篮球单挑'}, {id:'badminton',title:'羽毛球'},
     {id:'tennis',title:'网球单打'}, {id:'dance',title:'一起跳舞'},
-    {id:'talk',title:'聊两句'}
+    {id:'follow',title:'一起同行'}, {id:'talk',title:'聊两句'}
   ];
   socialWheel=stuntWheel(hud,{
     choices,person:owner.name||'同学',rotated:()=>turned,
@@ -788,6 +792,14 @@ function action(k,event) {
   }
   if (mode !== 'play') return;
   if(classroom?.command(k))return;
+  if(k==='KeyT'&&companion?.inMatch)return companion.special();
+  if(k==='KeyT'&&!P.ride&&!P.board&&!P.seat&&!P.swim&&!P.escalator&&!P.climb&&!P.washUse&&!P.chargeUse&&!companion?.active&&!stunts.active){
+    if(self.look.outfit===21&&!P.heli){
+      equipment(0);P.jet=!P.flying;flight.toggle();
+      if(P.jet)notify('飞甲启动 · 空格升高，C 下降，T 着陆');return;
+    }
+    if(self.look.outfit===20&&!P.flying){equipment(0);powers.start(view,pitch);return;}
+  }
   if(k==='KeyB'||k==='KeyI')return emote(k==='KeyB'?'laugh':'puff');
   if(/^Digit[0-9]$/.test(k))return equipment(Number(k.at(-1)));
   if(k==='KeyQ')return equipment((gear.slot+1)%gear.count);
@@ -857,6 +869,7 @@ window.addEventListener('keydown', (e) => {
 window.addEventListener('keyup', e => {
   if(e.code==='Tab')hud.classList.remove('details');
   keys.delete(e.code);
+  if(e.code==='KeyT')powers?.release();
   if(e.code==='KeyE'&&socialWheel){socialWheel.close(true,'key');return;}
   if(e.code==='KeyX'){actWheel.close(mode==='play','key');return;}
   if (e.code !== 'AltLeft' && e.code !== 'AltRight') return;
@@ -1092,9 +1105,10 @@ function move(dt, draw = true) {
     // No stamina timer or cap: Shift works for the full duration of a run.
     const heading = orbit?.view ?? view;
     const speed = (P.swim ? (fast ? 3.9 : 2.2) : fast ? 12.4 : 3.3) / Math.max(1, Math.hypot(forward, turn));
-    const rate = P.swim ? 6 : P.air ? 6 : forward || turn ? 13 : 17;
+    const rate = P.tether?0:P.swim ? 6 : P.air ? 6 : forward || turn ? 13 : 17;
     P.vx = T.MathUtils.damp(P.vx || 0, (Math.sin(heading) * forward - Math.cos(heading) * turn) * speed, rate, dt);
     P.vz = T.MathUtils.damp(P.vz || 0, (Math.cos(heading) * forward + Math.sin(heading) * turn) * speed, rate, dt);
+    if(P.tether)powers.pull(dt,forward,turn,heading);
     dx = Math.abs(P.vx) < 0.012 ? 0 : P.vx * dt;
     dz = Math.abs(P.vz) < 0.012 ? 0 : P.vz * dt;
     if (P.shove?.until > time) {
@@ -1185,7 +1199,7 @@ function move(dt, draw = true) {
     if(P.weaponPose)P.yaw=view;
     self.root.rotation.set(0, P.expression&&!firstPerson?view+Math.PI:P.yaw, 0, 'YXZ');
     P.groundLift=(P.carTop||P.propTop)?.008:.057;
-    self.root.position.set(P.x,ground+P.groundLift,P.z);
+    self.root.position.set(P.x,ground+P.groundLift+(P.sportLift||0),P.z);
     self.pose(step, P.ride, walked > 0.00001, P, time);
     stunts.paint(self,ground,P.yaw);
   }
@@ -1360,6 +1374,8 @@ function ui(castNow) {
   if (!P.ride && !mobile) $('tips').textContent += '　按住 X 动作轮盘　滚轮 切换装备　Esc 换装';
   if(!P.ride&&!P.seat&&[23,25,26].includes(self.look?.outfit))
     $('tips').textContent=mobile?'按住动作，拖向大笑或鼓脸':'B 大笑　I 鼓脸　X 动作轮盘　WASD 移动　Shift 跑　E 互动　V 视角　M 地图　滚轮 装备　Esc 换装';
+  if(!P.ride&&!gear.slot&&self.look?.outfit===20)$('tips').textContent='按住 T 面向墙体 · 近处攀爬 / 远处摆荡 · 松开脱索';
+  if(!P.ride&&!gear.slot&&self.look?.outfit===21)$('tips').textContent='T 装甲飞行 / 着陆　空格上升　C 下降';
   if(gear.slot&&!mobile)$('tips').textContent='滚轮 / Q 全部武器　1–9 快选　V 切视角　左键 射击　R 换弹　0 / 右键 收起'+
     (gear.slot===6?'　按住 Z 放大':gear.slot===9?'　按住左键预转':'');
   if(stunts.active) $('prompt').textContent = stunts.active.title+(mobile?' · 移动取消':' · WASD 移动取消');
@@ -1449,6 +1465,7 @@ function frame(now) {
     }
     if(gear.slot&&!canEquip())equipment(0);
     if(mode==='play')watch?.tick(dt,time);
+    if(mode==='play')powers.paint(self);
     world.greenImpacts?.tick(time);
     gear.tick(world,dt,time,mode==='play',keys.has('KeyZ'),firstPerson,self,P,pitch,flight.landing);
     renderer.render(scene, camera);
@@ -1583,6 +1600,7 @@ async function init() {
     b.onclick = () => jump(q);
     $('places').append(b);
   }
+  powers=traversal(world,P,notify);
   if(!mobile)watch=campusWatch(world,P,models,hud,notify,(desk,n)=>{
     equipment(0);resetInputs();endExpression();jump(desk);
     openPanel('security','校保卫处 · '+n+' 星处理记录');
@@ -1597,7 +1615,7 @@ async function init() {
     notify,view:()=>view,hud,
     turnTo:yaw=>{view=yaw;},
     relocate:spot=>{jump(spot);pitch=-.17;},
-    aim:()=>({side:Number(keys.has('KeyD'))-Number(keys.has('KeyA')),depth:Number(keys.has('KeyW'))-Number(keys.has('KeyS'))}),
+    aim:()=>({fast:keys.has('ShiftLeft')||keys.has('ShiftRight'),side:Number(keys.has('KeyD'))-Number(keys.has('KeyA')),depth:Number(keys.has('KeyW'))-Number(keys.has('KeyS'))}),
     dancing:()=>!!stunts.active,
     dance:def=>{
       if(!safeStuntState(P,time)||!stuntRoom(world,P,def.room))return false;

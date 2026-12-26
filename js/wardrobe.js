@@ -16,8 +16,8 @@ const designs = Object.freeze([
   { id:17, label:'酒红针织开衫', swatch:'#701731', cut:'cardigan', pack:false },
   { id:18, label:'松绿棒球外套', swatch:'#095844', cut:'varsity', pack:true },
   { id:19, label:'雾蓝牛仔夹克', swatch:'#326891', cut:'denim', pack:true },
-  { id:20, label:'紫曜小龙', swatch:'#7841cf', cut:'dragon', pack:false },
-  { id:21, label:'薄荷飞行员', swatch:'#54dec8', cut:'aviator', pack:false },
+  { id:20, label:'紫曜 · 飞索', swatch:'#7841cf', cut:'dragon', pack:false },
+  { id:21, label:'凌空 · 飞甲', swatch:'#54dec8', cut:'aviator', pack:false },
   { id:22, label:'赤焰赛车服', swatch:'#d53020', cut:'race', pack:false },
 ].map(Object.freeze));
 export const playerOutfits=Object.freeze([22,21,20,23,25,26].map(id=>designs.find(o=>o.id===id)));

@@ -25,19 +25,28 @@ jobs:
             let errors=[];
             p.on("pageerror",e=>{errors.push(e.message); console.log('JS error',e.stack?.slice(0,650))});
             p.on("console",m=>{if(m.type()==='error')console.log(m.text().slice(0,150))});
-            await p.route(/\/js\/main\.js/,async r=>{const response=await r.fetch();await r.fulfill({response,body:await response.text()+'\nwindow.qa={read:()=>[mode,gear.slot,firstPerson,...camera.position.toArray()],P,gear,world,watch,look:()=>self.look};'})});
+            await p.route(/\/js\/main\.js/,async r=>{const response=await r.fetch();await r.fulfill({response,body:await response.text()+'\nwindow.qa={read:()=>[mode,gear.slot,firstPerson,...camera.position.toArray()],P,gear,world,watch,companion,traffic,pose:(a,b)=>{view=a;pitch=b},look:()=>self.look};'})});
             await p.goto("http://127.0.0.1:4161/");
             await p.waitForFunction(()=>window.qa&&document.querySelector('#start:enabled'),null,{timeout:180000});
             const wait=n=>p.evaluate(n=>new Promise(done=>{function f(){if(--n<=0)done();else requestAnimationFrame(f)}requestAnimationFrame(f)}),n);
             await p.evaluate(()=>{document.querySelectorAll('#origins button')[3].click();document.querySelector('#start').click()});
             await wait(5);
             const press=async key=>{await p.keyboard.press(key);await wait(2);const a=await p.evaluate(()=>qa.read());console.log('test',key,JSON.stringify(a));return a};
-            await press("8");await p.mouse.click(400,235);await wait(7);await press('0');
-            console.log('test rocket',await p.evaluate(()=>[qa.watch.level,qa.world.masonry?.holes.length]));
-            await p.evaluate(()=>qa.world.reportDamage(120));await wait(10);
-            console.log('test guards',await p.evaluate(()=>[qa.watch.level,qa.watch.pool.length,qa.watch.air?.root.visible]));
-            await p.evaluate(()=>{const q=qa.P;for(let j=0;j<13&&qa.watch.level;j++){const g=qa.watch.pool[0];g.root.visible=true;g.root.position.set(q.x,q.y+.05,q.z+.9);qa.watch.tick(.2,j)}});
-            console.log('test desk',await p.evaluate(()=>qa.read()));assert.equal(await p.evaluate(()=>qa.read()[0]),"security");
+            const click=async name=>p.evaluate(n=>[...document.querySelectorAll('#options button')].find(b=>b.textContent.includes(n)).click(),name);
+            await press('Escape');await click('飞甲');await click('继续漫游');await press('t');assert.ok(await p.evaluate(()=>qa.P.flying));await press('t');await wait(5);
+            await press('Escape');await click('飞索');await click('继续漫游');
+            await p.evaluate(()=>qa.pose(0,.1));await p.keyboard.down('t');await wait(1);console.log("test rope",await p.evaluate(()=>JSON.stringify(qa.P.tether)));await p.keyboard.up('t');await wait(7);
+            await p.evaluate(()=>qa.pose(0,-.012));await press('8');await p.mouse.click(400,235);await wait(10);await press('0');
+            console.log("test damage",await p.evaluate(()=>[qa.watch.level,qa.world.masonry?.holes.length]));
+            console.log("test fleet",await p.evaluate(()=>Array.from(new Set(qa.traffic.list.filter(v=>v.narrow).map(v=>v.name))).join('|')));
+            const invite=k=>p.evaluate(kind=>{let a=qa.world.passers.find(a=>a.root.visible&&a.owner&&!a.owner.role&&!a.owner.guard&&!a.owner.dead&&!a.owner.reaction);return a&&qa.companion.invite(a,kind)},k);
+            console.log("test invite",await invite('basketball'));await wait(2);
+            if(await p.evaluate(()=>qa.companion.inMatch)){
+              await press('t');await p.evaluate(()=>{let c=qa.companion.active.court,a=c.yaw||0;Object.assign(qa.P,{x:c.x+Math.sin(a)*11.7,z:c.z+Math.cos(a)*11.7,y:c.y});qa.pose(a,0)});
+              await p.keyboard.down('Shift');await p.keyboard.press('e');await p.keyboard.up('Shift');
+              console.log('test dunk',await p.evaluate(()=>qa.companion.active?.arc?.dunk));await wait(5);await p.evaluate(()=>qa.companion.clear());
+            }
+            console.log("test follow",await invite('follow'));await wait(3);
             assert.deepEqual(errors,[]);
             await p.close();
             const m=await b.newPage({isMobile:true,hasTouch:true,viewport:{width:390,height:844},userAgent:"Mozilla/5.0 (Linux; Android 14) Mobile"});

@@ -296,6 +296,9 @@ export function person(parent, model, height = 1.76, look = model.userData.stude
         l.reach(l.arm,l.elbow,s*(.37+.17*air+.14*scoot)+carve*.25,
           1.06+.27*air-.16*load-.20*land+.075*s*carve,
           .09+s*.18-.18*s*scoot+.11*land,0,true);
+      } else if(vehicle?.rearSeat&&act.passenger){
+        l.reach(l.arm,l.elbow,s*.211,1.02,.306,body.position.y-bindY);
+        l.pedal(l.thigh,l.knee,s*.227,.361,.143,body.position.y-bindY);
       } else if (vehicle && !vehicle.open) {
         if(act.passenger||b?.passenger) l.reach(l.arm,l.elbow,s*.16,.78,.35,body.position.y-bindY);
         else l.reach(l.arm, l.elbow, s * 0.21, 1.18 + s * vehicle.steer * 0.19, 0.46, body.position.y - bindY);
@@ -459,14 +462,14 @@ export function person(parent, model, height = 1.76, look = model.userData.stude
         const offset = body.position.y - bindY;
         if (act.hoopPose?.release > 0) {
           l.reach(l.arm, l.elbow, 0.13 * s, 1.44 + 0.37 * act.hoopPose.release, 0.42, offset);
-        } else if (s > 0 && act.hoopPose?.bounce != null) {
-          l.reach(l.arm, l.elbow, 0.39, 0.8 + 0.3 * act.hoopPose.bounce, 0.06, offset);
+        } else if (s === (act.hoopPose?.hand||1) && act.hoopPose?.bounce != null) {
+          l.reach(l.arm, l.elbow, s*.39, 0.8 + 0.3 * act.hoopPose.bounce, 0.06, offset);
         } else if (s < 0 && act.racketPose?.tennis) {
           const swing=clamp(act.racketPose.swing||0,0,1);
           l.reach(l.arm,l.elbow,-.43+.25*swing,1.04+.27*swing,.26+.36*swing,offset);
         } else if (s > 0 && act.racketPose && !act.racketPose.tennis) {
           const swing=act.racketPose.swing||0;
-          l.reach(l.arm,l.elbow,.43-.22*swing,1.02+.38*swing,.23+.44*swing,offset);
+          l.reach(l.arm,l.elbow,.43-.22*swing,1.02+(act.racketPose.smash?.94:.38)*swing,.23+.44*swing,offset);
         } else if (act.mealPose) {
           l.reach(l.arm, l.elbow, s * 0.26, 0.965, 0.43, offset);
         }
@@ -500,6 +503,15 @@ export function person(parent, model, height = 1.76, look = model.userData.stude
       } else if(skater)l.ankle(.68*(1-(s<0?.84:.70)*scoot),-.42,.72+.24*scoot);
       else l.ankle(0, -0.43, 1);
       const gestureTarget=s<0?service?.right:service?.left, wrist=wrists[s<0?0:1];
+      if(act.tether){
+        const wall=act.tether.close,phase=Math.sin(now*8)*s;
+        l.arm(s*.3,wall?.55+.48*phase:1,.52);
+        l.elbow(s*.08,.94,.26);
+        if(wall){l.thigh(.16*s,-.66,.49-.44*phase);l.knee(.04*s,-.86,-.4);}
+      }else if(act.jet&&act.flying){
+        l.arm(s*.42,-.96,-.26);l.elbow(s*.14,-1,-.22);
+        l.thigh(s*.1,-.95,-.2+s*.14);l.knee(0,-.98,-.28);
+      }
       if(act.weaponPose&&wrist&&!ride&&!act.seat){
         const h=act.weaponPose,d=s>0?h.reach:0;
         l.reach(l.arm,l.elbow,h.x+(s>0?.045:0),h.y-.071+d*Math.sin(h.angle)-(s>0?.21*h.draw:0),
