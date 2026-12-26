@@ -436,12 +436,9 @@ export function libraryNorth(w,paving){
   };
   screen(mid,back,width,.18);
   for(const edgeX of [st.l,st.r]){
-    const west=edgeX===st.l;
-    const spans=west?[[front,93],[97,back]]:[[front,back]];
-    for(const [a,b] of spans){
-      screen(edgeX,(a+b)/2,.17,b-a);
-      for(let v=a;v<b;v+=2.6)box(clear,trim,edgeX,y+2.16,v,.33,4.32,.116);
-    }
+    // Keep both curtain walls continuous, including the former western opening.
+    screen(edgeX,(front+back)/2,.17,length);
+    for(let v=front;v<back;v+=2.6)box(clear,trim,edgeX,y+2.16,v,.33,4.32,.116);
     for(let k=2;k<5;k++){
       box(clear,dark,edgeX,k*4.6+2,(back+front)/2,.18,4.5,length);
       box(clear,trim,edgeX,k*4.6,(back+front)/2,.4,.43,length);
