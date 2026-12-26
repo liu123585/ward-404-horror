@@ -1,7 +1,5 @@
 import { traversal } from './traversal.js';
 let powers;
-import { campusWatch } from './watch.js';
-let watch;
 import { mapSaves } from './map-saves.js';
 let saves;
 import { contactSide, travelPhase } from './character-gait.js';
@@ -1465,7 +1463,6 @@ function frame(now) {
       latest = time + 0.078;
     }
     if(gear.slot&&!canEquip())equipment(0);
-    if(mode==='play')watch?.tick(dt,time);
     if(mode==='play')powers.paint(self);
     world.greenImpacts?.tick(time);
     gear.tick(world,dt,time,mode==='play',keys.has('KeyZ'),firstPerson,self,P,pitch,flight.landing);
@@ -1524,12 +1521,6 @@ async function init() {
   flight = inspection(world, traffic, P, camera, notify);
   game = activity(world, P, models, notify);
   powers=traversal(world,P,notify);
-  if(!mobile)watch=campusWatch(world,P,models,hud,notify,(desk,n)=>{
-    equipment(0);resetInputs();endExpression();jump(desk);
-    openPanel('security','校保卫处 · '+n+' 星处理记录');
-    option('完成登记 · 从北门岗亭返回校园',play);
-    option('查看地图损伤与修复选项',()=>saves.menu());
-  });
 
   spots.push(
     { name: '国旗广场', x: world.flag.x - 4.65, z: world.flag.z - 27, yaw: .17 },
