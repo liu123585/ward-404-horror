@@ -732,8 +732,10 @@ export function fitLook(body, height, look) {
   propModel.scale.setScalar(scale);
   body.parent.add(propModel);
   const hand=joint('RightHand');
-  return root => {
+  return (root,ride,act={}) => {
     settleSkirt?.(root);
+    propModel.visible=!(act.hoopPose||act.defensePose||act.racketPose||act.pickup);
+    if(!propModel.visible)return;
     hand.getWorldPosition(propModel.position);
     root.worldToLocal(propModel.position);
     propModel.position.z+=prop==='book' ? .058:.04;

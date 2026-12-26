@@ -202,11 +202,94 @@ function model(parent,id){
   g.visible=false;
   return g;
 }
+// One shared, procedural texture per effect. None of the shot loop allocates
+// materials or changes the number of lights in the scene.
+function muzzleEffect(scene,rack,modelsAngle){
+  const socket=group(rack),flare=group(socket);
+  socket.name='枪口焰';
+  const light=new T.PointLight(0xffac54,0,2.8,2);
+  scene.add(light);
+  function texture(kind){
+    const c=document.createElement('canvas');c.width=c.height=128;
+    const ctx=c.getContext('2d');
+    if(kind==='jet'){
+      // A ragged plume, hottest at the breech-facing edge of the plane.
+      for(let i=0;i<17;i++){
+        const y=64+(i?Math.sin(i*9.13)*36:0);
+        const x=i?45+Math.cos(i*3.49)*33:126;
+        const gradient=ctx.createLinearGradient(0,64,x,y);
+        gradient.addColorStop(0,'#fffde1');gradient.addColorStop(.19,'#ffdfa4');
+        gradient.addColorStop(.5,'#f87b23');gradient.addColorStop(1,'rgba(230,61,4,0)');
+        ctx.globalAlpha=i?.36:1;ctx.fillStyle=gradient;
+        ctx.beginPath();ctx.moveTo(0,61);
+        ctx.quadraticCurveTo(14,40-i%4,x,y);
+        ctx.quadraticCurveTo(20,88+i%6,0,67);ctx.fill();
+      }
+    }else{
+      const g=ctx.createRadialGradient(64,64,0,64,64,64);
+      g.addColorStop(0,'white');g.addColorStop(.14,'rgba(255,255,245,.91)');
+      g.addColorStop(.36,'rgba(255,238,202,.37)');g.addColorStop(1,'rgba(255,240,220,0)');
+      ctx.fillStyle=g;ctx.fillRect(0,0,128,128);
+    }
+    const map=new T.CanvasTexture(c);map.colorSpace=T.SRGBColorSpace;return map;
+  }
+  const hot=texture('jet'),soft=texture('halo');
+  const opts={transparent:true,depthWrite:false,toneMapped:false,blending:T.AdditiveBlending};
+  const fire=new T.MeshBasicMaterial({...opts,map:hot,side:T.DoubleSide});
+  const plane=new T.PlaneGeometry(1,.76);
+  plane.translate(.5,0,0);plane.rotateY(Math.PI/2);
+  for(let i=0;i<3;i++){
+    const jet=new T.Mesh(plane,fire);jet.rotation.z=i*Math.PI/3;flare.add(jet);
+  }
+  const halo=new T.Sprite(new T.SpriteMaterial({...opts,map:soft}));
+  halo.position.z=-.043;flare.add(halo);
+  const smoke=new T.Sprite(new T.SpriteMaterial({map:soft,transparent:true,depthWrite:false,color:0x9a9790}));
+  scene.add(smoke);smoke.visible=flare.visible=false;
+  const centre=new T.Vector3();
+  let age=1,duration=0,size=0,pending=false;
+  function stop(){age=1;pending=false;light.intensity=0;flare.visible=smoke.visible=false;}
+  function fireAt(id,spec,remaining){
+    const a=id===9?modelsAngle()+Math.PI/3*remaining:0;
+    const x=id===12?(remaining%2?-.026:.026):id===9?.052*Math.cos(a):0;
+    const y=id===9?.052*Math.sin(a):id===8?0:.013;
+    socket.position.set(x,y,-spec.len-.011);
+    socket.getWorldPosition(centre);light.position.copy(centre);
+    const wide=id===4||id===12||spec.speed;
+    const pulse=id===15;
+    const color=pulse?0xa464ff:0xffae52;
+    light.color.setHex(color);halo.material.color.setHex(color);
+    fire.color.setHex(pulse?0xae68ff:0xffffff);
+    size=(wide?.41:id===1||id===11?.19:.29)*(.83+.34*Math.random());
+    flare.rotation.z=Math.random()*Math.PI;
+    duration=wide?.084:.055;age=0;pending=true;
+    draw(0);
+    return centre;
+  }
+  function draw(dt){
+    if(age>.31)return;
+    if(!pending)age+=dt;
+    const strength=Math.max(0,1-age/duration);
+    flare.visible=strength>0;
+    light.intensity=3.8*size*strength*strength;
+    if(flare.visible){
+      flare.scale.setScalar(size*(1.18-.18*strength));
+      fire.opacity=strength*.91;halo.scale.setScalar(.95);halo.material.opacity=.85*strength;
+    }
+    const u=age/.30;
+    smoke.visible=u>.09&&u<1;
+    if(smoke.visible){
+      smoke.position.copy(centre);smoke.position.y+=.19*u;
+      smoke.scale.setScalar(.09+.32*u);smoke.material.opacity=.16*(1-u);
+    }
+  }
+  return {fireAt,stop,tick(dt){draw(dt);pending=false;}};
+}
+
 export function campusAction(scene,camera,hud,notify){
   const pivot=group(scene), rack=group(pivot);
   const models=slots.map((s,i)=>i?model(rack,i):null);
-  const flash=orb(rack,new T.MeshBasicMaterial({color:0xffd069}),0,.01,0,.045,.045,.094);
-  flash.visible=pivot.visible=false;
+  const flash=muzzleEffect(scene,rack,()=>models[9].userData.rotor.rotation.z);
+  pivot.visible=false;
   const aim=document.createElement('i'), tag=document.createElement('div'),swap=document.createElement('button');
   aim.className='action-aim';tag.className='action-load';swap.className='action-swap';
   swap.textContent='切换';swap.type='button';swap.setAttribute('aria-label','切换装备');
@@ -216,7 +299,7 @@ export function campusAction(scene,camera,hud,notify){
   let slot=0, spin=0, last=-10, reload=0, wheelAt=-Infinity, held=false, shoulder=null, hitUntil=0;
   const label=()=>{tag.textContent=slot+'  '+slots[slot].name+'   '+(reload?'换弹中':charges[slot]+' / '+slots[slot].size);};
   function select(n,first){
-    if(slot!==n){last=-10;spin=0;}
+    if(slot!==n){last=-10;spin=0;flash.stop();}
     slot=n;held=false;reload=0;
     models.forEach((m,j)=>{if(m)m.visible=j===slot;});
     tag.hidden=aim.hidden=!slot;
@@ -235,7 +318,10 @@ export function campusAction(scene,camera,hud,notify){
   // Short, depth-tested streaks. Store both endpoints while the shot is
   // resolved so switching cameras or cutting a hole cannot move its impact.
   const streaks=[], muzzle=new T.Vector3(), endPoint=new T.Vector3();
-  const streakGeometry=new T.BoxGeometry(1,1,1);
+  const streakGeometry=new T.CylinderGeometry(.5,.055,1,6);
+  streakGeometry.rotateX(Math.PI/2);
+  const smokeGeometry=new T.CylinderGeometry(.42,.6,1,6);
+  smokeGeometry.rotateX(Math.PI/2);
   function streak(from,to,t,color,width,alpha,smoke=false){
     const length=from.distanceTo(to);
     if(length<.06)return;
@@ -254,6 +340,8 @@ export function campusAction(scene,camera,hud,notify){
     }
     e.a.copy(from);e.b.copy(to);e.start=t;e.firstFrame=true;e.width=width;e.alpha=alpha;
     e.length=length;e.smoke=smoke;e.life=smoke?.23:.068+Math.min(.068,length*.001);
+    e.mesh.geometry=smoke?smokeGeometry:streakGeometry;
+    e.mesh.material.blending=smoke?T.NormalBlending:T.AdditiveBlending;
     e.mesh.visible=true;e.mesh.material.color.setHex(color);
     e.mesh.position.copy(from);e.mesh.lookAt(e.b);
     paintStreak(e,0);
@@ -451,12 +539,14 @@ export function campusAction(scene,camera,hud,notify){
     if(!slot||reload||t-last<spec.rate||(slot===9&&spin<.78))return;
     if(!charges[slot])return refill(t);
     last=t;charges[slot]--;label();
+    muzzle.copy(flash.fireAt(slot,spec,charges[slot]));
     tone(spec.speed?88:slot===9?180:(slot===4||slot===12)?105:212,42,0,.112,.14);
     tone(900,110,0,.037,.05);
     camera.updateMatrixWorld();
     if(spec.speed){
       aimRay();
       launch(spec);
+      streak(muzzle,ray.ray.at(.85,endPoint),t,0xe6bc8d,.058,.46,true);
     }else{
       gather(w);
       for(let i=0;i<((slot===4||slot===12)?9:1);i++){
@@ -466,7 +556,6 @@ export function campusAction(scene,camera,hud,notify){
         const scatter=slot===4||slot===12;
         const range=(slot===6||slot===13)?105:scatter?23:46;
         const hit=trace(w,ray.ray.origin,ray.ray.direction,range,true);
-        rack.localToWorld(muzzle.set(0,.01,-spec.len-.032));
         const end=hit?.point??ray.ray.at(range,endPoint);
         if(normal.subVectors(end,muzzle).dot(ray.ray.direction)>0)
           streak(muzzle,end,t,slot===15?0xc6a8ff:0xffda91,scatter?.012:slot===15?.038:.022,scatter?.47:.9);
@@ -494,7 +583,7 @@ export function campusAction(scene,camera,hud,notify){
     }
     pivot.visible=!!slot&&enabled;
     tag.hidden=aim.hidden=!pivot.visible;
-    if(!pivot.visible){held=false;return;}
+    if(!pivot.visible){held=false;flash.stop();return;}
     if(reload&&t>=reload){charges[slot]=slots[slot].size;reload=0;label();}
     if(slot===9){
       spin=T.MathUtils.clamp(spin+dt*(held&&!reload?3.4:-2.1),0,1);
@@ -513,7 +602,7 @@ export function campusAction(scene,camera,hud,notify){
       rack.rotation.set(grip.angle,Math.PI,-.29*dip,'YXZ');
     }
     if(held&&slots[slot].auto)trigger(w,t);
-    flash.visible=t-last<.055;flash.position.z=-slots[slot].len-.032;
+    flash.tick(dt);
     aim.classList.toggle('hit',hitUntil>t);
   }
   return {count:slots.length,get slot(){return slot;},select,wheel,refill,tick,pose,swap,

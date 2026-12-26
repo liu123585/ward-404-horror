@@ -523,7 +523,7 @@ function companionMenu(event) {
 function interact(event) {
   if(P.board||P.chargeUse||P.washUse||P.braking||P.escalator) return;
   if(P.seat) return facilities.nearby()?.enter();
-  if(companion?.inMatch && companion.action())return;
+  if(companion?.inMatch){companion.action();return;}
   if(companion?.active && near?.actor===companion.active.actor&&!P.ride&&!P.flying)return companionMenu(event);
   const vehicleAction=traffic.extra?.();
   if(vehicleAction) return vehicleAction.enter();
@@ -1325,7 +1325,7 @@ function ui(castNow) {
   }
   else if (near?.role === 'president' && !P.ride && near.actor.owner.photoUntil > time)
     $('prompt').textContent = (mobile ? '' : '[E] ') + '与校长合影';
-  $('location').textContent = classroom?.location ?? teachingLocation() ?? (world.below(P) ? '乾园地下商业街 B1' : [...spots].sort((a,b)=>distance(a)-distance(b))[0].name);
+  $('location').textContent = (companion?.inMatch ? companion.active.court.n : null) ?? classroom?.location ?? teachingLocation() ?? (world.below(P) ? '乾园地下商业街 B1' : [...spots].sort((a,b)=>distance(a)-distance(b))[0].name);
   const L=nearbyLift(world,P);
   if (L) {
     const floor=L.index(L.y)+1;
@@ -1367,6 +1367,9 @@ function ui(castNow) {
     near = null;
   }
   if (orbit) $('tips').textContent = 'Alt 自由视角　鼠标环视　P 拍照　松开 Alt 回正';
+  if(companion?.inMatch){
+    $('prompt').textContent='';$('nameplate').hidden=true;near=null;
+  }
   drawMap($('mini'), P);
 }
 let prev = 0,
@@ -1573,7 +1576,11 @@ async function init() {
   heli=sightseeingHeli(scene);
   tour=campusTour(world,P,{notify,spots});
   companion=campusCompanion(world,P,traffic,{
-    notify,view:()=>view,hud,dancing:()=>!!stunts.active,
+    notify,view:()=>view,hud,
+    turnTo:yaw=>{view=yaw;},
+    relocate:spot=>{jump(spot);pitch=-.17;},
+    aim:()=>({side:Number(keys.has('KeyD'))-Number(keys.has('KeyA')),depth:Number(keys.has('KeyW'))-Number(keys.has('KeyS'))}),
+    dancing:()=>!!stunts.active,
     dance:def=>{
       if(!safeStuntState(P,time)||!stuntRoom(world,P,def.room))return false;
       P.vx=P.vz=0;stunts.start(def);return true;

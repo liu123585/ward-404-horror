@@ -1,3 +1,4 @@
+import { playerRacket } from './people.js';
 import { T, clamp } from './kit.js';
 import { playerHandPalette } from './wardrobe.js';
 
@@ -65,7 +66,8 @@ export function firstPersonHands(scene,camera){
   const arms=[-1,1].map(s=>arm(root,s,skin,sleeve,cuff,nails));
   const fx=v(),up=v(),pos=v(),elbow=v(),target=v(),wheelAxis=v();
   const cupPivot=new T.Group();cupPivot.name='ViewDrink';root.add(cupPivot);
-  let cupSource,cupCopy,lastLook;
+  let cupSource,cupCopy,lastLook,racket;
+  const swingRotation=new T.Quaternion(),stroke=new T.Euler();
   const worldFrom=(o,p)=>p.applyQuaternion(o.quaternion).add(o.position);
   const worldDir=(o,p)=>p.applyQuaternion(o.quaternion);
   function drinkCopy(source,at,f,amount){
@@ -87,6 +89,7 @@ export function firstPersonHands(scene,camera){
     paint(p,actor,vehicle,step,t,slot=0){
       root.visible=true;root.userData.context=p.ride&&vehicle?(p.passenger&&!vehicle.open?'passenger':vehicle.kind):'foot';
       cupPivot.visible=false;
+      if(racket)racket.visible=false;
       const look=actor?.look;
       if(look!==lastLook){
         lastLook=look;
@@ -175,11 +178,21 @@ export function firstPersonHands(scene,camera){
         pos.set(s*(.246*narrow+Math.abs(swim)*.087-.094*attack-.11*sip)+(skate?(vehicle.lean||0)*.105:0),
           -.293+.011*breathe+.104*gait*swing+jump+.125*attack+.102*swim+.058*Number(!!hold)+.12*sip+.055*toss,
           -.635-.10*gait*swing-.25*attack-.106*swim+.19*sip-take-toss);
+        const batting=s>0&&p.racketPose?.badminton;
+        const hit=batting?p.racketPose.swing:0;
+        if(batting)pos.set(.29*narrow-.27*hit,-.236+.14*hit,-.57-.22*hit);
         elbow.set(s*.321*narrow,-.479,-.326);
         fx.set(-s*.21,.24+attack*.20,-1);
         up.set(0,1,0);
         arms[i].point(worldFrom(camera,pos),worldDir(camera,fx),worldDir(camera,up),worldFrom(camera,elbow),
-          hold?1.07:attack?1.25:.34+.5*gait,.074*(1-gait));
+          batting?1.25:hold?1.07:attack?1.25:.34+.5*gait,.074*(1-gait));
+        if(batting){
+          racket??=playerRacket(root);
+          racket.visible=true;racket.scale.setScalar(.84);
+          racket.position.copy(pos).addScaledVector(fx,.05);
+          stroke.set(-.42-.72*hit,.07,-.31+.92*hit,'YXZ');
+          racket.quaternion.copy(camera.quaternion).multiply(swingRotation.setFromEuler(stroke));
+        }
         if(hold)drinkCopy(drink.cup,pos,fx,sip);
       }
     },

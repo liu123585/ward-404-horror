@@ -8,7 +8,7 @@ import { GLTFLoader } from '../vendor/GLTFLoader.js';
 import { MeshoptDecoder } from '../vendor/meshopt_decoder.module.js';
 import { clone } from '../vendor/SkeletonUtils.js';
 const loader = new GLTFLoader().setMeshoptDecoder(MeshoptDecoder);
-function playerRacket(parent) {
+export function playerRacket(parent) {
   const g=group(parent);g.name='网球拍';
   cyl(g,0x263642,0,.065,0,.019,.13);
   cyl(g,0x485c69,0,.16,0,.015,.13);
@@ -439,7 +439,8 @@ export function person(parent, model, height = 1.76, look = model.userData.stude
           const swing=clamp(act.racketPose.swing||0,0,1);
           l.reach(l.arm,l.elbow,-.43+.25*swing,1.04+.27*swing,.26+.36*swing,offset);
         } else if (s > 0 && act.racketPose && !act.racketPose.tennis) {
-          l.reach(l.arm, l.elbow, 0.43, 1.02, 0.23, offset);
+          const swing=act.racketPose.swing||0;
+          l.reach(l.arm,l.elbow,.43-.22*swing,1.02+.38*swing,.23+.44*swing,offset);
         } else if (act.mealPose) {
           l.reach(l.arm, l.elbow, s * 0.26, 0.965, 0.43, offset);
         }
@@ -454,7 +455,7 @@ export function person(parent, model, height = 1.76, look = model.userData.stude
       }
       if(!ride&&act.defensePose>0){
         const strength=act.defensePose;
-        l.reach(l.arm,l.elbow,s*(.40+.25*strength),1.16+.33*strength,.22,body.position.y-bindY);
+        l.reach(l.arm,l.elbow,s*(.28+.13*strength),1.06+.48*strength,.34+.06*Math.sin(now*6+s),body.position.y-bindY);
       }
       if(plugWeight>0&&s>0){
         const h=plugReach,k=plugWeight,mix=T.MathUtils.lerp;
@@ -497,9 +498,10 @@ export function person(parent, model, height = 1.76, look = model.userData.stude
       cup.rotation.set(drinkTarget[3],0,0);
       cup.visible=true;
     } else if(drink?.cup?.parent===root) drink.cup.visible=false;
-    if(act.racketPose?.tennis&&hand&&!ride){
+    if((act.racketPose?.tennis||act.racketPose?.badminton)&&hand&&!ride){
       racket??=playerRacket(root);
       root.worldToLocal(hand.getWorldPosition(grip));
+      racket.scale.setScalar(act.racketPose.badminton?.84:1);
       racket.position.copy(grip);
       const swing=clamp(act.racketPose.swing||0,0,1);
       racket.rotation.set(.36+swing*.64,.09+swing*.54,.44-swing*1.12,'YXZ');
