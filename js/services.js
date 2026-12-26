@@ -351,7 +351,7 @@ export function services(w, P, staff, api) {
       case 'teashop': return drinksAt(s);
       case 'arcadeShop': {
         const n=s.label;
-        if(/美发|造型|理发|发艺|发型|发廊|剪发|沙龙/.test(n))return menu(n,[['试染发色 · 打开衣柜',()=>api.dress()]]);
+        if(/美发|造型|理发|发艺|发型|发廊|剪发|沙龙|hair\s*salon/i.test(n))return menu(n,[['试染发色 · 打开衣柜',()=>api.dress()]]);
         if(/考研|教育|自习/.test(n))return menu(n,[['坐下复习',study]]);
         if(/零食|超市|便利/.test(n))return menu(n,[...drinkChoices([water,soft]),['选购面包　¥4',()=>{
           if(pay(4)){gesture('receive',s);bell();notify('已吃完面包');}
