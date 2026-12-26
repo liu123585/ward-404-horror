@@ -1,3 +1,4 @@
+import { waterHouse } from './jing-water-house.js';
 import { splitFarmGroup, splitFarmRoad, farmShell, farmPortal } from './farm-buildings.js';
 import { jingNewFootprints, renderJingNewDorm } from './jing-dorm-new.js';
 import { campusMonuments } from './campus-monuments.js';
@@ -474,6 +475,7 @@ export class Campus {
         this.block(625, 1080, 142, 34);
         continue;
       }
+      if(b.name==='菁园热水房'){waterHouse(this,g,b);continue;}
       if(b.farmId) {
         this.blocks.push([...bounds(b.pts),b.pts]);
         farmShell(this,g,b);

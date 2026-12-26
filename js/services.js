@@ -118,6 +118,15 @@ function campus(w, staff, places) {
   for (const [i, b] of w.buildings.entries()) {
     const n = b.name || '校园建筑 · ' + (i + 1);
     let s = b.exteriorOnly ? null : directory.get(n);
+    if(b.taps){
+      for(const [x,z] of b.taps){
+        if(w.solid(x,z,.4,false,b.level))continue;
+        const tap=point(n,x,w.bridgeHeight(x,z),z,n+' · 接水','drink',2.32);
+        tap.yaw=Math.PI/2;
+        places.push({...tap,name:n+(s?' · 南侧接水':' · 接水')});
+        s??=tap;
+      }
+    }
     if (!s) {
       const pos = edge(b);
       if (pos) {
