@@ -163,12 +163,12 @@ export function sightseeingHeli(scene) {
     const dx=havePose&&step>.0001?p.x-x:0,dz=havePose&&step>.0001?p.z-z:0;
     const c=Math.cos(p.yaw),s=Math.sin(p.yaw), smooth=1-Math.exp(-step*6);
     root.visible=true;
-    root.position.set(p.x,p.y+.9,p.z);
+    root.position.set(p.x,p.y+1.14,p.z);
     root.rotation.y=p.yaw;
     hull.rotation.x=T.MathUtils.lerp(hull.rotation.x,T.MathUtils.clamp((s*dx+c*dz)*.058,-.13,.13),smooth);
     hull.rotation.z=T.MathUtils.lerp(hull.rotation.z,T.MathUtils.clamp((c*dx-s*dz)*.076,-.15,.15),smooth);
-    main.rotation.y=(main.rotation.y+step*34)%(2*Math.PI);
-    rear.rotation.x=(rear.rotation.x-step*47)%(2*Math.PI);
+    main.rotation.y=(main.rotation.y+step*(p.heliParked?4:34))%(2*Math.PI);
+    rear.rotation.x=(rear.rotation.x-step*(p.heliParked?6:47))%(2*Math.PI);
     x=p.x;z=p.z;havePose=true;
   }
   function dispose(){

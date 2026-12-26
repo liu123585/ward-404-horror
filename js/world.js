@@ -364,10 +364,13 @@ export class Campus {
     streets(this);
     wayfinding(this);
     roads(this);
+    this.airRoofs=this.buildings.filter(b=>b.pts?.length&&b.h>0).map(b=>({
+      pts:b.pts,box:bounds(b.pts),top:(b.level??this.land(...b.c))+b.h
+    }));
     this.cells = new Map();
     for (let b of this.blocks)
-      for (let x = Math.floor((b[0] - 1) / 24); x <= Math.floor((b[2] + 1) / 24); x++)
-        for (let z = Math.floor((b[1] - 1) / 24); z <= Math.floor((b[3] + 1) / 24); z++) {
+      for (let x = Math.floor((b[0] - 3.2) / 24); x <= Math.floor((b[2] + 3.2) / 24); x++)
+        for (let z = Math.floor((b[1] - 3.2) / 24); z <= Math.floor((b[3] + 3.2) / 24); z++) {
           let k = x + z * 128;
           if (!this.cells.has(k)) this.cells.set(k, []);
           this.cells.get(k).push(b);
@@ -397,23 +400,30 @@ export class Campus {
         segmentDistance(x, z, a, b, c, d) < w + r,
     );
   }
-  solid(x, z, r = 0.38, ignoreWater = false, y = -100) {
+  solid(x, z, r = 0.38, ignoreWater = false, y = -100, flight = false) {
+    const low=!flight || y<this.land(x,z)+3.5;
+    if(flight){
+      for(const {pts,box:[l,n,e,s],top} of this.airRoofs){
+        if(y>=top||x+r<l||x-r>e||z+r<n||z-r>s)continue;
+        if(inside(pts,x,z)||inside(pts,x+r,z)||inside(pts,x-r,z)||inside(pts,x,z+r)||inside(pts,x,z-r))return true;
+      }
+    }
     const parking = this.parkingAt?.(x,z,y);
     if (parking) return this.parkingBlocked(parking,x,z,r);
     const boDoor=this.boyuan?.frontDoor;
     if(boDoor && !this.masonry?.collapsed(this.boyuan.x,this.boyuan.z) && !this.visitPass && Math.abs(x-boDoor.x)<boDoor.half+.22+r &&
         Math.abs(z-boDoor.z)<.27+r && y<this.boyuan.y+3.52) return true;
-    if (shaftBlocked(this,x,z,r,y)) return true;
+    if (low && shaftBlocked(this,x,z,r,y)) return true;
     if (this.classDoorBlocked?.(x,z,y,r)) return true;
     if (this.below?.({ x, z, y })) return this.marketBlocked(x,z,r);
 
     if (x < -1030 || x > 900 || z < -303 || z > 1680) return true;
     if(this.masonry?.open(x,z,y,r))return false;
-    for (const [a, b, c, d, p, top, bottom, oriented, panels] of this.cells && r <= 1
+    for (const [a, b, c, d, p, top, bottom, oriented, panels] of this.cells && r <= 3.2
       ? this.cells.get(Math.floor(x / 24) + 128 * Math.floor(z / 24)) || []
       : this.blocks)
       if (
-        (top == null || y < top) && (bottom == null || y >= bottom) &&
+        (top == null ? low : y < top) && (bottom == null || y >= bottom) &&
         x + r > a &&
         x - r < c &&
         z + r > b &&
