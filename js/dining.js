@@ -1,5 +1,6 @@
 import { T, box, group, bake, sign, put, canvas, cyl, surface } from './kit.js';
 import { frontageWalls, escalator } from './portals.js';
+import { westInclines } from './qian-inclines.js';
 import { cabin } from './lifts.js';
 import { station, stairs } from './venues.js';
 import { qianRoofM7 } from './qian-roof-m7.js';
@@ -608,7 +609,15 @@ function diningFacade(w, facade, q, entrance) {
     const cap=jing?Math.min(16.2,half*.48):curve?Math.min(8.6,half*.36):0;
     const tower=jing?Math.min(9.4,half*.38):0;
     for (const y of [4,8]) {
-      exteriorBay(g,profile,(cap-tower)/2,2*half-cap-tower,y,main);
+      const exit=key==='W' && q.decks?.find(d=>d.rise===y);
+      if(exit){
+        const mid=-exit.v;
+        for(const [lo,hi] of [[-half,mid-1.6],[mid+1.6,half]])
+          exteriorBay(g,profile,(lo+hi)/2,hi-lo,y,false);
+        for(const s of [-1,1])box(g,profile.sash,mid+s*1.6,y+1.5,0,.13,3,.39);
+        box(g,profile.wall,mid,y+3.5,0,3.25,1,.4);
+        sign(g,(1+y/4)+'F  乾园餐厅',mid,y+2.78,-.23,3.13,.44,'#fff','#215c5f');
+      }else exteriorBay(g,profile,(cap-tower)/2,2*half-cap-tower,y,main);
       if(curve) diningRoundedEnd(g,profile,half,cap,y,jing);
       if(jing) jingStairTower(g,profile,half,tower,y);
     }
@@ -668,6 +677,7 @@ export function dining(w, b, entrance) {
   b.h = 12;
   w.zones.push(q);
   const facade = group(w.scene, x, y, z);
+  if(n==='乾园餐厅') westInclines(w,q);
   diningFacade(w, facade, q, entrance);
   qianRoofM7(facade, q);
   if (n === "乾园餐厅") b.roofLabelLift = .86;

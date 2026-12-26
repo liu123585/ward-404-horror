@@ -59,7 +59,14 @@ export function frontageWalls(w,g,q,entrance,material,dorm=false) {
       const m=(end+start)/2, length=end-start;
       const u=side?far*a:m,v=side?m:far*b, width=side?.2:length,depth=side?length:.2;
       material(u,v,width,depth);
-      if(q.academic) w.block(x+u,z+v,width,depth,y+3.68);
+      if(face==='W' && q.decks){
+        w.block(x+u,z+v,width,depth,y+3.65);
+        for(const d of q.decks){
+          for(const [lo,hi] of [[start,d.v-1.6],[d.v+1.6,end]])
+            w.block(x+u,z+(lo+hi)/2,width,hi-lo,d.y+3.65,d.y-.35);
+          w.block(x+u,d.z,width,3.2,d.y+3.65,d.y+2.58);
+        }
+      }else if(q.academic) w.block(x+u,z+v,width,depth,y+3.68);
       else w.block(x+u,z+v,width,depth);
     };
     for(const d of [...entries,...(q.retailDoors||[]),...(q.passageDoors||[])].filter(t=>t.face===face).sort((s,t)=>s.at-t.at)) {
@@ -150,7 +157,7 @@ export function takeEscalator(w,p,dt,forward,strafe) {
   a.t=Math.min(s.run+.93,a.t+dt*2.25);
   p.x+=(s.x-p.x)*Math.min(1,dt*6);
   p.z=s.z+a.t*s.dir;
-  p.y=s.y+Math.max(0,Math.min(4,a.t*.5));
+  p.y=s.y+(s.rise??4)*Math.max(0,Math.min(1,a.t/s.run));
   if(a.t>=s.run+.93) p.escalator=null;
   return true;
 }

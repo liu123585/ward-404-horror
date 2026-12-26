@@ -255,7 +255,7 @@ function entrance(w, g, x, z, n, dorm = false, entry = null) {
     if(entry) {
       if(entry.half>=3) {
         const help = n==='嘉园餐厅'&&entry.face==='E' ? '先入一楼 · 步梯／扶梯在南侧' :
-          entry.name==='西北门' ? '西侧步梯至 3F · 东侧扶梯至 2F' :
+          entry.name==='西北门' ? '西侧室外扶梯直达 3F · 室内扶梯至 2F' :
           n.endsWith('餐厅') && entry.face==='S' && n!=='嘉园餐厅' ? '上行扶梯 ↑ 2F' :
           n.startsWith('文科') ? '楼内导览 · 直梯' : n==='会议中心' ? '地下报告厅 · B1' : '一楼大厅';
         sign(g,help,x+s*4.7,1.9,z-.21,3,.56);
@@ -764,6 +764,9 @@ export function libraryInterior(w) {
   });
 }
 export function floor(w, p, x, z) {
+  for(const d of w.westDecks??[]){
+    if(x>=d.x-4.1&&x<=d.x+.45&&Math.abs(z-d.z)<1.92&&p.y>=d.y-.4&&p.y<d.y+3.6)return d.y;
+  }
   const parking = w.parkingAt?.(x,z,p.y);
   if (parking) return parking.floor;
   const north=libraryNorthGround(p,x,z);
