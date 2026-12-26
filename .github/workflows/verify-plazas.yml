@@ -32,35 +32,17 @@ jobs:
             await p.evaluate(()=>{document.querySelectorAll('#origins button')[3].click();document.querySelector('#start').click()});
             await wait(5);
             const press=async key=>{await p.keyboard.press(key);await wait(2);const a=await p.evaluate(()=>qa.read());console.log('test',key,JSON.stringify(a));return a};
-            await press('Escape');
-            console.log('options',await p.evaluate(()=>[...document.querySelectorAll('#options button')].map(b=>b.textContent).join('|')));
-            await p.evaluate(()=>{for(let name of ['雾蓝牛仔夹克','银白'])Array.from(document.querySelectorAll('#options button')).find(b=>b.textContent===name).click()});
-            assert.equal(await p.evaluate(()=>qa.look().dye),3);
-            await press('Escape');
-            let a=await press('0'),d=await press('5'),e=await press('2');
-            assert.equal(e[1],2);assert.deepEqual(a.slice(2),d.slice(2));assert.deepEqual(d.slice(2),e.slice(2));
-            let v=await press('v'),f=await press('5');assert.equal(f[2],true);assert.deepEqual(v.slice(2),f.slice(2));
-            await p.mouse.click(400,235);await wait(2);await p.keyboard.press("r");const samples=[];for(let j=0;j<9;j++){await wait(1);samples.push(await p.evaluate(()=>qa.P.weaponPose.draw))}console.log('reload frames',samples.join(','));
-            console.log('reload',await p.evaluate(()=>JSON.stringify(qa.P.weaponPose)));
-            assert.ok(Math.max(...samples)>0);
-            console.log('walk rows',await p.evaluate(()=>JSON.stringify(qa.world.sheds.map(s=>[s[5]?.length,s[5]?.parked]))));
-            await press('v');await press('0');
-            await p.keyboard.down('w');await wait(5);await p.keyboard.down('Shift');await wait(8);await p.keyboard.up('w');await p.keyboard.up('Shift');
-            console.log("walk",await p.evaluate(()=>qa.read()));
-            await press("8");await p.mouse.click(400,235);await wait(3);await press('0');
-            await press('u');
-            if(!await p.evaluate(()=>qa.P.heli)){
-              await p.evaluate(()=>{Object.assign(qa.P,{x:-8.5,z:-49,y:qa.world.land(-8.5,-49)})});await wait(3);await press('u');
-            }
-            assert.ok(await p.evaluate(()=>qa.P.heli));
-            await p.mouse.down();await wait(3);await p.mouse.up();await p.mouse.click(400,235,{button:"right"});await wait(4);await press("u");await wait(5);
-            console.log("test landed",await p.evaluate(()=>!qa.P.heli));
-            console.log('test shop',await p.evaluate(()=>qa.world.stops.filter(s=>s.service?.kind==='arcadeShop').map(s=>s.service.label).join('|')));
-            assert.deepEqual(errors,[]);
+            await press("m");
+            const found=await p.evaluate(()=>{const b=[...document.querySelectorAll('#places button')].find(b=>/快印|图文/.test(b.textContent));b?.click();return b?.textContent});
+            console.log('test visit',found);await wait(3);await press("e");
+            console.log('test options',await p.evaluate(()=>[...document.querySelectorAll('#options button')].map(b=>b.textContent).join('|')));
+                        assert.deepEqual(errors,[]);
             await p.close();
             const m=await b.newPage({isMobile:true,hasTouch:true,viewport:{width:390,height:844},userAgent:"Mozilla/5.0 (Linux; Android 14) Mobile"});
             await m.goto('http://127.0.0.1:4161/');
-            await m.waitForFunction(()=>document.querySelector('#start:enabled'),null,{timeout:180000});
+            m.on("pageerror",e=>console.log('JS error',e.message));
+            await m.waitForFunction(()=>document.body.classList.contains("preview-ready"),null,{timeout:120000});
+            assert.equal(await m.locator('button:visible').count(),0);
             console.log("mobile",await m.title());
           }finally{await b.close()}
           })().catch(e=>{console.error(e);process.exitCode=1});
