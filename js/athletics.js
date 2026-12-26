@@ -226,8 +226,9 @@ function westStadium(w,q,g) {
   const name='主体育场', college='体育学院';
   for(let i=0;i<4;i++){
     const Z=(i-1.5)*3.37;
-    sign(g,name[i],front-.84,8.075,Z+.021,2.15,1.98,'#665023',null,facing,'STXingkai,KaiTi,serif');
-    sign(g,name[i],front-.853,8.104,Z,2.15,1.98,gold,null,facing,'STXingkai,KaiTi,serif');
+    box(g,0x373e3c,front-1.09,8.08,Z,.58,.105,.107);
+    sign(g,name[i],front-1.42,8.075,Z+.021,2.15,1.98,'#665023',null,facing,'STXingkai,KaiTi,serif');
+    sign(g,name[i],front-1.44,8.104,Z,2.15,1.98,gold,null,facing,'STXingkai,KaiTi,serif');
     sign(g,college[i],front-.572,4.96-i*1.02,-17.27,.93,.90,gold,null,facing,'STXingkai,KaiTi,serif');
   }
   // Glass door leaves with pale jambs, a black canopy, and shallow approach.
