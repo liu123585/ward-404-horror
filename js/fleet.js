@@ -587,7 +587,7 @@ export function fleet(w, P, models, notify) {
         notify('车上还有骑手，不能直接上车');
         return false;
       }
-      if (v.charging && !v.personal) {
+      if (v.charging) {
         notify('请先靠近按 E 拔下电动车充电器');
         return false;
       }
@@ -1542,7 +1542,7 @@ export function fleet(w, P, models, notify) {
       else if(n.tip)msg='车辆停止侧倒后可扶正';
       else if(n.fallen)msg='按 F 扶正并骑行 · '+n.name;
       else if (n.traffic && (n.kind==='ev'||n.kind==='moto')) msg = '骑手在车上 · 请选停放车辆';
-      else if (n.kind === 'ev' && !n.personal && n.charging) msg = '靠近并按 E 拔下充电器';
+      else if (n.kind === 'ev' && n.charging) msg = '充电中 · 先按 E 拔下充电器，再按 F 骑行';
       else msg = '按 F ' + (n.passengerDoor ? passengerSide(P,n) ? '坐副驾驶' : '坐主驾驶' : '骑行') + ' · ' + n.name;
     }
     if (el.textContent !== msg) el.textContent = msg;

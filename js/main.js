@@ -540,9 +540,10 @@ function interact(event) {
   if(P.board||P.chargeUse||P.washUse||P.braking||P.escalator) return;
   if(P.seat) return facilities.nearby()?.enter();
   if(companion?.inMatch){companion.action();return;}
+  const vehicleAction=traffic.extra?.();
+  if(vehicleAction&&traffic.nearest()?.charging)return vehicleAction.enter();
   if(pets?.feed(time))return;
   if(companion?.active && near?.actor===companion.active.actor&&!P.ride&&!P.flying)return companionMenu(event);
-  const vehicleAction=traffic.extra?.();
   if(vehicleAction) return vehicleAction.enter();
   const L=nearbyLift(world,P);
   if (L) {
@@ -1518,6 +1519,10 @@ function ui(castNow) {
   }
   const petHint=!companion?.inMatch&&pets?.hint(time);
   if(petHint)$('prompt').textContent=petHint;
+  const vehicle=!P.ride&&!P.flying&&!P.board&&!P.seat&&!companion?.inMatch&&traffic.nearest();
+  if(vehicle?.kind==='ev'&&vehicle.charging){
+    $('prompt').textContent=P.chargeUse?'正在拔下充电器…':mobile?'充电中 · 先点互动拔下充电器，再点上车':'充电中 · 先按 [E] 拔下充电器，再按 [F] 骑行';
+  }
   const prompt=$('prompt');
   const rebound=prompt.textContent.replace(/\[([A-Z])\]/g,(_,key)=>'['+(mapping[key]??key)+']');
   if(rebound!==prompt.textContent)prompt.textContent=rebound;
