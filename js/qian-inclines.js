@@ -104,7 +104,7 @@ function movingSteps(w,g,run,rise,count){
 
 // Jiayuan: the outdoor flight is on the right when facing the south facade.
 export function southIncline(w,q){
-  const v=22.9,x=q.x+v,wall=q.z+q.b,run=8.93,z=wall+2.47+run;
+  const v=22.9,x=q.x+v,wall=q.z+q.b,run=6.73,z=wall+2.47+run;
   const y=w.land(x,z),rise=q.y+4-y, half=1.09;
   const title='嘉园餐厅 · 南侧室外扶梯 ↑ 2F';
   w.jiaLanding=q.southDeck={x,z:wall,y:q.y+4,v};
