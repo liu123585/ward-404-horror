@@ -1,3 +1,4 @@
+import {artsCourt,artsSecond} from './arts-court.js';
 import { T, box, cyl, group, sign, bake, clamp, canvas, put, tile, surface, glaze } from './kit.js';
 import { engineeringLouver } from './engineering-louver.js';
 import { farmPortalFloor } from './farm-buildings.js';
@@ -459,6 +460,7 @@ export function engineeringThreeExterior(g,q,b) {
   ring.castShadow=ring.receiveShadow=false;
 }
 export function buildHall(w, b) {
+  if(b.name==='文科一号楼')return artsCourt(w,b,entrance,detail,academicToilets);
   if(b.name==='致远楼')return zhiyuan(w,b,entrance);
   if (b.name === '会议中心') return conference(w, b, entrance, detail);
   if (dining(w, b, entrance) || buildPublic(w,b,entrance) || buildFarm(w,b,entrance)) return;
@@ -514,6 +516,7 @@ export function buildHall(w, b) {
   }
   const bottom = teach ? 12 : 4;
   upperLevels(w,b,g,q,teach,q.dormStyle?.skin??(teach?red:0xc7bfae));
+  if(n==='文科二号楼')artsSecond(w,g,q,b);
   upperLearning(w,q);
   academicWalls(w,g,q,b,engineering3?(u,v,A,B,paint)=>eng3UpperFront(q,u,v,A,B,paint):null);
   publicAtrium(w,g,q);
@@ -792,6 +795,7 @@ export function floor(w, p, x, z) {
   if(south!=null) return south;
   const market=w.marketFloor(p,x,z);
   if(market!=null) return market;
+  for(const area of [w.artsYard,w.artsPorch])if(area&&Math.abs(x-area.x)<area.a+.01&&Math.abs(z-area.z)<area.depth+.01)return area.y;
   const qian=qianLinkFloor(w,p,x,z);
   if(qian!=null) return qian;
   const forecourtDeck=farmPortalFloor(w,p,x,z);

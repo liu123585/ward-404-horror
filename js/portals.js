@@ -33,7 +33,7 @@ export function doorPlan(q) {
       label:'乾园餐厅 · 西南角南门',labelWidth:6.2},north],
     工科2号楼:[make('西侧入口（游戏示意）','W',0,3.2)],
     文科一号楼:[make('东主门','E',0,4.35),make('西门','W',0,3.15),make('北小门（游戏）','N',-a*.59,1.72)],
-    文科二号楼:[make('南门东','S',a*.49,4.2),make('南门西','S',-a*.49,4.2),make('北侧小门','N',0,1.85),make('西小门（游戏）','W',0,1.65)],
+    文科二号楼:[make('南门东','S',a*.49,4.2),make('南门西','S',-a*.49,4.2),make('北侧小门','N',0,1.85),make('西小门（游戏）','W',0,1.65),make('东翼内门','S',a-6.05,2.04)],
   };
   // A supplied layout is rendered as doors in the game, not asserted as a surveyed corridor.
   const learned=q.academic&&a>=9&&b>=6.5?[make('北主门（游戏）','N',0,4.05),
