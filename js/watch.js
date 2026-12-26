@@ -9,7 +9,7 @@ export function campusWatch(w,P,models,hud,notify,book){
   badge.hidden=true;hud.append(badge);
   let heat=0,quiet=0,contact=0,stars=0,air,age=0,delay=0;
   const pool=[],limits=[0,1,3,5,7,9];
-  const office=w.booths?.find(b=>b.site?.includes('北门'))||w.booths?.[0];
+  const office=w.booths?.find(b=>b.site?.includes('北门'));
   const desk=office?{x:office.gx,z:office.gz+2.4,yaw:Math.PI,name:'保卫处报到点'}:{x:-8.5,z:-49,name:'保卫处报到点'};
   w.routes.push(desk);
   const rank=()=>[1,16,38,68,100].filter(x=>heat>=x).length;
@@ -49,7 +49,7 @@ export function campusWatch(w,P,models,hud,notify,book){
     for(const [i,g] of pool.entries()){
       if(i>=count){g.root.visible=false;continue}
       const p=g.root.position;
-      if(!g.root.visible||p.distanceToSquared(new T.Vector3(P.x,p.y,P.z))>85**2||g.stuck>6)spawn(g,i);
+      if(!g.root.visible||Math.hypot(P.x-p.x,P.z-p.z)>85||g.stuck>6)spawn(g,i);
       if(!g.root.visible)continue;
       const dx=P.x-p.x,dz=P.z-p.z,d=Math.hypot(dx,dz),h=p.y-.057;
       const want=Math.atan2(dx,dz),speed=4.4+stars*.85,move=Math.min(Math.max(0,d-1),dt*speed);
