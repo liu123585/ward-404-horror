@@ -1,3 +1,5 @@
+import { mapSaves } from './map-saves.js';
+let saves;
 import { contactSide, travelPhase } from './character-gait.js';
 import {attachAtlas} from './atlas-controls.js';
 import { takeEscalator } from './portals.js';
@@ -290,6 +292,7 @@ function pause() {
   $('options').append(links);
   const link = (label, fn) => option(label, fn, links);
   link('继续漫游', play);
+  if(saves)link(saves.tag(),saves.menu);
   link('校园地图',showMap);
   link('打卡册 / 成就 / 成绩',()=>progress.show());
   link('12 关任务',showChallenges);
@@ -1592,6 +1595,7 @@ async function init() {
     },
   });
   hud.querySelector('.stunt-trigger')?.remove();
+  if(!mobile)saves=mapSaves(world,{openPanel,option,notify,play});
   prepareHome();
   await stage(97, '正在渲染校园全景…');
   frame(performance.now());
