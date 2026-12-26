@@ -73,6 +73,8 @@ const uniforms = {
   secretary:[0xf8e5b4,0xf8e5b4,ink,0x183644],
   leader:[0x253240,0x253240,0xc4baa4,0xb5232c],
   diner:[0x85cabc,0x85cabc,0x12232e,0x77280b],
+  police:[0x203454,0x263f60,0x142135,0xc6def3],
+  response:[0x36443c,0x39493c,0x232e28,0xd1c6a0],
   guard:[0x22344a,0x22344a,0x0d1724,0xf0f4f7],
   teacher:[0xe9f5ff,0xe9f5ff,0x14253f,0x164980],
   professor:[0x31343b,0x31343b,0xdecfb8,0xb21b35],
@@ -349,7 +351,15 @@ function portrait(g, { female, role, outfit=0, dye=0 }, skin, accent) {
     tail.rotation.z=.11;
   }
   // Dark duty jacket and peaked cap, based on the campus news photo (2026-02-16).
-  if (role === 'guard') {
+  if(role==='response'){
+    orb(g,0x242e29,0,.087,-.008,.11,.083,.118);
+    orb(g,0x425344,0,.108,-.011,.106,.071,.114);
+    box(g,0x141e20,0,.067,.105,.165,.042,.022);
+    for(const s of [-1,1]){
+      orb(g,0x1d292c,s*.089,.01,-.012,.02,.038,.035);
+      rod(g,0x19201b,[s*.084,0,.006],[s*.032,-.096,.038],.005);
+    }
+  }else if (role === 'guard'||role==='police') {
     cyl(g,0x19222e,0,.121,-.008,.097,.056,28);
     orb(g,0x283748,0,.148,0,.111,.022,.109);
     orb(g,0x101721,0,.087,.089,.087,.007,.062);
@@ -443,7 +453,18 @@ function jacket(g, look, palette, skin) {
   cut(g, top, [[hem,.171,.118],[hem+.024,.174,.121],[hem+.041,.18,.125],
     [hem+.066,.173,.119],[1.085,waist+.009,.115],[1.13,waist+.005,.114],[1.19,waist+.014,.118],[1.274,shoulder-.016,.125],
     [1.35,shoulder,.126,.004],[1.413,shoulder+.004,.105],[1.455,shoulder-.028,.091],[1.473,.113,.079,.005],[1.48,.076,.074,.009]]);
-  if(role==='guard'){
+  if(role==='response'){
+    cut(g,0x202b28,[[1.025,.184,.139],[1.31,.198,.151],[1.413,.178,.123]]);
+    for(let j=-2;j<3;j++){
+      const z=.152-.008*j*j;
+      box(g,0x435145,j*.063,1.136,z,.057,.14,.041);
+      box(g,0x2e3933,j*.063,1.186,z+.023,.059,.04,.016);
+    }
+    for(const s of [-1,1])box(g,0x475447,s*.106,1.386,.095,.059,.147,.039);
+    box(g,0x141c1e,0,1.324,.146,.17,.062,.018);
+    box(g,accent,0,1.324,.159,.121,.018,.006);
+  }
+  if(role==='guard'||role==='police'){
     for(const s of [-1,1]) {
       trim(g,accent,[[s*.03,1.345,.132],[s*.109,1.344,.112],[s*.176,1.339,.072]],.007);
     }
@@ -595,7 +616,7 @@ function jacket(g, look, palette, skin) {
   }
 
   if (staff) {
-    if (role === 'guard') {
+    if (role === 'guard'||role==='police') {
       for (const s of [-1,1]) {
         box(g,accent,s*.143,1.46,0,.08,.011,.06);
         box(g,0x131b23,s*.085,1.239,.125,.12,.104,.012);
