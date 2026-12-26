@@ -1707,7 +1707,7 @@ async function init() {
   classroomPeople=classroomLife(world,models,mobile);
   classroom=classroomSession(world,P,hud);
   await stage(93, '正在绘制校园导览图…');
-  for(const v of traffic.list.filter(v=>v.roof&&!v.traffic)){
+  for(const v of traffic.list.filter(v=>v.showcase&&v.roof&&!v.traffic)){
     const q=v.root.position,a=v.root.rotation.y;
     spots.push({name:'跑车 · '+v.name,x:q.x+1.34*Math.cos(a),z:q.z-1.34*Math.sin(a),yaw:a-Math.PI/2});
   }

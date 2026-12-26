@@ -201,6 +201,8 @@ export function fleet(w, P, models, notify) {
     if(b.phase>=1)cancelChargeUse();
   }
   let serial = 0, bikeSerial=1;
+  let sportsSerial=0;
+  const sports=[['兰博基尼 Huracán',0xffc31b],['兰博基尼 Revuelto',0xe85926],['保时捷 911',0xbc3031],['保时捷 911',0xf5f6f9],['兰博基尼 Huracán',0x38ad70],['兰博基尼 Revuelto',0x2857bf]];
   function add(kind, x, z, yaw = 0, color = colors[list.length % 4], levelOffset = 0, shared = null, edition = '') {
     const id = kind==='cycle'?bikeSerial++%3:kind === 'ev' && !shared ? serial++ : 0;
     if (kind === 'ev' && !shared)
@@ -212,8 +214,14 @@ export function fleet(w, P, models, notify) {
           T.SRGBColorSpace,
         )
         .getHex();
+    const showcase=/^(兰博基尼|保时捷)/.test(edition);
+    if(kind==='sedan'||kind==='suv'){
+      kind='sedan';
+      if(!showcase)[edition,color]=sports[sportsSerial++%sports.length];
+    }
     const v = vehicle(scene, kind, color, id, shared,edition);
-    if(edition)w.routes.push({name:'试驾 · '+edition,x:x+1.39,y:w.bridgeHeight(x+1.39,z),z,yaw:0});
+    v.showcase=showcase;
+    if(showcase)w.routes.push({name:'试驾 · '+edition,x:x+1.39,y:w.bridgeHeight(x+1.39,z),z,yaw:0});
     if((kind==='cycle'||kind==='ev'&&!shared&&id<6)&&!w.routes.some(r=>r.name==='试骑 · '+v.name))
       w.routes.push({name:'试骑 · '+v.name,x:x+1.12,z,yaw:-Math.PI/2});
     driveDefaults(v);
@@ -408,6 +416,7 @@ export function fleet(w, P, models, notify) {
     flowing.delete(v);v.localState=null;
   }
   function spawnLocal(route,s,p,y,kind,low,high,t){
+    if(kind==='suv')kind='sedan';
     const palette=kind==='moto'?[0xde4038,0x246f88,0xffb630]:kind==='cycle'?cycleColors:colors;
     let v=pool.get(kind)?.pop();
     if(v){
