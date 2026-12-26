@@ -1,5 +1,6 @@
 import { campusPets } from './campus-pets.js';
 let pets;
+const movingRoofs=new Set();
 import { traversal } from './traversal.js';
 let powers;
 import { mapSaves } from './map-saves.js';
@@ -13,7 +14,7 @@ import { nearbyLift } from './lifts.js';
 import { boardingPose } from './boarding.js';
 import { treesReady } from './landscape.js';
 import { fleet } from './fleet.js';
-import { seated } from './vehicles.js';
+import { seated, animateRoof } from './vehicles.js';
 import { campusAction } from './campus-action.js';
 import { firstPersonHands } from './first-person.js';
 import { T, sky, clamp, box, bake, isIOS, asset } from './kit.js';
@@ -788,6 +789,15 @@ function action(k,event) {
     }
     if(self.look.outfit===20&&!P.flying){equipment(0);powers.start(view,pitch);return;}
   }
+  if(k==='KeyO'&&P.ride&&!P.board&&traffic.active?.roof){
+    const v=traffic.active;
+    if(v.wrecked||P.passenger)return notify('请在可用跑车的驾驶位操作');
+    if(Math.abs(P.speed)>1)return notify('停车后按 O 操作顶棚');
+    v.roofOpen=!v.roofOpen;
+    movingRoofs.add(v);
+    notify(v.roofOpen?'正在收起硬顶':'正在关闭硬顶');
+    return;
+  }
   if(k==='KeyB'||k==='KeyI')return emote(k==='KeyB'?'laugh':'puff');
   if(/^Digit[0-9]$/.test(k))return equipment(Number(k.at(-1)));
   if(k==='KeyQ')return equipment((gear.slot+1)%gear.count);
@@ -1375,6 +1385,7 @@ function ui(castNow) {
   if(gear.slot&&!mobile)controlText='滚轮 / Q 全部武器　1–9 快选　V 切视角　左键 射击　R 换弹　0 / 右键 收起'+
     ((gear.slot===6||gear.slot===13)?'　按住 Z 放大':gear.slot===9?'　按住左键预转':'');
   if(stunts.active) $('prompt').textContent = stunts.active.title+(mobile?' · 移动取消':' · WASD 移动取消');
+  if(P.ride&&traffic.active?.roof)controlText+='　O 收放硬顶';
   if(P.passenger) controlText='副驾驶　鼠标环顾　F 下车';
   if(P.seat) controlText=P.seat.kind==='monitor'?'游戏内画面　E 切换镜头　F 起身':
     P.seat.kind==='grandstand'?'看台观赛　E / F 起身':P.seat.kind==='classSeat'?'教室就座　B 拿书／放回　←／→ 翻页　V 视角　F 起身':'E 互动　F 起身';
@@ -1433,6 +1444,10 @@ function frame(now) {
     sun(camera.position, night);
     weather?.tick(dt,P,night,camera.position);
     heli?.tick(dt,P,mode==='play'&&P.heli&&!firstPerson);
+    if(mode==='play')for(const v of movingRoofs){
+      animateRoof(v,dt);
+      if(v.roofPhase===Number(v.roofOpen))movingRoofs.delete(v);
+    }
     if(P.expression&&(![23,25,26].includes(self.look?.outfit)||!canEquip()||gear.slot||P.air||P.punch||P.climb||keys.has('KeyW')||keys.has('KeyA')||keys.has('KeyS')||keys.has('KeyD')||!P.expression.update()))endExpression();
     let castNow = crowd(mode === 'home' ? originView.spot : P, time, dt);
     if (mode === 'play') {
@@ -1572,6 +1587,10 @@ async function init() {
   classroomPeople=classroomLife(world,models,mobile);
   classroom=classroomSession(world,P,hud);
   await stage(93, '正在绘制校园导览图…');
+  for(const v of traffic.list.filter(v=>v.roof&&!v.traffic)){
+    const q=v.root.position,a=v.root.rotation.y;
+    spots.push({name:'跑车 · '+v.name,x:q.x+1.34*Math.cos(a),z:q.z-1.34*Math.sin(a),yaw:a-Math.PI/2});
+  }
   pets=campusPets(world,P,spots,notify);
   drawMap=guide(world,[...spots,...progress.marks]);
   for (const q of spots) {

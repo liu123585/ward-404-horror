@@ -25,7 +25,7 @@ const windowGlass = new T.MeshPhongMaterial({
   side: T.DoubleSide,
 });
 // Cross sections in vehicle space give the glasshouse a sloping windshield and tapered roof.
-function cabin(g, suv, col,top) {
+function cabin(g, suv, col,top,convertible) {
   const low=top<1.45;
   const
     rear = suv ? -1.85 : -1.55,
@@ -68,7 +68,20 @@ function cabin(g, suv, col,top) {
     }
   }
   put(g, geo, windowGlass, 0, 0, 0);
-  box(g, col, 0, top + 0.03, (r + f) / 2, 1.51, 0.082, f - r + 0.05);
+  if(convertible){
+    // A fixed rear hoop retains the side glass. Two rigid roof sections
+    // stack above it, slide aft, then descend into the rear body.
+    box(g,col,0,top+.024,(r-.31)/2,1.51,.066,-.31-r);
+    const roof=group(g.parent,0,top+.03,-.31);
+    roof.name='retractableTop';
+    for(let i=0;i<2;i++){
+      const panel=group(roof,0,0,.205+i*.41);
+      box(panel,col,0,0,0,1.51,.062,.411);
+      box(panel,dark,0,-.033,0,1.438,.014,.405);
+      for(const side of [-1,1])box(panel,steel,side*.733,.031,0,.014,.01,.408);
+      bake(panel);
+    }
+  }else box(g, col, 0, top + 0.03, (r + f) / 2, 1.51, 0.082, f - r + 0.05);
   for (let i = 0; i < 4; i++) {
     rod(g, col, p[i], p[i + 4], 0.047);
     rod(g, dark, p[i], p[(i + 1) % 4], 0.03);
@@ -593,7 +606,7 @@ function build(kind, col, style, edition) {
       for (let s of [-1, 1]) box(body, 0xffae32, s * 0.76, 2.78, 1.85, 0.23, 0.21, 0.34);
       }
     } else {
-      cabin(body, suv, col,top);
+      cabin(body,suv,col,top,sport||edition.startsWith('保时捷'));
     }
   }
   bake(body);
@@ -657,6 +670,7 @@ export function vehicle(scene, kind, col, serial = 0, shared = null, edition = '
   return {
     root,
     body:root.getObjectByName('vehicleBody'),
+    roof:root.getObjectByName('retractableTop'),roofPhase:0,roofOpen:false,
     kind,
     rearSeat:kind==='cycle'||(kind==='ev'&&!shared&&style>=4),
     name: kind==='cycle'?['城市单车','二八大杠','山地车'][style%3]:edition || (shared ? shared.brand + '共享电动车' : model?.[0] ?? name),
@@ -683,6 +697,20 @@ export function vehicle(scene, kind, col, serial = 0, shared = null, edition = '
     steer: 0,
     lean: 0,
   };
+}
+export function animateRoof(v,dt){
+  const goal=Number(v.roofOpen);
+  if(!v.roof||v.roofPhase===goal)return;
+  const u=v.roofPhase=T.MathUtils.clamp(v.roofPhase+Math.sign(goal-v.roofPhase)*dt/3,0,1);
+  const ease=(a,b)=>T.MathUtils.smoothstep(u,a,b);
+  const lift=ease(0,.18),stack=ease(.16,.41),slide=ease(.38,.78),lower=ease(.73,1);
+  const [rear,front]=v.roof.children;
+  rear.position.y=.095*lift+.105*Math.sin(slide*Math.PI)-.76*lower;
+  rear.position.z=.205-1.745*slide;
+  front.position.y=rear.position.y+.102*lift;
+  front.position.z=rear.position.z+.41*(1-stack);
+  v.roof.rotation.x=-.09*Math.sin(slide*Math.PI);
+  v.roof.visible=u<1;
 }
 export function animate(v, d) {
   v.angle += d / v.r;
