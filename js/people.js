@@ -296,6 +296,9 @@ export function person(parent, model, height = 1.76, look = model.userData.stude
         l.reach(l.arm,l.elbow,s*(.37+.17*air+.14*scoot)+carve*.25,
           1.06+.27*air-.16*load-.20*land+.075*s*carve,
           .09+s*.18-.18*s*scoot+.11*land,0,true);
+      } else if(vehicle?.rearSeat&&act.passenger){
+        l.reach(l.arm,l.elbow,s*.211,1.02,.306,body.position.y-bindY);
+        l.pedal(l.thigh,l.knee,s*.227,.361,.143,body.position.y-bindY);
       } else if (vehicle && !vehicle.open) {
         if(act.passenger||b?.passenger) l.reach(l.arm,l.elbow,s*.16,.78,.35,body.position.y-bindY);
         else l.reach(l.arm, l.elbow, s * 0.21, 1.18 + s * vehicle.steer * 0.19, 0.46, body.position.y - bindY);

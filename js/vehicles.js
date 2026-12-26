@@ -293,7 +293,7 @@ function build(kind, col, style, edition) {
       pivot.name = end === 1 && !skate ? 'turn' : 'rear';
       let wheel = group(pivot);
       wheel.name = 'wheel';
-      const width = skate ? .022 : moto ? .087 : cycle ? .029 : ev || parcel ? .073 : .117;
+      const width = skate ? .022 : moto ? .087 : cycle ? (style%3===2?.044:.026) : ev || parcel ? .073 : .117;
       put(wheel, new T.TorusGeometry(r - width, width, 7, 28), rubber, 0, 0, 0).rotation.y = 1.5708;
       if (!cycle) cyl(wheel, skate ? 0xffead6 : steel, 0, 0, 0, r - width * 1.4, width * 1.76, 24).rotation.z = 1.5708;
       for (let i = 0; i < (cycle ? 12 : 5); i++) {
@@ -310,6 +310,15 @@ function build(kind, col, style, edition) {
         ).rotation.x = s;
       }
       cyl(wheel, dark, 0, 0, 0, skate ? .019 : .049, width * 2 + (skate ? .008 : .04), 10).rotation.z = Math.PI/2;
+      if(!narrow&&!parcel){
+        const span=side*.121;
+        cyl(wheel,0x60676b,span,0,0,r*.44,.012,22).rotation.z=Math.PI/2;
+        for(let j=0;j<5;j++){
+          const u=j*Math.PI*.4;
+          cyl(wheel,0xc5c7c3,span+side*.009,.038*Math.sin(u),.038*Math.cos(u),.008,.016,6).rotation.z=Math.PI/2;
+        }
+        put(wheel,new T.TorusGeometry(r-.102,.009,5,32),steel,span,0,0).rotation.y=Math.PI/2;
+      }
       if(custom){
         put(wheel,new T.TorusGeometry(r-.119,.013,6,32),steel,side*.119,0,0).rotation.y=Math.PI/2;
         for(let i=0;i<5;i++)for(let k of [-1,1]){
@@ -374,7 +383,22 @@ function build(kind, col, style, edition) {
     if (cycle) {
       rod(body, col, [0, 0.333, 0], [0, 0.74, 0.5], 0.041);
       rod(body, col, [0, 0.333, 0], [0, 0.88, -0.21], 0.034);
-      rod(body, col, [0, 0.66, -0.14], [0, 0.75, 0.5], 0.024);
+      const classic=style%3===1,trail=style%3===2;
+      rod(body,col,[0,classic?.76:.66,-.155],[0,classic?.76:.75,.5],classic?.021:.031);
+      for(const s of [-1,1]){
+        rod(body,steel,[.065*s,.34,-.56],[.112*s,.67,-.64],.011);
+        rod(body,steel,[.112*s,.67,-.84],[.112*s,.67,-.375],.012);
+        rod(front,dark,[.27*s,1.16,-.25],[.195*s,1.111,-.2],.01);
+        if(trail)rod(front,col,[.077*s,.35,-.005],[.072*s,.605,-.042],.037);
+        rod(body,dark,[-.077,.33+.08*s,.005],[-.077,.34+.035*s,-.56],.006);
+      }
+      box(body,classic?0x5a3928:dark,0,.7,-.62,.23,.054,.465);
+      box(body,red,0,.655,-.847,.089,.04,.022);
+      if(classic)box(body,0x333836,-.074,.35,-.245,.048,.135,.69);
+      if(trail){
+        put(body,new T.TorusGeometry(.092,.011,6,24),steel,-.084,.334,0).rotation.y=Math.PI/2;
+        rod(body,0xecb644,[0,.42,-.04],[0,.67,.23],.031);
+      }else{
       for (let j = 0; j < 5; j++)
         for (let s of [-1, 1]) {
           box(front, dark, s * 0.19, 0.79 + j * 0.046, 0.06, 0.012, 0.012, 0.35);
@@ -382,6 +406,7 @@ function build(kind, col, style, edition) {
         }
       box(front, col, 0, 0.79, 0.06, 0.38, 0.036, 0.34);
       box(front, col, 0, 0.906, 0.234, 0.24, 0.155, 0.015);
+      }
       const crank = group(root, 0, 0.333, 0);
       crank.name = 'crank';
       for (let s of [-1, 1]) {
@@ -395,8 +420,16 @@ function build(kind, col, style, edition) {
       rod(body, col, [0, 0.27, 0.36], [0, 0.92, base / 2 - 0.12], 0.094);
       if (ev) {
         customise(body, front, col, style);
+        if(style===5||style===4){
+          box(body,0x292827,0,style===5?.823:.749,-.646,.325,.086,.392);
+          for(const s of [-1,1]){
+            rod(body,steel,[s*.112,.63,-.74],[s*.191,.323,-.53],.017);
+            box(body,dark,s*.225,.325,-.53,.128,.034,.083);
+            if(style===5)orb(body,col,s*.169,.53,-.38,.102,.169,.359);
+          }
+        }
         box(body, steel, 0, 0.524, -0.86, 0.416, 0.164, 0.025);
-        if (style !== 4) box(body, col, 0, 0.64, -0.69, 0.42, 0.37, 0.3);
+        if (style !== 4 && style !== 5) box(body, col, 0, 0.64, -0.69, 0.42, 0.37, 0.3);
         box(body, red, 0, 0.73, -0.85, 0.28, 0.057, 0.025);
       }
       if (parcel) {
@@ -441,6 +474,10 @@ function build(kind, col, style, edition) {
     put(door, glass, windowGlass, 0, 0, 0);
     rod(door, col, [-0.16, top, -width], [-0.16, top, frontTop], 0.032);
     box(door, dark, 0.06, h + 0.14, -0.32, 0.19, 0.093, 0.145);
+    for(const y of [h-.032,.481])box(door,0x30353b,.005,y,-width/2,.012,.014,width);
+    for(const z of [-width+.012,-.018])box(door,0x2e3437,.006,(h+.46)/2,z,.012,h-.47,.012);
+    box(door,0xc9d6df,.06,h+.144,-.396,.161,.068,.012);
+    box(door,0xe9b057,.129,h+.132,-.25,.041,.016,.009);
     bake(door);
     // Mirror the entire door, including window, handle and mirror, around the opposite hinge.
     const passengerDoor = door.clone();
@@ -559,7 +596,8 @@ export function vehicle(scene, kind, col, serial = 0, shared = null, edition = '
     root,
     body:root.getObjectByName('vehicleBody'),
     kind,
-    name: edition || (shared ? shared.brand + '共享电动车' : model?.[0] ?? name),
+    rearSeat:kind==='cycle'||(kind==='ev'&&!shared&&style>=4),
+    name: kind==='cycle'?['城市单车','二八大杠','山地车'][style%3]:edition || (shared ? shared.brand + '共享电动车' : model?.[0] ?? name),
     shared: shared?.brand,
     accel: model?.[2],
     r,

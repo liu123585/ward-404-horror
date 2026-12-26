@@ -72,7 +72,7 @@ export function campusCompanion(w, P, traffic, {notify, dance, dancing, view, hu
   }
   function invite(actor,kind) {
     if(!actor?.owner||actor.owner.guard||actor.owner.reaction||actor.owner.dead||actor.riding)return false;
-    const available={basketball,badminton,tennis,dance:[]}[kind];
+    const available={basketball,badminton,tennis,dance:[],follow:[]}[kind];
     if(!Array.isArray(available))return false;
     const name=actor.owner.name;
     if(kind==='basketball'||kind==='badminton'){
@@ -108,7 +108,7 @@ export function campusCompanion(w, P, traffic, {notify, dance, dancing, view, hu
     const sorts=available.filter(q=>Number.isFinite(q?.y)).sort((a,b)=>
       d(a,P)+Math.abs(a.y-P.y)*1.6-d(b,P)-Math.abs(b.y-P.y)*1.6);
     const court=kind==='dance'?null:sorts[0];
-    if(!court&&kind!=='dance')return false;
+    if(!court&&kind!=='dance'&&kind!=='follow')return false;
     if(active)clear();
     const p=actor.root.position;
     active={actor,owner:actor.owner,kind,court,name,trail:[{x:P.x,z:P.z,y:P.y}],seated:null,boarding:null};
@@ -118,18 +118,22 @@ export function campusCompanion(w, P, traffic, {notify, dance, dancing, view, hu
       if(!safe(p.x,p.z,p.y)||!dance(def)){clear();return false;}
       silent.start(def);
       active.last=Number.isFinite(p.y)?p.y:P.y;
-    } else notify(name+' 跟你去 '+(court.n||'球场')+' · E 可取消');
+    } else if(kind==='follow')notify(name+' 跟你同行 · 停稳后等同学上车');
+    else notify(name+' 跟你去 '+(court.n||'球场')+' · E 可取消');
     status.hidden=false;
     return true;
   }
   function placeSeat(q,v,t){
     const r=v.root, p=q.actor.root;
-    const local=new T.Vector3(-.385,v.kind==='truck'?.48:v.kind==='suv'?-.025:-.205,v.kind==='truck'?1.96:.04);
+    const local=v.rearSeat?new T.Vector3(0,v.kind==='cycle'?-.13:0,-.64):new T.Vector3(-.385,v.kind==='truck'?.48:v.kind==='suv'?-.025:-.205,v.kind==='truck'?1.96:.04);
     p.position.copy(local.applyQuaternion(r.quaternion).add(r.position)); p.quaternion.copy(r.quaternion);
     q.actor.pose(0,true,false,{vehicle:v,passenger:true},t);
   }
   function board(q,dt,t) {
     const v=traffic.active, p=q.actor.root.position;
+    if(v?.rearSeat&&!v.wrecked&&Math.abs(P.speed)<.8&&d(p,v.root.position)<2.3){
+      q.seated=v;q.trail.length=0;placeSeat(q,v,t);notify(q.name+' 已坐上后座');return true;
+    }
     if (!q.boarding && v&&v.passengerDoor&&!v.open&&!P.passenger&&!v.wrecked&&d(p,v.root.position)<5 && Math.abs(P.speed)<.8) {
       const foot={x:p.x,y:p.y-.04,z:p.z,yaw:q.actor.root.rotation.y};
       const b=startBoarding(foot,v,false,w,true);
@@ -404,13 +408,19 @@ export function campusCompanion(w, P, traffic, {notify, dance, dancing, view, hu
     }
     if(P.flying){clear('起飞，已取消球赛约定');return;}
     const pos=q.actor.root.position;
-    if(P.ride&&q.seated&&q.seated===traffic.active){placeSeat(q,q.seated,t);label.textContent=q.name+' · 副驾驶'+cancelHint;return;}
+    if(P.ride&&q.seated&&q.seated===traffic.active){placeSeat(q,q.seated,t);label.textContent=q.name+(q.seated.rearSeat?' · 后座':' · 副驾驶')+cancelHint;return;}
     if(q.seated){
       const v=q.seated;
       if(!leaveSeat(q,v)){label.textContent=q.name+' · 等待安全下车'+cancelHint;return;}
       q.seated=null;q.trail=[{x:P.x,z:P.z,y:P.y}];
     }
     if(P.ride&&board(q,dt,t)){label.textContent=q.name+' · 正在上车'+cancelHint;return;}
+    if(q.kind==='follow'){
+      const target=P.ride?traffic.active?.root.position:P;
+      if(!target||d(pos,target)>160)return clear('距离太远，同行结束');
+      if(d(pos,target)<1.6||!walking(q,target,dt,t))facing(q,t);
+      label.textContent=q.name+' · 同行'+(P.ride?' · 停稳等同学上车':'')+cancelHint;return;
+    }
     const c=q.court, courtDistance=d(P,c);
     const p=local(c,P),a=local(c,pos);
     const inside=Math.abs(p.u)<(c.a||8)&&Math.abs(p.v)<(c.b||13)&&Math.abs(P.y-c.y)<1.4;
@@ -425,7 +435,7 @@ export function campusCompanion(w, P, traffic, {notify, dance, dancing, view, hu
       // With a stopped compatible car, intentionally seek its accessible
       // passenger side rather than waiting at an obsolete walking breadcrumb.
       const v=traffic.active;
-      if(P.ride&&v?.passengerDoor&&!v.open&&!v.wrecked&&!P.passenger&&Math.abs(P.speed)<.8&&d(pos,v.root.position)<18){
+      if(P.ride&&(v?.rearSeat||v?.passengerDoor&&!v.open)&&!v.wrecked&&!P.passenger&&Math.abs(P.speed)<.8&&d(pos,v.root.position)<18){
         const r=v.root;
         const g=css({...r.position,yaw:r.rotation.y},v.kind==='truck'?-1.74:-1.56,v.kind==='truck'?1.72:-.16);
         if(!walking(q,g,dt,t))facing(q,t);
@@ -436,7 +446,7 @@ export function campusCompanion(w, P, traffic, {notify, dance, dancing, view, hu
       while(q.trail.length>1&&d(pos,q.trail[0])<1.18)q.trail.shift();
       const goal=q.trail[0];
       if(goal&&(q.trail.length>1||d(pos,goal)>1.8)&&!walking(q,goal,dt,t))facing(q,t);
-      label.textContent=q.name+' · 前往 '+(c.n||'球场')+(P.ride?' · 停稳四轮车可接上':' · '+Math.round(courtDistance)+' 米')+cancelHint;
+      label.textContent=q.name+' · 前往 '+(c.n||'球场')+(P.ride?' · 停稳双座车可接上':' · '+Math.round(courtDistance)+' 米')+cancelHint;
       if(d(P,pos)>230)clear('同学跟丢了，这次约定已取消');
       return;
     }

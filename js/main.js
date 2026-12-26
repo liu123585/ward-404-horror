@@ -509,7 +509,7 @@ function companionMenu(event) {
   ]:[
     {id:'basketball',title:'篮球单挑'}, {id:'badminton',title:'羽毛球'},
     {id:'tennis',title:'网球单打'}, {id:'dance',title:'一起跳舞'},
-    {id:'talk',title:'聊两句'}
+    {id:'follow',title:'一起同行'}, {id:'talk',title:'聊两句'}
   ];
   socialWheel=stuntWheel(hud,{
     choices,person:owner.name||'同学',rotated:()=>turned,
