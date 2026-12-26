@@ -455,7 +455,7 @@ export function person(parent, model, height = 1.76, look = model.userData.stude
       }
       if(!ride&&act.defensePose>0){
         const strength=act.defensePose;
-        l.reach(l.arm,l.elbow,s*(.40+.25*strength),1.16+.33*strength,.22,body.position.y-bindY);
+        l.reach(l.arm,l.elbow,s*(.28+.13*strength),1.06+.48*strength,.34+.06*Math.sin(now*6+s),body.position.y-bindY);
       }
       if(plugWeight>0&&s>0){
         const h=plugReach,k=plugWeight,mix=T.MathUtils.lerp;

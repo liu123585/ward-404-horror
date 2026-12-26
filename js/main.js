@@ -1367,6 +1367,9 @@ function ui(castNow) {
     near = null;
   }
   if (orbit) $('tips').textContent = 'Alt 自由视角　鼠标环视　P 拍照　松开 Alt 回正';
+  if(companion?.inMatch){
+    $('prompt').textContent='';$('nameplate').hidden=true;near=null;
+  }
   drawMap($('mini'), P);
 }
 let prev = 0,
