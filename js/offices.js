@@ -75,6 +75,18 @@ export function addOffices(w,q,g) {
 // low courtyard complex; the 2017 student-media Zhiyuan photo is a partial
 // face. Other sides, exact proportions and every interior remain game estimates.
 let officeStone;
+let courtyardStone;
+function blueBrick(){
+  return courtyardStone??=canvas(512,256,(ctx,w,h)=>{
+    ctx.fillStyle='#93948b';ctx.fillRect(0,0,w,h);
+    for(let j=0;j<24;j++)for(let i=-1;i<12;i++){
+      const x=(i+(j%2)*.5)*w/12,y=j*h/24;
+      ctx.fillStyle=['#596064','#555d62','#61696a','#6c7070','#666d70'][(i+7+j*3+i*j+100)%5];
+      ctx.fillRect(x,y,w/12-1,h/24-1);
+      ctx.fillStyle='rgba(25,29,32,.20)';ctx.fillRect(x,y,w/12-1,1.2);
+    }
+  });
+}
 function officeMasonry(){
   return officeStone??=canvas(240,240,(c,W,H)=>{
     c.fillStyle='#dcd8ca';c.fillRect(0,0,W,H);
@@ -191,26 +203,28 @@ function boyuanRoof(g,a,d,y){
 export function officeExterior(g,q,b){
   const boy=q.n==='博园', {a,b:h}=q, y=b.h;
   if(y<7||a<4||h<4)return;
-  const stone=officeMasonry(), belt=boy?0xbcb8a5:0xd4d4cc, glass=boy?0x314d4c:0x284e56, edge=boy?0x474b48:0x646b68;
+  const stone=boy?blueBrick():officeMasonry(), belt=boy?0xbcb8a5:0xd4d4cc, glass=boy?0x314d4c:0x284e56, edge=boy?0x474b48:0x646b68;
   const floors=Math.max(2,b.floors??Math.round(y/3.65));
   const pitch=(y-3.95)/Math.max(1,floors-1);
   if(pitch<1.3)return;
   for(const s of (boy?[-1,1]:[1])){
     const g2=group(g,0,0,s*h,s<0?0:Math.PI);
-    const bayN=Math.max(4,Math.round(a*2/(boy?6.3:4.3)));
+    const bayN=Math.max(4,Math.round(a*2/(boy?3.28:4.3)));
     const bayW=(a*2-.8)/bayN, mid=(bayN-1)/2;
     for(let f=0;f<floors-1;f++){
       const base=4.04+f*pitch, height=Math.min(pitch*0.67,y-base-.15);
       if(height<.2)continue;
-      box(g2,stone,0,base+height*.47,-.14,2*a-.15,height+.23,.12);
+      if(boy){
+        for(let i=0;i<bayN;i++)box(g2,stone,(i-mid)*bayW,base+pitch*.43,-.14,bayW,pitch,.12);
+      }else box(g2,stone,0,base+height*.47,-.14,2*a-.15,height+.23,.12);
       box(g2,belt,0,base-.22,-.22,2*a+.23,boy?.17:.28,.24);
       for(let i=0;i<bayN;i++){
-        const x=(i-mid)*bayW, span=bayW*(boy?.51:.80);
+        const x=(i-mid)*bayW, span=bayW*(boy?.61:.80);
         box(g2,edge,x,base+height*.47,-.22,span+.19,height+.16,.095);
         box(g2,glass,x,base+height*.47,-.278,span,height,.045);
         for(let j of [-1,1])box(g2,belt,x+j*span*.5,base+height*.47,-.31,.08,height+.15,.11);
         for(let j of (boy?[0]:[-1/6,1/6]))box(g2,edge,x+j*span,base+height*.47,-.306,.056,height,.087);
-        if(!boy)box(g2,edge,x,base+height*.77,-.313,span,.071,.09);
+        box(g2,edge,x,base+height*.77,-.313,span,.071,.09);
         box(g2,belt,x,base-.065,-.34,span+.11,.10,.24);
       }
     }
@@ -218,6 +232,11 @@ export function officeExterior(g,q,b){
   }
   if(boy){
     boyuanRoof(g,a,h,y);
+    const pier=group(g,a-1.65,0,h,Math.PI);
+    box(pier,stone,0,5.09,-.39,1.97,3.68,.22);
+    for(const [i,letter] of ['博','园'].entries())
+      sign(pier,letter,0,5.86-i*1.46,-.53,1.25,1.32,'#efc475',null);
+    for(const s of [-1,1])box(pier,edge,s*.94,5.09,-.53,.075,3.73,.12);
     for(const u of [-1,1].map(s=>s*Math.min(4.2,a*.22))) {
       box(g,0xd0cbbb,u,4.45,-h-.24,.55,1.07,.32);
     }
