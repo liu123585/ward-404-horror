@@ -1,3 +1,4 @@
+import {dispatch} from './dispatch.js';
 import { T } from './kit.js';
 import { person } from './people.js';
 import { sightseeingHeli } from './sightseeing-heli.js';
@@ -8,6 +9,7 @@ export function campusWatch(w,P,models,hud,notify,book){
   badge.style.cssText='position:absolute;top:12%;right:2.3%;padding:7px 13px;border-radius:6px;background:#101822d9;color:#ffce6c;font:bold 17px system-ui;letter-spacing:2px;pointer-events:none';
   badge.hidden=true;hud.append(badge);
   let heat=0,quiet=0,contact=0,stars=0,air,age=0,delay=0;
+  const patrol=dispatch(w,P);
   const pool=[],limits=[0,1,3,5,7,9];
   const office=w.booths?.find(b=>b.site?.includes('北门'));
   const desk=office?{x:office.gx,z:office.gz+2.4,yaw:Math.PI,name:'保卫处报到点'}:{x:-8.5,z:-49,name:'保卫处报到点'};
@@ -17,13 +19,13 @@ export function campusWatch(w,P,models,hud,notify,book){
     if(delay>0)return;
     heat=Math.min(120,heat+points);quiet=0;
     const n=rank();
-    if(n>stars)notify(n>=4?'校园警戒升级 · 空中巡查已出动':'校园警戒 · 拉开距离并停止破坏可消星',2);
+    if(n>stars)notify(n>=5?'五级警戒 · 第二辆增援车出动':n>=4?'武警增援 · 空中巡查出动':n>=3?'巡警增援 · 双车出动':n>=2?'校园警戒 · 警车出动':'校园警戒 · 拉开距离并停止破坏可消星',2);
     stars=n;
   };
   function clear(){
     heat=quiet=contact=stars=age=0;badge.hidden=true;
     for(const g of pool)g.root.visible=false;
-    air?.hide();
+    air?.hide();patrol.clear();
   }
   function valid(x,z,h){
     return (w.lake(x,z)==null||w.deck(x,z)!=null)&&!w.solid(x,z,.32,false,h)&&Math.abs(w.bridgeHeight(x,z,h)-h)<.55;
@@ -39,20 +41,22 @@ export function campusWatch(w,P,models,hud,notify,book){
   function tick(dt,t){
     delay=Math.max(0,delay-dt);
     if(!stars)return;
-    age+=dt;quiet+=dt;
+    age+=dt;quiet+=dt;patrol.tick(dt,t,stars,age);
     let nearest=Infinity;
     const count=limits[stars];
     if(pool.length<count){
-      const actor=person(w.scene,models[0],1.78,{role:'guard',female:false});
+      const actor=person(w.scene,models[0],1.76+(pool.length%3)*.026,{role:pool.length>=5?'response':pool.length>=3?'police':'guard',female:false});
       actor.root.visible=false;pool.push(actor);
     }
     for(const [i,g] of pool.entries()){
       if(i>=count){g.root.visible=false;continue}
       const p=g.root.position;
+      const unit=patrol.units[i-3];
+      if(!g.root.visible&&unit?.v.root.visible&&!unit.deployed&&unit.travel<52&&age<5)continue;
       if(!g.root.visible||Math.hypot(P.x-p.x,P.z-p.z)>85||g.stuck>6)spawn(g,i);
       if(!g.root.visible)continue;
       const dx=P.x-p.x,dz=P.z-p.z,d=Math.hypot(dx,dz),h=p.y-.057;
-      const want=Math.atan2(dx,dz),speed=4.4+stars*.85,move=Math.min(Math.max(0,d-1),dt*speed);
+      const want=Math.atan2(dx,dz),speed=4.4+stars*.85+(i>=5?1.9:i>=3?.9:0),move=Math.min(Math.max(0,d-1),dt*speed);
       let moved=0;
       if(move>.001){
         const side=i%2?1:-1;
@@ -77,6 +81,18 @@ export function campusWatch(w,P,models,hud,notify,book){
         if(visible)nearest=Math.min(nearest,d);
       }
     }
+    // A stopped vehicle can send its detail out from the passenger side.
+    for(const [i,u] of patrol.units.entries()){
+      if(!u.v.root.visible||u.stop<.15||u.deployed===u.route||u.travel<.1)continue;
+      const g=pool[3+i],p=u.v.root.position;
+      if(!g||3+i>=count||Math.hypot(p.x-P.x,p.z-P.z)>25)continue;
+      u.deployed=u.route;
+      if(g.root.visible)continue;
+      const a=u.v.root.rotation.y,x=p.x-1.68*Math.cos(a),z=p.z+1.68*Math.sin(a);
+      if(valid(x,z,p.y-.055)&&Math.hypot(x-P.x,z-P.z)>4){
+        g.root.position.set(x,w.bridgeHeight(x,z)+.057,z);g.root.visible=true;g.stuck=g.phase=0;
+      }
+    }
     if(stars>=4){
       air??=sightseeingHeli(w.scene);
       const a=age*.55;
@@ -90,5 +106,5 @@ export function campusWatch(w,P,models,hud,notify,book){
     badge.hidden=false;
     badge.textContent='★'.repeat(stars)+'☆'.repeat(5-stars)+(contact>0?'  拦截 '+Math.floor(contact/1.65*100)+'%':quiet>7&&nearest>12?'  脱离中':'');
   }
-  return {tick,get level(){return stars},pool,get air(){return air}};
+  return {tick,patrol,get level(){return stars},pool,get air(){return air}};
 }

@@ -261,6 +261,7 @@ export function fleet(w, P, models, notify) {
   const showcases=new Map([
     [-26,[['小米 SU7',0x4ed0dc],['小米 YU7',0xe75b26],['凯迪拉克 CT5',0x222938]]],
     [25,[['兰博基尼 Huracán',0xffc31b],['奔驰 GLS',0x1c2732],['奥迪 A8',0x526472]]],
+    [-136,[['兰博基尼 Revuelto',0xe85926]]],
     [-83,[['保时捷 911',0xbc3031],null,['宝马 7系',0x1a3955]]]
   ]);
   for (let [x, z] of [
@@ -355,6 +356,7 @@ export function fleet(w, P, models, notify) {
     w.routes.push({name:'路边车辆 · '+p.label,x:p.px,y:p.py,z:p.pz,yaw:p.yaw});
   }
   const streets=localStreetNetwork(w,hulls), flowing=new Set(), pool=new Map();
+  w.patrolNetwork={streets,list};
   const carMix=[
     ['sedan',31,6.2,9.6],['suv',20,5.8,9.3],['moto',15,5.4,8.6],
     ['ev',13,4.6,7.1],['cycle',8,3.7,5.6],['parcel',8,4.8,6.8],['truck',5,4.5,6.7],

@@ -26,10 +26,11 @@ const windowGlass = new T.MeshPhongMaterial({
 });
 // Cross sections in vehicle space give the glasshouse a sloping windshield and tapered roof.
 function cabin(g, suv, col,top) {
+  const low=top<1.45;
   const
     rear = suv ? -1.85 : -1.55,
     front = 1.25,
-    r = suv ? -1.53 : -0.96,
+    r = suv ? -1.53 : low?-.68:-0.96,
     f = 0.51;
   const p = [
     [-0.858, 0.98, rear],
@@ -46,16 +47,26 @@ function cabin(g, suv, col,top) {
   geo.setIndex([0, 4, 5, 0, 5, 1, 2, 6, 7, 2, 7, 3]);
   geo.setAttribute('uv', new T.Float32BufferAttribute(new Float32Array(16), 2));
   geo.computeVertexNormals();
-  for (const side of [-1,1]) box(
-    g,
-    windowGlass,
-    0.797 * side,
-    (top + 0.98) / 2,
-    (rear - 0.31) / 2,
-    0.024,
-    top - 0.98,
-    -rear - 0.31,
-  ).rotation.z = 0.14 * side;
+  const pane=(points,material)=>{
+    const geo=new T.BufferGeometry();
+    geo.setAttribute('position',new T.Float32BufferAttribute(points.flat(),3));
+    geo.setAttribute('uv',new T.Float32BufferAttribute([0,0,0,1,1,1,1,0],2));
+    geo.setIndex(points[0][0]>0?[0,1,2,0,2,3]:[0,2,1,0,3,2]);geo.computeVertexNormals();
+    put(g,geo,material,0,0,0);
+  };
+  for(const s of [-1,1]){
+    const a=[s*.858,.98,rear],b=[s*.73,top,r],c=[s*.855,.98,-.31],d=[s*.75,top,-.31];
+    const foot=[s*.859,.98,rear+(low?.61:.2)],head=[s*.732,top,r+(low?.1:.075)];
+    pane([foot,head,d,c],windowGlass);
+    pane([a,b,head,foot],col);
+    rod(g,col,foot,head,.025);
+    if(low){
+      const fin=[s*.805,.985,-1.97];
+      pane([fin,b,head,foot],col);
+      rod(g,col,fin,b,.038);
+      rod(g,dark,foot,c,.023);
+    }
+  }
   put(g, geo, windowGlass, 0, 0, 0);
   box(g, col, 0, top + 0.03, (r + f) / 2, 1.51, 0.082, f - r + 0.05);
   for (let i = 0; i < 4; i++) {
@@ -66,7 +77,7 @@ function cabin(g, suv, col,top) {
     rod(g, dark, [s * 0.86, 0.98, -0.31], [s * 0.73, top, -0.31], 0.055);
     box(g, 0x283641, s * 0.396, 1.09, -0.32, 0.49, 0.49, 0.15);
     box(g, 0x273341, s * 0.396, 1.29, -0.32, 0.32, 0.22, 0.16);
-    box(g, steel, s * 0.65, top + 0.095, (r + f) / 2, 0.036, 0.068, f - r);
+    if(!low)box(g, steel, s * 0.65, top + 0.095, (r + f) / 2, 0.036, 0.068, f - r);
     box(g, dark, s * 0.67, 0.47, suv ? -2.32 : -2.25, 0.33, 0.06, 0.09);
   }
 }
@@ -148,7 +159,7 @@ const woodBasket = 0x8e5e32,
   creamTrim = 0xffebbf;
 // Local +Z is forward. Form the hood and rear quarters around the working doors.
 function bodyKit(g,id,col,len,top,base){
-  const wedge=id.startsWith('兰'),ct=id.startsWith('凯'),yu=id.endsWith('YU7');
+  const rev=id.endsWith('Revuelto'),wedge=id.startsWith('兰'),ct=id.startsWith('凯'),yu=id.endsWith('YU7');
   const audi=id.startsWith('奥迪'),benz=id.startsWith('奔驰'),bmw=id.startsWith('宝马'),porsche=id.startsWith('保时捷');
   const executive=audi||benz||bmw||porsche;
   const nose=porsche?.758:executive?.905:wedge?.72:ct?.91:yu?.87:.79,z=len/2;
@@ -179,13 +190,34 @@ function bodyKit(g,id,col,len,top,base){
     }
     const line=(c,x,y,u,v,r=.018,d=z+.035)=>rod(g,c,[s*x,y,d],[s*u,v,d],r);
     box(g,dark,s*.63,nose-.093,z+.008,.39,.13,.03);
-    line(lamp,.46,nose-.12,.794,nose-.054);
+    if(!rev)line(lamp,.46,nose-.12,.794,nose-.054);
     if(ct)line(lamp,.794,.855,.794,.49,.024);
-    else if(wedge)line(lamp,.633,nose-.087,.522,nose-.032);
-    else line(lamp,.46,nose-.12,.735,nose-.14,.014);
-    box(g,red,s*.645,.808,-z-.016,.346,.072,.046);
+    else if(wedge&&!rev)line(lamp,.633,nose-.087,.522,nose-.032);
+    else if(!rev)line(lamp,.46,nose-.12,.735,nose-.14,.014);
+    if(rev){
+      const yLight=(d,color,h)=>{
+        line(color,.43,h,.667,h,.013,d);
+        for(const t of [-1,1])line(color,.667,h,.802,h+t*.056,.014,d);
+      };
+      yLight(-z-.063,0xff2920,.815);
+      yLight(z+.058,0xf4ffff,.635);
+      box(g,dark,s*.62,.513,z+.049,.411,.128,.056);
+      for(let j=0;j<4;j++)box(g,0x404347,s*(.48+j*.072),.52,z+.081,.011,.107,.016).rotation.z=s*.32;
+      // Trapezoidal intake throat behind the door, with a painted return lip.
+      const lip=[[.956,.49,-.46],[.957,.903,-.42],[.953,.949,-1.15],[.952,.806,-1.03],[.956,.49,-.46]];
+      for(let j=1;j<lip.length;j++){
+        const pt=([x,y,d])=>[s*x,y,d];
+        rod(g,j===2?col:dark,pt(lip[j-1]),pt(lip[j]),.019);
+      }
+      for(let j=0;j<5;j++)box(g,0x181d23,s*.95,.579+j*.067,-.584-.043*j,.019,.064,.23+.092*j);
+      const tip=[s*.155,.813,-z-.087];
+      cyl(g,dark,...tip,.137,.128,6).rotation.x=Math.PI/2;
+      const v=i=>[tip[0]+.136*Math.cos(i*Math.PI/3),tip[1]+.136*Math.sin(i*Math.PI/3),-z-.156];
+      for(let j=0;j<6;j++)rod(g,steel,v(j),v(j+1),.013);
+      for(let j=0;j<3;j++)box(g,dark,s*(.24+j*.23),.405,-z+.02,.024,.155,.41).rotation.x=.22;
+    }else box(g,red,s*.645,.808,-z-.016,.346,.072,.046);
     if(ct)line(red,.793,.82,.793,.545,.035,-z-.036);
-    if(wedge){
+    if(wedge&&!rev){
       box(g,dark,s*.65,.984,-1.934,.058,.19,.095);
       box(g,dark,s*.938,.725,-.864,.038,.22,.43).rotation.x=-.32;
       cyl(g,steel,s*.632,.502,-z-.069,.079,.14,12).rotation.x=Math.PI/2;
@@ -238,16 +270,20 @@ function bodyKit(g,id,col,len,top,base){
     for(let i=0;i<7;i++)box(g,steel,0,.589+i*.046,z+.054,.64+.031*i,.012,.013);
     for(let i=0;i<3;i++)for(let j=-1;j<=1;j++)box(g,[0x952b27,0xe4bd52,0x183758][(i+j+3)%3],j*(.057-i*.01),.793-i*.037,z+.075,.055-i*.01,.032,.018);
   }else if(wedge){
-    box(g,dark,0,1.084,-1.934,1.86,.055,.255);
+    if(rev){
+      for(let j=0;j<5;j++)box(g,0x242a31,0,.996+j*.022,-2.05+.11*j,1.31-.065*j,.028,.086).rotation.x=-.18;
+      box(g,col,0,.976,-2.182,1.62,.043,.135);
+      box(g,dark,0,.369,z-.082,1.8,.043,.34);
+    }else box(g,dark,0,1.084,-1.934,1.86,.055,.255);
     sign(g,'♉',0,.648,z+.061,.105,.09,'#f5bf46','#121317',0);
   }else{
     sign(g,'mi',0,nose-.082,z+.054,.142,.093,'#fafbfe','#687784',0);
     box(g,red,0,.832,-z-.03,1.37,.039,.025);
     box(g,red,0,.785,-z-.03,1.24,.018,.025);
   }
-  sign(g,audi?'A U D I':benz?'Mercedes-Benz':bmw?'B M W':porsche?'P O R S C H E':ct?'CADILLAC':wedge?'Lamborghini':'X I A O M I',0,.89,-z-.043,.614,.067,'#fafafa','#202932');
-  sign(g,executive?'KY · '+id.split(' ')[1]:wedge?'KY · V10':ct?'KY · CT5':yu?'KY · YU7':'KY · SU7',0,.656,-z-.04,.48,.126,'white',executive||ct||wedge?'#215489':'#23765d');
-  box(g,0x223242,0,top+.078,yu?-.47:-.23,1.321,.014,yu?1.71:1.23);
+  sign(g,audi?'A U D I':benz?'Mercedes-Benz':bmw?'B M W':porsche?'P O R S C H E':ct?'CADILLAC':wedge?'Lamborghini':'X I A O M I',0,rev?.662:.89,-z-.043,.614,.067,'#fafafa','#202932');
+  sign(g,executive?'KY · '+id.split(' ')[1]:rev?'KY · V12':wedge?'KY · V10':ct?'KY · CT5':yu?'KY · YU7':'KY · SU7',0,rev?.538:.656,rev?-z-.105:-z-.04,.48,.126,'white',executive||ct||wedge?'#215489':'#23765d');
+  box(g,0x223242,0,top+.078,wedge?-.08:yu?-.47:-.23,1.321,.014,wedge?1.11:yu?1.71:1.23);
 }
 function camper(g,col){
   box(g,col,0,1.91,-.92,2.14,1.56,3.73);
@@ -453,7 +489,7 @@ function build(kind, col, style, edition) {
     const edge = truck ? 2.65 : 1.24,
       back = truck ? 1.21 : -0.31,
       h = truck ? 1.67 : 0.985,
-      top = truck ? 2.46 : sport ? 1.392 : edition.startsWith('保时捷') ? 1.426 : suv ? 1.8 : 1.55;
+      top = truck ? 2.46 : edition.endsWith('Revuelto') ? 1.307 : sport ? 1.392 : edition.startsWith('保时捷') ? 1.426 : suv ? 1.8 : 1.55;
     const door = group(root, a, 0, edge);
     door.name = 'door';
     const width = edge - back;
@@ -486,7 +522,33 @@ function build(kind, col, style, edition) {
     passengerDoor.scale.x = -1;
     root.add(passengerDoor);
     if(custom)bodyKit(body,edition,col,len,top,base);
-    else for (let [lo, hi] of [
+    else if(!truck){
+      // Rounded shoulders converge toward each bumper, keeping the hinge line fixed.
+      for(const end of [-1,1]){
+        const pts=[],idx=[],length=len/2;
+        const start=end>0?edge:-back;
+        for(const [z,w,y] of [[start,a,.985],[start+(length-start)*.55,a+.01,.97],[length-.14,a-.016,.917],[length,a-.1,.828]]){
+          const n=pts.length/3;
+          for(const [x,h] of [[-w+.09,.436],[-w,.516],[-w,y-.1],[-w+.034,y-.038],[-w+.126,y],[0,y+.014],[w-.126,y],[w-.034,y-.038],[w,y-.1],[w,.516],[w-.09,.436]])pts.push(x,h,end*z);
+          if(n)for(let i=n;i<n+10;i++)idx.push(i-11,i,i+1,i-11,i+1,i-10);
+        }
+        for(let j=1;j<10;j++)idx.push(33,34+j,33+j);
+        if(end<0)idx.reverse();
+        const shell=new T.BufferGeometry();
+        shell.setAttribute('position',new T.Float32BufferAttribute(pts,3));shell.setIndex(idx);shell.computeVertexNormals();
+        put(body,shell,new T.MeshPhongMaterial({color:col,side:T.DoubleSide,shininess:45}),0,0,0);
+        for(const s of [-1,1]){
+          const point=t=>[s*(a+.026),r+.029+(r+.064)*Math.sin(t),end*base/2+(r+.066)*Math.cos(t)];
+          for(let j=0;j<14;j++)rod(body,dark,point(j*Math.PI/14),point((j+1)*Math.PI/14),.024);
+          box(body,dark,s*.633,.489,end*(length-.016),.455,.107,.133);
+          if(end>0){
+            box(body,0x222830,s*.652,.786,length+.008,.507,.158,.067);
+            for(let i=0;i<2;i++)cyl(body,lamp,s*(.57+.154*i),.782,length+.052,.054,.033,16).rotation.x=Math.PI/2;
+            rod(body,0xbddbef,[s*.432,.84,length+.051],[s*.823,.84,length+.051],.011);
+          }
+        }
+      }
+    }else for (let [lo, hi] of [
       [-len / 2, back],
       [edge, len / 2],
     ])
@@ -509,8 +571,8 @@ function build(kind, col, style, edition) {
 
     if(!custom){
     for (let s of [-1, 1]) {
-      box(body, red, s * a * 0.73, truck ? 1 : 0.82, -len / 2 - 0.015, a * 0.48, 0.13, 0.06);
-      box(body, lamp, s * a * 0.74, truck ? 1 : 0.8, len / 2 + 0.016, a * 0.47, 0.13, 0.065);
+      box(body, red, s * a * 0.73, truck ? 1 : 0.73, -len / 2 - 0.015, a * 0.48, 0.13, 0.06);
+      if(truck)box(body, lamp, s * a * 0.74, truck ? 1 : 0.8, len / 2 + 0.016, a * 0.47, 0.13, 0.065);
       box(body, dark, s * a, 0.49, 0, 0.05, 0.09, base - 0.7);
       if (!truck) box(body, steel, s * (a + 0.012), 0.91, -0.72, 0.035, 0.046, 0.21);
     }
