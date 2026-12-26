@@ -29,15 +29,13 @@ const slots=[
   {name:'霰弹枪',size:6,rate:.79,power:2,tint:0xbd7544,len:.58},
   {name:'突击步枪',size:30,rate:.14,power:2,tint:0x93a36b,len:.55,auto:true},
   {name:'狙击步枪',size:4,rate:1.15,power:5,tint:0x79b5db,len:.74},
-  {name:'榴弹发射器',size:4,rate:.82,power:5,tint:0xf7ba47,len:.42,speed:19,gravity:13,radius:2.2},
+  {name:'金乌 · 轻机枪',base:5,size:72,rate:.108,power:2,tint:0xf5bf45,len:.66,auto:true},
   {name:'火箭筒',size:1,rate:1.35,power:6,tint:0x9eae61,len:.68,speed:52,gravity:0,radius:5.6},
   {name:'加特林',size:96,rate:.067,power:1,tint:0xe75239,len:.59,auto:true},
   {name:'银沙 · 转轮',base:1,size:6,rate:.39,power:4,tint:0xebbd79,len:.31},
   {name:'夜航 · 紧凑冲锋枪',base:2,size:38,rate:.082,power:1,tint:0x3abdee,len:.32,auto:true},
   {name:'赤霞 · 双管霰弹枪',base:4,size:2,rate:.32,power:3,tint:0xcf734c,len:.58},
   {name:'北辰 · 精确步枪',base:6,size:12,rate:.46,power:4,tint:0x91c6c1,len:.69,scope:true},
-  {name:'金乌 · 轻机枪',base:5,size:72,rate:.108,power:2,tint:0xf5bf45,len:.66,auto:true},
-  {name:'琴湖 · 脉冲枪',base:5,size:28,rate:.17,power:3,tint:0x9c72f8,len:.51,auto:true},
 ];
 
 const finish=new T.MeshPhongMaterial({vertexColors:true,specular:0x515961,shininess:29});
@@ -71,14 +69,6 @@ function model(parent,id){
       for(let n=0;n<5;n++)box(g,ink,0,.041,-.125-.027*n,.065,.019,.012);
     }
     if(i===5||i===6)tube(g,metal,0,.012,-len+.043,.027,.09);
-  }else if(i===7){
-    tube(g,metal,0,.014,-.19,.058,.46);
-    tube(g,ink,0,-.026,-.16,.092,.15);
-    for(let j=0;j<6;j++){
-      const a=Math.PI*j/3;
-      tube(g,tint,.065*Math.cos(a),-.026+.065*Math.sin(a),-.078,.019,.018);
-    }
-    box(g,ink,0,.084,-.18,.016,.04,.055);
   }else if(i===8){
     tube(g,0x546139,0,0,-.27,.075,.82);
     for(const z of [.12,-.08,-.49,-.65])tube(g,ink,0,0,z,.082,.044);
@@ -138,14 +128,14 @@ function model(parent,id){
     tube(g,rubber,0,.012,-len-.002,.015,.003);
     tube(g,tint,0,.012,-len+.027,.025,.006);
   }else{
-    const r=i===7?.058:i===8?.075:.093;
+    const r=i===8?.075:.093;
     for(let j=0;j<10;j++){
       const a=j*Math.PI/5;
       const strip=box(g,j===0?tint:metal,r*Math.sin(a),r*Math.cos(a),i===8?-.337:-.035,.011,.006,i===8?.22:.136);
       strip.rotation.z=-a;
     }
     for(const z of [0,.04])tube(g,metal,0,0,z,r+.003,.012);
-    tube(g,rubber,0,i===7?.014:0,i===8?.142:i===7?.045:.081,r*.89,.01);
+    tube(g,rubber,0,0,i===8?.142:.081,r*.89,.01);
     if(i===8){
       tube(g,metal,0,0,.134,.087,.018);
       tube(g,0x222a21,0,0,.15,.069,.009);
@@ -169,20 +159,15 @@ function model(parent,id){
       box(g,0x7f4126,x,-.028,-.323,.042,.036,.22);
     }
   }
-  if(id===13||id===14){
+  if(id===13||id===7){
     for(const side of [-1,1]){
       box(g,metal,side*.034,-.041,-.432,.018,.018,.192).rotation.y=side*.078;
       for(let j=0;j<8;j++)box(g,ink,side*.038,.012,-.267-j*.024,.009,.032,.013);
     }
-    if(id===14){
+    if(id===7){
       box(g,0x48503e,0,-.115,-.13,.145,.131,.128);
       for(let j=0;j<8;j++)tube(g,0xba935e,.071-j*.012,-.052,-.13,.006,.086);
     }else for(let j=0;j<4;j++)tube(g,bright,0,.012,-.548-j*.024,.026,.007);
-  }
-  if(id===15){
-    const glow=new T.MeshBasicMaterial({color:0x95ecff});
-    for(let j=0;j<6;j++)tube(g,j%2?glow:tint,0,.012,-.331-j*.025,.048-j*.002,.012);
-    for(const side of [-1,1])box(g,glow,.039*side,.014,-.16,.007,.013,.15);
   }
   for(const side of [-1,1])for(let j=0;j<4;j++)
     box(g,side===1?bright:metal,side*.025,-.078-j*.011,.018,.004,.003,.031);
@@ -265,10 +250,9 @@ function muzzleEffect(scene,rack,modelsAngle){
     socket.position.set(x,y,-spec.len-.011);
     socket.getWorldPosition(centre);light.position.copy(centre);
     const wide=id===4||id===12||spec.speed;
-    const pulse=id===15;
-    const color=pulse?0xa464ff:0xffae52;
+    const color=0xffae52;
     light.color.setHex(color);halo.material.color.setHex(color);
-    fire.color.setHex(pulse?0xae68ff:0xffffff);
+    fire.color.setHex(0xffffff);
     size=(wide?.41:id===1||id===11?.19:.29)*(.83+.34*Math.random());
     flare.rotation.z=Math.random()*Math.PI;
     duration=wide?.084:.055;age=0;pending=true;
@@ -585,8 +569,8 @@ export function campusAction(scene,camera,hud,notify){
     const wide=[23,25,26,27,28,29].includes(look?.outfit);
     const progress=reload?T.MathUtils.clamp(1-(reload-t)/1.12,0,1):0;
     const draw=T.MathUtils.smoothstep(progress,.14,.44)-T.MathUtils.smoothstep(progress,.54,.83);
-    return {kick,dip,draw,angle:pitch+.107*kick-.37*dip,x:wide?-.423:slot>=7&&slot<=9?-.279:-.227,
-      y:(wide?1.39:slot>=7&&slot<=9?1.24:1.34)-.14*dip,z:.346-.047*kick,reach:slot===1?.065:.202};
+    return {kick,dip,draw,angle:pitch+.107*kick-.37*dip,x:wide?-.423:slot>=8&&slot<=9?-.279:-.227,
+      y:(wide?1.39:slot>=8&&slot<=9?1.24:1.34)-.14*dip,z:.346-.047*kick,reach:slot===1?.065:.202};
   }
   function trigger(w,t){
     const spec=slots[slot];
@@ -613,7 +597,7 @@ export function campusAction(scene,camera,hud,notify){
         const hit=trace(w,ray.ray.origin,ray.ray.direction,range,true);
         const end=hit?.point??ray.ray.at(range,endPoint);
         if(normal.subVectors(end,muzzle).dot(ray.ray.direction)>0)
-          streak(muzzle,end,t,slot===15?0xc6a8ff:0xffda91,scatter?.012:slot===15?.038:.022,scatter?.47:.9);
+          streak(muzzle,end,t,0xffda91,scatter?.012:.022,scatter?.47:.9);
         impact(w,hit,slots[slot],t);
       }
       center.set(0,0);
@@ -705,7 +689,7 @@ export function campusAction(scene,camera,hud,notify){
     if(first){
       pivot.position.copy(camera.position);pivot.quaternion.copy(camera.quaternion);
       const sway=.002+.004*Math.min(1,(P.gait||0)/5);
-      rack.position.set((slot>=7&&slot<=9?.149:.123)+sway*Math.sin(t*5),(slot>=7&&slot<=9?-.176:-.129)-.086*dip+sway*Math.cos(t*3),-.387+.035*kick);
+      rack.position.set((slot>=8&&slot<=9?.149:.123)+sway*Math.sin(t*5),(slot>=8&&slot<=9?-.176:-.129)-.086*dip+sway*Math.cos(t*3),-.387+.035*kick);
       rack.rotation.set(.107*kick-.29*dip,.145,-.53*dip);
     }else{
       pivot.position.copy(actor.root.position);pivot.quaternion.copy(actor.root.quaternion);
