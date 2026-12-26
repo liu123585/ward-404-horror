@@ -60,7 +60,24 @@ function tree() {
     rod(g, bark, [0, 2.4 + k * 0.24, 0], [x * 0.72, 5 + k * 0.36, z * 0.72], 0.136);
     rod(g, bark, [x * 0.72, 5 + k * 0.36, z * 0.72], [x, 6.8 + k * 0.36, z], 0.078);
   }
+  // Additional fork tips and small outer sprays use the same wind and instance batches.
   const leaves = canopy();
+  const spray=new T.PlaneGeometry();
+  for(let i=0;i<6;i++){
+    const angle=i*2.4, radius=1.8+i*.125;
+    const end=[.72*radius*Math.sin(angle),5+i*.36,.72*radius*Math.cos(angle)];
+    const fork=angle+(i%2?.56:-.56);
+    const tip=[3.02*Math.sin(fork),end[1]+.78,3.02*Math.cos(fork)];
+    rod(g,bark,end,tip,.056);
+    for(const s of [-1,1]){
+      const m=put(g,spray,leaves,tip[0],tip[1]+.34,tip[2],3.8,3.12);
+      m.rotation.set(s*.61,fork+s*.73,i*1.32,'YXZ');
+    }
+    const root=put(g,new T.CylinderGeometry(.085,.039,1,5),white,
+      .33*Math.sin(angle),.16,.33*Math.cos(angle),1,1,1);
+    root.quaternion.setFromUnitVectors(new T.Vector3(0,1,0),
+      new T.Vector3(-.76*Math.sin(angle),.65,-.76*Math.cos(angle)).normalize());
+  }
   for (let i = 0; i < 5; i++) {
     let a = i * 2.4,
       x = i === 4 ? 0 : Math.sin(a) * 2.05,
