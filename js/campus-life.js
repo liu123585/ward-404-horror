@@ -11,7 +11,7 @@ export function dressingRoom(scene, models, renderer) {
   let current, chosen;
   function select(look) {
     const { female, outfit } = look;
-    const n = (female?'f:':'m:')+outfit;
+    const n = (female?'f:':'m:')+outfit+':'+look.dye;
     if (!cache.has(n))
       cache.set(n, person(scene, models[+female], female ? 1.68 : 1.8, look));
     const a = cache.get(n);
@@ -100,6 +100,8 @@ export function dressingRoom(scene, models, renderer) {
       return el;
     };
     const bodyPicker=group('player-body-picker','选择主角');
+    const hairPicker=group('player-body-picker','发色');
+    hairPicker.style.cssText="grid-template-columns:repeat(5,1fr);grid-column:1/-1;flex-wrap:wrap";
     const outfitPicker=group('player-outfit-picker','选择套装');
     const choice = (parent,label,change) => {
       const b=document.createElement('button');
@@ -108,18 +110,20 @@ export function dressingRoom(scene, models, renderer) {
       b.onclick=()=>{
         select(change());
         try {
-          const { female,outfit }=current.look;
-          localStorage.setItem(playerLookKey,JSON.stringify({female,outfit}));
+          const { female,outfit,dye }=current.look;
+          localStorage.setItem(playerLookKey,JSON.stringify({female,outfit,dye}));
         }catch{}
         update();
       };
       parent.append(b);
       return b;
     };
+    const colors=['原色','栗棕','浅金','银白','烟灰'];
+    const dyes=colors.map((label,i)=>choice(hairPicker,label,()=>playerLook(current.look.female,current.look.outfit,i)));
     const bodies=['男主','女主'].map((label,i)=>
-      choice(bodyPicker,label,()=>playerLook(Boolean(i),current.look.outfit)));
+      choice(bodyPicker,label,()=>playerLook(Boolean(i),current.look.outfit,current.look.dye)));
     const buttons=playerOutfits.map(({id,label,swatch})=>{
-      const button=choice(outfitPicker,label,()=>playerLook(current.look.female,id));
+      const button=choice(outfitPicker,label,()=>playerLook(current.look.female,id,current.look.dye));
       const color=document.createElement('span');
       color.className='outfit-swatch';
       color.setAttribute('aria-hidden','true');
@@ -129,6 +133,8 @@ export function dressingRoom(scene, models, renderer) {
     });
     function update() {
       const { female,outfit }=current.look,selected=playerOutfits.find(o=>o.id===outfit);
+      hairPicker.style.display=outfit>=20?'none':'grid';
+      dyes.forEach((b,i)=>b.setAttribute('aria-pressed',String(current.look.dye===i)));
       bodies.forEach((b,i)=>b.setAttribute('aria-pressed',String(Number(female)===i)));
       buttons.forEach((b,i)=>b.setAttribute('aria-pressed',String(playerOutfits[i]===selected)));
       const label=(female?'女主':'男主')+' · '+selected.label;

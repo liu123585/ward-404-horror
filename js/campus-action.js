@@ -68,7 +68,6 @@ function model(parent,id){
       tube(g,metal,0,-.032,-.31,.019,.46);
       for(let n=0;n<9;n++)box(g,tint,0,-.026,-.225-.016*n,.079,.061,.014);
     }else if(i>1){
-      box(g,metal,0,-.069,-.106,.046,i===5 ? .16:.108,.054).rotation.x=i===5 ? .32:.14;
       for(let n=0;n<5;n++)box(g,ink,0,.041,-.125-.027*n,.065,.019,.012);
     }
     if(i===5||i===6)tube(g,metal,0,.012,-len+.043,.027,.09);
@@ -162,7 +161,6 @@ function model(parent,id){
   if(id===11){
     tube(g,ink,0,.012,-.278,.035,.112);
     for(let j=0;j<5;j++)tube(g,j%2?tint:metal,0,.012,-.238-j*.018,.036,.005);
-    box(g,metal,0,-.079,-.189,.038,.114,.051).rotation.x=-.15;
   }
   if(id===12){
     for(const x of [-.026,.026]){
@@ -189,6 +187,18 @@ function model(parent,id){
   for(const side of [-1,1])for(let j=0;j<4;j++)
     box(g,side===1?bright:metal,side*.025,-.078-j*.011,.018,.004,.003,.031);
   polish(g);
+  if(i<=6&&i!==4&&id!==10){
+    const mag=group(g), height=i===1?.035:i===5?.16:.108;
+    box(mag,metal,0,0,0,.046,height,.054);
+    box(mag,rubber,0,-height/2,0,.052,.012,.06);
+    if(i!==1)for(const side of [-1,1])for(const z of [-.013,0,.013])
+      box(mag,ink,side*.023,0,z,.003,height*.71,.006);
+    polish(mag);
+    mag.rotation.x=i===5?.32:.14;
+    mag.position.set(0,i===1?-.135:-.069,i===1?.016:-.106);
+    g.userData.mag=mag;
+    g.userData.home=mag.position.clone();
+  }
   if(i===9){
     const rotor=group(g);
     for(let j=0;j<6;j++){
@@ -531,7 +541,9 @@ export function campusAction(scene,camera,hud,notify){
     const kick=Math.max(0,1-(t-last)/.17);
     const dip=reload?Math.sin(Math.PI*T.MathUtils.clamp((reload-t)/1.12,0,1)):0;
     const wide=[23,25,26].includes(look?.outfit);
-    return {kick,dip,angle:pitch+.107*kick-.37*dip,x:wide?-.423:slot>=7&&slot<=9?-.279:-.227,
+    const progress=reload?T.MathUtils.clamp(1-(reload-t)/1.12,0,1):0;
+    const draw=T.MathUtils.smoothstep(progress,.14,.44)-T.MathUtils.smoothstep(progress,.54,.83);
+    return {kick,dip,draw,angle:pitch+.107*kick-.37*dip,x:wide?-.423:slot>=7&&slot<=9?-.279:-.227,
       y:(wide?1.39:slot>=7&&slot<=9?1.24:1.34)-.14*dip,z:.346-.047*kick,reach:slot===1?.065:.202};
   }
   function trigger(w,t){
@@ -591,6 +603,14 @@ export function campusAction(scene,camera,hud,notify){
     }
     shoulder=first?null:actor.root.position;
     const grip=pose(t,pitch,actor.look),{kick,dip}=grip;
+    const {mag,home}=models[slot].userData;
+    if(mag){
+      mag.position.copy(home);
+      mag.position.y-=.185*grip.draw;
+      mag.position.z+=.096*grip.draw;
+      mag.rotation.z=.31*grip.draw;
+      mag.visible=grip.draw<.998;
+    }
     if(first){
       pivot.position.copy(camera.position);pivot.quaternion.copy(camera.quaternion);
       const sway=.002+.004*Math.min(1,(P.gait||0)/5);

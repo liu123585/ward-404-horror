@@ -167,11 +167,11 @@ export function person(parent, model, height = 1.76, look = model.userData.stude
     if (gait) {
       const q=gait.stride, phase=t*2;
       // A small lateral weight shift and a soft roll, not a rigid whole-body bounce.
-      body.rotation.z=.021*Math.sin(t-.32)*q*(1-.46*gait.run);
-      body.rotation.y=.047*Math.cos(t-.21)*q*(1+.47*gait.run);
-      body.position.x=.022*Math.sin(t)*q*(1-.38*gait.run);
+      body.rotation.z=.026*Math.cos(t-1.42)*q*(1-.46*gait.run);
+      body.rotation.y=.083*Math.cos(t-.43)*q*(1+.47*gait.run);
+      body.position.x=.031*Math.sin(t-.19)*q*(1-.38*gait.run);
       body.position.y=bindY+.88*(1-Math.cos(lean))-
-        (.061+.027*gait.run)*q+(.008-.004*gait.run)*q*Math.sin(phase-1.05);
+        (.049+.043*gait.run)*q+(.008-.004*gait.run)*q*Math.sin(phase-1.05);
       // Limit fore-aft reach at heel strike instead of dragging the pelvis down.
       for(const l of limbs){
         const f=footfall(t,l.side,gait,l.fall), c=Math.cos(f.pitch), sin=Math.sin(f.pitch);
@@ -310,8 +310,8 @@ export function person(parent, model, height = 1.76, look = model.userData.stude
       } else if(gait) {
         const q=l.fall, sway=Math.cos(t-.32)*s*gait.stride;
         // Counter-swing from the shoulder with a relaxed, flexed elbow.
-        const drive=gait.run, arm=-.09-.16*drive-sway*(.32+.27*drive+.07*gait.sprint);
-        const fore=arm+.26+drive*(1.13-.19*sway+.09*Math.sin(t)*s);
+        const drive=gait.run, arm=-.09-.16*drive-sway*(.27+.34*drive+.12*gait.sprint);
+        const fore=arm+.32-.105*sway+drive*(.98-.14*sway+.15*Math.sin(t-.55)*s);
         l.arm(s*(.095+.09*drive),-Math.cos(arm),Math.sin(arm));
         l.elbow(-s*(.09+(.24-.10*sway)*drive),-Math.cos(fore),Math.sin(fore));
         l.pedal(l.thigh,l.knee,q.tx,q.ty,q.tz,0,true);
@@ -476,8 +476,8 @@ export function person(parent, model, height = 1.76, look = model.userData.stude
       const gestureTarget=s<0?service?.right:service?.left, wrist=wrists[s<0?0:1];
       if(act.weaponPose&&wrist&&!ride&&!act.seat){
         const h=act.weaponPose,d=s>0?h.reach:0;
-        l.reach(l.arm,l.elbow,h.x+(s>0?.045:0),h.y-.071+d*Math.sin(h.angle),
-          h.z+d*Math.cos(h.angle),0,true);
+        l.reach(l.arm,l.elbow,h.x+(s>0?.045:0),h.y-.071+d*Math.sin(h.angle)-(s>0?.21*h.draw:0),
+          h.z+d*Math.cos(h.angle)-(s>0?.12*h.draw:0),0,true);
       }
       if(gestureTarget&&wrist&&service.weight>0) {
         root.worldToLocal(wrist.getWorldPosition(grip));

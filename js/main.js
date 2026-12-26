@@ -1205,14 +1205,14 @@ function follow(ground, blend, v) {
   viewHands.hide();
   if (P.flying) return flight.follow(view,pitch,firstPerson);
   blend = Number.isFinite(blend) ? clamp(blend,0,1) : 0;
-  const armed=gear.slot&&!P.ride&&!orbit;
+  const overShoulder=!P.ride&&!orbit&&!seatedView&&!P.heli;
   const lenCam = nearbyLift(world,P)?.inside(P)
     ? 1.15
-    : T.MathUtils.lerp(armed?2.32:3.92, v?.narrow ? 5.05 : v?.kind === 'truck' ? 9 : 7.4, blend);
+    : T.MathUtils.lerp(3.92, v?.narrow ? 5.05 : v?.kind === 'truck' ? 9 : 7.4, blend);
   const inGarage = world.ramp(P.x, P.z, P.y) < -3.7;
   // In seated third-person, test behind the player at lens height,
   // not avatar feet, so chair backs and desks cannot force a close-up.
-  const eye=seatedView?1.19:armed?1.62:1.34;
+  const eye=seatedView?1.19:1.34;
   const cameraProbeY=distance=>seatedView||P.washUse?ground+Math.max(1.12,eye-distance*Math.sin(pitch)):P.y;
   let back = 0.42;
   while (
@@ -1234,7 +1234,7 @@ function follow(ground, blend, v) {
     ) + ground,
     P.z - Math.cos(view) * back,
   );
-  if(armed){
+  if(overShoulder){
     for(let i=0;i<6;i++){
       const x=camera.position.x-.092*Math.cos(view),z=camera.position.z+.092*Math.sin(view);
       if(world.solid(x,z,.14,true,camera.position.y))break;
