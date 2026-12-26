@@ -237,7 +237,7 @@ export function streets(w) {
   w.aprons=[];w.streetCount=0;w.shoreCount=0;
   for (const b of w.buildings) {
     const q=w.zones.find(q=>q.n===b.name);
-    if (!q || q.outside || b.exteriorOnly) continue;
+    if (!q || q===w.farmTeaching || q.outside || b.exteriorOnly) continue;
     frontage(w,q,part(sections,q.x,q.z),b.h);
   }
   const grade=w.bridgeHeight;
@@ -295,7 +295,7 @@ export function wayfinding(w) {
     roof.rotation.x=-Math.PI/2;
   }
   for(const b of w.buildings) {
-    if (b.photoDorm || b.farmId) continue; // photo-driven gold wall numbers are already rendered
+    if (b.photoDorm || b.farmId || b.name==='农医教学楼') continue; // photo-driven gold wall numbers are already rendered
     const [l,f,r,d]=b.entryHall??b.rect;
     if(r<-1030 || l>900 || d< -303 || f>1680) continue;
     if(b.name.includes('医院')) {

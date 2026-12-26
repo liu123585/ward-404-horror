@@ -19,7 +19,11 @@ export function masonry(w) {
     // Interactive halls use their generated rectangular plan, not the survey outline.
     const [l,f,r,d]=b.renderRect||[];
     const pts=b.renderRect?[[l,f],[r,f],[r,d],[l,d]]:b.pts.slice();
-    pts.forEach(([x,z],i)=>i?shape.lineTo(x,z):shape.moveTo(x,z));shape.closePath();
+    if(b.medicalPlan){
+      for(const rect of b.medicalPlan)shape.rect(...rect);
+    }else{
+      pts.forEach(([x,z],i)=>i?shape.lineTo(x,z):shape.moveTo(x,z));shape.closePath();
+    }
     // The entrance canopy overhangs the survey outline. Include just
     // its projection, keeping adjacent paving outside the collapse mask.
     if(b.name==='博园'&&w.boyuan?.frontDoor){
