@@ -1,3 +1,4 @@
+import {hitSystem} from './vehicle-hits.js';
 import { garageChargeBay } from './parking.js';
 import { passengerSide, startBoarding, advanceBoarding } from './boarding.js';
 import { gatePassage } from './district.js';
@@ -212,8 +213,12 @@ export function fleet(w, P, models, notify) {
           T.SRGBColorSpace,
         )
         .getHex();
+    const showCar=!!edition;
+    if(!edition&&kind==='sedan')edition=pick(['兰博基尼 Huracán','兰博基尼 Revuelto','保时捷 911','小米 SU7','奥迪 A8','宝马 7系','凯迪拉克 CT5']);
+    if(!edition&&kind==='suv')edition=pick(['奔驰 GLS','小米 YU7']);
     const v = vehicle(scene, kind, color, id, shared,edition);
-    if(edition)w.routes.push({name:'试驾 · '+edition,x:x+1.39,y:w.bridgeHeight(x+1.39,z),z,yaw:0});
+    v.showCar=showCar;
+    if(showCar)w.routes.push({name:'试驾 · '+edition,x:x+1.39,y:w.bridgeHeight(x+1.39,z),z,yaw:0});
     if((kind==='cycle'||kind==='ev'&&!shared&&id<6)&&!w.routes.some(r=>r.name==='试骑 · '+v.name))
       w.routes.push({name:'试骑 · '+v.name,x:x+1.12,z,yaw:-Math.PI/2});
     driveDefaults(v);
@@ -388,7 +393,7 @@ export function fleet(w, P, models, notify) {
     const state=v.traffic??v.recoverTip?.route??v.wreckRoute;
     if(state)unlink(v,state.route);
     flowing.delete(v);v.traffic=null;v.recoverTip=null;v.localState=null;
-    clearWear(v);
+    w.vehicleHits?.reset(v);clearWear(v);
     v.root.visible=false;v.root.removeFromParent();
     if(v.owner){
       const i=riders.indexOf(v.owner);
@@ -543,7 +548,7 @@ export function fleet(w, P, models, notify) {
     P.braking = P.passenger = false;
     if (!current) return;
     const v = current;
-    v.passenger = false;
+    v.passenger = false;v.seatIndex=1;
     if (water) {
       disconnect(v);
       v.root.position.copy(v.bank || v.spawn);
@@ -587,7 +592,7 @@ export function fleet(w, P, models, notify) {
         notify('车上还有骑手，不能直接上车');
         return false;
       }
-      if (v.charging && !v.personal) {
+      if (v.charging) {
         notify('请先靠近按 E 拔下电动车充电器');
         return false;
       }
@@ -712,6 +717,7 @@ export function fleet(w, P, models, notify) {
       if (v.shared) notify(v.name+' · 电量 '+Math.round(v.energy)+'% · 按 F 停车下车');
       else if (v.kind === 'ev') v.personal = true;
       P.passenger = v.passenger = b.passenger;
+      v.seatIndex=b.passenger?2:1;
       if (b.passenger) notify('副驾驶 · 环顾车内，按 F 下车');
       if(v.kind==='skate') notify('滑板 · T 小跳，Shift + T 翻板');
       P.yaw = b.yaw;
@@ -759,6 +765,19 @@ export function fleet(w, P, models, notify) {
   const tippingKinds=new Set(['cycle','ev','moto','skate']);
   const impacts=Array.from({length:4},()=>null);
   const burst=crashBurst(scene);
+  function halt(v){
+    if(v.traffic)unlink(v,v.traffic.route);
+    flowing.delete(v);v.localState=null;v.traffic=null;v.cruise=0;
+    if(v===current)P.speed=0;
+  }
+  w.vehicleHits=hitSystem(w,scene,list,notify,v=>{halt(v);v.owner=null},v=>{
+    halt(v);disconnect(v);
+    for(let i=0;i<3&&!v.wrecked;i++)applyWear(v,0,1,30,0,()=>1);
+    v.wrecked=true;v.recoil=null;v.tip=null;v.wreckFxDelay=0;
+    if(v.owner)v.owner.root.visible=false;
+    burst.fire(v);vehicleCrash(1,false,0);
+    if(v===current)notify('车辆已报废 · 按 F 下车');
+  });
   function damage(v,x,z,weight,yaw) {
     // One impact can touch a wall, a planter and a car in the same substep.
     if((v.wearHitAt??-Infinity)+.45>lastTick)return;
@@ -1118,6 +1137,12 @@ export function fleet(w, P, models, notify) {
     if (v.charging && (Math.abs(P.speed) > .05 || (forward && !stop))) disconnect(v);
     let speed = fast || bike || skate ? v.max : v.normal;
     if ((ev || v.electricCar) && v.energy <= 0) speed = 1.35;
+    if(v.flatRear)speed*=v.flatRear===1?.53:.22;
+    if(v.flatFront){
+      const grip=Math.min(1,Math.abs(P.speed)/8);
+      turn=turn*.62+grip*(.34*Math.sin(lastTick*6.4)+.19*Math.sin(lastTick*10.3))*v.flatFront;
+      speed*=.82;
+    }
     const reverse = reverseLimit[v.kind] || 3;
     const target = stop ? 0 : forward * (forward < 0 ? Math.min(reverse, speed) : speed);
     // Player input controls braking. Autonomous drivers still yield in advanceTraffic.
@@ -1361,7 +1386,7 @@ export function fleet(w, P, models, notify) {
         return 0; // Recoil is not progress along the autonomous route.
       }
     }
-    let cap=Infinity, desired=state.speed*(turn ? .70 : 1), queued=null;
+    let cap=Infinity, desired=state.speed*(turn ? .70 : 1)*(v.flatRear?.42:1)*(v.flatFront?.66:1), queued=null;
     if(pass)desired=Math.min(desired,2.15);
 
     for(const other of pass?[]:route.vehicles){
@@ -1482,7 +1507,7 @@ export function fleet(w, P, models, notify) {
     lastContact = contact;
     lastTick = t;
     stepImpacts(dt);
-    burst.step(dt);
+    burst.step(dt);w.vehicleHits.tick(dt,t);
     refreshTraffic(t,camera,allow);
     let motorDistance=48,motorSpeed=0;
     for (let v of list) {
@@ -1542,7 +1567,7 @@ export function fleet(w, P, models, notify) {
       else if(n.tip)msg='车辆停止侧倒后可扶正';
       else if(n.fallen)msg='按 F 扶正并骑行 · '+n.name;
       else if (n.traffic && (n.kind==='ev'||n.kind==='moto')) msg = '骑手在车上 · 请选停放车辆';
-      else if (n.kind === 'ev' && !n.personal && n.charging) msg = '靠近并按 E 拔下充电器';
+      else if (n.kind === 'ev' && n.charging) msg = '靠近并按 E 拔下充电器';
       else msg = '按 F ' + (n.passengerDoor ? passengerSide(P,n) ? '坐副驾驶' : '坐主驾驶' : '骑行') + ' · ' + n.name;
     }
     if (el.textContent !== msg) el.textContent = msg;
@@ -1550,6 +1575,15 @@ export function fleet(w, P, models, notify) {
     return carried;
   }
   return {
+    switchSeat(n,occupied){
+      const v=current;
+      if(!v||v.open||v.wrecked||P.board||n<1||n>5)return false;
+      if(n>2&&v.kind==='truck'){notify('货车没有后排座位');return false}
+      if(n===1&&v.traffic||n===2&&occupied){notify('这个座位已有人');return false}
+      if(!v.traffic&&n!==1&&Math.abs(P.speed)>1){notify('请先停车再离开驾驶位');return false}
+      v.seatIndex=n;P.passenger=v.passenger=n!==1;P.speed=0;P.braking=false;
+      notify(['','驾驶位','副驾驶','后排左侧','后排右侧','后排中间'][n]);return true;
+    },
     list, riders, trafficLanes, extra, passengerView, blockPlanterMove, blockVehicleMove, hitBarrier, trick,
     chargeTransition, cancelChargeUse,
     nearest,

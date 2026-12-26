@@ -938,6 +938,9 @@ function leaveControls(){
 $('keySettings').onclick=showControls;
 window.addEventListener('keydown', (e) => {
   if(mobile)return;
+  if(mode==='play'&&P.ride&&e.ctrlKey&&/^(Digit|Numpad)[1-5]$/.test(e.code)){
+    e.preventDefault();if(!e.repeat)traffic.switchSeat(+e.code.at(-1),companion?.active?.seated===traffic.active);return;
+  }
   if(mode==='controls'){
     if(e.repeat)return;
     if(e.code==='Escape'){e.preventDefault();waiting?showControls():leaveControls();}
@@ -1319,7 +1322,7 @@ function follow(ground, blend, v) {
       const q=v.root,truck=v.kind==='truck',suv=v.kind==='suv';
       const skate=v.kind==='skate';
       if(v.open)camera.position.set(0,skate?1.59:1.485,skate?.03:-.215);
-      else camera.position.set(P.passenger?-.385:.385,truck?1.98:suv?1.395:1.285,truck?1.62:-.04);
+      else camera.position.set([0,.385,-.385,.434,-.434,0][v.seatIndex||(P.passenger?2:1)],truck?1.98:suv?1.395:1.285,truck?1.62:v.seatIndex>=3?-.9:-.04);
       camera.position.applyQuaternion(q.quaternion).add(q.position);
       camera.rotation.set(pitch-(skate?0:v.open?.17:.127)-clamp(q.rotation.x,-.27,.27),Math.PI+view,0,'YXZ');
     }else{
@@ -1399,7 +1402,7 @@ function paintControls(text){
     const value=raw.trim();
     if(!value)continue;
     const cell=document.createElement('span');
-    const pair=value.match(/^(?:按住 )?([A-Za-z0-9–]+(?: [+/] [A-Za-z右键]+)?|空格|鼠标|左键|右键|滚轮(?: \/ Q)?) *(.*)$/);
+    const pair=value.match(/^(?:按住 )?(Ctrl\+1–5|[A-Za-z0-9–]+(?: [+/] [A-Za-z右键]+)?|空格|鼠标|左键|右键|滚轮(?: \/ Q)?) *(.*)$/);
     if(pair&&pair[2]){
       const cap=document.createElement('kbd');
       cap.textContent=pair[1];
@@ -1489,7 +1492,9 @@ function ui(castNow) {
     ((gear.slot===6||gear.slot===13)?'　按住 Z 放大':gear.slot===9?'　按住左键预转':'');
   if(stunts.active) $('prompt').textContent = stunts.active.title+(mobile?' · 移动取消':' · WASD 移动取消');
   if(P.ride&&traffic.active?.roof)controlText+='　O 收放硬顶';
-  if(P.passenger) controlText='副驾驶　鼠标环顾　F 下车';
+  if(P.passenger)controlText=(['','','副驾驶','后排左窗','后排右窗','后排中间'][traffic.active?.seatIndex]||'副驾驶')+'　鼠标环顾　F 下车';
+  if(P.ride&&!traffic.active?.open)controlText='Ctrl+1–5 换座　'+controlText;
+  if(!P.ride&&traffic.nearest()?.charging&&traffic.nearest()?.kind==='ev')controlText='E 先拔充电器　F 骑车　'+controlText;
   if(P.seat) controlText=P.seat.kind==='monitor'?'游戏内画面　E 切换镜头　F 起身':
     P.seat.kind==='grandstand'?'看台观赛　E / F 起身':P.seat.kind==='classSeat'?'教室就座　B 拿书／放回　←／→ 翻页　V 视角　F 起身':'E 互动　F 起身';
   if(P.escalator) $('prompt').textContent=P.escalator.s.title+' · 自动上行';
@@ -1693,7 +1698,7 @@ async function init() {
   classroomPeople=classroomLife(world,models,mobile);
   classroom=classroomSession(world,P,hud);
   await stage(93, '正在绘制校园导览图…');
-  for(const v of traffic.list.filter(v=>v.roof&&!v.traffic)){
+  for(const v of traffic.list.filter(v=>v.roof&&v.showCar&&!v.traffic)){
     const q=v.root.position,a=v.root.rotation.y;
     spots.push({name:'跑车 · '+v.name,x:q.x+1.34*Math.cos(a),z:q.z-1.34*Math.sin(a),yaw:a-Math.PI/2});
   }

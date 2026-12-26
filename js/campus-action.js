@@ -1,5 +1,5 @@
 import { T, group, box, cyl, bake, orb, put } from './kit.js';
-import { tone } from './sound.js';
+import { tone,shotSound } from './sound.js';
 
 // Keep the frontage in its original chunk for culling. Only its detachable
 // pieces stay independent. Structural walls and navigation remain intact.
@@ -29,7 +29,7 @@ const slots=[
   {name:'霰弹枪',size:6,rate:.79,power:2,tint:0xbd7544,len:.58},
   {name:'突击步枪',size:30,rate:.14,power:2,tint:0x93a36b,len:.55,auto:true},
   {name:'狙击步枪',size:4,rate:1.15,power:5,tint:0x79b5db,len:.74},
-  {name:'榴弹发射器',size:4,rate:.82,power:5,tint:0xf7ba47,len:.42,speed:19,gravity:13,radius:2.2},
+  {name:'短卡宾',base:5,size:25,rate:.127,power:2,tint:0x46a3b8,len:.42,auto:true},
   {name:'火箭筒',size:1,rate:1.35,power:6,tint:0x9eae61,len:.68,speed:52,gravity:0,radius:5.6},
   {name:'加特林',size:96,rate:.067,power:1,tint:0xe75239,len:.59,auto:true},
   {name:'银沙 · 转轮',base:1,size:6,rate:.39,power:4,tint:0xebbd79,len:.31},
@@ -37,7 +37,6 @@ const slots=[
   {name:'赤霞 · 双管霰弹枪',base:4,size:2,rate:.32,power:3,tint:0xcf734c,len:.58},
   {name:'北辰 · 精确步枪',base:6,size:12,rate:.46,power:4,tint:0x91c6c1,len:.69,scope:true},
   {name:'金乌 · 轻机枪',base:5,size:72,rate:.108,power:2,tint:0xf5bf45,len:.66,auto:true},
-  {name:'琴湖 · 脉冲枪',base:5,size:28,rate:.17,power:3,tint:0x9c72f8,len:.51,auto:true},
 ];
 
 const finish=new T.MeshPhongMaterial({vertexColors:true,specular:0x515961,shininess:29});
@@ -385,6 +384,7 @@ export function campusAction(scene,camera,hud,notify){
     const structure=w.masonry??=masonry(w);
     const wall=structure.trace(ray,hit?.distance??range);
     if(wall&&(!hit||wall.distance<hit.distance-.035))hit={...wall,wall:true};
+    hit=w.vehicleHits?.trace(ray.ray,hit?.distance??range)??hit;
     const body=new T.Sphere(new T.Vector3(),.315);
     for(const actor of w.passers||[]){
       const p=actor.owner,q=actor.root.position;
@@ -410,19 +410,24 @@ export function campusAction(scene,camera,hud,notify){
       if(k>=limit)break;
     }
     if(!hit)return;
-    if(hit.wall||hit.ped)return hit;
+    if(hit.wall||hit.ped||hit.car)return hit;
     const front=hit.object.parent.parent;
     const stop=ray.intersectObjects(front.children.filter(child=>child.isMesh),false)[0];
     return stop&&stop.distance<d-.07?{point:stop.point}:hit;
   }
   function impact(w,hit,spec,t){
+    if(hit?.car){
+      w.vehicleHits.strike(hit,spec,t);
+      chips(hit.point,hit.part==='glass',t,hit.part==='glass'?18:5);
+      hitUntil=t+.17;return;
+    }
     if(hit?.ped){
       const a=hit.ped,p=a.owner;
       if(p.dead)return;
       const dir=ray.ray.direction;
       if(!p.reaction?.crash)react(w,a,t,dir.x,dir.z,2,true,notify);
       if(!p.reaction)return;
-      w.reportDamage?.(18);
+      if(p.health!=null)w.greenImpacts?.splash(a.root.position,t,dir.x,dir.z,true);
       p.health=(p.health??5)-spec.power;
       if(p.health<=0){p.dead=true;p.diedAt=t;p.down=p.recover=Infinity;}
       hitUntil=t+.16;
@@ -430,7 +435,6 @@ export function campusAction(scene,camera,hud,notify){
     }
     if(hit?.wall){
       const broken=w.masonry.damage(hit.point,spec);
-      w.reportDamage?.(broken?(spec.radius?24:10):2);
       w.mapChanged?.();
       hitUntil=t+.16;
       chips(hit.point,false,t,broken?16:3);
@@ -438,6 +442,32 @@ export function campusAction(scene,camera,hud,notify){
       return;
     }
     if(hit?.object)damage(w,hit.object,hit.point,spec.power,t);
+    else if(hit?.point){
+      const q=hit.point,h=w.bridgeHeight(q.x,q.z,q.y);
+      if(Math.abs(q.y-h)<.24)scar(q,h,spec);
+      else if(q.y>h+.15){
+        w.masonry.damage(q,spec);w.mapChanged?.();
+        chips(q,false,t,9);
+      }
+    }
+  }
+  const scars=[];
+  function scar(q,h,spec){
+    let m=scars.length<64?null:scars.shift();
+    if(!m){
+      m=group(scene);
+      const disc=new T.CircleGeometry(1,17);
+      for(let i=1;i<18;i++){
+        const a=i*2*Math.PI/17,r=.88+.12*Math.sin(i*43);
+        disc.attributes.position.setXYZ(i,r*Math.cos(a),r*Math.sin(a),0);
+      }
+      disc.attributes.position.setXYZ(18,disc.attributes.position.getX(1),disc.attributes.position.getY(1),0);
+      for(const [r,c,y] of [[1,0x534438,0],[.77,0x292524,.003],[.49,0x19191a,.006]]){
+        put(m,disc,c,0,y,0,r,r,1).rotation.x=-Math.PI/2;
+      }
+    }
+    m.position.set(q.x,h+.028,q.z);m.rotation.y=Math.random()*6.28;
+    m.scale.setScalar(spec.radius?1.97:.14+.035*spec.power);scars.push(m);
   }
   function damage(w,m,q,power,t){
     if(!m?.visible)return;
@@ -445,7 +475,6 @@ export function campusAction(scene,camera,hud,notify){
     part.strength=(part.strength??(glass?1:part.breakable==='店招'?3:4))-power;
     hitUntil=t+.16;
     part.hits=(part.hits||0)+1;
-    w.reportDamage?.(part.strength<=0?8:2);
     w.mapChanged?.(m);
     if(part.strength>0){
       if(!part.tinted){m.material=m.material.clone();part.tinted=true;}
@@ -527,9 +556,8 @@ export function campusAction(scene,camera,hud,notify){
       b.mesh.castShadow=false;bursts.push(b);
     }
     b.mesh.visible=true;b.mesh.position.copy(point);b.start=t;b.radius=spec.radius;
-    tone(98,32,0,.32,.19);
+    if(!hit.car)shotSound(0);
     dust(point,t,spec.radius);
-    if(!hit.wall&&!hit.object&&!hit.ped)w.reportDamage?.(6);
     impact(w,hit,spec,t);
     if(!object||hit.wall)return;
     // Keep splash on adjacent panels of this frontage, never the next shop.
@@ -585,16 +613,15 @@ export function campusAction(scene,camera,hud,notify){
     const wide=[23,25,26].includes(look?.outfit);
     const progress=reload?T.MathUtils.clamp(1-(reload-t)/1.12,0,1):0;
     const draw=T.MathUtils.smoothstep(progress,.14,.44)-T.MathUtils.smoothstep(progress,.54,.83);
-    return {kick,dip,draw,angle:pitch+.107*kick-.37*dip,x:wide?-.423:slot>=7&&slot<=9?-.279:-.227,
-      y:(wide?1.39:slot>=7&&slot<=9?1.24:1.34)-.14*dip,z:.346-.047*kick,reach:slot===1?.065:.202};
+    return {kick,dip,draw,angle:pitch+.107*kick-.37*dip,x:wide?-.423:slot>=8&&slot<=9?-.279:-.227,
+      y:(wide?1.39:slot>=8&&slot<=9?1.24:1.34)-.14*dip,z:.346-.047*kick,reach:slot===1?.065:.202};
   }
   function trigger(w,t){
     const spec=slots[slot];
     if(!slot||reload||t-last<spec.rate||(slot===9&&spin<.78))return;
     last=t;charges[slot]--;label();
     muzzle.copy(flash.fireAt(slot,spec,charges[slot]));
-    tone(spec.speed?88:slot===9?180:(slot===4||slot===12)?105:212,42,0,.112,.14);
-    tone(900,110,0,.037,.05);
+    shotSound(slot);
     camera.updateMatrixWorld();
     if(spec.speed){
       aimRay();
@@ -642,11 +669,11 @@ export function campusAction(scene,camera,hud,notify){
     ray.ray.origin.addScaledVector(ray.ray.direction,Math.max(0,camera.position.distanceTo(muzzle)-2.5));
     converge(w,muzzle,126);
     if(rocket){
-      launch(slots[8]);tone(93,39,0,.27,.13);
+      launch(slots[8]);shotSound(8);
     }else{
       const hit=trace(w,muzzle,ray.ray.direction,126,true);
       streak(muzzle,hit?.point??ray.ray.at(126,endPoint),t,0xffdb91,.029,.91);
-      impact(w,hit,slots[5],t);tone(174,58,0,.08,.1);
+      impact(w,hit,slots[5],t);shotSound(9);
     }
   }
   function tick(w,dt,t,enabled,zoom,first,actor,P,pitch,landing){
@@ -677,7 +704,7 @@ export function campusAction(scene,camera,hud,notify){
         if(++chip.bounces>2){chip.mesh.visible=false;continue}
         p.y=y;chip.v.multiplyScalar(.48);chip.v.y*=-.74;
       }
-      chip.mesh.rotation.x+=12*dt;chip.mesh.rotation.z+=7*dt;
+
     }
     pivot.visible=!!slot&&enabled;
     tag.hidden=aim.hidden=!pivot.visible;
@@ -705,7 +732,7 @@ export function campusAction(scene,camera,hud,notify){
     if(first){
       pivot.position.copy(camera.position);pivot.quaternion.copy(camera.quaternion);
       const sway=.002+.004*Math.min(1,(P.gait||0)/5);
-      rack.position.set((slot>=7&&slot<=9?.149:.123)+sway*Math.sin(t*5),(slot>=7&&slot<=9?-.176:-.129)-.086*dip+sway*Math.cos(t*3),-.387+.035*kick);
+      rack.position.set((slot>=8&&slot<=9?.149:.123)+sway*Math.sin(t*5),(slot>=8&&slot<=9?-.176:-.129)-.086*dip+sway*Math.cos(t*3),-.387+.035*kick);
       rack.rotation.set(.107*kick-.29*dip,.145,-.53*dip);
     }else{
       pivot.position.copy(actor.root.position);pivot.quaternion.copy(actor.root.quaternion);

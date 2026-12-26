@@ -1,0 +1,112 @@
+import { T,orb,group } from './kit.js';
+import {shotSound} from './sound.js';
+import {react,reactionPose} from './reactions.js';
+
+// Only operate on a vehicle instance. The fleet shares geometry and materials.
+const o=new T.Vector3(),d=new T.Vector3(),p=new T.Vector3(),inv=new T.Quaternion();
+const ray=new T.Ray(o,d),box=new T.Box3(),sphere=new T.Sphere();
+export function traceVehicle(list,source,limit){
+  let hit;
+  for(const v of list){
+    if(!v.root.visible||v.open||source.distanceSqToPoint(v.root.position)>19)continue;
+    inv.copy(v.root.quaternion).invert();
+    o.copy(source.origin).sub(v.root.position).applyQuaternion(inv);
+    d.copy(source.direction).applyQuaternion(inv);
+    const truck=v.kind==='truck',h=truck?2.52:v.kind==='suv'?1.8:v.roof?1.37:1.55;
+    const accept=(part,index=-1)=>{
+      const distance=p.distanceTo(o);
+      if(distance>=limit||distance<.003)return;
+      limit=distance;hit={car:v,part,index,distance,point:source.at(distance,new T.Vector3())};
+    };
+    function slab(x,y,z,a,b,c){
+      box.min.set(x,y,z);box.max.set(a,b,c);return ray.intersectBox(box,p);
+    }
+    const len=truck?2.85:v.kind==='suv'?2.31:2.24;
+    if(slab(-.909,.383,-len,.909,truck?1.6:.945,len))accept(p.z>len*.51?'hood':'body');
+    if(!v.wrecked){
+      const lo=truck?1.61:.945;
+      if(!v.windowGone&&slab(-.84,lo,truck?1.23:-1.37,.84,h,truck?2.67:1.07))accept('glass');
+      if(v.windowGone&&v.traffic&&v.owner?.root.visible&&slab(.125,lo,truck?1.61:-.32,.65,h,truck?2.36:.36))accept('driver');
+      if(!v.roofOpen&&slab(-.73,h-.02,truck?1.27:-.97,.73,h+.084,truck?2.65:.53))accept('body');
+      for(let i=0;i<v.wheels.length;i++){
+        const wheel=v.wheels[i],q=wheel.parent.position;
+        if(v.flat?.has(i))continue;
+        sphere.center.copy(q);sphere.radius=v.r+.033;
+        if(ray.intersectSphere(sphere,p))accept(q.z>0?'front':'rear',i);
+      }
+    }
+  }
+  return hit;
+}
+export function hitSystem(w,scene,list,notify,stopDriver,destroy){
+  const fallen=new Set(),burning=new Set();
+  function shatter(v){
+    if(v.windowGone)return;
+    v.windowGone=true;v.glassParts=[];
+    v.root.traverse(m=>{
+      if(m.isMesh&&m.material?.userData?.carPane){m.visible=false;v.glassParts.push(m)}
+    });
+  }
+  function detonate(v){
+    if(v.wrecked)return;
+    shatter(v);burning.delete(v);
+    if(v.fire)v.fire.visible=false;
+    v.burnTime=0;destroy(v);shotSound(0);
+  }
+  function strike(hit,spec,t){
+    const {car:v,part,index}=hit;
+    if(v.wrecked)return;
+    if(spec.radius){detonate(v);return}
+    if(part==='front'||part==='rear'){
+      (v.flat??=new Set()).add(index);
+      const wheel=v.wheels[index];wheel.scale.set(1,.66,.66);wheel.position.y=-v.r*.31;
+      if(part==='front')v.flatFront=(v.flatFront||0)+1;
+      else v.flatRear=(v.flatRear||0)+1;
+      shotSound(-1);notify(part==='front'?'前轮失压 · 转向不稳':'后轮失压 · 动力下降',1);
+      return;
+    }
+    if(part==='glass'){shatter(v);shotSound(-2);return}
+    if(part==='driver'&&v.owner&&v.traffic){
+      const a=v.owner,angle=v.root.rotation.y;
+      const pos=v.root.position;
+      stopDriver(v);
+      a.riding=null;a.owner={name:'司机',k:1};a.root.visible=true;
+      const x=pos.x+1.43*Math.cos(angle),z=pos.z-1.43*Math.sin(angle);
+      a.root.position.set(x,w.bridgeHeight(x,z)+.055,z);
+      react(w,a,t,Math.cos(angle),-Math.sin(angle),2,true,notify);
+      Object.assign(a.owner,{dead:true,diedAt:t,down:Infinity,recover:Infinity});
+      fallen.add(a);return;
+    }
+    v.heat=(v.heat||0)+spec.power*(part==='hood'?3:1);
+    if(v.heat>=14&&!burning.has(v)){
+      v.burnTime=5.5;burning.add(v);
+      if(!v.fire){
+        v.fire=group(v.root,0,.94,1.57);
+        for(let j=0;j<9;j++)orb(v.fire,new T.MeshBasicMaterial({color:j%3?0xff6b14:0xffe080,transparent:true,depthWrite:false}),.39*Math.sin(j*5),0,.29*Math.cos(j*7),1,1,1);
+      }
+      v.fire.visible=true;
+    }
+  }
+  function tick(dt,t){
+    for(const a of fallen){
+      if(a.owner.reaction)reactionPose(w,a,{},t,dt);
+      if(!a.owner.reaction){a.root.removeFromParent();fallen.delete(a)}
+    }
+    for(const v of burning){
+      if(v.wrecked){v.fire.visible=false;burning.delete(v);continue}
+      v.burnTime-=dt;
+      if(v.burnTime<=0){detonate(v);continue}
+      v.fire.children.forEach((m,i)=>{
+        const u=(t*1.95+i*.373)%1;
+        m.position.y=u*.97;m.scale.set(.22*(1-u),.22+.25*Math.sin(Math.PI*u),.22*(1-u));m.material.opacity=.96*(1-u*u);
+      });
+    }
+  }
+  function reset(v){
+    burning.delete(v);if(v.fire)v.fire.visible=false;
+    for(const m of v.glassParts||[])m.visible=true;
+    for(const m of v.wheels){m.scale.setScalar(1);m.position.y=0}
+    v.windowGone=false;v.flat?.clear();v.flatFront=v.flatRear=v.heat=v.burnTime=0;
+  }
+  return {tick,reset,strike,trace:(source,limit)=>traceVehicle(list,source,limit)};
+}

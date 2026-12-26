@@ -24,6 +24,7 @@ const windowGlass = new T.MeshPhongMaterial({
   depthWrite: false,
   side: T.DoubleSide,
 });
+windowGlass.userData.carPane=true;
 // Cross sections in vehicle space give the glasshouse a sloping windshield and tapered roof.
 function cabin(g, suv, col,top,convertible) {
   const low=top<1.45;
@@ -722,11 +723,12 @@ export function animate(v, d) {
 export function seated(a, v, t) {
   a.root.visible = true;
   const passenger = v.passenger && a !== v.owner;
+  const seat=passenger?(v.seatIndex||2):1;
   let q = v.root,
     local = new T.Vector3(
-      !v.open ? (passenger ? -0.385 : 0.385) : 0,
+      !v.open ? [0,.385,-.385,.434,-.434,0][seat] : 0,
       !v.open ? (v.kind === 'truck' ? 0.48 : v.kind === 'suv' ? -0.025 : -0.205) : v.rig?.position.y || 0,
-      !v.open ? (v.kind === 'truck' ? 1.96 : 0.04) : v.kind === 'skate' ? 0 : v.kind === 'parcel' ? 0.01 : -0.215,
+      !v.open ? (v.kind === 'truck' ? 1.96 : seat>=3?-.808:0.04) : v.kind === 'skate' ? 0 : v.kind === 'parcel' ? 0.01 : -0.215,
     );
   a.root.position.copy(local.applyQuaternion(q.quaternion).add(q.position));
   a.root.quaternion.copy(q.quaternion);
