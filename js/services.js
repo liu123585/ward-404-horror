@@ -164,6 +164,7 @@ function campus(w, staff, places) {
 }
 
 export function services(w, P, staff, api) {
+  const tickets=new Map();
   const wash=washing(w,P,api.notify);
   const { notify, play, openPanel, option, pay, jump, balance } = api;
   const places = [], sport = sports(w, P, api.view, notify);
@@ -348,6 +349,30 @@ export function services(w, P, staff, api) {
       case 'optics': return menu('试镜体验',
         s.lookNames.map(name=>[name,()=>{ P.framesPreference=name; gesture('glasses',s); bell(); notify('模拟试戴 '+name+' · 无验光数据'); }]));
       case 'teashop': return drinksAt(s);
+      case 'arcadeShop': {
+        const n=s.label;
+        if(/美发|造型|理发|发艺|发型|发廊|剪发|沙龙/.test(n))return menu(n,[['试染发色 · 打开衣柜',()=>api.dress()]]);
+        if(/考研|教育|自习/.test(n))return menu(n,[['坐下复习',study]]);
+        if(/零食|超市|便利/.test(n))return menu(n,[...drinkChoices([water,soft]),['选购面包　¥4',()=>{
+          if(pay(4)){gesture('receive',s);bell();notify('已吃完面包');}
+        }]]);
+        const opts=/洗衣|洗护/.test(n)?[['洗衣',6],['熨烫',3]]:/打印|图文|快印/.test(n)?[['打印课表',1],['装订讲义',4]]:
+          /电脑|手机|数码|移动/.test(n)?[['手机贴膜',8],['电脑清灰',12]]:[['商品打包',5]];
+        if(tickets.has(n)){
+          const {order,due}=tickets.get(n);
+          return menu(n,[[order+' · 领取',()=>{
+            const left=Math.ceil((due-performance.now())/1000);
+            if(left>0)return notify('还需 '+left+' 秒，稍后再来');
+            tickets.delete(n);gesture('receive',s);bell();notify(order+' · 已取件');
+          }]]);
+        }
+        return menu(n+' · 游戏订单',opts.map(([order,cost])=>[order+'　¥'+cost,()=>{
+          if(!tickets.has(n)&&pay(cost)){
+            tickets.set(n,{order,due:performance.now()+8000});
+            gesture('swipe',s);bell();notify('已付款，8 秒后回店取件');
+          }
+        }]));
+      }
       case 'streetretail':
         if (drinkSource(labelOf(s)).length||/饮品|茶饮|咖啡/.test(s.what??'')) return drinksAt(s);
         return menu(s.label+' · 游戏价格',[[s.what+'样品　¥6',()=>{

@@ -726,15 +726,26 @@ export function walkers(w, models, low, vehicles = []) {
       } else if (p.talk>t) {
         x=p.fx; z=p.fz;
       }
+      let hopLift=0;
+      if(p.hop){
+        const h=p.hop,age=t-h.t;
+        if(age>=2.5)p.hop=null;
+        else{
+          const u=T.MathUtils.smoothstep(age,0,.32),back=T.MathUtils.smoothstep(age,.96,2.5);
+          x=T.MathUtils.lerp(h.x+h.ax*u,x,back);
+          z=T.MathUtils.lerp(h.z+h.az*u,z,back);
+          hopLift=.16*Math.sin(Math.PI*u);
+        }
+      }
       if (w.solid(x, z) || (w.lake(x, z) != null && w.deck(x, z) == null)) {
         a.root.visible = false;
         continue;
       }
       a.root.visible = true;
       const ox=a.root.position.x,oz=a.root.position.z;
-      const step=w.walkByTraffic?.(a,p,x,z,w.bridgeHeight(x,z),dt);
+      const step=!p.hop&&w.walkByTraffic?.(a,p,x,z,w.bridgeHeight(x,z),dt);
       if(step){x=step.x;z=step.z;}
-      a.root.position.set(x,.051+w.bridgeHeight(x,z),z);
+      a.root.position.set(x,.051+hopLift+w.bridgeHeight(x,z),z);
       const followYaw=step?.moved&&Math.hypot(x-ox,z-oz)>.006?Math.atan2(x-ox,z-oz):null;
       const yaw =
         p.door&&!(p.talk>t)?Math.atan2(p.dx,p.dz):l && !(p.talk > t)

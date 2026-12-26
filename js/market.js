@@ -677,6 +677,8 @@ function passage(w) {
         Math.min(width-.1,3.3),.34,'#fff0c2','#415b57');
       stop(w,p,slot,floor,925+side*3.92,yaw);
       if(num) w.stops.at(-1).number=num;
+      w.stops.at(-1).service=station(w,slot,floor,925+side*3.69,p.name+' · 进店','arcadeShop',
+        {site:'乾园地下街',label:p.name,radius:1.45});
       blocks.push([slot-width/2,z-(side<0 ? .78 : .43),slot+width/2,z+(side>0 ? .78 : .43)]);
     }
   }
