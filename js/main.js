@@ -301,6 +301,7 @@ function pause() {
   $('options').append(links);
   const link = (label, fn) => option(label, fn, links);
   link('继续漫游', play);
+  link('天气与昼夜', environmentMenu);
   if(saves)link(saves.tag(),saves.menu);
   link('校园地图',showMap);
   link('打卡册 / 成就 / 成绩',()=>progress.show());
@@ -317,7 +318,7 @@ function pause() {
   });
   link('开元环游 · L',()=>{play();requestAnimationFrame(()=>tour.toggle());});
   const help=document.createElement('p');help.className='campus-keys';
-  help.textContent='按住 Tab 查看操作和状态　·　M 地图　·　F 上下车　·　V 视角　·　X 动作';
+  help.textContent='Y 天气　·　N 昼夜　·　Tab 操作　·　M 地图　·　F 上下车　·　V 视角　·　X 动作';
   $('options').append(help);
   link(P.heli?'阿帕奇 006 · 自动降落':'阿帕奇 006 · 起飞',()=>{play();toggleHeli();});
   if (tasks.active) link('退出当前任务', () => { tasks.cancel(); play(); });
@@ -627,7 +628,9 @@ function lighting() {
 function nextLight() {
   if (mode !== 'play') return;
   const h = new Date().getHours(), automatic = h < 6 || h >= 19;
-  lightOverride = !night === automatic ? null : !night;
+  if(weather.mode==='sunset'){
+    $('weatherToggle').textContent=weather.set('clear'); lightOverride=true;
+  }else lightOverride = !night === automatic ? null : !night;
   lighting();
   sun(camera.position, night);
   notify((night ? '夜景' : '白昼') + (lightOverride == null ? ' · 跟随本机时间' : ' · 再按 N 或点时间恢复'), 2);
@@ -715,9 +718,36 @@ function snap(portrait = true, guest = null) {
     camera.updateProjectionMatrix();
   }
 }
+function environmentMenu(){
+  openPanel('environment','天气与昼夜');
+  let preset=weather.mode, light=lightOverride;
+  const choices=[];
+  function row(title,values,read,select){
+    const h=document.createElement('h3');h.textContent=title;
+    const list=document.createElement('nav');
+    list.setAttribute('aria-label',title);$('options').append(h,list);
+    for(const [key,label] of values){
+      const btn=option(label,()=>{select(key);refresh();},list);
+      choices.push(()=>btn.setAttribute('aria-pressed',String(key===read())));
+    }
+  }
+  const refresh=()=>choices.forEach(f=>f());
+  row('天气 · Y',[['clear','晴天'],['sunset','夕阳'],['rain','大雨'],['snow','大雪']],()=>preset,v=>{
+    preset=v;if(v==='sunset')light=false;
+  });
+  row('光照 · N',[[false,'白天'],[true,'夜晚'],[null,'跟随本机时间']],()=>light,v=>{
+    light=v;if(preset==='sunset')preset='clear';
+  });
+  refresh();
+  option('应用并继续',()=>{
+    $('weatherToggle').textContent=weather.set(preset);
+    lightOverride=light;lighting();sun(camera.position,night);play();
+  });
+}
 function nextWeather(){
   if(!weather||mode!=='play')return;
   const label=weather.next();
+  if(weather.mode==='sunset'){lightOverride=false;lighting();}
   $('weatherToggle').textContent=label;
   notify('天气 · '+label,1.5);
 }

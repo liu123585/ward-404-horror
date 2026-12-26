@@ -1367,3 +1367,12 @@ body:not(.mobile) #hud #radar{top:auto;right:auto;bottom:24px;left:24px;width:cl
   #hud.details #tips{max-width:80vw;bottom:10px;font-size:11px;gap:5px 9px;padding:9px}
   #tips kbd{font-size:10px}
 }
+
+#panel[data-kind="environment"] h3 { margin: 14px 0 7px; color:#b7d9d7; font-size:15px; }
+#panel[data-kind="environment"] nav { padding:0; margin-bottom:15px; gap:8px; }
+#panel[data-kind="environment"] button[aria-pressed="true"] {
+  background:#184f50; color:#fff5cb; border-color:#e6c480;
+  box-shadow:inset 0 0 0 1px #ebce89;
+}
+#panel[data-kind="environment"] button[aria-pressed="true"]::before { content:"✓  "; }
+#panel[data-kind="environment"] #options > button { width:100%; background:#e2c783; color:#172e31; }
