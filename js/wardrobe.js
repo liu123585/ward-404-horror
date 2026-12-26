@@ -22,9 +22,11 @@ const designs = Object.freeze([
 ].map(Object.freeze));
 export const playerOutfits=Object.freeze([22,21,20,23,25,26].map(id=>designs.find(o=>o.id===id)));
 const playerOutfit = id => designs.find(o=>o.id===id);
-export const playerLook=(female,id,dye=0)=>{
+// Indexed by outfit ID and body variant. Saved custom dyes no longer override a set.
+const outfitHair = {22:[1,2],21:[4,3],20:[0,3]};
+export const playerLook=(female,id)=>{
   const outfit=playerOutfits.find(o=>o.id===id)??playerOutfits[0];
-  return {female:!!female,outfit:outfit.id,hero:true,dye:Number.isInteger(dye)&&dye>=0&&dye<5?dye:0,...(outfit.skirt&&female?{skirt:true}:{})};
+  return {female:!!female,outfit:outfit.id,hero:true,dye:outfitHair[outfit.id]?.[Number(!!female)]??0,...(outfit.skirt&&female?{skirt:true}:{})};
 };
 export const playerLookKey='kaiyuan.look.v3';
 export function readPlayerLook(storage) {
@@ -32,7 +34,7 @@ export function readPlayerLook(storage) {
     let saved;
     try { saved=JSON.parse(storage.getItem(playerLookKey)); } catch {}
     if (saved?.outfit===24) return playerLook(saved.female,23);
-    if (saved && typeof saved.female==='boolean' && playerOutfit(saved.outfit)) return playerLook(saved.female,saved.outfit,saved.dye);
+    if (saved && typeof saved.female==='boolean' && playerOutfit(saved.outfit)) return playerLook(saved.female,saved.outfit);
     const prev=storage.getItem('kaiyuan.look.v2');
     if(prev!==null){
       const n=Number(prev);
