@@ -1,62 +1,50 @@
-name: Kaiyuan browser checks
+name: Verify public Kaiyuan release
 on:
   push:
     branches: [codex/verify-plazas-47]
 permissions:
   contents: read
 jobs:
-  browser:
+  public:
     runs-on: ubuntu-24.04
-    timeout-minutes: 12
+    timeout-minutes: 10
     steps:
       - uses: actions/checkout@v4
         with:
           persist-credentials: false
       - run: node build-edgeone.mjs
       - run: |
-          npm install --ignore-scripts --no-save playwright-core@1.51.1
-          python3 -m http.server 4161 --directory dist >/dev/null 2>&1 &
-          node <<'CHECK'
-          const {chromium}=require("playwright-core"),assert=require("node:assert/strict");
+          node <<'END_CHECK'
+          const fs=require('node:fs'),assert=require('node:assert/strict');
+          const origin='https://ward404.liuyushan.top/';
+          const version=s=>s.match(/const release = '([a-zA-Z0-9-]+)'/)?.[1];
+          const goal=version(fs.readFileSync('dist/index.html','utf8'));
+          assert.ok(goal);
+          const get=async (path,headers={})=>{
+            const res=await fetch(origin+path,{headers,signal:AbortSignal.timeout(18000)});
+            if(!res.ok)throw Error('HTTP '+res.status);
+            return res.text();
+          };
           (async()=>{
-          const b=await chromium.launch({channel:"chrome",args:["--use-angle=swiftshader","--enable-unsafe-swiftshader","--disable-dev-shm-usage"]});
-          try{
-            const p=await b.newPage({viewport:{width:800,height:470}});
-            let errors=[];
-            p.on("pageerror",e=>{errors.push(e.message); console.log('JS error',e.stack?.slice(0,650))});
-            p.on("console",m=>{if(m.type()==='error')console.log(m.text().slice(0,150))});
-            await p.route(/\/js\/main\.js/,async r=>{const response=await r.fetch();await r.fulfill({response,body:await response.text()+'\nwindow.qa={read:()=>[mode,gear.slot,firstPerson,...camera.position.toArray()],P,gear,world,look:()=>self.look};'})});
-            await p.goto("http://127.0.0.1:4161/");
-            await p.waitForFunction(()=>window.qa&&document.querySelector('#start:enabled'),null,{timeout:180000});
-            const wait=n=>p.evaluate(n=>new Promise(done=>{function f(){if(--n<=0)done();else requestAnimationFrame(f)}requestAnimationFrame(f)}),n);
-            await p.evaluate(()=>{document.querySelectorAll('#origins button')[3].click();document.querySelector('#start').click()});
-            await wait(5);
-            const press=async key=>{await p.keyboard.press(key);await wait(2);const a=await p.evaluate(()=>qa.read());console.log('test',key,JSON.stringify(a));return a};
-            for(let run of [false,true]){
-              if(run){await p.keyboard.down('w');await p.keyboard.down('Shift');await wait(3)}
-              await p.keyboard.press('Space');const states=await p.evaluate(async()=>{const a=[];for(let j=0;j<10;j++){await new Promise(requestAnimationFrame);const q=qa.P;a.push([q.air,q.vy,q.jumpDrive,q.crouch,q.landingForce])}return a});
-              console.log("test jump",JSON.stringify(states));assert.ok(states.some(a=>a[0]));assert.ok(states.some(a=>!a[0]&&a[4]>0));
-              if(run){await p.keyboard.up('w');await p.keyboard.up('Shift');await wait(4)}
+            for(let pass=0;pass<16;pass++){
+              try{
+                const normal=version(await get(''));
+                const retry=version(await get('?assetRetry='+goal));
+                console.log('homepage',normal,retry,'expected',goal);
+                const mobile=version(await get('',{'User-Agent':'Mozilla/5.0 (Linux; Android 14) AppleWebKit/537.36 Chrome/130.0 Mobile Safari/537.36'}));
+                console.log('homepage mobile',mobile);
+                if(normal===goal&&retry===goal&&mobile===goal){
+                  for(const name of ["library-facade","halls","campus-detail","services","main","wardrobe","campus-life","character-gait","people","campus-action","first-person","market","play","district","jing-charging","qian-charging","inspection","sightseeing-heli"]){
+                    const path=name==='style.css'?name:'js/'+name+'.js',v=goal;
+                    const response=await get(path+'?v='+v);
+                    if(response.replaceAll('\r\n','\n')!==fs.readFileSync('dist/'+path,'utf8').replaceAll('\r\n','\n'))throw Error('unexpected version '+name);
+                  }
+                  console.log('Verified 18 public modules');
+                  return;
+                }
+              }catch(e){console.log('retry',e.message,e.cause?.code||'')}
+              if(pass!==15)await new Promise(r=>setTimeout(r,24000));
             }
-            await press("m");await p.fill('#placeSearch','HAIR SALON');await wait(1);
-            const found=await p.evaluate(()=>{const b=[...document.querySelectorAll('#places button')].find(b=>/概念.*HAIR SALON/i.test(b.textContent));b?.click();return b?.textContent});
-            console.log('test visit',found);await wait(3);await press("e");
-            console.log('test options',await p.evaluate(()=>[...document.querySelectorAll('#options button')].map(b=>b.textContent).join('|')));
-                        await p.evaluate(()=>[...document.querySelectorAll('#options button')].find(b=>b.textContent.includes('试染'))?.click());
-            await wait(2);console.log("test salon",await p.evaluate(()=>qa.read()));
-            await p.evaluate(()=>[...document.querySelectorAll('#options button')].find(b=>b.textContent==='浅金')?.click());
-            console.log('test dye',await p.evaluate(()=>qa.look().dye));
-            await press('Escape');await press('5');await press('v');await press('2');await press('v');await press('0');
-            await press('m');await p.evaluate(()=>[...document.querySelectorAll('#places button')].find(b=>b.textContent.includes("北侧大楼梯"))?.click());await wait(2);await p.keyboard.down("w");await p.waitForFunction(()=>qa.P.z>79,null,{timeout:90000});await p.keyboard.up("w");await wait(1);
-            console.log("test court",await p.evaluate(()=>[qa.P.x,qa.P.y,qa.P.z,qa.world.solid(-133.8,95,.25,false,4.6)]));
-            assert.deepEqual(errors,[]);
-            await p.close();
-            const m=await b.newPage({isMobile:true,hasTouch:true,viewport:{width:390,height:844},userAgent:"Mozilla/5.0 (Linux; Android 14) Mobile"});
-            await m.goto('http://127.0.0.1:4161/');
-            m.on("pageerror",e=>console.log('JS error',e.message));
-            await m.waitForFunction(()=>document.body.classList.contains("preview-ready"),null,{timeout:120000});
-            assert.equal(await m.locator('button:visible').count(),0);
-            console.log("mobile",await m.title());
-          }finally{await b.close()}
+            throw Error('Public release has not yet been confirmed');
           })().catch(e=>{console.error(e);process.exitCode=1});
-          CHECK
+          END_CHECK
