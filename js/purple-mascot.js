@@ -1,6 +1,6 @@
 // Original geometry adapted from the two player-supplied purple mascot references.
 // The underlying skeleton still owns movement, boarding and interactions.
-import { T, group, orb, put, bake } from './kit.js';
+import { T, group, orb, put, bake, box, rod } from './kit.js';
 
 const plum=0x8c45d1, shade=0x663093, ink=0x251331;
 const skin=new T.MeshStandardMaterial({vertexColors:true,roughness:.57});
@@ -85,12 +85,102 @@ function faceAndBody(g,kind,badge){
     mouth.scale.y=.38+.72*(pose?.beat||0);
   };
 }
+// Original player silhouettes. Use the same animated skeleton for walking,
+// grabbing a handlebar and sitting, with the tail hinged to the torso.
+const costumes={
+  27:{name:'蓝色大肥鱼',coat:0x206bea,foot:0x103995},
+  28:{name:'终端橘',coat:0xe77946,foot:0x602e29},
+  29:{name:'对话星',coat:0x23b497,foot:0x0b5557},
+};
+function assistantBody(g,id){
+  const fish=id===27,terminal=id===28,{coat,foot}=costumes[id];
+  const navy=0x0c2246, milk=0xf7ffff, aqua=0x66f7df;
+  const tube=(parent,color,points,r)=>put(parent,new T.TubeGeometry(
+    new T.CatmullRomCurve3(points.map(p=>new T.Vector3(...p))),16,r,7),color,0,0,0);
+  const face=group(g),open=new T.Group(),laugh=new T.Group(),puff=new T.Group();
+  let tail,flippers=[];
+  if(fish){
+    const skinGeo=new T.SphereGeometry(1,64,56), p=skinGeo.attributes.position;
+    const colors=[];
+    for(let i=0;i<p.count;i++){
+      const x=p.getX(i),y=p.getY(i),z=p.getZ(i);
+      const color=new T.Color(0x0d48cc).lerp(new T.Color(0x328fff),.5+.5*y)
+        .lerp(new T.Color(0xdafaff),1-T.MathUtils.smoothstep(y-.37*z,-.56,-.405));
+      colors.push(color.r,color.g,color.b);
+      p.setXYZ(i,x*(.64+.06*z),1.02+y*.683,z*.674);
+    }
+    skinGeo.setAttribute('color',new T.Float32BufferAttribute(colors,3));skinGeo.computeVertexNormals();
+    put(g,skinGeo,skin,0,0,0);
+    orb(g,0x1553c7,0,1.655,-.11,.085,.231,.166).rotation.x=-.63;
+    tail=new T.Group();tail.position.set(0,.93,-.53);
+    orb(tail,coat,0,0,-.085,.189,.141,.22);
+    for(const s of [-1,1]){
+      orb(tail,0x195bdc,s*.173,.061,-.253,.119,.076,.252).rotation.y=-s*.78;
+      orb(tail,0x52c3ff,s*.218,.097,-.25,.045,.049,.139).rotation.y=-s*.78;
+      const fin=new T.Group();fin.position.set(s*.562,1.012,-.028);
+      orb(fin,0x134abf,s*.13,-.034,-.09,.113,.24,.15).rotation.z=s*.52;
+      flippers.push(fin);
+      for(let j=0;j<3;j++)orb(g,0x8cd9ff,s*(.49-j*.095),1.30+.081*j,-.29-j*.038,.048,.04,.05);
+    }
+    face.position.set(0,1.208,.627);
+  }else{
+    orb(g,coat,0,.783,0,.423,.48,.33);
+    orb(g,foot,0,1.115,0,.295,.142,.289);
+    for(const s of [-1,1])orb(g,foot,s*.421,1.4,0,.083,.141,.131);
+    if(terminal){
+      box(g,coat,0,1.408,0,.867,.595,.619);
+      box(g,navy,0,1.415,.315,.754,.424,.041);
+      box(g,foot,0,1.419,-.316,.616,.31,.033);
+      for(let i=0;i<5;i++)box(g,0xf7aa6f,.093*(i-2),1.41,-.34,.044,.146,.03);
+      for(const s of [-1,1])rod(g,foot,[s*.25,1.688,0],[s*.316,1.811,0],.042);
+      tube(g,milk,[[-.125,.87,.339],[-.055,.799,.344],[-.125,.742,.335]],.017);
+      box(g,milk,.064,.74,.338,.135,.028,.029);
+      face.position.set(0,1.441,.35);
+    }else{
+      orb(g,milk,0,1.39,0,.463,.393,.366);
+      orb(g,navy,0,1.411,.185,.369,.278,.208);
+      orb(g,coat,.264,1.137,.066,.118,.162,.117).rotation.z=.74;
+      rod(g,foot,[0,1.634,0],[0,1.851,0],.024);
+      orb(g,aqua,0,1.871,0,.079,.079,.079);
+      for(const s of [-1,0,1])orb(g,milk,s*.102,.797,.326,.036,.036,.036);
+      face.position.set(0,1.436,.398);
+    }
+  }
+  const eyeColor=fish?navy:terminal?0xffd69d:aqua;
+  for(const s of [-1,1]){
+    const x=s*(fish?.215:.156),z=fish?-.014:terminal?0:-.018;
+    orb(open,eyeColor,x,0,z,.046,.074,.032);
+    if(fish)orb(open,milk,x-.009,.024,z+.027,.015,.019,.009);
+    tube(laugh,eyeColor,[[x-.061,-.01,z],[x,.042,z+.019],[x+.061,-.01,z]],.016);
+    orb(puff,eyeColor,x,.012,z,.053,.013,.025);
+    orb(puff,0xff9994,x,-.104,z+.021,.095,.075,.066);
+    orb(face,0xff9a9c,x*1.19,-.088,z-.008,.057,.025,.027);
+  }
+  tube(open,eyeColor,[[-.078,-.055,.029],[0,-.091,.042],[.078,-.055,.029]],.012);
+  orb(laugh,fish?navy:eyeColor,0,-.096,.037,.089,.069,.022);
+  orb(laugh,0xf76e81,0,-.121,.053,.057,.028,.013);
+  orb(puff,eyeColor,0,-.068,.04,.023,.024,.022);
+  const origin=face.position.clone();
+  bake(g);
+  for(const part of [open,laugh,puff]){bake(part);part.position.copy(origin);g.add(part);}
+  if(fish){g.add(tail,...flippers);bake(tail);flippers.forEach(f=>bake(f));}
+  return (pose,ride,act,moving)=>{
+    laugh.visible=pose?.kind==='laugh';puff.visible=pose?.kind==='puff';open.visible=!laugh.visible&&!puff.visible;
+    if(fish){
+      const t=performance.now()*.001,active=moving||act.swim;
+      tail.rotation.y=Math.sin(t*(active?9:3))*(active?.36:.16);
+      tail.rotation.x=(ride||act.seat ? .69 : .09)+.09*Math.sin(t*3);
+      flippers.forEach((f,i)=>f.rotation.z=(i?1:-1)*(.15+Math.sin(t*(active?9:3))*.21));
+    }
+  };
+}
+
 export function purpleMascot(body,height,look,badge){
   const scale=height/1.76,kind=look.outfit;
   const root=body.parent, shell=group(root);
-  const express=faceAndBody(shell,kind,badge);
-  const coat=kind===25?0xffc32f:kind===26?0x2589b2:soft;
-  shell.name=kind===25?'黄色奶龙':kind===26?'声波獭':'紫色奶娃';shell.scale.setScalar(scale);
+  const suit=costumes[kind],express=suit?assistantBody(shell,kind):faceAndBody(shell,kind,badge);
+  const coat=suit?suit.coat:kind===25?0xffc32f:kind===26?0x2589b2:soft;
+  shell.name=suit?suit.name:kind===25?'黄色奶龙':kind===26?'声波獭':'紫色奶娃';shell.scale.setScalar(scale);
   body.getObjectByName('Spine2').attach(shell);
   const parts=group(root),delta=new T.Vector3();
   const point=(o,v)=>root.worldToLocal(o.getWorldPosition(v));
@@ -112,7 +202,7 @@ export function purpleMascot(body,height,look,badge){
     const palm=group(parts);
     for(let i=-1;i<=1;i++)orb(palm,ink,i*.031,0,0,.026,.033,.073-.009*Math.abs(i));
     palm.scale.setScalar(scale);
-    const toe=orb(parts,kind===25?0xcc7223:kind===26?0x194469:shade,0,0,0,.154*scale,.105*scale,.202*scale);
+    const toe=orb(parts,suit?suit.foot:kind===25?0xcc7223:kind===26?0x194469:shade,0,0,0,.154*scale,.105*scale,.202*scale);
     const a=new T.Vector3(),b=new T.Vector3(),c=new T.Vector3(),d=new T.Vector3(),e=new T.Vector3();
     return (ride,act,moving)=>{
       point(foot,c);c.x+=s*.079*scale;
@@ -155,5 +245,5 @@ export function purpleMascot(body,height,look,badge){
       palm.position.copy(c);palm.position.z+=.04*scale;
     };
   });
-  return (root,ride,act,moving)=>{express(act.expression);for(const draw of limbs)draw(ride,act,moving);};
+  return (root,ride,act,moving)=>{express(act.expression,ride,act,moving);for(const draw of limbs)draw(ride,act,moving);};
 }
