@@ -226,6 +226,25 @@ export function terrain(w, raw) {
     }
     return approach>0 ? T.MathUtils.lerp(h,bridgeDatum,smooth(approach)) : h;
   };
+  // Local grade corrections on roads 69, 114, and 163. Apply before
+  // constructing terrain tiles so wheels, footsteps and pavement agree.
+  const dips=[[604,1027],[520,1072],[474,216]];
+  const originalGrade=w.land;
+  w.land=(x,z)=>{
+    const y=originalGrade(x,z);
+    for(const [u,v] of dips){
+      const d2=(x-u)**2+(z-v)**2;
+      if(d2>=64)continue;
+      if(wet(x,z)||bridgeApproach(x,z)>0)return y;
+      let sum=0,count=0;
+      for(const [dx,dz] of [[-3,0],[3,0],[0,-3],[0,3]]){
+        if(wet(x+dx,z+dz))continue;
+        sum+=originalGrade(x+dx,z+dz);count++;
+      }
+      if(count)return y+Math.min(.18,Math.max(0,sum/count-y))*smooth(1-d2/64);
+    }
+    return y;
+  };
   marketLayout(w);
   parkingLevels(w);
   w.deck = (x,z,y=Infinity) => {
@@ -270,7 +289,8 @@ export function terrain(w, raw) {
       const lower=Math.abs(x+64-bowl.x)<104&&Math.abs(z+64-bowl.z)<104;
       const plaza = lower || civic || taixue.area(x+64,z+64,65);
       const libraryCut = x<librarySouthBounds.r && x+128>librarySouthBounds.l && z<librarySouthBounds.s && z+128>librarySouthBounds.n;
-      let n = garage || plaza || libraryCut ? 128 : fine ? 64 : 32,
+      const bankWalk=x===128&&z===256; // road 372 crosses the shoreline grid diagonally
+      let n = bankWalk || garage || plaza || libraryCut ? 128 : fine ? 64 : 32,
         geo = new T.PlaneGeometry(128, 128, n, n);
       geo.rotateX(-Math.PI / 2);
       let a = geo.attributes.position,
