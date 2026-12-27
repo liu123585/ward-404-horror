@@ -303,7 +303,7 @@ function pause() {
   $('options').append(links);
   const link = (label, fn) => option(label, fn, links);
   link('继续漫游', play);
-  link('天气与昼夜', environmentMenu);
+  link('天气、昼夜与光影', environmentMenu);
   link('键位设置',showControls);
   if(saves)link(saves.tag(),saves.menu);
   link('校园地图',showMap);
@@ -321,7 +321,7 @@ function pause() {
   });
   link('开元环游 · L',()=>{play();requestAnimationFrame(()=>tour.toggle());});
   const help=document.createElement('p');help.className='campus-keys';
-  help.textContent=keyLabels('Y 天气　·　N 昼夜　·　Tab 操作　·　M 地图　·　F 上下车　·　V 视角　·　X 动作');
+  help.textContent=keyLabels('Tab 操作　·　M 地图　·　F 上下车　·　V 视角　·　X 动作');
   $('options').append(help);
   link(P.heli?'阿帕奇 006 · 自动降落':'阿帕奇 006 · 起飞',()=>{play();toggleHeli();});
   if (tasks.active) link('退出当前任务', () => { tasks.cancel(); play(); });
@@ -624,22 +624,15 @@ function lighting() {
   const h = new Date().getHours();
   night = weather?.mode==='sunset' ? false : (lightOverride ?? (h < 6 || h >= 19));
   const label = (night ? '夜景' : '白昼') + (lightOverride == null ? ' · 随本机时间' : ' · 手动');
-  $('wallClock').title = label + '，按 N 或点时间切换';
+  $('wallClock').title = label + '，点按进入环境设置';
   $('wallClock').dataset.light = night ? 'night' : 'day';
-  $('wallClock').setAttribute('aria-label', label + '，切换日夜');
+  $('wallClock').setAttribute('aria-label', label + '，环境设置');
 }
-function nextLight() {
-  if (mode !== 'play') return;
-  const h = new Date().getHours(), automatic = h < 6 || h >= 19;
-  if(weather.mode==='sunset'){
-    $('weatherToggle').textContent=weather.set('clear'); lightOverride=true;
-  }else lightOverride = !night === automatic ? null : !night;
-  lighting();
-  sun(camera.position, night);
-  notify((night ? '夜景' : '白昼') + (lightOverride == null ? ' · 跟随本机时间' : ' · 再按 N 或点时间恢复'), 2);
+function openEnvironment(){
+  if(mode==='play'){pause();environmentMenu();}
 }
 $('wallClock').style.cssText = 'pointer-events:auto;cursor:pointer;touch-action:manipulation';
-$('wallClock').onclick = nextLight;
+$('wallClock').onclick = openEnvironment;
 let photoURL, shotNumber = 0;
 function snap(portrait = true, guest = null) {
   const oldSize = renderer.getSize(new T.Vector2()),
@@ -722,7 +715,7 @@ function snap(portrait = true, guest = null) {
   }
 }
 function environmentMenu(){
-  openPanel('environment','天气与昼夜');
+  openPanel('environment','天气、昼夜与光影');
   let preset=weather.mode, light=lightOverride;
   const choices=[];
   function row(title,values,read,select){
@@ -735,26 +728,25 @@ function environmentMenu(){
     }
   }
   const refresh=()=>choices.forEach(f=>f());
-  row(keyLabels('天气 · Y'),[['clear','晴天'],['sunset','夕阳'],['rain','大雨'],['snow','大雪']],()=>preset,v=>{
+  row('天气',[['clear','晴天'],['sunset','夕阳'],['rain','大雨'],['snow','大雪']],()=>preset,v=>{
     preset=v;if(v==='sunset')light=false;
   });
-  row(keyLabels('光照 · N'),[[false,'白天'],[true,'夜晚'],[null,'跟随本机时间']],()=>light,v=>{
+  row('时间',[[false,'白天'],[true,'夜晚'],[null,'跟随本机时间']],()=>light,v=>{
     light=v;if(preset==='sunset')preset='clear';
   });
+  let shadows=renderer.shadowMap.enabled, exposure=renderer.toneMappingExposure;
+  if(!isIOS)row('实时阴影',[[true,'开启'],[false,'关闭']],()=>shadows,v=>shadows=v);
+  row('画面亮度',[[.76,'柔和'],[.91,'标准'],[1.12,'明亮']],()=>exposure,v=>exposure=v);
   refresh();
   option('应用并继续',()=>{
+    renderer.toneMappingExposure=exposure;
+    renderer.shadowMap.enabled=shadows;
+    renderer.shadowMap.needsUpdate=true;
     $('weatherToggle').textContent=weather.set(preset);
     lightOverride=light;lighting();sun(camera.position,night);play();
   });
 }
-function nextWeather(){
-  if(!weather||mode!=='play')return;
-  const label=weather.next();
-  if(weather.mode==='sunset'){lightOverride=false;lighting();}
-  $('weatherToggle').textContent=label;
-  notify('天气 · '+label,1.5);
-}
-$('weatherToggle').onclick=nextWeather;
+$('weatherToggle').onclick=openEnvironment;
 function toggleHeli(){
   if(!flight||P.board||P.braking||P.seat||P.escalator)return;
   if(P.flying){if(P.heli)flight.toggle();return;}
@@ -842,7 +834,7 @@ function action(k,event) {
   if(companion?.active&&(companion.inMatch?k==='Backspace':k==='KeyE'&&(keys.has('ShiftLeft')||keys.has('ShiftRight'))))
     return companion.clear('已取消约定');
   if(k==='KeyL')return tour?.toggle();
-  if(k==='KeyY')return nextWeather();
+
   if(k==='KeyU')return toggleHeli();
   if(k==='KeyV'){
     firstPerson=!firstPerson;
@@ -854,8 +846,8 @@ function action(k,event) {
   if(stunts.active&&['Space','KeyK','Punch','KeyF','KeyE','KeyG','Enter','NumpadEnter'].includes(k))stunts.stop();
   if ((k === 'AltLeft' || k === 'AltRight') && !P.board && !flight.landing)
     orbit ??= { view, pitch };
-  if((P.chargeUse||P.washUse) && k!=='KeyN') return;
-  if(k==='KeyN')return nextLight();
+  if(P.chargeUse||P.washUse) return;
+
   if(k==='KeyJ')return progress.show();
   if(P.escalator) return;
   if(k==='KeyG') return facilities.drink.use();
@@ -882,7 +874,7 @@ function action(k,event) {
 const bindings = [
   ['移动与视角','W前进','S后退','A向左','D向右','V切换视角','P拍照','!Shift|加速','!空格|跳跃 / 刹车 / 上升','!Alt|自由观察'],
   ['校园互动','E互动 / 长按社交','F上下车 / 起身','G喝水','X按住打开动作轮盘','B拿放书 / 大笑','I表情','!← →|课堂翻页'],
-  ['导航与环境','M地图','L环游','J成就','Y切换天气','N切换昼夜','!Esc|暂停 / 返回','!Tab|查看状态','!Enter|指令'],
+  ['导航与环境','M地图','L环游','J成就','!Esc|暂停 / 返回','!Tab|查看状态','!Enter|指令'],
   ['驾驶与装备','H鸣笛','O停车收放硬顶','U直升机起降','C飞行下降','T特殊动作','K出拳','Q切换装备','R补充弹药','Z瞄准','!0–9|选择装备','!鼠标左 / 右|直升机导弹 / 机炮','!Backspace|取消比赛']
 ];
 const letters=bindings.flatMap(([, ...items])=>items.filter(x=>x[0]!=='!').map(x=>x[0]));
@@ -1484,7 +1476,7 @@ function ui(castNow) {
   let controlText = P.ride
     ? (traffic.active?.kind==='cycle'?'WASD　骑行　　最高 '+Math.round((traffic.active.max||42/3.6)*3.6)+' km/h':'WASD　驾驶　　Shift　加速') +
       '　　空格　刹车　　F　下车　 H 鸣笛　　V　视角　　P　拍照　　M　地图'
-    : 'WASD 移动　Shift 长跑　空格 跳跃　左键 连招　K / 右键 踢　Alt 环视　E 互动　V 视角　P 拍照　M 地图　J 打卡册　N 昼夜';
+    : 'WASD 移动　Shift 长跑　空格 跳跃　左键 连招　K / 右键 踢　Alt 环视　E 互动　V 视角　P 拍照　M 地图　J 打卡册';
   if(P.ride&&traffic.active?.kind==='skate') controlText=mobile?'摇杆 滑行　互动 小跳　空格 刹车　F 下板':'WASD 滑行　T 小跳　Shift + T 翻板　空格 刹车　F 下板　V 视角　P 拍照';
   if(P.ride&&traffic.active?.kind==='moto') controlText='WASD 骑摩托　Shift 加速　空格 刹车　F 下车　H 鸣笛　V 视角　P 拍照';
   if (!P.ride && !mobile) controlText += '　按住 X 动作轮盘　滚轮 切换装备　Esc 换装';
