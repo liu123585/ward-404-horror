@@ -266,7 +266,7 @@ function muzzleEffect(scene,rack,modelsAngle){
     const wide=id===4||id===12||spec.speed;
     const pulse=id===15;
     const color=pulse?0xa464ff:0xffae52;
-    light.color.setHex(color);halo.material.color.setHex(color);
+    light.distance=2.8;light.color.setHex(color);halo.material.color.setHex(color);
     fire.color.setHex(pulse?0xae68ff:0xffffff);
     size=(wide?.41:id===1||id===11?.19:.29)*(.83+.34*Math.random());
     flare.rotation.z=Math.random()*Math.PI;
@@ -291,7 +291,15 @@ function muzzleEffect(scene,rack,modelsAngle){
       smoke.scale.setScalar(.09+.32*u);smoke.material.opacity=.16*(1-u);
     }
   }
-  return {fireAt,stop,tick(dt){draw(dt);pending=false;}};
+  // Reuse the muzzle light to avoid re-compiling every material on detonation.
+  function spill(b,t){
+    if(!b)return;
+    const a=Math.min(1,(t-b.start)/.34);
+    light.position.copy(b.mesh.position);light.position.y+=.64+a*.86;
+    light.distance=b.radius*2.8;light.color.setRGB(1,.54-.31*a,.13-.10*a);
+    light.intensity=112*(1-a)**2;
+  }
+  return {fireAt,stop,spill,tick(dt){draw(dt);pending=false;}};
 }
 
 export function campusAction(scene,camera,hud,notify){
@@ -534,7 +542,10 @@ export function campusAction(scene,camera,hud,notify){
       }
       if(!chip)break;
       chip.mesh.visible=true;chip.mesh.position.copy(q);
-      chip.mesh.scale.set(.6+Math.random()*1.4,.45+Math.random()*1.5,glass?.19:1.24);
+      // box() stores metres in mesh.scale. Keep fragments centimetre-sized on reuse.
+      chip.mesh.scale.set(.04+Math.random()*.095,.018+Math.random()*.063,glass?.006:.027);
+      chip.mesh.rotation.set(Math.random()*3.14,i*2.4,Math.random()*3.14);
+      chip.mesh.castShadow=false;
       chip.bounces=0;
       chip.v.set(Math.sin(i*5)*1.3,.65+(i%4)*.46,Math.cos(i*5)*1.3).addScaledVector(ray.ray.direction,-.85);
       chip.end=t+.84+(i%4)*.14;
@@ -562,17 +573,29 @@ export function campusAction(scene,camera,hud,notify){
     f.v.copy(ray.ray.direction).multiplyScalar(spec.speed);
     f.mesh.lookAt(scratch.copy(f.mesh.position).add(f.v));
   }
+  function fireCloud(){
+    const g=group(scene);
+    // Offset billows with an incandescent core. Soft edges stay behind walls.
+    for(let j=0;j<13;j++){
+      const sprite=new T.Sprite(new T.SpriteMaterial({
+        map:haze,transparent:true,depthWrite:false,blending:T.AdditiveBlending,toneMapped:false
+      }));
+      const a=j*2.4,r=j===0?0:.2+.38*(j%4)/3;
+      sprite.position.set(Math.sin(a)*r,j===0?.15:.05+(j%5)*.135,Math.cos(a)*r);
+      sprite.scale.setScalar(j===0?1.76:1.15-.13*(j%4));
+      sprite.material.rotation=a;g.add(sprite);
+    }
+    g.name='爆燃';return g;
+  }
+  let latestBurst;
   function burst(w,hit,spec,t){
     const {point,object}=hit;
-    let b=bursts.find(b=>!b.mesh.visible);
-    if(!b){
-      const mat=new T.MeshBasicMaterial({color:0xffac43,transparent:true,depthWrite:false,side:T.DoubleSide});
-      b={mesh:orb(scene,mat,0,0,0,1,1,1)};
-      b.mesh.castShadow=false;bursts.push(b);
-    }
-    b.mesh.visible=true;b.mesh.position.copy(point);b.start=t;b.radius=spec.radius;
-    if(!hit.car)shotSound(0);
     dust(point,t,spec.radius);
+    let b=bursts.find(b=>!b.mesh.visible);
+    if(!b){b={mesh:fireCloud()};bursts.push(b);}
+    b.mesh.visible=true;b.mesh.position.copy(point);b.start=t;b.radius=spec.radius;
+    b.baseY=point.y;latestBurst=b;
+    if(!hit.car)shotSound(0);
     impact(w,hit,spec,t);
     if(!object||hit.wall)return;
     // Keep splash on adjacent panels of this frontage, never the next shop.
@@ -609,9 +632,16 @@ export function campusAction(scene,camera,hud,notify){
     for(const b of bursts)if(b.mesh.visible){
       const age=Math.min(1,(t-b.start)/.34);
       b.mesh.visible=age<1;
-      b.mesh.scale.setScalar(b.radius*(.07+.6*Math.sqrt(age)));
-      b.mesh.material.opacity=.75*(1-age);
-      b.mesh.material.color.setRGB(1,.76-.57*age,.18-.12*age);
+      b.mesh.scale.setScalar(b.radius*(.33+.46*Math.sqrt(age)));
+      b.mesh.position.y=b.baseY+age*.79;
+      for(const [i,m] of b.mesh.children.entries()){
+        const u=Math.min(1,age*(1+.16*(i%4)));
+        m.material.opacity=(i?.84:1)*(1-u);
+        m.material.color.setRGB(1,(i?.63:.91)*(1-u)+.058,(i?.12:.44)*(1-u));
+      }
+    }
+    if(latestBurst&&!latestBurst.mesh.visible){
+      flash.stop();latestBurst=null;
     }
   }
   function aimRay(){
@@ -728,7 +758,7 @@ export function campusAction(scene,camera,hud,notify){
       aim.classList.toggle('hit',hitUntil>t);
       if(airHeld)airPress(w,t,P,false);
     }else airHeld=false;
-    if(!pivot.visible){held=false;flash.stop();return;}
+    if(!pivot.visible){held=false;flash.stop();if(enabled)flash.spill(latestBurst,t);return;}
     if(reload&&t>=reload){charges[slot]=slots[slot].size;reload=0;label();}
     if(slot===9){
       spin=T.MathUtils.clamp(spin+dt*(held&&!reload?3.4:-2.1),0,1);
@@ -755,7 +785,7 @@ export function campusAction(scene,camera,hud,notify){
       rack.rotation.set(grip.angle,Math.PI,-.29*dip,'YXZ');
     }
     if(held&&slots[slot].auto)trigger(w,t);
-    flash.tick(dt);
+    flash.tick(dt);flash.spill(latestBurst,t);
     aim.classList.toggle('hit',hitUntil>t);
   }
   return {groundMarks:()=>scars.map(m=>[m.position.x,m.position.y-.028,m.position.z,m.scale.x]),
