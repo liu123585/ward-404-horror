@@ -267,6 +267,12 @@ export function prepareRoadClearance(w) {
   for(const q of w.zones){
     if(q===w.courts?.court)continue; // uncovered outdoor courts are not buildings
     names.add(q.n);
+    if(q.n==='致远楼'){
+      const yaw=Math.PI+23*Math.PI/180,c=Math.cos(yaw),s=Math.sin(yaw);
+      footprint([[-1,-1],[1,-1],[1,1],[-1,1]].map(([u,v])=>
+        [q.x+c*u*q.a+s*v*q.b,q.z-s*u*q.a+c*v*q.b]),q.n);
+      continue;
+    }
     if(q.n==='会议中心') {
       const r=q.a+roadGap;
       add(Array.from({length:54},(_,i)=>{

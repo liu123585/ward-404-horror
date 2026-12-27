@@ -295,7 +295,7 @@ export function wayfinding(w) {
     roof.rotation.x=-Math.PI/2;
   }
   for(const b of w.buildings) {
-    if (b.photoDorm || b.wingRects || /^(文科二号楼|嘉园\d+号楼)$/.test(b.name) || b.farmId || b.name==='农医教学楼') continue; // photo-driven gold wall numbers are already rendered
+    if (b.photoDorm || b.wingRects || /^(文科二号楼|嘉园\d+号楼)$/.test(b.name) || b.farmId || b.name==='农医教学楼'||b.name==='致远楼') continue; // photo-driven gold wall numbers are already rendered
     const [l,f,r,d]=b.entryHall??b.rect;
     if(r<-1030 || l>900 || d< -303 || f>1680) continue;
     if(b.name.includes('医院')) {
