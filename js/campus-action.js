@@ -328,7 +328,7 @@ function muzzleEffect(scene,rack,modelsAngle){
     const a=Math.min(1,(t-b.start)/.34);
     light.position.copy(b.mesh.position);light.position.y+=.64+a*.86;
     light.distance=b.radius*2.8;light.color.setRGB(1,.54-.31*a,.13-.10*a);
-    light.intensity=112*(1-a)**2;
+    light.intensity=178*(1-a)**2;
   }
   return {fireAt,stop,spill,tick(dt){draw(dt);pending=false;}};
 }
@@ -627,6 +627,19 @@ export function campusAction(scene,camera,hud,notify){
       sprite.scale.setScalar(j===0?1.76:1.15-.13*(j%4));
       sprite.material.rotation=a;g.add(sprite);
     }
+    // A single reusable set of glowing trails per burst, with no physics bodies.
+    const lines=new T.BufferGeometry();
+    lines.setAttribute('position',new T.BufferAttribute(new Float32Array(48*6),3));
+    const sparks=new T.LineSegments(lines,new T.LineBasicMaterial({
+      color:0xffb34d,transparent:true,depthWrite:false,blending:T.AdditiveBlending,toneMapped:false
+    }));
+    sparks.frustumCulled=false;
+    const ring=new T.Mesh(new T.RingGeometry(.94,1,56),new T.MeshBasicMaterial({
+      color:0xffc282,transparent:true,side:T.DoubleSide,depthWrite:false,blending:T.AdditiveBlending
+    }));
+    ring.rotation.x=-Math.PI/2;
+    const trail=group(scene);trail.add(ring,sparks);
+    g.userData.trail=trail;
     g.name='爆燃';return g;
   }
   let latestBurst;
@@ -637,6 +650,9 @@ export function campusAction(scene,camera,hud,notify){
     if(!b){b={mesh:fireCloud()};bursts.push(b);}
     b.mesh.visible=true;b.mesh.position.copy(point);b.start=t;b.radius=spec.radius;
     b.baseY=point.y;latestBurst=b;
+    const trail=b.mesh.userData.trail;
+    trail.position.copy(point);trail.position.y+=.12;
+    trail.rotation.y=Math.random()*Math.PI;trail.visible=true;
     if(!hit.car)shotSound(0);
     impact(w,hit,spec,t);
     w.streetDamage?.blast(point,spec.radius,hit.prop);
@@ -677,12 +693,27 @@ export function campusAction(scene,camera,hud,notify){
       }
     }
     for(const b of bursts)if(b.mesh.visible){
-      const age=Math.min(1,(t-b.start)/.34);
-      b.mesh.visible=age<1;
+      const elapsed=t-b.start,age=Math.min(1,elapsed/.56);
+      const trail=b.mesh.userData.trail,[ring,sparks]=trail.children;
+      b.mesh.visible=trail.visible=elapsed<1.08;
+      const u=Math.min(1,elapsed/.38);
+      ring.scale.setScalar(b.radius*(.14+1.04*Math.sqrt(u)));
+      ring.material.opacity=.72*(1-u)**2;
+      sparks.material.opacity=Math.max(0,1-elapsed/1.08)**1.4;
+      const points=sparks.geometry.attributes.position;
+      for(let j=0;j<48;j++){
+        const a=j*2.4,speed=b.radius*(.42+(j%11)*.12),vy=1.7+(j%7)*1.19;
+        for(let k=0;k<2;k++){
+          const t=Math.max(0,elapsed-k*.042),r=speed*(1-Math.exp(-2.3*t));
+          points.setXYZ(j*2+k,r*Math.cos(a),Math.max(0,vy*t-6*t*t),r*Math.sin(a));
+        }
+      }
+      points.needsUpdate=true;
       b.mesh.scale.setScalar(b.radius*(.33+.46*Math.sqrt(age)));
       b.mesh.position.y=b.baseY+age*.79;
       for(const [i,m] of b.mesh.children.entries()){
         const u=Math.min(1,age*(1+.16*(i%4)));
+        m.visible=age<1;
         m.material.opacity=(i?.84:1)*(1-u);
         m.material.color.setRGB(1,(i?.63:.91)*(1-u)+.058,(i?.12:.44)*(1-u));
       }
