@@ -5,7 +5,7 @@ import { T } from './kit.js';
 export function masonry(w) {
   const meshes=[],seen=new Set(),grid=new Map(),cell=48;
   const holes=[],marks=[],touch=new T.Vector3(),cut=new T.Vector3();
-  const cap=32, uniforms=Array.from({length:cap},()=>new T.Vector4(0,0,0,0));
+  const cap=128, uniforms=Array.from({length:cap},()=>new T.Vector4(0,0,0,0));
   const count={value:0};
   // A session-local footprint mask lets independent buildings disappear
   // even where their exterior geometry shares a single draw call.
@@ -14,7 +14,7 @@ export function masonry(w) {
   const ruins=new T.DataTexture(mask,W,H,T.RedFormat);
   ruins.minFilter=ruins.magFilter=T.NearestFilter;ruins.needsUpdate=true;
   let revision=0;
-  const collapsed=(x,z)=>x>=-ox&&x<W-ox&&z>=-oz&&z<H-oz&&mask[Math.floor(x+ox)+Math.floor(z+oz)*W]!==0;
+  const collapsed=(x,z)=>x>=-ox&&x<W-ox&&z>=-oz&&z<H-oz&&mask[Math.floor(x+ox)+Math.floor(z+oz)*W]===255;
   const buildings=w.buildings.map(b=>{
     const shape=new Path2D();
     // Interactive halls use their generated rectangular plan, not the survey outline.
@@ -43,8 +43,55 @@ export function masonry(w) {
     return buildings.find(o=>!o.gone&&o.bounds.containsPoint(p)&&
       (ctx.isPointInPath(o.shape,p.x,p.z)||ctx.isPointInStroke(o.shape,p.x,p.z)));
   }
-  function collapse(o,silent=false){
-    o.gone=true;revision++;
+  // Approximate load paths along the actual footprint perimeter. Sample once per site.
+  function supports(o){
+    if(o.supports)return o.supports;
+    const {min,max}=o.bounds,pts=[];
+    ctx.setTransform(1,0,0,1,0,0);
+    const inside=(x,z)=>ctx.isPointInPath(o.shape,x,z);
+    for(let x=Math.floor(min.x);x<=max.x;x+=1.5)
+      for(let z=Math.floor(min.z);z<=max.z;z+=1.5){
+        if(!inside(x,z))continue;
+        if(!inside(x-1.51,z)||!inside(x+1.51,z)||!inside(x,z-1.51)||!inside(x,z+1.51))
+          pts.push(new T.Vector3(x,(o.b.level??0)+1.15,z));
+      }
+    return o.supports=pts;
+  }
+  function check(o){
+    if(o.gone||o.falling)return;
+    const pts=supports(o);
+    if(pts.length<4)return;
+    let broken=0;
+    for(const p of pts)if(inHole(p))broken++;
+    if(broken/pts.length>=.86)startFall(o);
+  }
+  const motion=Array.from({length:8},()=>new T.Vector4());
+  const falling=new Map();
+  function startFall(o){
+    const index=motion.findIndex((_,i)=>!falling.has(i));
+    if(index<0){o.queued=true;return;}
+    o.queued=false;o.falling=true;
+    const {min,max}=o.bounds,base=o.b.level??0,height=max.y-base;
+    const m=motion[index],span=Math.max(1,max.x-min.x);
+    m.set(0,base,(min.x+max.x)*.5,0);
+    stamp(o,index+1);
+    for(const {m,box} of meshes)if(box.intersectsBox(o.bounds))coat(m);
+    falling.set(index,{o,m,base,span,height,start:null});
+    w.mapChanged?.();
+  }
+  w.anim.push((x,z,t)=>{
+    for(const [id,f] of falling){
+      f.start??=t;
+      const elapsed=Math.max(0,t-f.start),drop=4.9*elapsed*elapsed;
+      f.m.x=drop;
+      f.m.w=Math.min(.085,drop*.19/f.span);
+      if(drop<f.height+f.span*.06)continue;
+      falling.delete(id);f.o.falling=false;collapse(f.o);w.mapChanged?.();
+      const next=buildings.find(o=>o.queued);
+      if(next)startFall(next);
+    }
+  });
+  function stamp(o,value){
     const {min,max}=o.bounds,x0=Math.floor(min.x),z0=Math.floor(min.z);
     canvas.width=Math.ceil(max.x)-x0;canvas.height=Math.ceil(max.z)-z0;
     ctx.setTransform(1,0,0,1,-x0,-z0);ctx.lineWidth=3;ctx.lineJoin='round';
@@ -52,9 +99,14 @@ export function masonry(w) {
     const data=ctx.getImageData(0,0,canvas.width,canvas.height).data;
     for(let z=0;z<canvas.height;z++)for(let x=0;x<canvas.width;x++){
       const i=x0+x+ox,j=z0+z+oz;
-      if(i>=0&&i<W&&j>=0&&j<H&&data[4*(z*canvas.width+x)+3]>110)mask[i+j*W]=255;
+      if(i>=0&&i<W&&j>=0&&j<H&&data[4*(z*canvas.width+x)+3]>110)mask[i+j*W]=value;
     }
     ruins.needsUpdate=true;
+  }
+  function collapse(o,silent=false){
+    o.gone=true;revision++;
+    stamp(o,255);
+    const x0=Math.floor(o.bounds.min.x),z0=Math.floor(o.bounds.min.z);
     for(const front of w.frontages||[])for(const part of front.parts){
       part.getWorldPosition(touch);
       if(collapsed(touch.x,touch.z))part.visible=false;
@@ -66,7 +118,7 @@ export function masonry(w) {
       const x=x0+Math.random()*canvas.width,z=z0+Math.random()*canvas.height;
       if(!collapsed(x,z))continue;
       piece.position.set(x,w.land(x,z)+.025,z);piece.rotation.set(.09,Math.random()*6,.12);
-      piece.scale.set(.3+Math.random()*1.2,.05+.18*Math.random(),.23+Math.random()*.55);
+      piece.scale.set(1.1+Math.random()*2.7,.12+.54*Math.random(),.65+Math.random()*1.25);
       piece.updateMatrix();rubble.setMatrixAt(n++,piece.matrix);
     }
     rubble.count=n;w.scene.add(rubble);w.chunks.push([rubble,...o.b.c,170]);
@@ -76,21 +128,43 @@ export function masonry(w) {
   function surface(original){
     if(materials.has(original))return materials.get(original);
     const m=original.clone();
-    m.customProgramCacheKey=()=> 'kaiyuan-cuts-v2:'+original.customProgramCacheKey();
+    m.customProgramCacheKey=()=> 'kaiyuan-cuts-v4:'+original.customProgramCacheKey();
     m.onBeforeCompile=shader=>{
       original.onBeforeCompile(shader);
       shader.uniforms.kyCuts={value:uniforms};
       shader.uniforms.kyCount=count;shader.uniforms.kyRuins={value:ruins};
-      shader.vertexShader='varying vec3 kyWorld;\n'+shader.vertexShader.replace('#include <project_vertex>',
-        '#include <project_vertex>\nkyWorld=(modelMatrix*vec4(transformed,1.0)).xyz;');
-      shader.fragmentShader='varying vec3 kyWorld; uniform sampler2D kyRuins; uniform int kyCount; uniform vec4 kyCuts[32];\n'+shader.fragmentShader.replace('#include <clipping_planes_fragment>',`
+      shader.uniforms.kyFall={value:motion};
+      shader.vertexShader='varying vec3 kyWorld; varying float kyBuried; uniform sampler2D kyRuins; uniform vec4 kyFall[8];\n'+shader.vertexShader.replace('#include <project_vertex>',`
+        vec4 initialKY=modelMatrix*vec4(transformed,1.);
+        kyWorld=initialKY.xyz;
+        kyBuried=1.;
+        int slotKY=int(texture2D(kyRuins,(kyWorld.xz+vec2(1344.,512.))/vec2(3072.,2560.)).r*255.+.5);
+        if(slotKY>0 && slotKY<=8){
+          vec4 fallKY=kyFall[slotKY-1];
+          float dh=max(0.,fallKY.x+fallKY.w*(kyWorld.x-fallKY.z));
+          kyBuried=kyWorld.y-dh-fallKY.y;
+          transformed-=inverse(mat3(modelMatrix))*vec3(0.,dh,0.);
+        }
+        #include <project_vertex>`);
+      shader.fragmentShader='varying vec3 kyWorld; varying float kyBuried; uniform sampler2D kyRuins; uniform int kyCount; uniform vec4 kyCuts[128];\n'+shader.fragmentShader.replace('#include <clipping_planes_fragment>',`
         #include <clipping_planes_fragment>
-        if(texture2D(kyRuins,(kyWorld.xz+vec2(1344.,512.))/vec2(3072.,2560.)).r>.5)discard;
+        if(kyBuried<0.||texture2D(kyRuins,(kyWorld.xz+vec2(1344.,512.))/vec2(3072.,2560.)).r>.99)discard;
         float kyEdge=100.;
-        for(int i=0;i<32;i++){
+        for(int i=0;i<128;i++){
           if(i>=kyCount) break;
           vec4 hole=kyCuts[i];
-          kyEdge=min(kyEdge,length(kyWorld-hole.xyz)-hole.w);
+          vec3 delta=kyWorld-hole.xyz;
+          if(dot(delta,delta)>hole.w*hole.w*2.56)continue;
+          float seed=dot(floor(hole.xyz*4.),vec3(3.,7.,11.));
+          vec3 a=delta/hole.w;
+          float lean=mod(seed,9.)*.064-.256;
+          a.y+=lean*(a.x+a.z);
+          a.xz*=.86+mod(seed,5.)*.063;
+          vec3 b=abs(a);
+          float slab=max(b.x,max(b.y,b.z));
+          float chip=fract(dot(floor(a*9.),vec3(.37,.61,.29))+seed*.125);
+          float jag=fract(dot(floor(a*3.),vec3(.73,.29,.53))+seed*.25);
+          kyEdge=min(kyEdge,(mix(slab,length(a),.42)-.84-.20*jag-.115*chip)*hole.w);
         }
         if(kyEdge<0.)discard;`).replace('#include <opaque_fragment>',`
         outgoingLight*=mix(.19,1.,smoothstep(.0,.22,kyEdge));
@@ -125,7 +199,17 @@ export function masonry(w) {
     }
   }
   function visible(m){for(let p=m;p;p=p.parent)if(!p.visible)return false;return true;}
-  const inHole=(q,r=0)=>holes.some(h=>h.distanceToSquared(q)<(h.r-r)**2&&h.r>r);
+  // Same stepped fracture field in the ray, player and rendering paths.
+  const fract=n=>n-Math.floor(n),mod=(n,d)=>n-d*Math.floor(n/d);
+  const inHole=(q,r=0)=>holes.some(h=>{
+    if(h.distanceToSquared(q)>2.56*h.r*h.r)return false;
+    const seed=Math.floor(h.x*4)*3+Math.floor(h.y*4)*7+Math.floor(h.z*4)*11;
+    const u=(q.x-h.x)/h.r,v=(q.z-h.z)/h.r,k=.86+mod(seed,5)*.063;
+    const x=u*k,z=v*k,y=(q.y-h.y)/h.r+(mod(seed,9)*.064-.256)*(u+v);
+    const chip=fract(Math.floor(x*9)*.37+Math.floor(y*9)*.61+Math.floor(z*9)*.29+seed*.125);
+    const jag=fract(Math.floor(x*3)*.73+Math.floor(y*3)*.29+Math.floor(z*3)*.53+seed*.25);
+    return .58*Math.max(Math.abs(x),Math.abs(y),Math.abs(z))+.42*Math.hypot(x,y,z)+r/h.r<.84+.20*jag+.115*chip;
+  });
   function trace(ray,limit){
     cache();
     const list=new Set(),end=ray.ray.at(limit,touch),origin=ray.ray.origin;
@@ -156,10 +240,7 @@ export function masonry(w) {
     const h=point.clone();h.r=spec.radius?Math.min(4.9,spec.radius):Math.min(2.25,1.14+spec.power*.29);
     applyHole(h);
     const site=structureAt(point);
-    if(site){
-      site.loss+=spec.radius?4:1;
-      if(site.loss>=10)collapse(site);
-    }
+    if(site&&Math.abs(h.y-(site.b.level??0)-1.15)<h.r*1.6)check(site);
     return true;
   }
   function applyHole(h){
@@ -167,7 +248,7 @@ export function masonry(w) {
     count.value=holes.length;
     holes.forEach((p,i)=>uniforms[i].set(p.x,p.y,p.z,p.r));
     for(const {m,box} of meshes){
-      if(box.distanceToPoint(h)>h.r+.23)continue;
+      if(box.distanceToPoint(h)>h.r*1.6+.23)continue;
       coat(m);
     }
   }
@@ -176,7 +257,7 @@ export function masonry(w) {
     return {
       holes:holes.map(h=>[h.x,h.y,h.z,h.r]),
       marks:marks.map(m=>[m.x,m.y,m.z,m.hp]),
-      losses:buildings.filter(o=>o.loss).map(o=>[key(o),o.loss])
+      losses:buildings.filter(o=>o.gone||o.falling||o.queued).map(o=>[key(o),10])
     };
   }
   function restore(state){
@@ -186,7 +267,7 @@ export function masonry(w) {
     const losses=new Map(state.losses);
     for(const o of buildings){
       o.loss=losses.get(key(o))||0;
-      if(o.loss>=10)collapse(o,true);
+      if(o.loss>=10)collapse(o,true); // legacy completed ruins only
     }
   }
   function open(x,z,y,r){

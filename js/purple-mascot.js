@@ -89,21 +89,54 @@ function faceAndBody(g,kind,badge){
 function companionShell(g,k,badge,coat){
   const fish=k===27,bot=k===28,navy=0x10263c,white=0xe8fcff,light=bot?0xffdc83:0x67ffde;
   const eyes=[],cheeks=[];
-  orb(g,coat,0,.88,0,.474,.58,.388);
-  orb(g,white,0,.795,.123,.407,.45,.296);
-  orb(g,coat,0,1.334,0,fish?.50:.45,fish?.387:.339,.389);
+  const shell=new T.MeshStandardMaterial({color:coat,roughness:fish?.37:.5,metalness:fish?.02:.12});
+  const porcelain=new T.MeshStandardMaterial({color:white,roughness:.48});
+  const strip=(parent,col,points,r)=>put(parent,new T.TubeGeometry(new T.CatmullRomCurve3(points.map(a=>new T.Vector3(...a))),22,r,8),col,0,0,0);
+  const pod=(parent,col,x,y,z,a,b,c)=>put(parent,new T.SphereGeometry(1,42,28),col,x,y,z,a,b,c);
+  const tail=group(g,0,.87,-.31);
+  const crown=group(g,0,1.53,-.01);
+  pod(g,shell,0,.88,0,.474,.58,.388);
+  pod(g,porcelain,0,.795,.123,.407,.45,.296);
+  pod(g,shell,0,1.334,0,fish?.546:bot?.462:.43,fish?.407:.339,.389);
   if(fish){
-    orb(g,0x0c52bb,0,1.568,-.24,.057,.263,.116).rotation.x=-.54;
-    orb(g,coat,0,.78,-.383,.155,.159,.283);
+    pod(g,0x095abb,0,1.527,-.21,.068,.274,.153).rotation.x=-.65;
+    pod(tail,shell,0,.012,-.177,.161,.14,.295).rotation.x=.31;
+    for(const s of [-1,1]){
+      const fin=group(tail,s*.173,.107,-.396);
+      fin.rotation.z=s*.62;
+      pod(fin,shell,0,0,0,.251,.119,.083);
+      pod(fin,0x64d7ff,0,-.061,-.009,.206,.062,.079);
+      for(let i=0;i<3;i++)pod(g,0x54cafa,s*(.195+i*.071),1.45-.042*i,-.332+.021*i,.037-i*.005,.023,.017);
+    }
+    strip(g,0x50dafa,[[-.335,1.48,-.27],[0,1.41,-.383],[.335,1.48,-.27]],.021);
+    for(const s of [-1,1])pod(g,porcelain,s*.26,1.639,.147,.078,.024,.038).rotation.z=-s*.45;
   }else{
-    orb(g,navy,0,1.344,.177,.404,.257,.251);
-    orb(g,navy,0,1.699,0,.017,.107,.017);
-    orb(g,light,0,1.806,0,.057,.057,.057);
+    const visor=new T.MeshPhongMaterial({color:navy,specular:0x578098,shininess:70});
+    pod(g,porcelain,0,1.344,.161,.431,.285,.25);
+    pod(g,visor,0,1.344,.177,.404,.257,.251);
+    if(bot){
+      for(let i=0;i<12;i++){
+        const a=i*Math.PI/6;
+        const petal=pod(crown,i%2?0xff9c34:0xffc35d,Math.sin(a)*.316,Math.cos(a)*.277,-.079,.088,.143,.068);
+        petal.rotation.z=-a;
+      }
+      pod(g,navy,0,1.27,-.352,.322,.226,.078);
+      for(const s of [-1,1])strip(g,light,[[.098*s,1.35,-.431],[.172*s,1.27,-.424],[.098*s,1.19,-.431]],.021);
+      strip(g,0xff9455,[[.033,1.361,-.433],[-.033,1.179,-.433]],.016);
+    }else{
+      for(let i=0;i<3;i++){
+        const arc=put(g,new T.TorusGeometry(.152,.033,10,42),i===1?white:light,(i-1)*.09,1.225,-.365);
+        arc.rotation.z=i*.84;arc.scale.x=.64;
+      }
+      for(const s of [-1,1]){
+        pod(crown,0x077967,s*.095,.169,0,.071,.153,.041).rotation.z=-s*.81;
+        pod(crown,0x83ffd4,s*.095,.167,.024,.047,.122,.022).rotation.z=-s*.81;
+      }
+    }
   }
   for(const s of [-1,1]){
     if(fish){
-      orb(g,coat,s*.142,.82,-.631,.098,.238,.092).rotation.z=-s*.89;
-      orb(g,0x3cacff,s*.415,1.13,-.092,.207,.074,.145).rotation.z=s*.32;
+      pod(g,0x3cacff,s*.473,1.108,-.109,.202,.077,.155).rotation.z=s*.5;
       orb(g,white,s*.168,1.39,.344,.097,.118,.055);
       orb(g,white,s*.146,1.421,.45,.016,.016,.009);
     }else{
@@ -119,6 +152,10 @@ function companionShell(g,k,badge,coat){
   geo.computeVertexNormals();put(g,geo,badge,0,.795,0);
   return pose=>{
     const laugh=pose?.kind==='laugh',puff=pose?.kind==='puff';
+    const time=performance.now()*.001;
+    tail.rotation.y=.18*Math.sin(time*3.4)+(laugh?.22*(pose.beat||0):0);
+    tail.rotation.x=.14+.095*Math.sin(time*2.7);
+    crown.rotation.z=.065*Math.sin(time*2.5);
     for(const eye of eyes)eye.scale.y=laugh?.012:.063;
     for(const cheek of cheeks)cheek.scale.y=puff?.071:.022;
     mouth.scale.y=laugh?.045+.046*(pose.beat||0):.015;mouth.scale.x=puff?.019:.085;
@@ -179,6 +216,9 @@ export function purpleMascot(body,height,look,badge){
         local(s*.461,cheek?1.18:.975,.181,b);
         local(s*(cheek?.202:.131),cheek?1.404:.942+beat*.054,cheek?.255:.411,c);
         upper(a,b);lower(b,c);bridge(b,b);tip(c,c);palm.rotation.y=-s*.94;
+      }else if(extra&&free&&!moving&&!act.air){
+        local(s*.483,.949,.055,b);local(s*.482,.79,.208,c);
+        upper(a,b);lower(b,c);bridge(b,b);tip(c,c);palm.rotation.y=-s*.58;
       }else if(free&&!moving&&!act.air){
         local(s*.422,.988,.204,b);
         local(-s*.229,1.112+s*.063,.348,c);

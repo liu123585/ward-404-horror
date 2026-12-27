@@ -788,6 +788,7 @@ export function libraryInterior(w) {
   });
 }
 export function floor(w, p, x, z) {
+  if(w.masonry?.collapsed(x,z))return w.bridgeHeight(x,z,p.y);
   for(const d of w.jingDecks??[]){
     if(Math.abs(x-d.x)<1.61&&z>=d.z-.42&&z<=d.z+d.depth&&p.y>=d.y-.42&&p.y<d.y+3.6)return d.y;
   }
