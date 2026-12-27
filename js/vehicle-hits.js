@@ -8,7 +8,7 @@ const ray=new T.Ray(o,d),box=new T.Box3(),sphere=new T.Sphere();
 export function traceVehicle(list,source,limit){
   let hit;
   for(const v of list){
-    if(!v.root.visible||v.open||source.distanceSqToPoint(v.root.position)>19)continue;
+    if(!v.root.visible||source.distanceSqToPoint(v.root.position)>19)continue;
     inv.copy(v.root.quaternion).invert();
     o.copy(source.origin).sub(v.root.position).applyQuaternion(inv);
     d.copy(source.direction).applyQuaternion(inv);
@@ -20,6 +20,11 @@ export function traceVehicle(list,source,limit){
     };
     function slab(x,y,z,a,b,c){
       box.min.set(x,y,z);box.max.set(a,b,c);return ray.intersectBox(box,p);
+    }
+    if(v.open){
+      if(v.kind==='skate'){if(slab(-.17,.01,-.44,.17,.19,.44))accept('body');}
+      else if(slab(-.26,.13,-.92,.26,.78,.92)||slab(-.33,.78,.39,.33,1.18,.69))accept('body');
+      continue;
     }
     const len=truck?2.85:v.kind==='suv'?2.31:2.24;
     if(slab(-.909,.383,-len,.909,truck?1.6:.945,len))accept(p.z>len*.51?'hood':'body');
@@ -40,6 +45,11 @@ export function traceVehicle(list,source,limit){
 }
 export function hitSystem(w,scene,list,notify,stopDriver,destroy){
   const fallen=new Set(),burning=new Set();
+  const parked=new Map();
+  for(const v of list){
+    if(v.traffic||!v.spawn)continue;
+    parked.set([v.kind,v.spawn.x.toFixed(2),v.spawn.z.toFixed(2)].join('|'),v);
+  }
   function shatter(v){
     if(v.windowGone)return;
     v.windowGone=true;v.glassParts=[];
@@ -51,11 +61,17 @@ export function hitSystem(w,scene,list,notify,stopDriver,destroy){
     if(v.wrecked)return;
     shatter(v);burning.delete(v);
     if(v.fire)v.fire.visible=false;
-    v.burnTime=0;destroy(v);shotSound(0);
+    v.burnTime=0;destroy(v);shotSound(0);w.mapChanged?.();
   }
   function strike(hit,spec,t){
     const {car:v,part,index}=hit;
     if(v.wrecked)return;
+    w.mapChanged?.();
+    if(v.open){
+      v.heat=(v.heat||0)+spec.power;
+      if(spec.radius||v.heat>=5)destroy(v);
+      return;
+    }
     if(spec.radius){detonate(v);return}
     if(part==='front'||part==='rear'){
       (v.flat??=new Set()).add(index);
@@ -108,5 +124,30 @@ export function hitSystem(w,scene,list,notify,stopDriver,destroy){
     for(const m of v.wheels){m.scale.setScalar(1);m.position.y=0}
     v.windowGone=false;v.flat?.clear();v.flatFront=v.flatRear=v.heat=v.burnTime=0;
   }
-  return {tick,reset,strike,trace:(source,limit)=>traceVehicle(list,source,limit)};
+  function snapshot(){
+    const rows=[];
+    for(const [key,v] of parked)if(v.wrecked||v.windowGone||v.flat?.size||v.heat)
+      rows.push([key,!!v.wrecked,!!v.windowGone,[...(v.flat||[])],v.heat||0]);
+    return rows;
+  }
+  function restore(rows){
+    if(!Array.isArray(rows))return;
+    for(const row of rows){
+      if(!Array.isArray(row))continue;
+      const [key,wreck,glass,flat,heat]=row,v=parked.get(key);
+      if(!v)continue;
+      if(glass)shatter(v);
+      if(wreck){destroy(v,true);continue;}
+      if(Number.isFinite(heat))v.heat=Math.min(13,Math.max(0,heat));
+      if(!Array.isArray(flat))continue;
+      for(const i of new Set(flat)){
+        if(!Number.isInteger(i)||!v.wheels?.[i])continue;
+        const wheel=v.wheels[i];(v.flat??=new Set()).add(i);
+        wheel.scale.set(1,.66,.66);wheel.position.y=-v.r*.31;
+        if(wheel.parent.position.z>0)v.flatFront=(v.flatFront||0)+1;
+        else v.flatRear=(v.flatRear||0)+1;
+      }
+    }
+  }
+  return {snapshot,restore,tick,reset,strike,trace:(source,limit)=>traceVehicle(list,source,limit)};
 }
