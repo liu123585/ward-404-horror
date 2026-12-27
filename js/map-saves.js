@@ -1,7 +1,9 @@
+import {T} from './kit.js';
 import { masonry } from './breach.js';
 
 // Map-only snapshots. Rebuild from clean scene geometry on every slot change.
 export function mapSaves(w,{gear,openPanel,option,notify,play}){
+  w.streetDamage=streetObjects(w);
   const key='kaiyuan.maps.v1',parts=new Map(),ids=new WeakMap(),damaged=new Map();
   let bank={active:1,slots:[null]},raw=null,blocked='',timer,dirty=false;
   const tag=()=> '地图存档 · '+bank.active+' 号';
@@ -39,6 +41,8 @@ export function mapSaves(w,{gear,openPanel,option,notify,play}){
             m.material.color.multiplyScalar(.66**hits);
           }
         }
+        w.streetDamage.restore(s.objects);
+        w.vehicleHits?.restore(s.vehicles);
         if(Array.isArray(s.trees))for(const entry of s.trees){
           if(!Array.isArray(entry))continue;
           const [id,hp]=entry,tree=w.streetTrees?.get(id);
@@ -68,6 +72,7 @@ export function mapSaves(w,{gear,openPanel,option,notify,play}){
     if(!dirty)return !blocked;
     const slots=bank.slots.slice();
     slots[bank.active-1]={...(w.masonry?.snapshot()??{holes:[],marks:[],losses:[]}),fronts:[...damaged.values()],
+      objects:w.streetDamage.snapshot(),vehicles:w.vehicleHits?.snapshot(),
       trees:Array.from(w.streetTrees?.values()||[]).filter(t=>t.hp<4).map(t=>[t.id,t.hp]),ground:gear?.groundMarks()||[],dents:w.soil?.dents.slice()||[]};
     return write({...bank,slots});
   }
@@ -109,4 +114,73 @@ export function mapSaves(w,{gear,openPanel,option,notify,play}){
     option('返回游戏',play);
   }
   return {tag,menu,flush};
+}
+
+// Instance IDs are based on world coordinates, never on transient draw order.
+function streetObjects(w){
+  const records=new Map(),targets=[];
+  const hidden=new T.Matrix4().makeScale(0,0,0);
+  function add(kind,source,x,y,z,yaw,width,height,depth,hp,remove){
+    if(!source.batch?.length||source.slot<0)return;
+    const id=kind+'|'+x.toFixed(2)+'|'+z.toFixed(2);
+    const item={id,x,y,z,yaw,hp,max:hp,source,remove,
+      box:new T.Box3(new T.Vector3(-width/2,0,-depth/2),new T.Vector3(width/2,height,depth/2))};
+    records.set(id,item);targets.push(item);
+  }
+  for(const b of [...w.restBenches,...w.detailBenchSeats]){
+    const flag={visible:true};b.block[8]=[flag,flag];
+    add('bench',b,b.x,b.y,b.z,b.yaw,b.style?2.76:2.18,b.style==='stone'?.52:1,.66,b.style==='stone'?6:3,()=>{
+      flag.visible=false;for(const s of b.seats)s.broken=true;
+    });
+  }
+  for(const p of w.planters||[]){
+    const [x,z,a,b,c,s]=p.pose;
+    add('bed',p,x,p.bottom,z,Math.atan2(s,c),2*a,p.walkTop-p.bottom,2*b,6,()=>{
+      const i=w.planters.indexOf(p);if(i>=0)w.planters.splice(i,1);
+    });
+  }
+  (w.scene.userData.streetLights||[]).forEach((p,i)=>{
+    const [x,z,a=0,s=1,y=0]=p;
+    add('lamp',p,x,y,z,a,.44,8.4*s,.44,3,()=>{
+      p.broken=true;w.lampRevision=(w.lampRevision||0)+1;
+      const dots=w.scene.userData.lampDots;if(dots){dots.setXYZ(i,0,-1000,0);dots.needsUpdate=true;}
+    });
+    const lamp=targets.at(-1);
+    if(lamp?.source===p)lamp.head=new T.Box3(new T.Vector3(1.74*s,8*s,-.26),new T.Vector3(3.21*s,8.42*s,.26));
+  });
+  const local=new T.Ray(),pos=new T.Vector3(),v=new T.Vector3(),axis=new T.Vector3(0,1,0);
+  function trace(ray,limit){
+    let hit;
+    for(const p of targets){
+      if(p.hp<=0)continue;
+      pos.set(p.x,p.y,p.z);
+      if(ray.distanceSqToPoint(pos)>85||pos.distanceToSquared(ray.origin)>(limit+10)**2)continue;
+      local.origin.copy(ray.origin).sub(pos).applyAxisAngle(axis,-p.yaw);
+      local.direction.copy(ray.direction).applyAxisAngle(axis,-p.yaw);
+      for(const box of p.head?[p.box,p.head]:[p.box]){
+        if(!local.intersectBox(box,v))continue;
+        const d=v.distanceTo(local.origin);
+        if(d>=limit||d<.01)continue;
+        limit=d;hit={prop:p,point:ray.at(d,new T.Vector3()),distance:d};
+      }
+    }
+    return hit;
+  }
+  function hit(p,power,quiet=false){
+    if(!p||p.hp<=0)return;
+    p.hp=Math.max(0,p.hp-power);
+    if(!p.hp){
+      const {batch,slot}=p.source;
+      for(const m of batch){m.setMatrixAt(slot,hidden);m.instanceMatrix.needsUpdate=true}
+      p.remove();
+    }
+    if(!quiet)w.mapChanged?.();
+  }
+  return {trace,hit,blast(q,r,skip){
+    for(const p of targets)if(p.hp>0&&p!==skip&&Math.hypot(p.x-q.x,p.z-q.z,p.y+.6-q.y)<r)hit(p,100);
+  },snapshot:()=>targets.filter(p=>p.hp<p.max).map(p=>[p.id,p.hp]),
+  restore(data){if(Array.isArray(data))for(const a of data){
+    if(!Array.isArray(a)||!Number.isFinite(a[1]))continue;
+    const p=records.get(a[0]);if(p&&a[1]<p.max)hit(p,p.max-a[1],true);
+  }}};
 }

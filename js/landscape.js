@@ -206,7 +206,11 @@ export function foliage(w, treeSites, lightSites) {
         depth.onBeforeCompile=leafProgram;
         m.customDepthMaterial=depth;
       }
-      if(i===1)return;
+      if(i===1){
+        const batch=g.children.slice(n);
+        ls.forEach((p,slot)=>{p.batch=batch;p.slot=slot});
+        return;
+      }
       instances(far,i===2?farWillow:farStreet,ls);
       const meshes=g.children.slice(n).concat(far.children.slice(f));
       ls.forEach(([x,z],index)=>Object.assign(trees.get(x.toFixed(3)+':'+z.toFixed(3)),{meshes,index}));

@@ -393,6 +393,7 @@ export function campusAction(scene,camera,hud,notify){
     const wall=structure.trace(ray,hit?.distance??range);
     if(wall&&(!hit||wall.distance<hit.distance-.035))hit={...wall,wall:true};
     hit=w.vehicleHits?.trace(ray.ray,hit?.distance??range)??hit;
+    hit=w.streetDamage?.trace(ray.ray,hit?.distance??range)??hit;
     const body=new T.Sphere(new T.Vector3(),.315);
     for(const actor of w.passers||[]){
       const p=actor.owner,q=actor.root.position;
@@ -415,7 +416,7 @@ export function campusAction(scene,camera,hud,notify){
     }
     if(!hit&&!moving)return;
     const d=hit?.distance??range;
-    const limit=hit?.wall?0:hit?d-.26:d;
+    const limit=hit?.wall||hit?.prop?0:hit?d-.26:d;
     for(let k=Math.min(.14,limit);k>0;k=Math.min(k+.16,limit)){
       ray.ray.at(k,probe);
       if(w.solid(probe.x,probe.z,.015,false,probe.y)||
@@ -424,12 +425,16 @@ export function campusAction(scene,camera,hud,notify){
       if(k>=limit)break;
     }
     if(!hit)return;
-    if(hit.wall||hit.ped||hit.car)return hit;
+    if(hit.wall||hit.ped||hit.car||hit.prop)return hit;
     const front=hit.object.parent.parent;
     const stop=ray.intersectObjects(front.children.filter(child=>child.isMesh),false)[0];
     return stop&&stop.distance<d-.07?{point:stop.point}:hit;
   }
   function impact(w,hit,spec,t){
+    if(hit?.prop){
+      w.streetDamage.hit(hit.prop,spec.radius?100:spec.power);
+      chips(hit.point,false,t,hit.prop.hp<=0?23:6);hitUntil=t+.17;return;
+    }
     if(hit?.tree){
       const tree=hit.tree;
       tree.hp-=spec.radius?4:spec.power;
@@ -603,6 +608,7 @@ export function campusAction(scene,camera,hud,notify){
     b.baseY=point.y;latestBurst=b;
     if(!hit.car)shotSound(0);
     impact(w,hit,spec,t);
+    w.streetDamage?.blast(point,spec.radius,hit.prop);
     for(const tree of w.streetTrees?.values()||[]){
       if(!tree.visible||Math.hypot(tree.x-point.x,tree.z-point.z,Math.max(0,Math.abs(point.y-tree.y-3)-3))>spec.radius)continue;
       tree.hp=0;tree.remove();w.mapChanged?.();

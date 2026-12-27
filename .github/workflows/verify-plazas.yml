@@ -34,7 +34,7 @@ jobs:
                 const mobile=version(await get('',{'User-Agent':'Mozilla/5.0 (Linux; Android 14) AppleWebKit/537.36 Chrome/130.0 Mobile Safari/537.36'}));
                 console.log('homepage mobile',mobile);
                 if(normal===goal&&retry===goal&&mobile===goal){
-                  const paths=["js/breach.js","js/map-saves.js","js/halls.js","js/campus-action.js","js/purple-mascot.js"];
+                  const paths=["js/details.js","js/rest-benches.js","js/services.js","js/landscape.js","js/kit.js","js/campus-light.js","js/campus-action.js","js/map-saves.js","js/vehicle-hits.js","js/fleet.js","js/breach.js","js/farm-campus.js","js/school-layout.js","js/classroom-formats.js","js/class-seats.js"];
                   for(let i=0;i<paths.length;i+=5)await Promise.all(paths.slice(i,i+5).map(async path=>{
                     const response=await get(path+'?v='+goal);
                     if(response.replaceAll('\r\n','\n')!==fs.readFileSync('dist/'+path,'utf8').replaceAll('\r\n','\n'))throw Error('mismatch '+path);

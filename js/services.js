@@ -580,6 +580,7 @@ export function services(w, P, staff, api) {
     if (game) return game;
     let best = null, distance = Infinity;
     for (const s of w.services) {
+      if(s.broken)continue;
       if (Math.abs(P.y - s.y) > (s.kind==='parkBench'?.68:1.7) || Math.abs(P.x - s.x) > s.radius || Math.abs(P.z - s.z) > s.radius) continue;
       if(s.detailBench){
         const t=s.detailBench, dx=P.x-t.x, dz=P.z-t.z;

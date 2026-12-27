@@ -260,11 +260,18 @@ export function shellWindows(m){
 }
 
 export function campusLight(scene,world,low){
-  const lamps=(scene.userData.streetLights||[]).map(([x,z,yaw=0,s=1,y=0])=>({
+  const lamps=(scene.userData.streetLights||[]).map(([x,z,yaw=0,s=1,y=0],i)=>({site:scene.userData.streetLights[i],
     x:x+2.5*s*Math.cos(yaw),z:z-2.5*s*Math.sin(yaw),y:y+8.05*s,yaw,
     range:18,power:46,color:0xffd49c
   }));
-  lightMap.value=lampMap(lamps,low);
+  let lampRevision=-1;
+  const refreshLamps=()=>{
+    if(lampRevision===(world.lampRevision||0))return;
+    lampRevision=world.lampRevision||0;
+    lightMap.value?.dispose();
+    lightMap.value=lampMap(lamps.filter(p=>!p.site.broken),low);
+  };
+  refreshLamps();
   const refreshRoofs=campusRoofs(world,low);refreshRoofs();
   const sources=lamps.concat(scene.userData.porchLights||[]);
   // Two nearby pools illuminate people and walls. Fade across the next lamp's
@@ -292,7 +299,7 @@ export function campusLight(scene,world,low){
   }
   return (camera,night,weather,vehicle)=>{
     const level=night?1:weather==='sunset'?.48:0;
-    refreshRoofs();
+    refreshRoofs();refreshLamps();
     overcast.value=weather==='rain'||weather==='snow'?1:0;
     illumination.value=level;wet.value=weather==='rain'?1:0;
     dusk.value=weather==='sunset'?1:0;
@@ -303,6 +310,7 @@ export function campusLight(scene,world,low){
     const eye=camera.position;
     let first,second,third=29*29,d1=third,d2=third;
     for(const p of sources){
+      if(p.site?.broken)continue;
       if(p.porch&&world.masonry?.collapsed(p.x,p.frontZ))continue;
       const dx=p.x-eye.x,dz=p.z-eye.z,dy=p.y-eye.y;
       const d=dx*dx+dz*dz+dy*dy;

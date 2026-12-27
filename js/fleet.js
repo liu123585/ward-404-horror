@@ -770,12 +770,13 @@ export function fleet(w, P, models, notify) {
     flowing.delete(v);v.localState=null;v.traffic=null;v.cruise=0;
     if(v===current)P.speed=0;
   }
-  w.vehicleHits=hitSystem(w,scene,list,notify,v=>{halt(v);v.owner=null},v=>{
+  w.vehicleHits=hitSystem(w,scene,list,notify,v=>{halt(v);v.owner=null},(v,silent=false)=>{
     halt(v);disconnect(v);
     for(let i=0;i<3&&!v.wrecked;i++)applyWear(v,0,1,30,0,()=>1);
     v.wrecked=true;v.recoil=null;v.tip=null;v.wreckFxDelay=0;
     if(v.owner)v.owner.root.visible=false;
-    burst.fire(v);vehicleCrash(1,false,0);
+    if(v.open){v.root.rotation.z=1.37;v.root.position.y+=.12;}
+    if(!silent){if(!v.open)burst.fire(v);vehicleCrash(1,false,0);w.mapChanged?.();}
     if(v===current)notify('车辆已报废 · 按 F 下车');
   });
   function damage(v,x,z,weight,yaw) {
@@ -784,6 +785,7 @@ export function fleet(w, P, models, notify) {
     const hit=applyWear(v,x,z,weight,yaw);
     if(!hit)return;
     v.wearHitAt=lastTick;
+    w.mapChanged?.();
     if(!hit.wrecked){
       if(hit.warning&&v===current)notify('车身严重受损 · 请减速停车',2);
       return;
