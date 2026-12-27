@@ -168,20 +168,20 @@ export function restBenches(w) {
   }
   const select=(b)=>{
     const {x,z,yaw,style}=b,s=Math.sin(yaw),c=Math.cos(yaw),y=w.land(x,z);
-    if(benches.some(q=>Math.hypot(q.x-x,q.z-z)<(b.garden?5.3:CLEAR)))return false;
+    if(benches.some(q=>Math.hypot(q.x-x,q.z-z)<(b.garden?4.65:CLEAR)))return false;
     const pos=(u,v)=>[x+c*u+s*v,z-s*u+c*v];
     const pts=[
       ...[-1.63,-.85,0,.85,1.63].flatMap(u=>[-.54,0,.45,1.58].map(v=>pos(u,v))),
       ...[-.83,0,.83].map(u=>pos(u,1.15)),
     ];
     if(pts.some(([u,v])=>Math.abs(w.land(u,v)-y)>.205||blocked(u,v,.36)))return false;
-    const deckY=y+.018, height=style==='stone'?.51:TOP;
+    const deckY=y+(b.garden?.048:.018), height=style==='stone'?.51:TOP;
     w.oriented(x,z,yaw,WIDTH+.058,DEPTH+.058,deckY+height,deckY-.25);
     pushToSpatialCells(w,w.blocks.at(-1));
     const seats=[];
     for(const u of [-.84,0,.84]){
       const [xx,zz]=pos(u,1.15), [chairX,chairZ]=pos(u,.020);
-      seats.push(station(w,xx,w.land(xx,zz),zz,'长凳 · 坐下休息','parkBench',{
+      seats.push(station(w,xx,w.land(xx,zz),zz,b.garden?'牡丹广场 · 长椅休息':'长凳 · 坐下休息','parkBench',{
         poseY:deckY,chairX,chairZ,yaw,site:'校园长凳',radius:.90,
       }));
     }

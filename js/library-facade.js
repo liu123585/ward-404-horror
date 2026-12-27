@@ -456,6 +456,7 @@ export function libraryNorth(w,paving){
     box(clear,side>0?0xb7ab97:0xb4afa0,x,y+.27,v,2.4,.54,6);
     box(clear,0x556e42,x,y+.61,v,2.16,.32,5.8);
     w.block(x,v,2.4,6,y+.77,y-.1);
+    (w.planters??=[]).push({pose:[x,v,1.2,3,1,0],bottom:y,top:y+.77});
   }
   w.routes.push({name:'图书馆 · 二楼室外东院',x:mid,z:86,y,yaw:0});
   for(let k=2;k<=4;k++){
