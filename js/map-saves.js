@@ -22,7 +22,7 @@ export function mapSaves(w,{gear,openPanel,option,notify,play}){
       if(!Array.isArray(data.slots)||!Number.isInteger(data.active)||data.active<1||data.active>data.slots.length)throw Error();
       for(const s of data.slots){
         if(s===null)continue;
-        if(![s.holes,s.losses,s.marks,s.fronts].every(Array.isArray)||s.holes.length>32||s.marks.length>80||
+        if(![s.holes,s.losses,s.marks,s.fronts].every(Array.isArray)||s.holes.length>128||s.marks.length>80||
           ![...s.holes,...s.marks].every(a=>a.length===4&&a.every(Number.isFinite))||
           ![...s.losses,...s.fronts].every(a=>typeof a[0]==='string'&&Number.isFinite(a[1])))throw Error();
       }
