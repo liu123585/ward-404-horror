@@ -527,6 +527,7 @@ export function district(w) {
     shortSites.push(site);
   }
   for(const site of sites)if(site[5])fillBays(w,site);
+  if(w.officeScooters)sites.push(w.officeScooters);
   w.sheds = sites;
   instances(w.scene, shed, shortSites);
   parking(w);
