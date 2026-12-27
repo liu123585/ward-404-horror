@@ -1063,6 +1063,7 @@ $('drinkControl').onclick = ()=>action('KeyG');
 $('close').onclick = ()=>mode==='controls'?leaveControls():closePanel();
 document.querySelectorAll('[data-map]').forEach((el) => (el.onclick = showMap));
 function look(x, y, m) {
+  if(gear.optic&&keys.has("KeyZ"))m/=gear.optic;
   view -= x * m;
   pitch = clamp(pitch - y * m, P.flying ? -1.56 : -0.91, P.flying ? .18 : .57);
   lastView = time;
@@ -1318,7 +1319,8 @@ function follow(ground, blend, v) {
   const seatedView=!!P.seat&&P.seat.kind!=='monitor';
   if(P.heli){viewHands.hide();return flight.follow(view,pitch,firstPerson);}
   const duet=companion?.active?.kind==='dance'&&stunts.active;
-  if(!duet&&firstPerson&&!orbit&&!P.board&&P.seat?.kind!=='monitor'){
+  const sight=gear.optic&&keys.has("KeyZ")&&!orbit;
+  if(!duet&&(firstPerson||sight)&&!orbit&&!P.board&&P.seat?.kind!=='monitor'){
     self.root.visible=false;
     if(P.ride&&v){
       const q=v.root,truck=v.kind==='truck',suv=v.kind==='suv';
@@ -1331,7 +1333,7 @@ function follow(ground, blend, v) {
       camera.position.set(P.x,ground+(seatedView?1.18:1.62),P.z);
       camera.rotation.set(pitch,Math.PI+view,0,'YXZ');
     }
-    if(P.flying||stunts.active)viewHands.hide();
+    if(sight||P.flying||stunts.active)viewHands.hide();
     else viewHands.paint(P,self,v,step,time,gear.slot);
     return;
   }
@@ -1492,7 +1494,7 @@ function ui(castNow) {
   else if(car?.kind==='cycle')controlText='WASD 骑行　空格 刹车　F 下车　V 视角　M 地图';
   else if(car?.kind==='ev'||car?.kind==='moto')controlText=driveKeys.replace('驾驶','骑行');
   if(gear.slot&&!mobile)controlText='滚轮 / Q 全部武器　1–9 快选　V 切视角　左键 射击　R 换弹　0 / 右键 收起'+
-    ((gear.slot===6||gear.slot===13)?'　按住 Z 放大':gear.slot===9?'　按住左键预转':'');
+    (gear.optic?'　按住 Z '+(gear.optic<2?'红点瞄准':gear.optic+'× 瞄准镜'):gear.slot===9?'　按住左键预转':'');
   if(stunts.active) $('prompt').textContent = stunts.active.title+(mobile?' · 移动取消':' · WASD 移动取消');
   if(P.ride&&traffic.active?.roof)controlText+='　O 收放硬顶';
   if(P.passenger)controlText=(['','','副驾驶','后排左窗','后排右窗','后排中间'][traffic.active?.seatIndex]||'副驾驶')+'　鼠标环顾　F 下车';
@@ -1605,7 +1607,7 @@ function frame(now) {
     if(gear.slot&&!canEquip())equipment(0);
     if(mode==='play')powers.paint(self);
     world.greenImpacts?.tick(time);
-    gear.tick(world,dt,time,mode==='play',keys.has('KeyZ'),firstPerson,self,P,pitch,flight.landing);
+    gear.tick(world,dt,time,mode==='play',keys.has('KeyZ')&&!orbit,firstPerson||(!!gear.optic&&keys.has('KeyZ')&&!orbit),self,P,pitch,flight.landing);
     relight(camera,night,weather.mode,mode==='play'&&P.ride?traffic.active:null);
     renderer.render(scene, camera);
     if (mode === 'play' && night && !nightSeen && typeof progress !== 'undefined' && progress) {

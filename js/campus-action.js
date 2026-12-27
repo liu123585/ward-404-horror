@@ -1,4 +1,4 @@
-import { T, group, box, cyl, bake, orb, put } from './kit.js';
+import { T, canvas, group, box, cyl, bake, orb, put } from './kit.js';
 import { tone,shotSound } from './sound.js';
 
 // Keep the frontage in its original chunk for culling. Only its detachable
@@ -39,10 +39,40 @@ const slots=[
   {name:'金乌 · 轻机枪',base:5,size:72,rate:.108,power:2,tint:0xf5bf45,len:.66,auto:true},
 ];
 
-const finish=new T.MeshPhongMaterial({vertexColors:true,specular:0x515961,shininess:29});
+// One baked-in wear mask for the metalwork. Use a local seed so changing
+// finishes never changes the campus layout or match simulations.
+const wear=canvas(256,256,(c,w,h)=>{
+  let seed=543;
+  const rand=()=>((seed=Math.imul(1664525,seed)+1013904223>>>0)/4294967296);
+  c.fillStyle='#000';c.fillRect(0,0,w,h);
+  for(let j=0;j<340;j++){
+    const x=rand()*w,y=j<230?(j%2?1:255)+(rand()-.5)*7:rand()*h;
+    c.strokeStyle='rgba(255,255,255,'+(.18+.74*rand())+')';
+    c.lineWidth=.55+rand()*1.7;
+    c.beginPath();c.moveTo(x,y);c.lineTo(x+rand()*(j<230?21:9),y+(rand()-.5)*6);c.stroke();
+  }
+});
+const optics={2:1.25,3:4,5:1.25,6:8,7:1.25,11:1.25,13:4,14:1.25};
+const finish=new T.MeshPhongMaterial({vertexColors:true,map:wear,specular:0x515961,shininess:29});
+finish.onBeforeCompile=shader=>{
+  shader.fragmentShader=shader.fragmentShader
+    .replace('#include <map_fragment>','')
+    .replace('#include <color_fragment>',`#include <color_fragment>
+      float chips=texture2D(map,vMapUv).r;
+      diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.54,.55,.52),chips*.84);`);
+};
 function polish(g){
   bake(g);
-  for(const child of g.children)if(child.material.vertexColors)child.material=finish;
+  for(const child of g.children)if(child.material.vertexColors){
+    const geo=child.geometry,{position:p,normal:n}=geo.attributes;
+    const uv=new Float32Array(p.count*2);
+    for(let i=0;i<p.count;i++){
+      const top=Math.abs(n.getY(i))>.75;
+      uv[i*2]=(Math.abs(n.getZ(i))>.75?p.getX(i):p.getZ(i))*6.5;
+      uv[i*2+1]=.5+(top?p.getX(i):p.getY(i))*12;
+    }
+    geo.setAttribute('uv',new T.BufferAttribute(uv,2));child.material=finish;
+  }
 }
 function model(parent,id){
   const i=slots[id].base??id;
@@ -123,7 +153,8 @@ function model(parent,id){
       if(i===2||i===5){
         for(const side of [-1,1])box(g,ink,side*.026,.076,-.105,.007,.048,.024);
         box(g,metal,0,.101,-.105,.053,.008,.024);
-        orb(g,0xff4f35,0,.077,-.107,.003,.003,.003);
+        box(g,new T.MeshPhongMaterial({color:0x78b8c2,transparent:true,opacity:.28,depthWrite:false}),0,.077,-.105,.045,.038,.002);
+        orb(g,new T.MeshBasicMaterial({color:0xff311a}),0,.077,-.102,.002,.002,.001);
       }
       if(i===3||i===6){
         const r=i===6?.042:.031;
@@ -738,9 +769,12 @@ export function campusAction(scene,camera,hud,notify){
     }
   }
   function tick(w,dt,t,enabled,zoom,first,actor,P,pitch,landing){
-    const focus=enabled&&(slot===6||slot===13)&&zoom;
-    aim.classList.toggle('scoped',focus);
-    const target=focus?(slot===6?4:2.6):1;
+    const focus=!!(enabled&&zoom&&optics[slot]&&!P.heli);
+    const dot=focus&&optics[slot]<2;
+    aim.classList.toggle('reflex',dot);
+    if(focus)aim.dataset.lens=dot?'红点':optics[slot]+'×';
+    aim.classList.toggle('scoped',focus&&!dot);
+    const target=focus?optics[slot]:1;
     if(camera.zoom!==target){camera.zoom=target;camera.updateProjectionMatrix();}
     for(const e of streaks)if(e.mesh.visible){
       // Input between slow frames must still reach at least one render.
@@ -768,6 +802,7 @@ export function campusAction(scene,camera,hud,notify){
 
     }
     pivot.visible=!!slot&&enabled;
+    rack.visible=!focus;
     tag.hidden=aim.hidden=!pivot.visible;
     if(enabled&&P.heli&&!landing){
       aim.hidden=false;
@@ -806,6 +841,6 @@ export function campusAction(scene,camera,hud,notify){
   }
   return {groundMarks:()=>scars.map(m=>[m.position.x,m.position.y-.028,m.position.z,m.scale.x]),
     restoreMarks(rows){for(const [x,h,z,sizeOnGround] of rows)scar({x,z},h,{sizeOnGround});},
-    count:slots.length,get slot(){return slot;},select,wheel,refill,tick,pose,swap,
+    get optic(){return optics[slot]||0;},count:slots.length,get slot(){return slot;},select,wheel,refill,tick,pose,swap,
     press(w,t){held=true;trigger(w,t);},airPress,release(){held=airHeld=false;}};
 }

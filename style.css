@@ -1403,3 +1403,17 @@ body:not(.mobile) #hud #tips{bottom:12px;left:50%;max-width:calc(100vw - 2 * cla
  body:not(.mobile) #hud #tips{font-size:11px;gap:4px 8px;padding:7px;max-width:calc(100vw - 272px)}
  #hud #prompt{bottom:126px}
 }
+
+.action-aim.scoped::before,.action-aim.reflex::before{
+  content:attr(data-lens);position:absolute;left:50%;top:calc(100% + 9px);transform:translateX(-50%);
+  color:#e6ebe6;font:600 14px system-ui;letter-spacing:.08em;text-shadow:0 1px 3px #000;white-space:nowrap;
+}
+.action-aim.scoped{outline:1.2vmin solid #182028;outline-offset:2px}
+.action-aim.scoped::before{top:calc(100% + 2vmin)}
+.action-aim.reflex,.action-aim.reflex.hit{
+  width:24vmin;height:20vmin;border-radius:37% 37% 24% 24%;transform:translate(-50%,-50%);
+  border:.85vmin solid #1a252c;box-shadow:0 0 0 2px #53626b,inset 0 0 3vmin #08233680;
+  background:linear-gradient(160deg,#7ec0da28,transparent 64%,#ec8f5321)
+}
+.action-aim.reflex::after{inset:50% auto auto 50%;width:5px;height:5px;transform:translate(-50%,-50%);background:#ff3024;box-shadow:0 0 3px #781600,0 0 9px #ff4135}
+.action-aim.reflex.hit::after{background:#ffed83;box-shadow:0 0 12px #ffba43}
