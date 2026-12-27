@@ -188,9 +188,9 @@ export function libraryFeatures(w,lift) {
 }
 
 export function upperLearning(w,q) {
-  const lab=q.n==='工科2号楼', court=q.n==='文科二号楼';
-  if(!lab&&!court) return;
-  const y=q.lifts[0].levels[lab?5:2];
+  const lab=q.n==='工科2号楼';
+  if(!lab) return;
+  const y=q.lifts[0].levels[5];
   if(!Number.isFinite(y)) return;
   const g=group(w.scene,q.x,y,q.z);
   const signLabel=(u,v,label)=>sign(g,label,u,2.55,v,8.85,.65,'#fff1d6','#28545a');
@@ -228,27 +228,6 @@ export function upperLearning(w,q) {
       w.anim.push(()=>green.visible=hardware.lit && Math.abs(w.eye-y)<3.15);
       w.routes.push({name:'工科2号楼 · '+code+' 实验室（布局示意）',x:p.x,y,z:q.z-6.65,yaw:0});
     }
-  } else {
-    const width=28, mid=0;
-    for(const side of [-1,1]) {
-      wall(mid+side*14,0,.18,17.6);
-      wall(mid+side*7.95,-8.8,12.1,.18);
-      for(let j=0;j<3;j++){
-        const z=-3.6+j*1.85;
-        box(g,warm,mid+side*7,.49,z,7.82,.16,.69);
-        for(const s of [-1,1]) box(g,iron,mid+7*side+s*2.7,.22,z,.12,.43,.59);
-        w.block(q.x+mid+side*7,q.z+z,7.82,.69,y+.88,y-.3);
-      }
-    }
-    wall(mid,8.8,width,.18);
-    box(g,0x845538,mid,.43,5.6,10,.86,1.55);
-    box(g,warm,mid,.88,5.6,10.1,.12,1.62);
-    w.block(q.x+mid,q.z+5.6,10,1.62,y+1.08,y-.3);
-    signLabel(mid,-8.92,'S-301 模拟法庭');
-    sign(g,'教学区',mid,1.91,-8.94,8.8,.39);
-    sign(g,'教学模拟法庭',mid,2.21,8.67,5,.74);
-    const p=point(mid,3.43,'S-301 模拟法庭 · 参加模拟庭审','mockcourt',{label:'教学模拟'});
-    w.routes.push({name:'文科 · S-301 模拟法庭（布局示意）',x:p.x,y,z:q.z-9.97,yaw:0});
   }
   g.userData.floor=y;g.userData.range=3.35;
   w.chunks.push([bake(g),q.x,q.z,122]);

@@ -1,3 +1,4 @@
+import {station} from './venues.js';
 import {roomGlass,downlight} from './campus-light.js';
 const paneGlass=roomGlass(0x416177);
 import {T,group,box,rod,bake,sign,canvas} from './kit.js';
@@ -146,6 +147,7 @@ export function artsCourt(w,b,entrance,detail,toilets){
   }
   detail(w,x+W,y,z-10,'教室',0,q.n);
   toilets(w,g,q);
+  mockCourt(w,q,C,south+3);
   w.routes.push({name:q.n+' · 电梯',x:primary.x,y,z:primary.z-3.3,yaw:0});
   w.routes.push({name:q.n+' · 内院',x:x+C,z:z+1,y,yaw:Math.PI});
   bake(g);
@@ -184,4 +186,58 @@ export function artsSecond(w,g,q,b){
   w.artsPorch={x:x+U,z:z+h+D/2,a:W/2,depth:D/2,y};
   w.routes.push({name:n+' · 东翼门厅',x:x+U,y,z:z+h+D+3.4,yaw:Math.PI});
   for(const side of [-1,1])box(g,trim,0,b.h+.19,side*h,2*a,.38,.3);
+}
+
+// HAUST School of Law, /info/1106/20522.htm. Seating counts and wing
+// placement are game layout choices. Leave a through corridor behind the room.
+function mockCourt(w,q,mid,front){
+  const y=q.teachLevels[2],x=q.x+mid,z=q.z+front+6.5;
+  const g=group(w.scene,x,y,z),wood=0x68241f,edge=0x923d30;
+  const solid=(u,v,a,d,h)=>w.block(x+u,z+v,a,d,y+h,y-.04);
+  const wall=(u,v,a,d,color)=>{
+    box(g,color,u,1.85,v,a,3.7,d);
+    solid(u,v,a,d,3.72);
+  };
+  wall(0,6.25,16,.16,0x8c3429);
+  for(const s of [-1,1]){
+    wall(s*8,0,.16,12.6,0xe3d8c9);
+    wall(s*4.7,-6.25,6.6,.16,0xd9c9b6);
+    box(g,wood,s*1.4,1.3,-6.25,.15,2.6,.25);
+    box(g,iron,s*5.81,2.02,6.10,3.75,1.99,.105);
+    box(g,0x10191d,s*5.81,2.02,6.03,3.62,1.85,.055);
+  }
+  box(g,wood,0,3.17,-6.25,2.94,1.12,.22);
+  sign(g,'S301  模拟法庭',0,3.07,-6.38,2.83,.5,'#ffdfa4','#5d2722');
+  sign(g,'法学实践教学  ·  模拟庭审',0,2.16,6.12,7.2,2.52,'#fff2d5','#642321');
+  box(g,wood,0,.59,4.18,8.6,1.16,1.06);
+  box(g,edge,0,1.19,4.18,8.75,.1,1.17);
+  solid(0,4.18,8.75,1.17,1.24);
+  for(let j=-3;j<=3;j++){
+    box(g,edge,j*1.2,.56,3.63,1.09,.85,.05);
+    box(g,wood,j*1.2,.56,3.59,.97,.73,.046);
+  }
+  for(const u of [-2.7,0,2.7]){
+    box(g,wood,u,1.12,5.13,.88,1.75,.13);
+    box(g,0x371e1b,u,1.34,5.05,.72,1.03,.08);
+    sign(g,u?'审判员':'审判长',u,1.37,3.88,.75,.25,'#291d19','#f2dfba');
+  }
+  for(let i=0;i<5;i++)for(const s of [-1,1]){
+    const v=-4.34+i*1.09;
+    solid(s*3.93,v,5.64,.54,.98);
+    for(let j=0;j<8;j++){
+      const u=s*(1.45+j*.71);
+      box(g,iron,u,.23,v,.11,.46,.27);
+      box(g,0x37679e,u,.45,v,.63,.12,.52);
+      box(g,0x4476b3,u,.76,v-.24,.64,.52,.10);
+      box(g,0x442e29,u,.74,v-.30,.54,.39,.048);
+    }
+  }
+  box(g,0xe8e4da,0,3.68,0,16,.09,12.5);
+  for(let i=-6;i<=6;i++)for(let j=-5;j<=5;j++){
+    box(g,0xcac8bf,i*1.2,3.61,j*1.11,1.18,.04,1.09);
+    if(i%3===0&&j%3===0)box(g,downlight,i*1.2,3.57,j*1.11,.81,.05,.72);
+  }
+  station(w,x,y,z+2.13,'S301 模拟法庭 · 参加模拟庭审','mockcourt',{site:q.n,floor:3,radius:1.65,label:'教学模拟'});
+  w.routes.push({name:q.n+' · S301 模拟法庭',x,y,z:z-7.54,yaw:0});
+  g.userData.floor=y;g.userData.range=3.75;w.chunks.push([bake(g),x,z,110]);
 }
