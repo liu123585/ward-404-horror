@@ -1,4 +1,4 @@
-import { box, group, sign, glaze, tile, cyl } from './kit.js';
+import { T, canvas, box, group, sign, glaze, tile, cyl } from './kit.js';
 
 // Procurement supports the set type at those newer blocks, not room assignment
 // on older floors. These profiles are game design, not a residence inventory.
@@ -51,6 +51,40 @@ export function dormProfile(n) {
     skin:exterior?.wall??p.brick[(i+1)%3],flip:i%2===0,curtain:sheets[(i+2)%sheets.length],finishes:(i*7)%11};
 }
 
+// Repeat in metres, including across the short piers between window bays.
+const finishes=new Map();
+function paintedWall(g,tone,x,y,z,w,h,d){
+  if(!finishes.has(tone)){
+    const map=canvas(384,384,(ctx,W,H)=>{
+      let seed=Number(tone);
+      const noise=()=>((seed=Math.imul(1664525,seed)+1013904223>>>0)/4294967296);
+      const data=ctx.createImageData(W,H);
+      for(let i=0;i<data.data.length;i+=4){
+        const value=237+Math.round(16*(noise()+noise()-1));
+        data.data.set([value,value,value,255],i);
+      }
+      ctx.putImageData(data,0,0);
+      for(let j=0;j<4;j++){
+        for(let k=0;k<2;k++){
+          ctx.fillStyle='rgba(63,52,39,'+noise()*.043+')';
+          ctx.fillRect(k*W/2,j*H/4,W/2,H/4);
+        }
+        ctx.fillStyle='#44392f42';ctx.fillRect(0,j*H/4,W,1.5);
+        ctx.fillStyle='#ffffffa0';ctx.fillRect(0,j*H/4+1.5,W,1);
+      }
+      ctx.fillStyle='#433a302b';
+      for(let k=0;k<2;k++)ctx.fillRect(k*W/2,0,1,H);
+    });
+    finishes.set(tone,new T.MeshLambertMaterial({map,color:tone}));
+  }
+  const m=box(g,finishes.get(tone),x,y,z,w,h,d);
+  const geo=m.geometry=m.geometry.clone(),{position:p,uv,normal}=geo.attributes;
+  for(let i=0;i<p.count;i++){
+    const a=x+p.getX(i)*w,b=y+p.getY(i)*h,c=z+p.getZ(i)*d;
+    uv.setXY(i,(normal.getX(i)?c:a)/3.2,(normal.getY(i)?c:b)/3.2);
+  }
+}
+
 // Open structural window slots at the actual dorm floor levels. Collisions
 // already match the perimeter segments; these slots are visual only, not holes.
 export function dormWindows(g,q,b) {
@@ -67,8 +101,8 @@ export function dormWindows(g,q,b) {
       if(q.n==='嘉园2号楼'&&s===1)continue;
       const v=s*h,d=.154;
       const masonry=facade?.trim??(i%2?o.accent:0xcbbba7);
-      box(g,o.skin,0,f+sill*.5,v,2*a,sill,d);
-      box(g,o.skin,0,next-head*.5,v,2*a,head,d);
+      paintedWall(g,o.skin,0,f+sill*.5,v,2*a,sill,d);
+      paintedWall(g,o.skin,0,next-head*.5,v,2*a,head,d);
       box(g,masonry,0,f+.06,v+s*.077,2*a+.21,.13,.2);
       if(facade) {
         // Keep roof, doors and collision volumes unchanged. Small outer
@@ -86,7 +120,7 @@ export function dormWindows(g,q,b) {
         const c=-a+(j+.5)*span;
         const gap=(o.finishes%3)*.13;
         const fit=Math.min(span*(facade?.width??.65)+gap,3.82),bar=(span-fit)/2;
-        for(const k of [-1,1])box(g,o.skin,c+k*(fit/2+bar/2),winY,v,bar,frameY,d);
+        for(const k of [-1,1])paintedWall(g,o.skin,c+k*(fit/2+bar/2),winY,v,bar,frameY,d);
         glaze(g,c,winY,v-s*(facade?.recess??0),fit,frameY,d,
           {room:true,frame:facade?.rail??o.steel,bar:facade ? .065 : .049,divisions:facade?.division??(o.finishes%2?2:3)});
         if(facade){
