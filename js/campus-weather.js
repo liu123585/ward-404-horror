@@ -196,11 +196,11 @@ export function campusWeather(scene, world, { mobile=false }={}) {
     if(fill){
       fill.color.setHex(preset.skyLamp);
       fill.groundColor.setHex(preset.soil);
-      fill.intensity=weatherNight?.79:(mode==='rain'?1.49:1.52);
+      fill.intensity=weatherNight?1.01:(mode==='rain'?1.49:1.52);
     }
     if(sun){
       sun.color.setHex(preset.sun);
-      sun.intensity=weatherNight?.34:({sunset:2.45,rain:.48,snow:.67}[mode]);
+      sun.intensity=weatherNight?.41:({sunset:2.45,rain:.48,snow:.67}[mode]);
     }
     const wet=mode==='rain', cold=mode==='snow';
     const indoor=p.y<land(p.x,p.z)-1.1||roofed(p.x,p.y,p.z);
