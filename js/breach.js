@@ -75,8 +75,9 @@ export function masonry(w) {
   function surface(original){
     if(materials.has(original))return materials.get(original);
     const m=original.clone();
-    m.customProgramCacheKey=()=> 'kaiyuan-cuts-v1';
+    m.customProgramCacheKey=()=> 'kaiyuan-cuts-v2:'+original.customProgramCacheKey();
     m.onBeforeCompile=shader=>{
+      original.onBeforeCompile(shader);
       shader.uniforms.kyCuts={value:uniforms};
       shader.uniforms.kyCount=count;shader.uniforms.kyRuins={value:ruins};
       shader.vertexShader='varying vec3 kyWorld;\n'+shader.vertexShader.replace('#include <project_vertex>',

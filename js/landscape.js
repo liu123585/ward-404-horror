@@ -1,3 +1,4 @@
+import {pavement} from './campus-light.js';
 import { qianRoadLots } from './qian-dorm-links.js';
 import { clearJingNewPorches } from './jing-dorm-new.js';
 import { T, TAU, box, cyl, rod, tile, put, group, bake, canvas, surface, instances, rnd, asset } from './kit.js';
@@ -26,9 +27,12 @@ export function canopy() {
     side: T.DoubleSide,
     alphaTest: 0.29,
     alphaToCoverage: true,
-    color: 0xcef893,
+    color: 0xc8e39a,
   });
-  m.onBeforeCompile = (s) => {
+  m.onBeforeCompile = leafProgram;
+  return m;
+}
+function leafProgram(s){
     s.uniforms.wind = clock;
     s.fragmentShader = s.fragmentShader.replace(
       '#include <alphamap_fragment>',
@@ -37,7 +41,7 @@ export function canopy() {
       float detail = texture2D(alphaMap, foliageUv).g;
       float edge = length(q) + .035*sin(q.x*46.)*cos(q.y*39.);
       diffuseColor.a *= detail * (1. - smoothstep(.35,.495,edge));
-      diffuseColor.rgb *= vec3(.76,1.14,.82) * (0.8 + .35 * detail);`,
+      diffuseColor.rgb *= vec3(.76,1.01,.85) * (0.8 + .35 * detail);`,
     );
     s.vertexShader =
       'uniform float wind;\n' +
@@ -45,8 +49,6 @@ export function canopy() {
         '#include <begin_vertex>',
         '#include <begin_vertex>\n transformed.x+=sin(wind*1.6+instanceMatrix[3].x+position.y*.63)*.024*position.y;',
       );
-  };
-  return m;
 }
 function tree() {
   const g = new T.Group();
@@ -140,7 +142,7 @@ export function foliage(w, treeSites, lightSites) {
         Math.sin(a)*r, lakeEdge ? 4.65+(i===4?1.15:0) : 7.25+(i===4?1.75:0),
         Math.cos(a)*r, 2.95, lakeEdge ? 2.2 : 2.8, 2.65);
       p.rotation.y = a;
-      p.castShadow = false;
+      p.castShadow = true;
     }
     return bake(low);
   };
@@ -196,6 +198,14 @@ export function foliage(w, treeSites, lightSites) {
       if(!ls.length)return;
       const n=g.children.length,f=far.children.length;
       instances(g,[t,l,willow][i],ls);
+      for(const m of g.children.slice(n)){
+        if(m.material.onBeforeCompile!==leafProgram)continue;
+        // Match the wind and the cutout in both passes. The plain alpha map
+        // alone gives the leaves a different silhouette in the depth pass.
+        const depth=new T.MeshDepthMaterial({depthPacking:T.RGBADepthPacking,alphaMap:alpha,alphaTest:.29,side:T.DoubleSide});
+        depth.onBeforeCompile=leafProgram;
+        m.customDepthMaterial=depth;
+      }
       if(i===1)return;
       instances(far,i===2?farWillow:farStreet,ls);
       const meshes=g.children.slice(n).concat(far.children.slice(f));
@@ -360,6 +370,7 @@ export function roads(w) {
       polygonOffset:true,polygonOffsetUnits:-1,polygonOffsetFactor:-.2}),
     walk = new T.MeshLambertMaterial({map:surface('#c2aca0',128,64,23,true),
       polygonOffset:true,polygonOffsetUnits:1,polygonOffsetFactor:.2});
+  pavement(asphalt,'asphalt');pavement(walk,'walk');
   const chunks = new Map(),
     trees = [],
     lights = [],

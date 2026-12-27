@@ -1,3 +1,5 @@
+import {campusLight} from './campus-light.js';
+let relight;
 import { campusPets } from './campus-pets.js';
 let pets;
 const movingRoofs=new Set();
@@ -620,7 +622,7 @@ function interact(event) {
 let lightOverride = null, night = false, nightSeen = false, nextLighting = 0;
 function lighting() {
   const h = new Date().getHours();
-  night = lightOverride ?? (h < 6 || h >= 19);
+  night = weather?.mode==='sunset' ? false : (lightOverride ?? (h < 6 || h >= 19));
   const label = (night ? '夜景' : '白昼') + (lightOverride == null ? ' · 随本机时间' : ' · 手动');
   $('wallClock').title = label + '，按 N 或点时间切换';
   $('wallClock').dataset.light = night ? 'night' : 'day';
@@ -1594,6 +1596,7 @@ function frame(now) {
     if(mode==='play')powers.paint(self);
     world.greenImpacts?.tick(time);
     gear.tick(world,dt,time,mode==='play',keys.has('KeyZ'),firstPerson,self,P,pitch,flight.landing);
+    relight(camera,night,weather.mode,mode==='play'&&P.ride?traffic.active:null);
     renderer.render(scene, camera);
     if (mode === 'play' && night && !nightSeen && typeof progress !== 'undefined' && progress) {
       nightSeen = true;
@@ -1714,6 +1717,7 @@ async function init() {
   }
   shopDirectory();
   weather=campusWeather(scene,world,{mobile});
+  relight=campusLight(scene,world,mobile);
   heli=sightseeingHeli(scene);
   tour=campusTour(world,P,{notify,spots});
   companion=campusCompanion(world,P,traffic,{

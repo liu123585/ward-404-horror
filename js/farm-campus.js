@@ -1,3 +1,4 @@
+import {roomGlass} from './campus-light.js';
 import {T,group,box,cyl,rod,bake,sign,clamp,canvas} from './kit.js';
 import {cabin} from './lifts.js';
 import {station} from './venues.js';
@@ -23,6 +24,7 @@ export function medicalCourt(w,b,toilets){
   });
   surface.wrapS=surface.wrapT=T.RepeatWrapping;
   const facade=new T.MeshStandardMaterial({map:surface,roughness:.85});
+  const dormer=roomGlass(0x566f86);
   const glazing=new T.MeshPhongMaterial({color:0x5d748b,emissive:0x182331,specular:0x94a9bd,shininess:35});
   const block=(u,v,dx,dz,lo,hi)=>w.block(X(u),Z(v),dx,dz,y+hi,y+lo);
   function mass(c,x1,x2,z1,z2,a,h,solid=false){
@@ -80,7 +82,7 @@ export function medicalCourt(w,b,toilets){
   }
   function pane(F,a,b,lo,hi,cols=2,rows=2,offset=.13){
     F(steel,a,b,lo,hi,offset,.085);
-    F(glazing,a+.047,b-.047,lo+.04,hi-.04,offset+.046,.021);
+    F(hi-lo<3?dormer:glazing,a+.047,b-.047,lo+.04,hi-.04,offset+.046,.021);
     for(let j=1;j<cols;j++){const x=a+(b-a)*j/cols;F(steel,x-.03,x+.03,lo,hi,offset+.069,.047)}
     for(let j=1;j<rows;j++){const t=lo+(hi-lo)*j/rows;F(steel,a,b,t-.033,t+.033,offset+.07,.048)}
     F(trim,a-.065,b+.065,lo-.075,lo,offset+.03,.22);

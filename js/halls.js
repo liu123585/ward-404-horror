@@ -1,3 +1,5 @@
+import {roomGlass} from './campus-light.js';
+const hallGlass=roomGlass(0x40617a);
 import {residence,galleryWall} from './jiayuan.js';
 import {artsCourt,artsSecond} from './arts-court.js';
 import { T, box, cyl, group, sign, bake, clamp, canvas, put, tile, surface, glaze } from './kit.js';
@@ -536,7 +538,7 @@ export function buildHall(w, b) {
     const j = bottom + row * pitch;
     for (let s of [-1, 1]) {
       box(g, stone, 0, j, s * h, 2 * a + 0.6, 0.38, 0.68);
-      for (let i = -a + 1.9; i < a; i += 3.8) box(g, 0x40617a, i, j + pitch / 2, h * s, 2.63, 1.94, 0.19);
+      for (let i = -a + 1.9; i < a; i += 3.8) box(g, hallGlass, i, j + pitch / 2, h * s, 2.63, 1.94, 0.19);
     }
   }
   box(g, stone, 0, b.h, 0, 2 * a + 0.8, 0.42, 2 * h + 0.8);
