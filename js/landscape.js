@@ -375,6 +375,40 @@ function fitRoad(w,m) {
   const geo=m.geometry,{position:p,uv}=geo.attributes;
   const pos=[],tex=[],height=(x,z)=>w.land(x,z)+w.ramp(x,z);
   const read=i=>[p.getX(i),p.getY(i),p.getZ(i),uv.getX(i),uv.getY(i)];
+  // The terrain uses 1, 2 or 4 m cells with diagonals on x+z=constant.
+  // Cut a stubborn facet along those planes instead of chasing a crease
+  // indefinitely by halving its edges. Preserve the original road UVs.
+  function followFaces(a,b,c){
+    let faces=[[a,b,c]];
+    for(const axis of [v=>v[0],v=>v[2],v=>v[0]+v[2]]){
+      const values=[axis(a),axis(b),axis(c)];
+      for(let k=Math.floor(Math.min(...values))+1;k<Math.max(...values);k++){
+        const next=[];
+        for(const poly of faces){
+          const low=[],high=[];
+          for(let j=0;j<poly.length;j++){
+            const u=poly[j],v=poly[(j+1)%poly.length];
+            const f=axis(u)-k,g=axis(v)-k;
+            if(f<=0)low.push(u);
+            if(f>=0)high.push(u);
+            if(f*g<0){
+              const point=u.map((q,i)=>q+(v[i]-q)*f/(f-g));
+              point[1]=height(point[0],point[2])+lift;
+              low.push(point);high.push(point);
+            }
+          }
+          if(low.length>=3)next.push(low);
+          if(high.length>=3)next.push(high);
+        }
+        faces=next;
+      }
+    }
+    for(const poly of faces)for(let j=2;j<poly.length;j++){
+      const [u,v,d]=[poly[0],poly[j-1],poly[j]];
+      if(Math.abs((v[0]-u[0])*(d[2]-u[2])-(v[2]-u[2])*(d[0]-u[0]))<1e-9)continue;
+      for(const p of [u,v,d]){pos.push(p[0],p[1],p[2]);tex.push(p[3],p[4])}
+    }
+  }
   function split(a,b,c,depth){
     // Reserve extra splits for large residuals at steep banks. Keep a hard
     // limit where a garage threshold is a discontinuity, not a smooth slope.
@@ -387,6 +421,10 @@ function fitRoad(w,m) {
         const X=(u[0]+v[0])/2,Z=(u[2]+v[2])/2,Y=height(X,Z)+lift;
         const e=Math.abs((u[1]+v[1])/2-Y);
         if(e>best){best=e;pair=[u,v,d,[X,Y,Z,(u[3]+v[3])/2,(u[4]+v[4])/2]]}
+      }
+      if(depth>=5&&(pair||error>tolerance)&&
+          !w.ramp(x,z)&&[a,b,c].every(v=>!w.ramp(v[0],v[2]))){
+        followFaces(a,b,c);return;
       }
       if(pair){
         const [u,v,d,h]=pair;
