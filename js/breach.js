@@ -149,15 +149,15 @@ export function masonry(w) {
     if(collapsed(point.x,point.z))return false;
     cache();
     let mark=marks.find(a=>a.distanceToSquared(point)<1.2);
-    if(!mark){mark=point.clone();mark.hp=2;marks.push(mark);if(marks.length>80)marks.shift();}
+    if(!mark){mark=point.clone();mark.hp=1;marks.push(mark);if(marks.length>80)marks.shift();}
     mark.hp-=spec.power;
     if(mark.hp>0&&!spec.radius)return false;
     marks.splice(marks.indexOf(mark),1);
-    const h=point.clone();h.r=spec.radius?Math.min(4.1,spec.radius):Math.min(1.85,.67+spec.power*.24);
+    const h=point.clone();h.r=spec.radius?Math.min(4.9,spec.radius):Math.min(2.25,1.14+spec.power*.29);
     applyHole(h);
     const site=structureAt(point);
     if(site){
-      site.loss+=spec.radius?2:1;
+      site.loss+=spec.radius?4:1;
       if(site.loss>=10)collapse(site);
     }
     return true;
