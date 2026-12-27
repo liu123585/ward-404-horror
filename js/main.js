@@ -94,10 +94,17 @@ function emote(kind){
   if(gear.slot)equipment(0);
   P.expression=sound.expression(kind,self.look.outfit);
 }
+let aiming=false;
+function sightActive(){return aiming && !!gear.optic && !orbit && !P.heli;}
+function opticHint(){
+  return gear.optic?'　右键 '+(aiming?'关镜':'开镜')+'（'+(gear.optic<2?'红点':gear.optic+'×')+'）':'';
+}
 function equipment(n,delta=0){
   if(n!==0&&!canEquip())return;
   P.weaponPose=null;
+  const previousSlot=gear.slot;
   firstPerson=delta?gear.wheel(delta,firstPerson,performance.now()):gear.select(n,firstPerson);
+  if(previousSlot!==gear.slot||!gear.optic)aiming=false;
 
 }
 canvas.addEventListener('wheel',e=>{
@@ -194,6 +201,7 @@ function endOrbit() {
   lastView = time;
 }
 function resetInputs() {
+  aiming=false;
   powers?.release();gear.release();
   endOrbit();
   keys.clear();
@@ -881,7 +889,7 @@ const bindings = [
   ['移动与视角','W前进','S后退','A向左','D向右','V切换视角','P拍照','!Shift|加速','!空格|跳跃 / 刹车 / 上升','!Alt|自由观察'],
   ['校园互动','E互动 / 长按社交','F上下车 / 起身','G喝水','X按住打开动作轮盘','B拿放书 / 大笑','I表情','!← →|课堂翻页'],
   ['导航与环境','M地图','L暂停环游','N输入作弊码','J成就','!Esc|暂停 / 返回','!Tab|查看状态','!Enter|确认指令','!Ctrl + 1–5|车内换座'],
-  ['驾驶与装备','H鸣笛','O停车收放硬顶','U直升机起降','C飞行下降','T特殊动作','K出拳','Q切换装备','R补充弹药','Z瞄准','!0–9|选择装备','!鼠标左 / 右|直升机导弹 / 机炮','!Backspace|取消比赛']
+  ['驾驶与装备','H鸣笛','O停车收放硬顶','U直升机起降','C飞行下降','T特殊动作','K出拳','Q切换装备','R补充弹药','!鼠标左键|射击','!鼠标右键|单击开镜 / 再点关镜','!0|收起装备','!1–9|选择装备','!鼠标左 / 右|直升机导弹 / 机炮','!Backspace|取消比赛']
 ];
 const letters=bindings.flatMap(([, ...items])=>items.filter(x=>x[0]!=='!').map(x=>x[0]));
 const storageKey='kaiyuan.controls.1';
@@ -1063,7 +1071,7 @@ $('drinkControl').onclick = ()=>action('KeyG');
 $('close').onclick = ()=>mode==='controls'?leaveControls():closePanel();
 document.querySelectorAll('[data-map]').forEach((el) => (el.onclick = showMap));
 function look(x, y, m) {
-  if(gear.optic&&keys.has("KeyZ"))m/=gear.optic;
+  if(sightActive())m/=gear.optic;
   view -= x * m;
   pitch = clamp(pitch - y * m, P.flying ? -1.56 : -0.91, P.flying ? .18 : .57);
   lastView = time;
@@ -1091,7 +1099,7 @@ canvas.onpointerdown = (e) => {
     }
     if(gear.slot){
       if(e.button===0&&canEquip())gear.press(world,time);
-      else if(e.button===2)equipment(0);
+      else if(e.button===2&&gear.optic&&canEquip()){e.preventDefault();aiming=!aiming;}
       lock();return;
     }
     if ((e.button === 0 || e.button === 2) && document.pointerLockElement === canvas && !flight.landing && !P.seat && !P.escalator && !P.chargeUse && !P.washUse)
@@ -1319,7 +1327,7 @@ function follow(ground, blend, v) {
   const seatedView=!!P.seat&&P.seat.kind!=='monitor';
   if(P.heli){viewHands.hide();return flight.follow(view,pitch,firstPerson);}
   const duet=companion?.active?.kind==='dance'&&stunts.active;
-  const sight=gear.optic&&keys.has("KeyZ")&&!orbit;
+  const sight=sightActive();
   if(!duet&&(firstPerson||sight)&&!orbit&&!P.board&&P.seat?.kind!=='monitor'){
     self.root.visible=false;
     if(P.ride&&v){
@@ -1493,8 +1501,8 @@ function ui(castNow) {
   }else if(car?.kind==='skate')controlText='WASD 滑行　T 小跳　Shift + T 翻板　空格 刹车　F 下板　V 视角';
   else if(car?.kind==='cycle')controlText='WASD 骑行　空格 刹车　F 下车　V 视角　M 地图';
   else if(car?.kind==='ev'||car?.kind==='moto')controlText=driveKeys.replace('驾驶','骑行');
-  if(gear.slot&&!mobile)controlText='滚轮 / Q 全部武器　1–9 快选　V 切视角　左键 射击　R 换弹　0 / 右键 收起'+
-    (gear.optic?'　按住 Z '+(gear.optic<2?'红点瞄准':gear.optic+'× 瞄准镜'):gear.slot===9?'　按住左键预转':'');
+  if(gear.slot&&!mobile)controlText='滚轮 / Q 全部武器　1–9 快选　V 切视角　左键 射击　R 换弹　0 收起'+opticHint()+
+    (gear.slot===9?'　按住左键预转':'');
   if(stunts.active) $('prompt').textContent = stunts.active.title+(mobile?' · 移动取消':' · WASD 移动取消');
   if(P.ride&&traffic.active?.roof)controlText+='　O 收放硬顶';
   if(P.passenger)controlText=(['','','副驾驶','后排左窗','后排右窗','后排中间'][traffic.active?.seatIndex]||'副驾驶')+'　鼠标环顾　F 下车';
@@ -1507,7 +1515,7 @@ function ui(castNow) {
   if (P.flying) {
     flight.display();
     controlText = 'WASD 巡航　空格 上升　C 下降　Shift 加速　鼠标 转向　Alt 环视　左键 空中连拳　M 地图';
-    if(gear.slot)controlText='飞行中　左键 射击　滚轮 / Q 切换　0 收起　空格 上升　C 下降';
+    if(gear.slot)controlText='飞行中　左键 射击　滚轮 / Q 切换　0 收起　空格 上升　C 下降'+opticHint();
     if(P.heli) controlText='WASD 平移　空格 上升　C 下降　U 自动降落　V 视角　左键 导弹　右键 机炮　Shift 加速';
     $('prompt').textContent = '';
     $('nameplate').hidden = true;
@@ -1607,7 +1615,7 @@ function frame(now) {
     if(gear.slot&&!canEquip())equipment(0);
     if(mode==='play')powers.paint(self);
     world.greenImpacts?.tick(time);
-    gear.tick(world,dt,time,mode==='play',keys.has('KeyZ')&&!orbit,firstPerson||(!!gear.optic&&keys.has('KeyZ')&&!orbit),self,P,pitch,flight.landing);
+    gear.tick(world,dt,time,mode==='play',sightActive(),firstPerson||sightActive(),self,P,pitch,flight.landing);
     relight(camera,night,weather.mode,mode==='play'&&P.ride?traffic.active:null);
     renderer.render(scene, camera);
     if (mode === 'play' && night && !nightSeen && typeof progress !== 'undefined' && progress) {
