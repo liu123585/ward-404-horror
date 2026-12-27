@@ -52,17 +52,35 @@ function segmentDistance(x, z, a, b, c, d) {
     t = clamp(((x - a) * dx + (z - b) * dz) / (dx * dx + dz * dz || 1), 0, 1);
   return Math.hypot(x - a - t * dx, z - b - t * dz);
 }
-function facade(brick, dorm) {
+function facade(brick, dorm, coat, trim) {
+  // Keep paint variation independent of world generation and tree placement.
+  let seed=72893;
+  const grain=()=>((seed=Math.imul(seed,1664525)+1013904223>>>0)/4294967296);
   return canvas(1024, 512, (g, W, H) => {
     const fill = (c, x, y, w, h) => {
       g.fillStyle = c;
       g.fillRect(x, y, w, h);
     };
-    fill(brick ? '#ac6653' : '#d6d2c7', 0, 0, W, H);
+    fill(coat,0,0,W,H);
+    // Fine mineral flecks and a soft recess below the projecting floor band.
+    const pixels=g.getImageData(0,0,W,H),data=pixels.data;
+    for(let i=0;i<data.length;i+=4){
+      const v=(grain()+grain()-1)*17;
+      for(let c=0;c<3;c++)data[i+c]+=v;
+    }
+    g.putImageData(pixels,0,0);
+    // Canvas textures are downscaled on touch devices. Keep both window bays.
+    g.scale(W/1024,H/512);
+    W=1024; H=512;
+    const shade=g.createLinearGradient(0,34,0,104);
+    shade.addColorStop(0,'#261c1944');
+    shade.addColorStop(1,'#261c1900');
+    fill(shade,0,34,W,70);
+    fill(trim,0,466,W,46);
     const r = brick ? 9 : 64;
     for (let j = 0; j < H; j += r)
       for (let i = -((j / r) % 2) * r; i < W; i += r * 2)
-        fill('rgba(20,17,20,' + rnd() * 0.12 + ')', i, j, r * 2 - 1, r - 1);
+        fill('rgba(20,17,20,' + grain() * (brick ? .115 : .048) + ')', i, j, r * 2 - 1, r - 1);
     fill('#938f89', 0, 0, W, 34);
     fill('#e2dfd5', 0, 0, W, 18);
     for (let x = 0; x < W; x += 512) {
@@ -79,7 +97,11 @@ function facade(brick, dorm) {
         fill('#ffffff36', a + 1, 201, 9, 177);
       }
       fill('#d7d4c3', x + 55, 389, 401, 19);
-      fill('#453b3755', x + 61, 408, 397, 13);
+      const sill=g.createLinearGradient(0,408,0,451);
+      sill.addColorStop(0,'#33292077');
+      sill.addColorStop(1,'#33292000');
+      fill(sill,x+61,408,397,43);
+      fill('#fff8eb99',x+55,389,401,4);
       if (dorm) {
         fill('#606263', x, 274, 512, 12);
         for (let i = 2; i < 510; i += 27) fill('#525457', x + i, 282, 6, 158);
@@ -88,9 +110,17 @@ function facade(brick, dorm) {
     }
   });
 }
-const walls = [facade(false, false), facade(true, false), facade(true, true)].map(
-  (map) => shellWindows(new T.MeshLambertMaterial({ map, side: T.DoubleSide })),
-);
+const walls = [
+  [false,false,'#ded3bf','#aa9982'],[false,false,'#c8d0cf','#889a9f'],
+  [false,false,'#d5c1ab','#a77e67'],[false,false,'#deded3','#999f90'],
+  [true,false,'#b17258','#894f40'],[true,false,'#995747','#75483c'],
+  [true,true,'#b6705c','#885446'],[true,true,'#bd8768','#96674e']
+].map(args=>shellWindows(new T.MeshLambertMaterial({map:facade(...args),side:T.DoubleSide})));
+function wallFor(b){
+  const [x,z]=b.pts[0];
+  const id=Math.abs(Math.imul(Math.round(x),31)+Math.round(z));
+  return walls[/[嘉乾菁]园/.test(b.name)?6+id%2:b.style==='brick'?4+id%2:id%4];
+}
 function shell(g, b) {
   const { pts, h } = b,
     p = [],
@@ -110,7 +140,7 @@ function shell(g, b) {
   geo.setAttribute('position', new T.Float32BufferAttribute(p, 3));
   geo.setAttribute('uv', new T.Float32BufferAttribute(uv, 2));
   geo.computeVertexNormals();
-  put(g, geo, walls[/[嘉乾菁]园/.test(b.name) ? 2 : b.style === 'brick' ? 1 : 0], 0, 0, 0);
+  put(g, geo, wallFor(b), 0, 0, 0);
   const roof = new T.ShapeGeometry(new T.Shape(pts.map(([x, z]) => new T.Vector2(x, -z))));
   roof.rotateX(-Math.PI / 2);
   put(g, roof, b.roofColor??0x969997, 0, h, 0);
