@@ -126,10 +126,72 @@ export function medicalCourt(w,b,toilets){
     pane(face('z',504.7,-1),u-.43,u+.43,2.37+3.87*k,5.25+3.87*k,1,2,.144);
   }
   wing('x',-493.24,1,504.7,509.31,24.35,0);
-  wing('z',516.75,1,-555.55,-523.65,23.25,8,[[ -545,-541 ]],1);
+  // West open court. Use the existing walk-through footprint. The M7 exterior
+  // rail runs along the north side and turns south on the east, stopping short
+  // on the upper level. Deck depths and game access bays are fitted estimates.
+  const patio={l:-555.55,r:-523.65,n:516.75,s:549,depth:3.02};
+  const gallery=(u,v,i)=>i>0&&u>=patio.l&&u<=patio.r&&v>=patio.n&&v<=patio.s&&
+    (v<=patio.n+patio.depth||(i<5&&u>=patio.r-patio.depth&&v<=544.8));
+  q.courts[0].depth-=patio.depth/2;q.courts[0].z+=patio.depth/2;
+  const panel=new T.MeshPhongMaterial({color:0x92c2cd,transparent:true,opacity:.32,depthWrite:false,shininess:62});
+  const railMetal=new T.MeshPhongMaterial({color:0x66767d,specular:0x838c92,shininess:55});
+  const guard=(x,z,x1,z1,t)=>{
+    const length=Math.hypot(x1-x,z1-z),steps=Math.ceil(length/1.21),along=x!==x1;
+    const bar=(m,u,v,h,a,b,d)=>box(g,m,u,h,v,along?a:d,b,along?d:a);
+    for(let j=0;j<=steps;j++){
+      const u=x+(x1-x)*j/steps,v=z+(z1-z)*j/steps;
+      box(g,railMetal,u,t+.555,v,.054,1.11,.054);
+      box(g,steel,u,t+.05,v,.115,.1,.115);
+      if(j<steps)bar(panel,u+(x1-x)/steps/2,v+(z1-z)/steps/2,t+.58,length/steps-.068,.88,.022);
+    }
+    for(const h of [.12,1.1])bar(railMetal,(x+x1)/2,(z+z1)/2,t+h,length+.04,.065,.073);
+    block((x+x1)/2,(z+z1)/2,along?length:.1,along?.1:length,t-.18,t+1.14);
+  };
+  const courtWall=(axis,at,side,start,end,door)=>{
+    const F=face(axis,at,side);
+    for(let i=0;i<6;i++){
+      const t=levels[i],top=levels[i+1]??23.25;
+      const gate=axis==='z'||i===0||i<5;
+      const span=gate?(i?1.45:2.1):0;
+      if(span){
+        F(facade,start,door-span,t-.12,top,0,.22,true);
+        F(facade,door+span,end,t-.12,top,0,.22,true);
+        F(trim,door-span,door+span,t+2.93,top,0,.22,true);
+        for(const s of [-1,1])F(steel,door+s*span-.056,door+s*span+.056,t,t+2.94,.03,.32);
+      }else F(facade,start,end,t-.12,top,0,.22,true);
+      for(let u=start+1.98;u<end-1;u+=3.99)if(Math.abs(u-door)>span+1.24)
+        pane(F,u-1.12,u+1.12,t+.88,Math.min(t+3.06,top-.2),2,2,.15);
+    }
+  };
+  courtWall('z',patio.n,1,patio.l,patio.r,-543);
+  courtWall('x',patio.r,-1,patio.n,patio.s,533);
+  mass(0xbcb9b0,patio.l,patio.r,patio.n,patio.s,-.03,0);
+  for(let j=0;j<16;j++){
+    mass(trim,patio.l+j*2,patio.l+j*2+.018,patio.n,patio.s,0,.004);
+    mass(trim,patio.l,patio.r,patio.n+j*2,patio.n+j*2+.018,0,.004);
+  }
+  const edgeZ=patio.n+patio.depth,edgeX=patio.r-patio.depth;
+  for(let i=1;i<6;i++){
+    const t=levels[i];
+    mass(stone,patio.l,patio.r,patio.n,edgeZ,t-.24,t);
+    mass(trim,patio.l,patio.r,edgeZ-.09,edgeZ,t-.255,t-.105);
+    guard(patio.l,edgeZ-.06,i===5?patio.r:edgeX+.06,edgeZ-.06,t);
+    if(i<5){
+      mass(stone,edgeX,patio.r,edgeZ,544.8,t-.24,t);
+      guard(edgeX+.06,edgeZ-.06,edgeX+.06,544.74,t);
+      guard(edgeX+.06,544.74,patio.r,544.74,t);
+    }
+    for(let j=0;j<5;j++)box(g,downlight,patio.l+3.2+j*6.3,t-.27,518.2,.88,.055,.16);
+    w.routes.push({name:n+' · '+(i+1)+'F 内院平台',x:X(-543),y:y+t,z:Z(518.23),yaw:0});
+  }
+  for(const u of [-553.7,-547.7,-537.2,-531.6,-526.3]){
+    mass(stone,u-.21,u+.21,519.18,519.6,0,20.28,true);
+  }
+  for(const v of [525.4,539.5,544.3])mass(stone,-526.55,-526.13,v-.21,v+.21,0,16.38,true);
+  w.routes.push({name:n+' · 一楼露天内院',x:X(-543),y,z:Z(531),yaw:Math.PI});
   wing('z',549,-1,-555.55,-523.65,24.15,8,[[ -545,-541 ]],1);
   wing('x',-555.55,1,516.75,549,23.25,8);
-  wing('x',-523.65,-1,516.75,549,22.98,8);
+  // East access and gallery share the courtWall openings.
   wing('z',516.75,1,-506.55,-499.59,24.35,2,[],1);
   wing('z',549,-1,-504.57,-476.4,24.15,7,[],1);
   wing('x',-476.4,1,549,574,24.15,0,[[565.42,570.9]],1);
@@ -267,6 +329,10 @@ export function medicalCourt(w,b,toilets){
   }
   const exterior=(p,x,z)=>{
     const u=x-ox,v=z-oz;
+    if(u>=patio.l&&u<=patio.r&&v>=patio.n&&v<=patio.s){
+      for(let i=5;i>0;i--)if(p.y>=heights[i]-.32&&gallery(u,v,i))return heights[i];
+      return y;
+    }
     if(u>=-506.56&&u<=start&&Math.abs(v-534)<=stairHalf&&p.y<y+rise+1.65){
       return y+rise*clamp(Math.ceil((start-u)*28/run),0,28)/28;
     }
