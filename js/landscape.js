@@ -366,6 +366,7 @@ function trimPlane(w,g,col,x,y,z,width,depth,repeat,angle=0) {
 export function roads(w) {
   w.croppedRoadSurfaces=0;
   // Keep coincident junctions in the same depth order from a high FLY view.
+  const edgePaint=new T.MeshPhongMaterial({color:0xf4eee0,specular:0x111111});
   const asphalt = new T.MeshLambertMaterial({map:surface('#626873',0,0,34),
       polygonOffset:true,polygonOffsetUnits:-1,polygonOffsetFactor:-.2}),
     walk = new T.MeshLambertMaterial({map:surface('#c2aca0',128,64,23,true),
@@ -474,7 +475,7 @@ export function roads(w) {
       trimPlane(w,g,asphalt,x,.026,z,width,L+width*.67,4,angle);
       for (let s of [-1, 1]) {
         const offset = s * (width / 2 - 0.21);
-        trimPlane(w,g,0xf4eee0,x+offset*nx,.047,z+offset*nz,.105,L,1,angle);
+        trimPlane(w,g,edgePaint,x+offset*nx,.047,z+offset*nz,.105,L,1,angle);
       }
       for (let k = 3; k < L - 2; k += 7) {
         const px = ax + (k * dx) / L, pz = az + (k * dz) / L;
@@ -559,16 +560,21 @@ export function roads(w) {
     const [x, z] = key.split(':').map(Number);
     bake(g);
     w.drape(g);
-    for(const m of g.children)if(m.material===asphalt||m.material===walk)m.userData.groundRoad=true;
+    for(const m of g.children){
+      if(m.material===asphalt||m.material===walk)m.userData.groundRoad=true;
+      if(m.userData.groundRoad||m.material===edgePaint)w.soil.register(m);
+    }
     w.chunks.push([g, x * 165, z * 165, 435]);
   }
   const proto = new T.Group();
   box(proto, 0xffd995, 0, 0.052, 0, 0.14, 0.009, 3.1).castShadow = false;
   for (let pt of marks) pt[4] = w.land(pt[0], pt[1]);
   instances(w.scene, proto, marks);
+  if(marks.length)w.soil.register(w.scene.children.at(-1));
   const stripe = new T.Group();
   box(stripe, 0xf0eee3, 0, 0.053, 0, 0.4, 0.01, 3.4).castShadow = false;
   instances(w.scene, stripe, stripes);
+  if(stripes.length)w.soil.register(w.scene.children.at(-1));
   w.treeCount=trees.length;
   foliage(w, trees, lights);
 }
