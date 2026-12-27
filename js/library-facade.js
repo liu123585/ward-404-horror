@@ -344,6 +344,15 @@ export function libraryFacade(g,{ floors,height,step }) {
       box(g,limestone,u,step+h/2,side*60.31,.66,h,.47);
     }
   }
+  // Return from the east wing (z=-28) to the tangent of the relief drum.
+  // Keep the ground-level approach clear under the elevated connector.
+  for(let k=1;k<main;k++){
+    const h=(k+.5)*step;
+    box(g,F.glass,64,h,-35.1,.13,step-.09,14.4);
+    for(let j=0;j<=6;j++)box(g,steel,64.09,h,-42.28+j*2.38,.16,step,.075);
+    box(g,steel,64.08,h+.83,-35.1,.14,.08,14.4);
+    box(g,limestone,64,k*step,-35.1,.45,.23,14.45);
+  }
   // Monumental drum with its own low cap under the high outer cornice.
   arc(g,precast,52,main*step+.02,-48,13.63,.25,-Math.PI,TAU,64);
   const drumCap=put(g,new T.CylinderGeometry(13.56,13.56,.18,64),cap,52,main*step+.16,-48);
@@ -447,13 +456,14 @@ export function libraryNorth(w,paving){
     box(clear,side>0?0xb7ab97:0xb4afa0,x,y+.27,v,2.4,.54,6);
     box(clear,0x556e42,x,y+.61,v,2.16,.32,5.8);
     w.block(x,v,2.4,6,y+.77,y-.1);
+    (w.planters??=[]).push({pose:[x,v,1.2,3,1,0],bottom:y,top:y+.77});
   }
   w.routes.push({name:'图书馆 · 二楼室外东院',x:mid,z:86,y,yaw:0});
   for(let k=2;k<=4;k++){
     const band=k*4.6;
     box(clear,0xbeb9ae,mid,band+.15,recessRibbon,width,.58,.86);
     box(clear,0x9f9b92,mid,band-.19,recessRibbon-.12,width,.095,.81);
-    if(k===4)continue;
+
     const recessGlass=0x394d50;
     box(clear,recessGlass,mid,band+2.3,recessRibbon+.26,width+.02,4.62,.12);
     // Photograph shows deeply shadowed window heads across the back of

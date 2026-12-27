@@ -226,6 +226,39 @@ export function terrain(w, raw) {
     }
     return approach>0 ? T.MathUtils.lerp(h,bridgeDatum,smooth(approach)) : h;
   };
+  // Local grade corrections on roads 69, 114, and 163. Apply before
+  // constructing terrain tiles so wheels, footsteps and pavement agree.
+  const dips=[[604,1027],[520,1072],[474,216]];
+  const originalGrade=w.land;
+  // Blend the west teaching road into its bridge mouth, keeping the deck datum.
+  const levelWalk=(x,z)=>{
+    if(x< -397||x> -31||z<622||z>832||wet(x,z))return 0;
+    return smooth(clamp(Math.min((x+397)/20,(-31-x)/21,(z-622)/14,(832-z)/28),0,1));
+  };
+  w.land=(x,z)=>{
+    let y=originalGrade(x,z);
+    const t=levelWalk(x,z);
+    if(t>0){
+      const d=Math.hypot(Math.max(0,x+374),Math.max(0,Math.abs(z-684.52)-2.6));
+      y=T.MathUtils.lerp(y,smooth(clamp(d/14,0,1)),t*smooth(clamp((832-z)/40,0,1)));
+    }
+    if(office&&Math.abs(x-office.c[0])<94&&z>790&&z<924&&!wet(x,z)&&bank(x,z)>7){
+      const fade=clamp(Math.min((94-Math.abs(x-office.c[0]))/39,(z-790)/42,(924-z)/24,(bank(x,z)-7)/11),0,1);
+      y=T.MathUtils.lerp(y,office.level,smooth(fade));
+    }
+    for(const [u,v] of dips){
+      const d2=(x-u)**2+(z-v)**2;
+      if(d2>=64)continue;
+      if(wet(x,z)||bridgeApproach(x,z)>0)return y;
+      let sum=0,count=0;
+      for(const [dx,dz] of [[-3,0],[3,0],[0,-3],[0,3]]){
+        if(wet(x+dx,z+dz))continue;
+        sum+=originalGrade(x+dx,z+dz);count++;
+      }
+      if(count)return y+Math.min(.18,Math.max(0,sum/count-y))*smooth(1-d2/64);
+    }
+    return y;
+  };
   marketLayout(w);
   parkingLevels(w);
   w.deck = (x,z,y=Infinity) => {
@@ -270,7 +303,8 @@ export function terrain(w, raw) {
       const lower=Math.abs(x+64-bowl.x)<104&&Math.abs(z+64-bowl.z)<104;
       const plaza = lower || civic || taixue.area(x+64,z+64,65);
       const libraryCut = x<librarySouthBounds.r && x+128>librarySouthBounds.l && z<librarySouthBounds.s && z+128>librarySouthBounds.n;
-      let n = garage || plaza || libraryCut ? 128 : fine ? 64 : 32,
+      const bankWalk=x===128&&z===256; // road 372 crosses the shoreline grid diagonally
+      let n = bankWalk || garage || plaza || libraryCut ? 128 : fine ? 64 : 32,
         geo = new T.PlaneGeometry(128, 128, n, n);
       geo.rotateX(-Math.PI / 2);
       let a = geo.attributes.position,

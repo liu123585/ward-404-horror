@@ -759,7 +759,7 @@ export function libraryInterior(w) {
     sign(g, '▲ ▼', x + 3, Y + 1.4, z - 2.62, 0.65, 0.42);
     for (let k of [-195, -175, -148, -126])
       for (let t of [59, 85, 110, 135, 160]) {
-        if(k===-126&&t<130&&i>0)continue;
+        if(k===-126&&t<130&&(i>0||t<libraryNorthWell.s))continue;
         box(g, stone, k, Y + step / 2, t, 0.66, step, 0.66);
         box(g, 0xfffce6, k + 3, Y + step - 0.42, t, 5, 0.095, 0.36);
       }

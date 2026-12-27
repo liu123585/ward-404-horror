@@ -145,7 +145,7 @@ function peonies(w) {
     box(g,0xa99687,u,y+.078,v,4.36,.21,3.06);
     box(g,0x5e5944,u,y+.169,v,4.15,.19,2.82);
     w.block(u,v,4.36,3.06,y+.275,y-.16);
-    (w.planters??=[]).push({pose:[u,v,2.18,1.53,1,0],bottom:y-.027,top:y+.275});
+    (w.planters??=[]).push({pose:[u,v,2.18,1.53,1,0],bottom:y-.027,top:y+.275,walkTop:y+.74});
     garden.beds++;
     for(let j=-3;j<=3;j++) for(let k=-2;k<=2;k++) {
       const X=u+j*.53,Z=v+k*.49,n=sites[index].length;
@@ -295,7 +295,7 @@ export function wayfinding(w) {
     roof.rotation.x=-Math.PI/2;
   }
   for(const b of w.buildings) {
-    if (b.photoDorm || b.wingRects || /^(文科二号楼|嘉园\d+号楼)$/.test(b.name) || b.farmId || b.name==='农医教学楼') continue; // photo-driven gold wall numbers are already rendered
+    if (b.photoDorm || b.wingRects || /^(文科二号楼|嘉园\d+号楼)$/.test(b.name) || b.farmId || b.name==='农医教学楼'||b.name==='致远楼') continue; // photo-driven gold wall numbers are already rendered
     const [l,f,r,d]=b.entryHall??b.rect;
     if(r<-1030 || l>900 || d< -303 || f>1680) continue;
     if(b.name.includes('医院')) {

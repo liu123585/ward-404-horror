@@ -44,7 +44,6 @@ export const fields = [
     n:'嘉园二区西侧排球场 · '+(i+1)+' 号场（布局示意）',kind:'volley',jiaVolley:true,
   })),
   ...southTennisPads,
-  {x:35,z:1346,a:5.8,b:11,n:'主体育场 · 羽毛球练习场',kind:'badminton'},
   {x:-87.6,z:1387.5,a:8.05,b:2.8,n:'主体育场 · 单杠区',kind:'bars'},
 ];
 const iron=0x344958, cream=0xf7f1dd, blue=0x246994;
@@ -730,6 +729,11 @@ function mainStadiumFence(w,q,g) {
   for(const [x,z] of [north,south]){
     const name='开元主体育场 · '+(z<0?'北':'南')+'小门';
     brick(-74,-58.7,z);
+    // Offset the outer approach. Leave a walkable 2.6 m aisle before the leaves.
+    const side=Math.sign(z);
+    section([x-3,z-3*side],[x-3,z+2.8*side]);
+    section([x-3,z-3*side],[x,z-3*side]);
+    brick(x-6.1,x,z+4.8*side);
     const hinge=zSide=>z+zSide*halfGate;
     const y=grade(x,z);
     for(const side of [-1,1]){
@@ -752,7 +756,7 @@ function mainStadiumFence(w,q,g) {
     w.block(q.x+x,q.z+z,.098,2*halfGate,q.y+y+2.56,q.y+y+2.39);
     const gate={x:q.x+x,z:q.z+z,y:q.y+y,width:2*halfGate};
     q.stadiumGates.push(gate);
-    w.routes.push({name,x:gate.x-3.65,z:gate.z,y:w.land(gate.x-3.65,gate.z),yaw:Math.PI/2});
+    w.routes.push({name,x:gate.x-5,z:gate.z+4.55*side,y:w.land(gate.x-5,gate.z+4.55*side),yaw:Math.PI/2});
   }
 }
 

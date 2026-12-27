@@ -1135,7 +1135,8 @@ export function fleet(w, P, models, notify) {
       v.brakeCue=true;
     } else if(!brakingNow) v.brakeCue=false;
     if (v.charging && (Math.abs(P.speed) > .05 || (forward && !stop))) disconnect(v);
-    let speed = fast || bike || skate ? v.max : v.normal;
+    const motor=!twoWheels;
+    let speed = (fast || bike || skate ? v.max : v.normal)*(motor?.935:1);
     if ((ev || v.electricCar) && v.energy <= 0) speed = 1.35;
     if(v.flatRear)speed*=v.flatRear===1?.53:.22;
     if(v.flatFront){
@@ -1146,7 +1147,7 @@ export function fleet(w, P, models, notify) {
     const reverse = reverseLimit[v.kind] || 3;
     const target = stop ? 0 : forward * (forward < 0 ? Math.min(reverse, speed) : speed);
     // Player input controls braking. Autonomous drivers still yield in advanceTraffic.
-    const rate = P.braking
+    let rate = P.braking
       ? 36
       : stop
         ? Math.max(16,v.max*.62)
@@ -1155,6 +1156,12 @@ export function fleet(w, P, models, notify) {
           : target * P.speed < 0
             ? 9
             : v.accel;
+    // Ease into torque, taper near cruising speed and relax the chase camera on lift-off.
+    const power=motor&&forward>0&&!P.braking&&!stop&&P.speed>=0&&target>P.speed;
+    v.thrust=T.MathUtils.damp(v.thrust||0,power?1:0,power?6:12,dt);
+    if(power)rate*= (.44+.56*v.thrust)*(1-.4*(P.speed/Math.max(1,target))**2);
+    const gain=power?Math.min(rate,(target-P.speed)/dt)/Math.max(1,v.accel):0;
+    v.surge=T.MathUtils.damp(v.surge||0,gain,5,dt);
     const pedalBlend=v.recoil?.time>0 ? .20 : 1;
     P.speed += clamp(target - P.speed, -dt * rate, dt * rate) * pedalBlend;
     if (P.braking && Math.abs(P.speed) < 0.05) {

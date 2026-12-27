@@ -248,7 +248,7 @@ export function officeExterior(g,q,b){
 // Art adaptation of the photographed bicycle canopy near Zhiyuan. Do not
 // move the four functional EV car bays or imply an exact parking survey.
 function cycleCanopy(w,q) {
-  const x=q.x-23,z=q.z-q.b-6.35,y=w.land(x,z);
+  const x=q.x-37,z=q.z-q.b-.5,y=w.land(x,z);
   const roofZ=.18;
   const g=group(w.scene,x,y,z);
   g.name='致远楼旁 · 两轮车棚';
@@ -277,6 +277,15 @@ function cycleCanopy(w,q) {
     cyl(g,0x727464,u,2.455,1.12,.09,.047);
   }
   box(g,0x426e77,.45,1.37,1.28,.56,.36,.18);
+  const bays=Array.from({length:10},(_,i)=>{
+    const u=(i-4.5)*.9;
+    box(g,beam,u,1.04,1.19,.23,.32,.14);
+    box(g,0x83edb4,u,1.11,1.11,.11,.045,.03);
+    return {x:x+u,y:y+1,z:z+1.1,parkX:x+u,parkZ:z,parkYaw:Math.PI};
+  });
+  const row={bays,length:9,depth:3.6,pitch:.9,spawnBays:bays.filter((_,i)=>i!==2&&i!==7)};
+  w.officeScooters=[x,z,0,1,y,row];
+  w.routes.push({name:'致远楼 · 西北角电动车棚',x:x+.45,y,z:z-2,yaw:0});
   w.chunks.push([bake(g),x,z,128]);
 }
 function parking(w,q) {

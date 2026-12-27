@@ -25,7 +25,7 @@ export function propSurface(w,x,z,feet,next,ground) {
        w.solid(x,z,.12,false,y+1.53))return;
     best={key,y};
   };
-  for(const p of w.planters??[])probe(p,p.pose,p.top);
+  for(const p of w.planters??[])probe(p,p.pose,p.walkTop??p.top);
   for(const p of w.propTops??[])probe(p,p.pose,p.top);
   for(const d of w.doors??[]){
     if(!d.car||Math.abs(d.leaves[0].rotation.z)>=1e-4)continue;
@@ -35,7 +35,7 @@ export function propSurface(w,x,z,feet,next,ground) {
 }
 export function blocksPlanterFoot(w,p,x,z,r) {
   for(const bed of w.planters??[]){
-    if(p.y>=bed.top-.002||p.y+1.56<=bed.bottom)continue;
+    if(p.y>=(bed.walkTop??bed.top)-.002||p.y+1.56<=bed.bottom)continue;
     const gap=propGap(bed.pose,x,z);
     if(gap<r&&gap<=propGap(bed.pose,p.x,p.z)+.0002)return true;
   }

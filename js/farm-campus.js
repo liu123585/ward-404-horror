@@ -51,7 +51,8 @@ export function medicalCourt(w,b,toilets){
   q.courts=[{x:X(-539.6),z:Z(532.875),a:15.94,depth:16.125},{x:X(-488),z:Z(534),a:16.55,depth:14.9}];
   b.reflectWings=plan.map(([a,b,c,d,h])=>[X(a),Z(c),b-a,d-c,h]);
   b.medicalPlan=plan.map(([a,b,c,d])=>[X(a),Z(c),b-a,d-c]);
-  b.medicalPlan.push([X(-506.55),Z(521.2),23.75,25.6],[X(-486.4),Z(546.9),16.9,18.9]);
+  const stairHalf=11.2, lo=534-stairHalf, hi=534+stairHalf;
+  b.medicalPlan.push([X(-506.55),Z(lo),23.75,2*stairHalf],[X(-486.4),Z(546.9),16.9,18.9]);
   const lift=cabin(w,q,31.46,510.83-536.525,heights,true,true);
   lift.name=n+' · 北塔玻璃电梯';
   q.floorAt=p=>heights[lift.index(p.y)];
@@ -164,7 +165,7 @@ export function medicalCourt(w,b,toilets){
   }
   block(-506.42,534,.16,18.12,7.75,12.45);
   mass(trim,-506.55,-504.55,524.94,543.06,12.31,12.45);
-  mass(trim,-506.55,-502.3,521.2,546.8,4.48,4.675);
+  mass(trim,-506.55,-502.3,lo,hi,4.48,4.675);
   // Warm recessed lamps under the overhang. Position lights use the actual
   // door elevation, including the landing at the top of the exterior steps.
   for(let i=-3;i<=3;i++)box(g,downlight,-505.53,12.276,534+i*2.46,.25,.076,1.17);
@@ -235,15 +236,27 @@ export function medicalCourt(w,b,toilets){
   const start=-482.8,end=-502.3,run=start-end,rise=4.675;
   for(let j=0;j<28;j++){
     const h=rise*(j+1)/28,u=start-run*j/28;
-    mass(0xacadae,u-run/28,u,521.2,546.8,-.08,h);
-    mass(0xd1d2ce,u-.055,u,521.21,546.79,h,h+.012);
+    mass(0xacadae,u-run/28,u,lo,hi,-.08,h);
+    mass(0xd1d2ce,u-.055,u,lo+.01,hi-.01,h,h+.012);
   }
   for(const s of [-1,1]){
-    for(const z of [534+s*6.44,534+s*10.62,534+s*12.77]){
-      const sep=Math.abs(z-534)<7,outer=Math.abs(z-534)>12;
+    for(const z of [534+s*5.55,534+s*9.26,534+s*(stairHalf-.1)]){
+      const sep=Math.abs(z-534)<7,outer=Math.abs(z-534)>10;
       const slope=box(g,sep?0xcbcbc7:trim,(start+end)/2,rise/2+.085,z,Math.hypot(run,rise),.175,sep?.86:.28);
       slope.rotation.z=-Math.atan2(rise,run);
-      if(sep)continue;
+      if(sep){
+        for(let i=0;i<9;i++){
+          const t=(i+.5)/9;
+          const bed=box(g,i%2?0x506642:0x617752,start-run*t,rise*t+.21,z,Math.hypot(run,rise)*.096,.092,.53);
+          bed.rotation.z=slope.rotation.z;
+        }
+        continue;
+      }
+      if(outer){
+        box(g,steel,end-1.12,rise+1.02,z,2.24,.075,.075);
+        block(end-1.12,z,2.24,.11,-.12,rise+1.16);
+        for(const x of [end-1.12,end-2.24])box(g,steel,x,rise+.51,z,.061,1.02,.061);
+      }
       for(const h of [.45,1.02])rod(g,steel,[start,h,z],[end,h+rise,z],.038);
       for(let j=0;j<=14;j++){
         const u=start-run*j/14,h=rise*j/14;
@@ -254,7 +267,7 @@ export function medicalCourt(w,b,toilets){
   }
   const exterior=(p,x,z)=>{
     const u=x-ox,v=z-oz;
-    if(u>=-506.56&&u<=start&&Math.abs(v-534)<12.81&&p.y<y+rise+1.65){
+    if(u>=-506.56&&u<=start&&Math.abs(v-534)<=stairHalf&&p.y<y+rise+1.65){
       return y+rise*clamp(Math.ceil((start-u)*28/run),0,28)/28;
     }
     if(u>=-573&&u<=-469&&v>=499&&v<=574&&!inside(u,v))return y;

@@ -82,6 +82,7 @@ export function campusTour(world,player,{notify=()=>{},spots=[],mount=document.g
   panel.append(title,status,track,button);mount?.append(panel);
   const draw=()=>{
     const {active,index,complete,next}=flow.snapshot();
+    panel.hidden=!held||!active;
     const metres=next?Math.round(distance(player,next)/5)*5:0;
     const hint=complete?'已完成，可继续自由探索。':active
       ? `${index}/${list.length} · ${next.name} · ${compass(player,next)} ${metres} 米`
@@ -91,12 +92,12 @@ export function campusTour(world,player,{notify=()=>{},spots=[],mount=document.g
     button.hidden=complete;
     button.textContent=active?'暂停 · L':index?'继续 · L':'接受 · L';
   };
-  const flow=tourProgress(list,saved,state=>{
+  const flow=tourProgress(list,{...saved,active:false},state=>{
     try {storage?.setItem(storageKey,JSON.stringify({index:state.index,active:state.active}));} catch {}
     draw();
   });
   const toggle=()=>{
-    if(panel.hidden||!flow.toggle())return;
+    if(!flow.toggle())return;
     const state=flow.snapshot();
     notify(state.active?`开元环游 · 前往${state.next.name}`:'主线已暂停，可自由探索',2);
   };
@@ -108,7 +109,7 @@ export function campusTour(world,player,{notify=()=>{},spots=[],mount=document.g
     relocated:()=>flow.relocate(),
     state:()=>flow.snapshot(),
     tick(dt,playing){
-      if(held!==playing){held=playing;panel.hidden=!playing;flow.relocate();}
+      if(held!==playing){held=playing;panel.hidden=!playing||!flow.snapshot().active;flow.relocate();}
       if(!playing)return;
       const ground=world.land?.(player.x,player.z);
       const onGround=!Number.isFinite(ground)||!Number.isFinite(player.y)||Math.abs(player.y-ground)<8.5;

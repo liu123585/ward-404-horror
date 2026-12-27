@@ -164,6 +164,7 @@ export function library(w) {
   libraryNorth(w,paving);
   // Keep the existing playable footprint and lift/door model intact.
   w.block(-78, 129, 6, 88);
+  w.block(-78,77.9,.19,14.4,18.4,4.6);
   w.block(-206, 113, 6, 122);
   w.block(-176.7, 173, 60.6, 6);
   w.block(-107.3, 173, 60.6, 6);

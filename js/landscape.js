@@ -267,6 +267,12 @@ export function prepareRoadClearance(w) {
   for(const q of w.zones){
     if(q===w.courts?.court)continue; // uncovered outdoor courts are not buildings
     names.add(q.n);
+    if(q.n==='致远楼'){
+      const yaw=Math.PI+23*Math.PI/180,c=Math.cos(yaw),s=Math.sin(yaw);
+      footprint([[-1,-1],[1,-1],[1,1],[-1,1]].map(([u,v])=>
+        [q.x+c*u*q.a+s*v*q.b,q.z-s*u*q.a+c*v*q.b]),q.n);
+      continue;
+    }
     if(q.n==='会议中心') {
       const r=q.a+roadGap;
       add(Array.from({length:54},(_,i)=>{
@@ -361,6 +367,86 @@ function trimPlane(w,g,col,x,y,z,width,depth,repeat,angle=0) {
   const out=put(g,m,col,0,0,0);
   out.castShadow=false;
   return out;
+}
+
+// Refine only triangles where a flat chord misses the terrain by over 2 cm.
+// Operate after batching so UVs and the building cutouts stay in world space.
+function fitRoad(w,m) {
+  const geo=m.geometry,{position:p,uv}=geo.attributes;
+  const pos=[],tex=[],height=(x,z)=>w.land(x,z)+w.ramp(x,z);
+  const read=i=>[p.getX(i),p.getY(i),p.getZ(i),uv.getX(i),uv.getY(i)];
+  // The terrain uses 1, 2 or 4 m cells with diagonals on x+z=constant.
+  // Cut a stubborn facet along those planes instead of chasing a crease
+  // indefinitely by halving its edges. Preserve the original road UVs.
+  function followFaces(a,b,c){
+    let faces=[[a,b,c]];
+    for(const axis of [v=>v[0],v=>v[2],v=>v[0]+v[2]]){
+      const values=[axis(a),axis(b),axis(c)];
+      for(let k=Math.floor(Math.min(...values))+1;k<Math.max(...values);k++){
+        const next=[];
+        for(const poly of faces){
+          const low=[],high=[];
+          for(let j=0;j<poly.length;j++){
+            const u=poly[j],v=poly[(j+1)%poly.length];
+            const f=axis(u)-k,g=axis(v)-k;
+            if(f<=0)low.push(u);
+            if(f>=0)high.push(u);
+            if(f*g<0){
+              const point=u.map((q,i)=>q+(v[i]-q)*f/(f-g));
+              point[1]=height(point[0],point[2])+lift;
+              low.push(point);high.push(point);
+            }
+          }
+          if(low.length>=3)next.push(low);
+          if(high.length>=3)next.push(high);
+        }
+        faces=next;
+      }
+    }
+    for(const poly of faces)for(let j=2;j<poly.length;j++){
+      const [u,v,d]=[poly[0],poly[j-1],poly[j]];
+      if(Math.abs((v[0]-u[0])*(d[2]-u[2])-(v[2]-u[2])*(d[0]-u[0]))<1e-9)continue;
+      for(const p of [u,v,d]){pos.push(p[0],p[1],p[2]);tex.push(p[3],p[4])}
+    }
+  }
+  function split(a,b,c,depth){
+    // Reserve extra splits for large residuals at steep banks. Keep a hard
+    // limit where a garage threshold is a discontinuity, not a smooth slope.
+    if(depth<11){
+      const tolerance=depth<4 ? .02:.045;
+      const x=(a[0]+b[0]+c[0])/3,z=(a[2]+b[2]+c[2])/3;
+      const error=Math.abs((a[1]+b[1]+c[1])/3-height(x,z)-lift);
+      let best=tolerance,pair;
+      for(const [u,v,d] of [[a,b,c],[b,c,a],[c,a,b]]){
+        const X=(u[0]+v[0])/2,Z=(u[2]+v[2])/2,Y=height(X,Z)+lift;
+        const e=Math.abs((u[1]+v[1])/2-Y);
+        if(e>best){best=e;pair=[u,v,d,[X,Y,Z,(u[3]+v[3])/2,(u[4]+v[4])/2]]}
+      }
+      if(depth>=5&&(pair||error>tolerance)&&
+          !w.ramp(x,z)&&[a,b,c].every(v=>!w.ramp(v[0],v[2]))){
+        followFaces(a,b,c);return;
+      }
+      if(pair){
+        const [u,v,d,h]=pair;
+        split(u,h,d,depth+1);split(h,v,d,depth+1);return;
+      }
+      if(error>tolerance){
+        const h=[x,height(x,z)+lift,z,(a[3]+b[3]+c[3])/3,(a[4]+b[4]+c[4])/3];
+        split(a,b,h,depth+1);split(b,c,h,depth+1);split(c,a,h,depth+1);return;
+      }
+    }
+    for(const v of [a,b,c]){pos.push(v[0],v[1],v[2]);tex.push(v[3],v[4])}
+  }
+  let lift;
+  for(let i=0;i<p.count;i+=3){
+    lift=p.getY(i)-height(p.getX(i),p.getZ(i));
+    split(read(i),read(i+1),read(i+2),0);
+  }
+  if(pos.length===p.count*3)return;
+  geo.setAttribute('position',new T.Float32BufferAttribute(pos,3));
+  geo.setAttribute('uv',new T.Float32BufferAttribute(tex,2));
+  geo.deleteAttribute('normal');
+  geo.computeVertexNormals();
 }
 
 export function roads(w) {
@@ -562,7 +648,10 @@ export function roads(w) {
     w.drape(g);
     for(const m of g.children){
       if(m.material===asphalt||m.material===walk)m.userData.groundRoad=true;
-      if(m.userData.groundRoad||m.material===edgePaint)w.soil.register(m);
+      if(m.userData.groundRoad||m.material===edgePaint){
+        fitRoad(w,m);
+        w.soil.register(m);
+      }
     }
     w.chunks.push([g, x * 165, z * 165, 435]);
   }
@@ -573,6 +662,7 @@ export function roads(w) {
   if(marks.length)w.soil.register(w.scene.children.at(-1));
   const stripe = new T.Group();
   box(stripe, 0xf0eee3, 0, 0.053, 0, 0.4, 0.01, 3.4).castShadow = false;
+  for(const pt of stripes) pt[4]=w.land(pt[0],pt[1]);
   instances(w.scene, stripe, stripes);
   if(stripes.length)w.soil.register(w.scene.children.at(-1));
   w.treeCount=trees.length;

@@ -350,9 +350,9 @@ export function sky(scene, low) {
       scene.fog.color.setHex(night ? 0x36495f : 0xdce9f4);
       fill.color.setHex(night ? 0x94add7 : 0xcce2ff);
       fill.groundColor.setHex(night ? 0xab9f9a : 0xf1d8c0);
-      fill.intensity = night ? .81 : 1.56;
+      fill.intensity = night ? 1.07 : 1.56;
       sun.color.setHex(night ? 0xb3cdff : 0xffebc9);
-      sun.intensity = night ? .64 : 2.44;
+      sun.intensity = night ? .74 : 2.44;
       if (night && !lamps) lamps = litStreets(scene);
       if (lamps) lamps.visible = night;
     }

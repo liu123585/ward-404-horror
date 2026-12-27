@@ -303,7 +303,7 @@ function pause() {
   $('options').append(links);
   const link = (label, fn) => option(label, fn, links);
   link('继续漫游', play);
-  link('天气与昼夜', environmentMenu);
+  link('天气、昼夜与光影', environmentMenu);
   link('键位设置',showControls);
   if(saves)link(saves.tag(),saves.menu);
   link('校园地图',showMap);
@@ -319,9 +319,9 @@ function pause() {
     home.hidden = false;
     playing = false;
   });
-  link('开元环游 · L',()=>{play();requestAnimationFrame(()=>tour.toggle());});
+  link(tour.state().complete?'开元环游 · 已完成':tour.state().active?'暂停开元环游':'开始 / 继续开元环游',()=>{tour.toggle();play();});
   const help=document.createElement('p');help.className='campus-keys';
-  help.textContent=keyLabels('Y 天气　·　N 昼夜　·　Tab 操作　·　M 地图　·　F 上下车　·　V 视角　·　X 动作');
+  help.textContent=keyLabels('Tab 操作　·　M 地图　·　F 上下车　·　V 视角　·　X 动作');
   $('options').append(help);
   link(P.heli?'阿帕奇 006 · 自动降落':'阿帕奇 006 · 起飞',()=>{play();toggleHeli();});
   if (tasks.active) link('退出当前任务', () => { tasks.cancel(); play(); });
@@ -542,9 +542,12 @@ function interact(event) {
   if(P.board||P.chargeUse||P.washUse||P.braking||P.escalator) return;
   if(P.seat) return facilities.nearby()?.enter();
   if(companion?.inMatch){companion.action();return;}
+
+  const outlet=traffic.extra?.();
+  if(outlet&&traffic.nearest()?.charging)return outlet.enter();
   if(pets?.feed(time))return;
   if(companion?.active && near?.actor===companion.active.actor&&!P.ride&&!P.flying)return companionMenu(event);
-  const vehicleAction=traffic.extra?.();
+  const vehicleAction=outlet;
   if(vehicleAction) return vehicleAction.enter();
   const L=nearbyLift(world,P);
   if (L) {
@@ -624,22 +627,15 @@ function lighting() {
   const h = new Date().getHours();
   night = weather?.mode==='sunset' ? false : (lightOverride ?? (h < 6 || h >= 19));
   const label = (night ? '夜景' : '白昼') + (lightOverride == null ? ' · 随本机时间' : ' · 手动');
-  $('wallClock').title = label + '，按 N 或点时间切换';
+  $('wallClock').title = label + '，点按进入环境设置';
   $('wallClock').dataset.light = night ? 'night' : 'day';
-  $('wallClock').setAttribute('aria-label', label + '，切换日夜');
+  $('wallClock').setAttribute('aria-label', label + '，环境设置');
 }
-function nextLight() {
-  if (mode !== 'play') return;
-  const h = new Date().getHours(), automatic = h < 6 || h >= 19;
-  if(weather.mode==='sunset'){
-    $('weatherToggle').textContent=weather.set('clear'); lightOverride=true;
-  }else lightOverride = !night === automatic ? null : !night;
-  lighting();
-  sun(camera.position, night);
-  notify((night ? '夜景' : '白昼') + (lightOverride == null ? ' · 跟随本机时间' : ' · 再按 N 或点时间恢复'), 2);
+function openEnvironment(){
+  if(mode==='play'){pause();environmentMenu();}
 }
 $('wallClock').style.cssText = 'pointer-events:auto;cursor:pointer;touch-action:manipulation';
-$('wallClock').onclick = nextLight;
+$('wallClock').onclick = openEnvironment;
 let photoURL, shotNumber = 0;
 function snap(portrait = true, guest = null) {
   const oldSize = renderer.getSize(new T.Vector2()),
@@ -722,7 +718,7 @@ function snap(portrait = true, guest = null) {
   }
 }
 function environmentMenu(){
-  openPanel('environment','天气与昼夜');
+  openPanel('environment','天气、昼夜与光影');
   let preset=weather.mode, light=lightOverride;
   const choices=[];
   function row(title,values,read,select){
@@ -735,26 +731,25 @@ function environmentMenu(){
     }
   }
   const refresh=()=>choices.forEach(f=>f());
-  row(keyLabels('天气 · Y'),[['clear','晴天'],['sunset','夕阳'],['rain','大雨'],['snow','大雪']],()=>preset,v=>{
+  row('天气',[['clear','晴天'],['sunset','夕阳'],['rain','大雨'],['snow','大雪']],()=>preset,v=>{
     preset=v;if(v==='sunset')light=false;
   });
-  row(keyLabels('光照 · N'),[[false,'白天'],[true,'夜晚'],[null,'跟随本机时间']],()=>light,v=>{
+  row('时间',[[false,'白天'],[true,'夜晚'],[null,'跟随本机时间']],()=>light,v=>{
     light=v;if(preset==='sunset')preset='clear';
   });
+  let shadows=renderer.shadowMap.enabled, exposure=renderer.toneMappingExposure;
+  if(!isIOS)row('实时阴影',[[true,'开启'],[false,'关闭']],()=>shadows,v=>shadows=v);
+  row('画面亮度',[[.76,'柔和'],[.91,'标准'],[1.12,'明亮']],()=>exposure,v=>exposure=v);
   refresh();
   option('应用并继续',()=>{
+    renderer.toneMappingExposure=exposure;
+    renderer.shadowMap.enabled=shadows;
+    renderer.shadowMap.needsUpdate=true;
     $('weatherToggle').textContent=weather.set(preset);
     lightOverride=light;lighting();sun(camera.position,night);play();
   });
 }
-function nextWeather(){
-  if(!weather||mode!=='play')return;
-  const label=weather.next();
-  if(weather.mode==='sunset'){lightOverride=false;lighting();}
-  $('weatherToggle').textContent=label;
-  notify('天气 · '+label,1.5);
-}
-$('weatherToggle').onclick=nextWeather;
+$('weatherToggle').onclick=openEnvironment;
 function toggleHeli(){
   if(!flight||P.board||P.braking||P.seat||P.escalator)return;
   if(P.flying){if(P.heli)flight.toggle();return;}
@@ -766,6 +761,7 @@ function commandPanel() {
   openPanel('command', '输入指令');
   const field = document.createElement('input');
   field.id = 'commandInput';
+  field.placeholder='输入作弊码，按回车确认';
   field.setAttribute('aria-label', '指令');
   field.spellcheck = false;
   field.autocomplete = 'off';
@@ -841,8 +837,8 @@ function action(k,event) {
   }
   if(companion?.active&&(companion.inMatch?k==='Backspace':k==='KeyE'&&(keys.has('ShiftLeft')||keys.has('ShiftRight'))))
     return companion.clear('已取消约定');
-  if(k==='KeyL')return tour?.toggle();
-  if(k==='KeyY')return nextWeather();
+  if(k==='KeyL')return tour?.state().active?tour.toggle():notify('按 Esc，在设置中选择开始开元环游');
+
   if(k==='KeyU')return toggleHeli();
   if(k==='KeyV'){
     firstPerson=!firstPerson;
@@ -854,8 +850,8 @@ function action(k,event) {
   if(stunts.active&&['Space','KeyK','Punch','KeyF','KeyE','KeyG','Enter','NumpadEnter'].includes(k))stunts.stop();
   if ((k === 'AltLeft' || k === 'AltRight') && !P.board && !flight.landing)
     orbit ??= { view, pitch };
-  if((P.chargeUse||P.washUse) && k!=='KeyN') return;
-  if(k==='KeyN')return nextLight();
+  if(P.chargeUse||P.washUse) return;
+
   if(k==='KeyJ')return progress.show();
   if(P.escalator) return;
   if(k==='KeyG') return facilities.drink.use();
@@ -865,7 +861,7 @@ function action(k,event) {
     else if(k==='KeyM') showMap();
     return;
   }
-  if (k === 'Enter' || k === 'NumpadEnter') return commandPanel();
+  if (k==='KeyN'||k==='Enter'||k==='NumpadEnter') {event?.preventDefault();return commandPanel();}
   if (P.flying && (P.heli ? k!=='KeyM' : !['KeyM','Punch'].includes(k))) return;
   if(P.ride&&traffic.active?.kind==='skate'&&(k==='KeyT'||(mobile&&k==='KeyE'))){
     traffic.trick(keys.has('ShiftLeft')||keys.has('ShiftRight'));return;
@@ -882,7 +878,7 @@ function action(k,event) {
 const bindings = [
   ['移动与视角','W前进','S后退','A向左','D向右','V切换视角','P拍照','!Shift|加速','!空格|跳跃 / 刹车 / 上升','!Alt|自由观察'],
   ['校园互动','E互动 / 长按社交','F上下车 / 起身','G喝水','X按住打开动作轮盘','B拿放书 / 大笑','I表情','!← →|课堂翻页'],
-  ['导航与环境','M地图','L环游','J成就','Y切换天气','N切换昼夜','!Esc|暂停 / 返回','!Tab|查看状态','!Enter|指令'],
+  ['导航与环境','M地图','L暂停环游','N输入作弊码','J成就','!Esc|暂停 / 返回','!Tab|查看状态','!Enter|确认指令','!Ctrl + 1–5|车内换座'],
   ['驾驶与装备','H鸣笛','O停车收放硬顶','U直升机起降','C飞行下降','T特殊动作','K出拳','Q切换装备','R补充弹药','Z瞄准','!0–9|选择装备','!鼠标左 / 右|直升机导弹 / 机炮','!Backspace|取消比赛']
 ];
 const letters=bindings.flatMap(([, ...items])=>items.filter(x=>x[0]!=='!').map(x=>x[0]));
@@ -890,6 +886,7 @@ const storageKey='kaiyuan.controls.1';
 let mapping=Object.fromEntries(letters.map(k=>[k,k])), waiting=null;
 try{
   const prev=JSON.parse(localStorage.getItem(storageKey));
+  if(prev&&!prev.N)prev.N='N';
   if(prev&&letters.every(k=>/^[A-Z]$/.test(prev[k]))&&new Set(letters.map(k=>prev[k])).size===letters.length)
     mapping=Object.fromEntries(letters.map(k=>[k,prev[k]]));
 }catch{}
@@ -1212,7 +1209,7 @@ function move(dt, draw = true) {
     }
     // No stamina timer or cap: Shift works for the full duration of a run.
     const heading = orbit?.view ?? view;
-    const speed = (P.swim ? (fast ? 3.9 : 2.2) : fast ? 12.4 : 3.3) / Math.max(1, Math.hypot(forward, turn));
+    const speed = (P.swim ? (fast ? 3.9 : 2.2) : fast ? 11.6 : 3.12) / Math.max(1, Math.hypot(forward, turn));
     const rate = P.tether?0:P.swim ? 6 : P.air ? 6 : forward || turn ? 13 : 17;
     P.vx = T.MathUtils.damp(P.vx || 0, (Math.sin(heading) * forward - Math.cos(heading) * turn) * speed, rate, dt);
     P.vz = T.MathUtils.damp(P.vz || 0, (Math.cos(heading) * forward + Math.sin(heading) * turn) * speed, rate, dt);
@@ -1341,7 +1338,7 @@ function follow(ground, blend, v) {
   blend = Number.isFinite(blend) ? clamp(blend,0,1) : 0;
   const lenCam = nearbyLift(world,P)?.inside(P)
     ? 1.15
-    : duet?5.8:T.MathUtils.lerp(3.92, v?.narrow ? 5.05 : v?.kind === 'truck' ? 9 : 7.4, blend);
+    : duet?5.8:T.MathUtils.lerp(3.92, v?.narrow ? 5.05 : v?.kind === 'truck' ? 9 : 7.4, blend)+(P.ride&&!P.passenger&&!v?.narrow?(v?.surge||0)*.47:0);
   const inGarage = world.ramp(P.x, P.z, P.y) < -3.7;
   // In seated third-person, test behind the player at lens height,
   // not avatar feet, so chair backs and desks cannot force a close-up.
@@ -1406,7 +1403,7 @@ function paintControls(text){
     const value=raw.trim();
     if(!value)continue;
     const cell=document.createElement('span');
-    const pair=value.match(/^(?:按住 )?(Ctrl\+1–5|[A-Za-z0-9–]+(?: [+/] [A-Za-z右键]+)?|空格|鼠标|左键|右键|滚轮(?: \/ Q)?) *(.*)$/);
+    const pair=value.match(/^(?:按住 )?(Ctrl\+1–[25]|[A-Za-z0-9–]+(?: [+/] [A-Za-z右键]+)?|空格|鼠标|左键|右键|滚轮(?: \/ Q)?) *(.*)$/);
     if(pair&&pair[2]){
       const cap=document.createElement('kbd');
       cap.textContent=pair[1];
@@ -1481,24 +1478,24 @@ function ui(castNow) {
   const drinkText=drinkLabel ? (mobile?'':'[G] ')+drinkLabel : '';
   if(drinkControl.textContent!==drinkText) drinkControl.textContent=drinkText;
   $('toast').hidden = time >= until;
-  let controlText = P.ride
-    ? (traffic.active?.kind==='cycle'?'WASD　骑行　　最高 '+Math.round((traffic.active.max||42/3.6)*3.6)+' km/h':'WASD　驾驶　　Shift　加速') +
-      '　　空格　刹车　　F　下车　 H 鸣笛　　V　视角　　P　拍照　　M　地图'
-    : 'WASD 移动　Shift 长跑　空格 跳跃　左键 连招　K / 右键 踢　Alt 环视　E 互动　V 视角　P 拍照　M 地图　J 打卡册　N 昼夜';
-  if(P.ride&&traffic.active?.kind==='skate') controlText=mobile?'摇杆 滑行　互动 小跳　空格 刹车　F 下板':'WASD 滑行　T 小跳　Shift + T 翻板　空格 刹车　F 下板　V 视角　P 拍照';
-  if(P.ride&&traffic.active?.kind==='moto') controlText='WASD 骑摩托　Shift 加速　空格 刹车　F 下车　H 鸣笛　V 视角　P 拍照';
-  if (!P.ride && !mobile) controlText += '　按住 X 动作轮盘　滚轮 切换装备　Esc 换装';
-  if(!P.ride&&!P.seat&&[23,25,26,27,28,29].includes(self.look?.outfit))
-    controlText=mobile?'按住动作，拖向大笑或鼓脸':'B 大笑　I 鼓脸　X 动作轮盘　WASD 移动　Shift 跑　E 互动　V 视角　M 地图　滚轮 装备　Esc 换装';
-  if(!companion?.inMatch&&!P.ride&&!gear.slot&&self.look?.outfit===20)controlText='按住 T 面向墙体 · 近处攀爬 / 远处摆荡 · 松开脱索';
-  if(!companion?.inMatch&&!P.ride&&!gear.slot&&self.look?.outfit===21)controlText='T 装甲飞行 / 着陆　空格上升　C 下降';
+  const car=traffic.active;
+  const driveKeys='WASD 驾驶　Shift 加速　空格 刹车　F 下车　H 鸣笛　V 视角　M 地图';
+  let controlText=P.ride?driveKeys:'WASD 移动　Shift 跑　空格 跳跃　E 互动　F 上车　V 视角　M 地图　X 动作　Esc 设置　N 作弊码　Enter 确认';
+  if(!P.ride){
+    if([23,25,26,27,28,29].includes(self.look?.outfit))controlText+='　B 大笑　I 鼓脸';
+    if(self.look?.outfit===20)controlText+='　按住 T 攀爬或摆荡';
+    if(self.look?.outfit===21)controlText+='　T 装甲飞行';
+    if(hud.classList.contains('details'))controlText+='　左键 连招　K 踢　Alt 环视　P 拍照　J 打卡册　滚轮 装备';
+  }else if(car?.kind==='skate')controlText='WASD 滑行　T 小跳　Shift + T 翻板　空格 刹车　F 下板　V 视角';
+  else if(car?.kind==='cycle')controlText='WASD 骑行　空格 刹车　F 下车　V 视角　M 地图';
+  else if(car?.kind==='ev'||car?.kind==='moto')controlText=driveKeys.replace('驾驶','骑行');
   if(gear.slot&&!mobile)controlText='滚轮 / Q 全部武器　1–9 快选　V 切视角　左键 射击　R 换弹　0 / 右键 收起'+
     ((gear.slot===6||gear.slot===13)?'　按住 Z 放大':gear.slot===9?'　按住左键预转':'');
   if(stunts.active) $('prompt').textContent = stunts.active.title+(mobile?' · 移动取消':' · WASD 移动取消');
   if(P.ride&&traffic.active?.roof)controlText+='　O 收放硬顶';
   if(P.passenger)controlText=(['','','副驾驶','后排左窗','后排右窗','后排中间'][traffic.active?.seatIndex]||'副驾驶')+'　鼠标环顾　F 下车';
-  if(P.ride&&!traffic.active?.open)controlText='Ctrl+1–5 换座　'+controlText;
-  if(!P.ride&&traffic.nearest()?.charging&&traffic.nearest()?.kind==='ev')controlText='E 先拔充电器　F 骑车　'+controlText;
+  if(P.ride&&car&&!car.open)controlText=(car.kind==='truck'?'Ctrl+1–2 换座':'Ctrl+1–5 换座')+'　'+controlText;
+  if(P.ride&&car&&!car.open&&Math.abs(P.speed)<1)controlText+=car.kind==='truck'?'　1 驾驶　2 副驾':'　1 驾驶　2 副驾　3 后左　4 后右　5 后中';
   if(P.seat) controlText=P.seat.kind==='monitor'?'游戏内画面　E 切换镜头　F 起身':
     P.seat.kind==='grandstand'?'看台观赛　E / F 起身':P.seat.kind==='classSeat'?'教室就座　B 拿书／放回　←／→ 翻页　V 视角　F 起身':'E 互动　F 起身';
   if(P.escalator) $('prompt').textContent=P.escalator.s.title+' · 自动上行';
@@ -1514,11 +1511,22 @@ function ui(castNow) {
   }
   if (orbit) controlText = 'Alt 自由视角　鼠标环视　P 拍照　松开 Alt 回正';
   if(companion?.inMatch){
+    controlText='WASD 移动　E 比赛动作　T 特殊动作　Backspace 退出比赛';
     $('prompt').textContent='';$('nameplate').hidden=true;near=null;
   }
   const petHint=!companion?.inMatch&&pets?.hint(time);
   if(petHint)$('prompt').textContent=petHint;
   const prompt=$('prompt');
+  if(!mobile&&!P.ride&&!P.flying&&!P.seat&&!P.board&&!companion?.inMatch&&!orbit){
+    const v=traffic.nearest();
+    if(P.chargeUse){prompt.textContent=P.chargeUse.unplug?'正在拔下充电器…':'正在接入充电器…';controlText='请等待操作完成';}
+    else if(v?.kind==='ev'&&!v.wrecked&&v.charging){
+      prompt.textContent=traffic.extra()?'正在充电 · 先按 [E] 拔下充电器，再按 [F] 骑车':'正在充电 · 请靠近车头，按 [E] 拔下充电器';
+      controlText='E 先拔充电器　F 拔线后骑车　WASD 移动　V 视角　M 地图';
+    }else if(v?.kind==='ev'&&!v.wrecked&&traffic.extra()){
+      prompt.textContent='[F] 骑电动车　[E] 接上充电器';
+    }
+  }
   const rebound=prompt.textContent.replace(/\[([A-Z])\]/g,(_,key)=>'['+(mapping[key]??key)+']');
   if(rebound!==prompt.textContent)prompt.textContent=rebound;
   paintControls(keyLabels(controlText));
