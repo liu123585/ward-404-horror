@@ -1,3 +1,4 @@
+import {shellWindows} from './campus-light.js';
 import { waterHouse } from './jing-water-house.js';
 import { splitFarmGroup, splitFarmRoad, farmShell, farmPortal } from './farm-buildings.js';
 import { jingNewFootprints, renderJingNewDorm } from './jing-dorm-new.js';
@@ -88,7 +89,7 @@ function facade(brick, dorm) {
   });
 }
 const walls = [facade(false, false), facade(true, false), facade(true, true)].map(
-  (map) => new T.MeshLambertMaterial({ map, side: T.DoubleSide }),
+  (map) => shellWindows(new T.MeshLambertMaterial({ map, side: T.DoubleSide })),
 );
 function shell(g, b) {
   const { pts, h } = b,

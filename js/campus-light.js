@@ -1,0 +1,215 @@
+import * as T from '../vendor/three.module.min.js';
+
+// World-space lighting shared by the floor, road and building batches.
+// No per-lamp shadow maps or screen-space overlays.
+const illumination={value:0},wet={value:0},dusk={value:0},lightMap={value:null};
+const up=new T.Vector3(0,1,0),sunAxis=new T.Vector3(),right=new T.Vector3(),vertical=new T.Vector3();
+const view=new T.Vector3(),centre=new T.Vector3();
+const daylight=new T.Vector3(-.84,1.13,.64).normalize();
+const moon=new T.Vector3(.23,.32,.98).normalize();
+const sunset=new T.Vector3(-146,34,-94).normalize();
+export function focusShadow(sun,camera,night,mode,low,land){
+  const pos=camera.position, s=sun.shadow;
+  camera.getWorldDirection(view);
+  const y=land(pos.x,pos.z);
+  const height=Math.max(0,pos.y-y);
+  const groundDistance=height/Math.max(.23,-view.y);
+  // Use discrete extents for flyovers and keep a high resolution on foot.
+  const radius=height<14?59:height<34?92:height<75?154:height<155?238:height<280?390:620;
+  const ahead=T.MathUtils.clamp(groundDistance,18,radius*.8);
+  centre.copy(pos).addScaledVector(view,ahead);
+  centre.y=height<14?Math.max(y,pos.y-1.6):Math.max(y,Math.min(24,centre.y));
+  sunAxis.copy(mode==='sunset'?sunset:night?moon:daylight);
+  right.crossVectors(up,sunAxis).normalize();
+  vertical.crossVectors(sunAxis,right);
+  const texel=2*radius/s.mapSize.width;
+  // Snapping in the light's basis fixes crawling along stationary steps and rails.
+  for(const axis of [right,vertical]){
+    const p=axis.dot(centre);
+    centre.addScaledVector(axis,Math.round(p/texel)*texel-p);
+  }
+  const offset=radius+132;
+  if(s.camera.right!==radius){
+    Object.assign(s.camera,{left:-radius,right:radius,top:radius,bottom:-radius,near:1,far:offset*2});
+    s.camera.updateProjectionMatrix();
+  }
+  s.normalBias=texel*(low?.62:.86);
+  s.bias=-.013/offset;
+  s.intensity=mode==='rain'?.32:mode==='snow'?.43:night?.62:.98;
+  sun.target.position.copy(centre);
+  sun.position.copy(centre).addScaledVector(sunAxis,offset);
+}
+
+function lampMap(sites,small){
+  const ctx=document.createElement('canvas').getContext('2d');
+  const n=small?1024:2048;
+  ctx.canvas.width=ctx.canvas.height=n;
+  ctx.fillStyle='#000';ctx.fillRect(0,0,n,n);
+  const k=n/2304;
+  ctx.scale(k,k);ctx.translate(1152,384);
+  ctx.globalCompositeOperation='lighter';
+  for(const p of sites){
+    ctx.save();ctx.translate(p.x,p.z);ctx.rotate(-p.yaw);ctx.scale(.87,1.13);
+    const g=ctx.createRadialGradient(0,0,0,0,0,12);
+    g.addColorStop(0,'#f8f8f8');g.addColorStop(.32,'#a8a8a8');
+    g.addColorStop(.65,'#393939');g.addColorStop(1,'#000');
+    ctx.fillStyle=g;ctx.fillRect(-12,-12,24,24);ctx.restore();
+  }
+  const tex=new T.CanvasTexture(ctx.canvas);tex.flipY=false;
+  return tex;
+}
+
+// Use the draped geometry's actual position. The reflected lookup follows the
+// eye over uneven streets. No luminous floating planes across kerbs or cutouts.
+export function pavement(material,kind){
+  const asphalt=kind==='asphalt',grass=kind==='grass';
+  material.customProgramCacheKey=()=> 'campus-paving-'+kind;
+  material.onBeforeCompile=s=>{
+    Object.assign(s.uniforms,{streetLux:illumination,streetMap:lightMap,roadWet:wet});
+    s.vertexShader='varying vec3 groundXYZ;\n'+s.vertexShader.replace('#include <project_vertex>',
+      '#include <project_vertex>\n groundXYZ=(modelMatrix*vec4(transformed,1.)).xyz;');
+    s.fragmentShader=`varying vec3 groundXYZ;
+      uniform sampler2D streetMap; uniform float streetLux,roadWet;
+      float lampAt(vec2 p){return texture2D(streetMap,(p+vec2(1152.,384.))/2304.).r;}
+      `+s.fragmentShader.replace('#include <opaque_fragment>',`
+        vec3 eye=normalize(cameraPosition-groundXYZ);
+        float fall=1.-smoothstep(115.,295.,distance(cameraPosition,groundXYZ));
+        vec2 xz=groundXYZ.xz;
+        float grain=texture2D(map,xz*.047).r;
+        float underLamp=lampAt(xz);
+        vec3 pool=vec3(1.,.647,.308)*streetLux*underLamp*fall;
+        outgoingLight+=pool*(diffuseColor.rgb*.89+${grass?'.004':'.026'});
+        ${grass?`outgoingLight*=vec3(.91,.934,.93)*(.77+grain*.63);`:`
+        if(roadWet>.001){
+          float fres=pow(1.-clamp(eye.y,0.,1.),3.);
+          float waterCover=smoothstep(.12,.66,grain+texture2D(map,xz*.29).g*.43);
+          float sheen=roadWet*fall*${asphalt?'1.':'.42'}*(.42+.58*waterCover);
+          vec2 reflectXZ=xz-eye.xz*(8./max(.17,eye.y));
+          float reflection=lampAt(reflectXZ+vec2(grain*2.-.78));
+          reflection+=.41*lampAt(mix(xz,reflectXZ,.48));
+          vec3 sky=mix(vec3(.235,.302,.383),vec3(.029,.058,.103),streetLux);
+          outgoingLight*=1.-.36*sheen;
+          outgoingLight+=sheen*(sky*(.09+.51*fres)+streetLux*vec3(1.,.62,.29)*reflection*(.26+fres*.84));
+        }`}
+        #include <opaque_fragment>`);
+    // Ease out shadows before the edge of the orthographic map reaches the road.
+    s.fragmentShader=s.fragmentShader.replace('#include <shadowmap_pars_fragment>',
+      T.ShaderChunk.shadowmap_pars_fragment.replace('return mix( 1.0, shadow, shadowIntensity );',
+        'vec2 edge=min(shadowCoord.xy,1.-shadowCoord.xy); return mix(1.,shadow,shadowIntensity*smoothstep(0.,.11,min(edge.x,edge.y)));'));
+  };
+  return material;
+}
+
+// Batched boxes keep their own UV and a stable room seed across all triangles.
+// A window stays lit or dark when the camera moves or the player revisits.
+export function roomGlass(color,transparent=null){
+  const m=transparent?transparent.clone():new T.MeshPhongMaterial({color,shininess:81,specular:0x668491});
+  m.userData.roomGlass=true;
+  m.customProgramCacheKey=()=>transparent?'dorm-room':'room-pane';
+  m.onBeforeCompile=s=>{
+    s.uniforms.campusNight=illumination;s.uniforms.duskLight=dusk;
+    s.vertexShader='attribute float roomSeed; varying vec3 roomUV;\n'+s.vertexShader.replace('#include <begin_vertex>',
+      '#include <begin_vertex>\n roomUV=vec3(uv,roomSeed);');
+    s.fragmentShader='uniform float campusNight,duskLight; varying vec3 roomUV;\n'+s.fragmentShader.replace('#include <opaque_fragment>',`
+      float lit=smoothstep(.46,.49,roomUV.z)*campusNight;
+      vec2 f=roomUV.xy;
+      float lamp=1.-smoothstep(.0,.57,length((f-vec2(.53,.78))*vec2(.61,1.)));
+      float blinds=1.-.19*step(fract(f.x*9.),.62)*step(.69,roomUV.z);
+      float side=smoothstep(.0,.075,min(f.x,1.-f.x));
+      vec3 interior=mix(vec3(.84,.52,.238),vec3(.55,.665,.75),step(.89,roomUV.z));
+      outgoingLight+=mix(vec3(.068,.13,.19),vec3(.22,.112,.071),duskLight)
+        *(.12+.58*f.y)*(1.-campusNight)*(.58+.5*roomUV.z);
+      outgoingLight+=lit*interior*(.24+.67*lamp)*blinds*(.79+.21*side);
+      diffuseColor.a=mix(diffuseColor.a,1.,lit*.54);
+      #include <opaque_fragment>`);
+  };
+  return m;
+}
+export function roomBatch(geo,m){
+  if(!m.material.userData.roomGlass||geo.hasAttribute('roomSeed'))return;
+  const [x,y,z]=(m.material.transparent?m.parent:m).matrixWorld.elements.slice(12,15);
+  const f=Math.sin(x*7.481+y*53.29+z*31.74)*37582.37;
+  geo.setAttribute('roomSeed',new T.BufferAttribute(new Float32Array(geo.attributes.position.count).fill(f-Math.floor(f)),1));
+}
+
+export function shellWindows(m){
+  m.onBeforeCompile=s=>{
+    s.uniforms.campusNight=illumination;
+    s.fragmentShader='uniform float campusNight;\n'+s.fragmentShader.replace('#include <opaque_fragment>',`
+      vec2 pane=vec2(vMapUv.x*2.,vMapUv.y);
+      vec2 p=fract(pane);
+      float id=fract(sin(dot(floor(pane),vec2(41.9,11.5)))*8293.5);
+      float frame=(step(.166,p.x)-step(.831,p.x))*(step(.265,p.y)-step(.792,p.y));
+      float glass=step(.08,fract((p.x-.16)*4.39))*(1.-step(.601,p.y)*step(p.y,.628));
+      outgoingLight+=campusNight*frame*glass*step(.53,id)*vec3(.59,.39,.19)*(.47+p.y*.66);
+      #include <opaque_fragment>`);
+  };
+  return m;
+}
+
+export function campusLight(scene,world,low){
+  const lamps=(scene.userData.streetLights||[]).map(([x,z,yaw=0,s=1,y=0])=>({
+    x:x+2.5*s*Math.cos(yaw),z:z-2.5*s*Math.sin(yaw),y:y+8.05*s,yaw,
+    range:18,power:46,color:0xffd49c
+  }));
+  lightMap.value=lampMap(lamps,low);
+  const sources=lamps.concat(scene.userData.porchLights||[]);
+  // Two nearby pools illuminate people and walls. Fade across the next lamp's
+  // distance, so swapping the third candidate in a row cannot flash.
+  const near=[];
+  if(!low)for(let i=0;i<2;i++){
+    const l=new T.PointLight(0xffd49c,0,18,2);
+    l.name='近景照明';l.visible=false;scene.add(l);near.push(l);
+  }
+  const beam=new T.SpotLight(0xfff4dc,0,43,.47,.68,1.68);
+  beam.name='车头近光';beam.visible=false;
+  if(!low)scene.add(beam,beam.target);
+  const sun=scene.children.find(l=>l.isDirectionalLight);
+  const dir=new T.Vector3();
+  function headlight(v,strength){
+    beam.visible=!!(strength&&v?.root.visible&&!v.wrecked&&!v.fallen&&!v.tip&&v.kind!=='cycle'&&v.kind!=='skate');
+    if(!beam.visible)return;
+    const q=v.root;
+    const length=v.narrow?.98:v.kind==='truck'?2.9:v.kind==='parcel'?1.44:v.kind==='suv'?2.37:2.31;
+    beam.position.set(0,v.narrow?1.02:v.kind==='truck'?1.1:.81,length).applyQuaternion(q.quaternion).add(q.position);
+    dir.set(0,-.086,1).applyQuaternion(q.quaternion);
+    beam.target.position.copy(beam.position).addScaledVector(dir,18);
+    beam.intensity=strength*(v.narrow?80:191);
+    beam.distance=v.narrow?28:43;
+  }
+  return (camera,night,weather,vehicle)=>{
+    const level=night?1:weather==='sunset'?.48:0;
+    illumination.value=level;wet.value=weather==='rain'?1:0;
+    dusk.value=weather==='sunset'?1:0;
+    focusShadow(sun,camera,night,weather,low,world.land);
+    if(low)return;
+    headlight(vehicle,level||(weather==='rain'?.56:weather==='snow'?.33:0));
+    if(!level){for(const l of near)l.visible=false;return}
+    const eye=camera.position;
+    let first,second,third=29*29,d1=third,d2=third;
+    for(const p of sources){
+      if(p.porch&&world.masonry?.collapsed(p.x,p.frontZ))continue;
+      const dx=p.x-eye.x,dz=p.z-eye.z,dy=p.y-eye.y;
+      const d=dx*dx+dz*dz+dy*dy;
+      if(d>=third)continue;
+      if(d<d1){third=d2;second=first;d2=d1;first=p;d1=d}
+      else if(d<d2){third=d2;second=p;d2=d}
+      else third=d;
+    }
+    for(let i=0;i<2;i++){
+      const l=near[i],p=i?second:first;
+      l.visible=true;
+      if(!p){l.intensity=0;continue}
+      const fade=T.MathUtils.smoothstep(Math.sqrt(third)-Math.sqrt(i?d2:d1),0,5);
+      l.color.setHex(p.color);l.intensity=p.power*level*fade;
+      l.distance=p.range;l.position.set(p.x,p.y,p.z);
+    }
+  };
+}
+
+export const downlight=new T.MeshPhongMaterial({color:0xffefcb});
+downlight.onBeforeCompile=s=>{
+  s.uniforms.campusNight=illumination;
+  s.fragmentShader='uniform float campusNight;\n'+s.fragmentShader.replace('#include <opaque_fragment>',
+    'outgoingLight+=vec3(2.,1.5,.9)*campusNight;\n#include <opaque_fragment>');
+};

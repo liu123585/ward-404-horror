@@ -1,3 +1,4 @@
+import {pavement} from './campus-light.js';
 import {softGround} from './soil.js';
 import { jingNewSuit } from './jing-dorm-new.js';
 import { planQianDormLinks } from './qian-dorm-links.js';
@@ -253,7 +254,7 @@ export function terrain(w, raw) {
       m.geometry.computeVertexNormals();
     });
   };
-  const grass = surface('#89ad55', 0, 0, 47);
+  const grass = pavement(new T.MeshLambertMaterial({map:surface('#83a45b',0,0,47)}),'grass');
   const tiles = new Map(), tileKey = (i, j) => i + 32 * j;
   for (let x = -1152; x < 1152; x += 128)
     for (let z = -384; z < 1792; z += 128) {

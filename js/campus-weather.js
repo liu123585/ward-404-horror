@@ -2,7 +2,7 @@ import { T } from './kit.js';
 
 const presets = Object.freeze({
   clear: { label:'晴天' },
-  sunset:{ label:'夕阳', sky:1, haze:0xf2b38a, sun:0xffbd83, skyLamp:0xffd9be, soil:0xc3a691, scatter:.0041 },
+  sunset:{ label:'夕阳', sky:1, haze:0xf2b38a, sun:0xffbd83, skyLamp:0xe0e3ff, soil:0xe6c1a9, scatter:.0041 },
   rain:  { label:'大雨', sky:2, haze:0x788c9c, sun:0xc7d7e0, skyLamp:0xb2c7d6, soil:0x818b91, scatter:.014 },
   snow:  { label:'大雪', sky:3, haze:0xd0dce5, sun:0xe3efff, skyLamp:0xdce9f6, soil:0xa8bbc7, scatter:.018 },
 });
@@ -25,7 +25,7 @@ function atmosphere() {
       void main(){
         vec3 d=normalize(ray); float a=max(0.,d.y);
         vec3 color;
-        vec3 ss=normalize(vec3(-.83,.19,-.53));
+        vec3 ss=normalize(vec3(-146.,34.,-94.));
         float sd=length(d-ss);
         float clouds=n(d.xz*(4./(.25+a)))*.67+n(d.xz*(8./(.32+a)))*.33;
         if(preset==1){
@@ -38,7 +38,7 @@ function atmosphere() {
           vec3 upper=preset==2?vec3(.18,.24,.33):vec3(.38,.47,.59);
           color=mix(lower,upper,smoothstep(0.,.92,a));
           color=mix(color,lower*.83,smoothstep(.37,.75,clouds)*smoothstep(.05,.27,a));
-          color*=mix(1.,.42,night);
+          color*=mix(1.,.13,night);
         }
         gl_FragColor=vec4(color,1.);
         #include <colorspace_fragment>
@@ -67,11 +67,11 @@ function wetFilm() {
   // Shallow standing water: mottled film with a soft edge, subtle sky tint
   // and falling-drop rings; these are visual-only, not probes or physics.
   return new T.ShaderMaterial({
-    uniforms:{clock:{value:0}},
+    uniforms:{clock:{value:0},afterDark:{value:0}},
     transparent:true, depthWrite:false, polygonOffset:true,polygonOffsetFactor:-2,polygonOffsetUnits:-2,
     vertexShader:`varying vec2 p; void main(){p=uv*2.-1.;gl_Position=projectionMatrix*modelViewMatrix*instanceMatrix*vec4(position,1.);}`,
     fragmentShader:`
-      varying vec2 p; uniform float clock;
+      varying vec2 p; uniform float clock,afterDark;
       float h(vec2 q){return fract(sin(dot(q,vec2(97.1,251.7)))*43758.5);}
       void main(){
         float a=atan(p.y,p.x);
@@ -82,8 +82,8 @@ function wetFilm() {
         float age=fract(clock*(.85+k*.55)+k*11.);
         vec2 center=vec2(.29+h(cell+3.)*.4,.29+h(cell-11.)*.4);
         float ring=(1.-smoothstep(.012,.044,abs(length(fract(grid)-center)-age*.48)))*(1.-age);
-        vec3 c=mix(vec3(.10,.14,.18),vec3(.35,.44,.53),.28+ring*.58);
-        gl_FragColor=vec4(c,fade*.63);
+        vec3 c=mix(vec3(.10,.14,.18),vec3(.35,.44,.53),.28+ring*.58)*mix(1.,.24,afterDark);
+        gl_FragColor=vec4(c,fade*(.31+ring*.32));
         #include <colorspace_fragment>
       }`,
   });
@@ -133,14 +133,16 @@ export function campusWeather(scene, world, { mobile=false }={}) {
     out.setMatrixAt(index,transform.matrix);
     return true;
   }
+  let dentCount=0;
   function rebuild(tx,tz) {
+    dentCount=world.soil?.dents.length??0;
     cellX=tx; cellZ=tz;
     ground.fill(NaN); puddle.count=0;
     for(let iz=-radius;iz<=radius;iz++) for(let ix=-radius;ix<=radius;ix++){
       const i=tx+ix,j=tz+iz,x=(i+.5)*cellSize,z=(j+.5)*cellSize, y=land(x,z);
       if(!Number.isFinite(y)||blocked(x,z,y)||roofed(x,y,z)) continue;
       ground[(iz+radius)*side+ix+radius]=y;
-      if (mode!=='rain'||puddle.count>=maxPuddles||hash(i,j,8)>.55||
+      if (mode!=='rain'||world.soil?.dents.some(([a,b])=>sq(a-x,b-z)<10)||puddle.count>=maxPuddles||hash(i,j,8)>.55||
           !world.onRoad?.(x,z,0)||!world.onRoad(x+.62,z,0)||!world.onRoad(x-.62,z,0)||
           !world.onRoad(x,z+.62,0)||!world.onRoad(x,z-.62,0)) continue;
       const size=.26+hash(i,j,10)*.33;
@@ -185,7 +187,7 @@ export function campusWeather(scene, world, { mobile=false }={}) {
     dome.position.set(c.x,c.y,c.z);
     dome.material.uniforms.preset.value=preset.sky;
     dome.material.uniforms.night.value=weatherNight;
-    shade.setHex(preset.haze).multiplyScalar(weatherNight?.52:1);
+    shade.setHex(preset.haze).multiplyScalar(weatherNight?.19:1);
     scene.background?.isColor && scene.background.copy(shade);
     if(scene.fog){
       scene.fog.color.copy(shade);
@@ -194,12 +196,11 @@ export function campusWeather(scene, world, { mobile=false }={}) {
     if(fill){
       fill.color.setHex(preset.skyLamp);
       fill.groundColor.setHex(preset.soil);
-      fill.intensity=weatherNight?.87:(mode==='rain'?1.16:1.4);
+      fill.intensity=weatherNight?.79:(mode==='rain'?1.49:1.52);
     }
     if(sun){
       sun.color.setHex(preset.sun);
-      sun.intensity=weatherNight?.34:({sunset:1.85,rain:.54,snow:.71}[mode]);
-      if(mode==='sunset' && sun.target) sun.position.copy(sun.target.position).add(_sunsetDirection);
+      sun.intensity=weatherNight?.34:({sunset:2.45,rain:.48,snow:.67}[mode]);
     }
     const wet=mode==='rain', cold=mode==='snow';
     const indoor=p.y<land(p.x,p.z)-1.1||roofed(p.x,p.y,p.z);
@@ -208,7 +209,7 @@ export function campusWeather(scene, world, { mobile=false }={}) {
     rings.visible=puddle.visible=wet&&!indoor&&h<19;
     if(!rain.obj.visible&&!snow.obj.visible) return;
     const cx=Math.floor(p.x/cellSize),cz=Math.floor(p.z/cellSize);
-    if(cx!==cellX||cz!==cellZ) rebuild(cx,cz);
+    if(cx!==cellX||cz!==cellZ||dentCount!==(world.soil?.dents.length??0)) rebuild(cx,cz);
     const layer=wet?rain:snow, span=2*(radius+.5)*cellSize;
     for(let i=0,n=0;i<layer.count;i++){
       const [u,v,t,k]=layer.seed[i];
@@ -242,6 +243,7 @@ export function campusWeather(scene, world, { mobile=false }={}) {
       }
       rings.instanceMatrix.needsUpdate=true;
       puddle.material.uniforms.clock.value=elapsed;
+      puddle.material.uniforms.afterDark.value=weatherNight;
     }
   }
   function set(value){
@@ -258,4 +260,3 @@ export function campusWeather(scene, world, { mobile=false }={}) {
   }
   return {tick,set,next,dispose,get mode(){return mode;},get label(){return presets[mode].label;}};
 }
-const _sunsetDirection=new T.Vector3(-146,34,-94);

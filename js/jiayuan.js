@@ -1,3 +1,5 @@
+import {roomGlass} from './campus-light.js';
+const paneGlass=roomGlass(0x335269);
 import {box,sign} from './kit.js';
 import {railTop} from './handrails.js';
 
@@ -17,7 +19,7 @@ export function residence(w,g,q,b){
       for(let j=0;j<count;j++){
         const v=(j-(count-1)/2)*(2*h/count);
         if(v>h-4.25)continue;
-        box(g,blue,s*(a+.142),Y+dy*.52,v,.084,dy*.54,1.67);
+        box(g,paneGlass,s*(a+.142),Y+dy*.52,v,.084,dy*.54,1.67);
         box(g,frame,s*(a+.21),Y+dy*.52,v,.081,dy*.55,.05);
         box(g,edge,s*(a+.21),Y+dy*.25,v,.21,.092,1.91);
       }
@@ -113,7 +115,7 @@ export function galleryWall(w,g,q,b){
       const bays=Math.max(1,Math.round(width/3.47));
       for(let j=0;j<bays;j++){
         const center=l+width*(j+.5)/bays;
-        box(g,blue,center,t+height*.54,h+.13,width/bays*.59,height*.52,.08);
+        box(g,paneGlass,center,t+height*.54,h+.13,width/bays*.59,height*.52,.08);
         box(g,frame,center,t+height*.54,h+.21,.055,height*.53,.062);
         box(g,edge,center,t+height*.28,h+.19,width/bays*.65,.094,.245);
       }

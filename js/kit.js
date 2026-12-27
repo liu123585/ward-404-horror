@@ -1,3 +1,4 @@
+import {roomGlass,roomBatch} from './campus-light.js';
 import * as T from '../vendor/three.module.min.js';
 import { mergeGeometries } from '../vendor/BufferGeometryUtils.js';
 export { T };
@@ -90,7 +91,7 @@ export function put(g, geo, col, x, y, z, w = 1, h = 1, d = 1) {
 export const box = (g, c, x, y, z, w, h, d) => put(g, cube, c, x, y, z, w, h, d);
 // One transparent two-sided surface per panel. A shared sky-gradient texture
 // supplies legible low-cost reflection, while the Phong highlight changes with view.
-let sharedGlass;
+let sharedGlass,dormPane;
 function glassMaterial() {
   if(sharedGlass)return sharedGlass;
   const map=canvas(192,192,(c,W,H)=>{
@@ -121,14 +122,15 @@ function glassMaterial() {
   sharedGlass.forceSinglePass=true;
   return sharedGlass;
 }
-export function glaze(g,x,y,z,A,H,B,{frame=0x455861,bar=.062,divisions=1}={}) {
+export function glaze(g,x,y,z,A,H,B,{frame=0x455861,bar=.062,divisions=1,room=false}={}) {
   const side=A<B, width=side?B:A, d=side?A:B;
   const p=group(g,x,y,z,side?Math.PI/2:0);
   const count=Math.max(1,Math.min(28,Math.round(divisions)));
   const span=width/count, rim=frame===false?0:Math.min(bar,span*.16,H*.14);
   for(let i=0;i<count;i++){
     const u=(i+.5)*span-width/2;
-    const m=put(p,flat,glassMaterial(),u,0,0,span-rim,H-rim,1);
+    const glazing=room?(dormPane??=roomGlass(null,glassMaterial())):glassMaterial();
+    const m=put(p,flat,glazing,u,0,0,span-rim,H-rim,1);
     m.castShadow=false;m.receiveShadow=false;
   }
   if(rim){
@@ -216,6 +218,7 @@ export function bake(root) {
     const key = (solid ? paint : m.material).uuid + Number(m.castShadow);
     if (!batches.has(key)) batches.set(key, { m, solid, geos: [] });
     let geo = m.geometry.index ? m.geometry.toNonIndexed() : m.geometry.clone();
+    roomBatch(geo,m);
     if (solid) {
       let rgb = new Float32Array(geo.attributes.position.count * 3);
       for (let j = 0; j < rgb.length; j += 3) m.material.color.toArray(rgb, j);
@@ -284,8 +287,8 @@ function litStreets(scene) {
   const points = sites.map(([x,z,a=0,s=1,y=0]) => new T.Vector3(
     x + 2.5*s*Math.cos(a), y + 8.09*s, z - 2.5*s*Math.sin(a)));
   const lamps = new T.Points(new T.BufferGeometry().setFromPoints(points),
-    new T.PointsMaterial({ map:glow, size:5.6, transparent:true, depthWrite:false,
-      blending:T.AdditiveBlending, fog:false }));
+    new T.PointsMaterial({ map:glow, size:3.95, transparent:true, depthWrite:false,
+      blending:T.AdditiveBlending, fog:true }));
   lamps.name = '夜间路灯';
   scene.add(lamps);
   return lamps;
@@ -306,12 +309,16 @@ export function sky(scene, low) {
  float hash(vec2 p){return fract(sin(dot(p,vec2(41.3,289.1)))*43758.545);}
  float noise(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);return mix(mix(hash(i),hash(i+vec2(1,0)),f.x),mix(hash(i+vec2(0,1)),hash(i+1.),f.x),f.y);}
  void main(){vec3 d=normalize(v); float a=clamp(d.y,0.,1.);
- vec3 c=mix(vec3(.76,.89,1.),vec3(.035,.34,.83),pow(smoothstep(0.,.68,a),.62));
+ vec3 c=mix(vec3(.71,.821,.92),vec3(.045,.225,.53),pow(smoothstep(0.,.68,a),.62));
  vec2 p=d.xz/(a+.04)*1.8;float f=0.,t=.55;
  for(int j=0;j<5;j++){f+=t*noise(p);p=p*2.08+3.75;t*=.51;}
  c=mix(c,vec3(1.,.99,.97),smoothstep(.55,.78,f)*smoothstep(.01,.18,a)*.91);
+ float distanceToSun=length(d-normalize(vec3(-.84,1.13,.64)));
+ float veil=1.-.68*smoothstep(.56,.8,f);
+ c+=vec3(1.,.86,.64)*veil*(.27*exp(-distanceToSun*5.)+.65*exp(-distanceToSun*27.)+
+    1.9*(1.-smoothstep(.010,.014,distanceToSun)));
  if (dusk > 0.) {
-   vec3 evening = mix(vec3(.066,.115,.225),vec3(.004,.011,.041),smoothstep(0.,.65,a));
+   vec3 evening = mix(vec3(.036,.067,.119),vec3(.002,.006,.024),smoothstep(0.,.65,a));
    vec2 cells = (d.xz / (1. + a)) * 155.;
    vec2 fleck = fract(cells) - .5;
    float star = step(.986,hash(floor(cells))) * (1.-smoothstep(.02,.145,length(fleck)));
@@ -333,9 +340,6 @@ export function sky(scene, low) {
   const sun = new T.DirectionalLight(0xfff0cd, 2.04);
   sun.castShadow = !isIOS;
   sun.shadow.mapSize.setScalar(low ? 1024 : 2048);
-  Object.assign(sun.shadow.camera, { left: -62, right: 62, top: 62, bottom: -62, near: 1, far: 265 });
-  sun.shadow.normalBias = 0.045;
-  sun.shadow.bias = -0.00022;
   scene.add(sun, sun.target);
   let lamps, lastNight;
   return (pos, night = false) => {
@@ -343,19 +347,16 @@ export function sky(scene, low) {
       lastNight = night;
       dome.material.uniforms.dusk.value = Number(night);
       scene.background.setHex(night ? 0x28385b : 0xc1e2f5);
-      scene.fog.color.setHex(night ? 0x344963 : 0xd1e6f2);
-      fill.color.setHex(night ? 0xa3c4fb : 0xe5f1ff);
-      fill.groundColor.setHex(night ? 0xc8b8b1 : 0xf2dec4);
-      fill.intensity = night ? 1.06 : 1.65;
-      sun.color.setHex(night ? 0xc1d8ff : 0xfff0cd);
-      sun.intensity = night ? .72 : 2.04;
+      scene.fog.color.setHex(night ? 0x36495f : 0xdce9f4);
+      fill.color.setHex(night ? 0x94add7 : 0xcce2ff);
+      fill.groundColor.setHex(night ? 0xab9f9a : 0xf1d8c0);
+      fill.intensity = night ? .81 : 1.56;
+      sun.color.setHex(night ? 0xb3cdff : 0xffebc9);
+      sun.intensity = night ? .64 : 2.44;
       if (night && !lamps) lamps = litStreets(scene);
       if (lamps) lamps.visible = night;
     }
     dome.position.copy(pos);
-    let x = Math.round(pos.x / 3) * 3,
-      z = Math.round(pos.z / 3) * 3;
-    sun.target.position.set(x, 0, z);
-    sun.position.set(x - 67, 111, z - 70);
+    // The final shadow camera is fitted after weather, traffic and camera motion.
   };
 }

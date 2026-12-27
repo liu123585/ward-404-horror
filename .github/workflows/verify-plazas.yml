@@ -34,13 +34,12 @@ jobs:
                 const mobile=version(await get('',{'User-Agent':'Mozilla/5.0 (Linux; Android 14) AppleWebKit/537.36 Chrome/130.0 Mobile Safari/537.36'}));
                 console.log('homepage mobile',mobile);
                 if(normal===goal&&retry===goal&&mobile===goal){
-                  const paths=['js/fleet.js','assets/audio/npc/voices.json',...fs.readdirSync('dist/assets/audio/npc/cn124').map(n=>'assets/audio/npc/cn124/'+n)];
-                  assert.equal(paths.length,33);
+                  const paths=["js/kit.js","js/main.js","js/landscape.js","js/campus-weather.js","js/world.js","js/arts-court.js","js/jiayuan.js","js/farm-campus.js","js/terrain.js","js/dormitories.js","js/halls.js","js/campus-light.js","js/breach.js","js/soil.js","js/campus-action.js"];
                   for(let i=0;i<paths.length;i+=5)await Promise.all(paths.slice(i,i+5).map(async path=>{
-                    const res=await fetch(origin+path+'?v='+goal,{signal:AbortSignal.timeout(18000)});
-                    if(!res.ok||!Buffer.from(await res.arrayBuffer()).equals(fs.readFileSync('dist/'+path)))throw Error('mismatch '+path);
+                    const response=await get(path+'?v='+goal);
+                    if(response.replaceAll('\r\n','\n')!==fs.readFileSync('dist/'+path,'utf8').replaceAll('\r\n','\n'))throw Error('mismatch '+path);
                   }));
-                  console.log('Verified fleet, manifest and 31 WAVs');
+                  console.log('Verified '+paths.length+' public modules');
                   return;
                 }
               }catch(e){console.log('retry',e.message,e.cause?.code||'')}

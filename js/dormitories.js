@@ -88,7 +88,7 @@ export function dormWindows(g,q,b) {
         const fit=Math.min(span*(facade?.width??.65)+gap,3.82),bar=(span-fit)/2;
         for(const k of [-1,1])box(g,o.skin,c+k*(fit/2+bar/2),winY,v,bar,frameY,d);
         glaze(g,c,winY,v-s*(facade?.recess??0),fit,frameY,d,
-          {frame:facade?.rail??o.steel,bar:facade ? .065 : .049,divisions:facade?.division??(o.finishes%2?2:3)});
+          {room:true,frame:facade?.rail??o.steel,bar:facade ? .065 : .049,divisions:facade?.division??(o.finishes%2?2:3)});
         if(facade){
           if(facade.balcony) for(const k of [-1,0,1]) {
             const x=c+k*fit/3;

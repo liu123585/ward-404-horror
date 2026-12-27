@@ -1,3 +1,5 @@
+import {roomGlass,downlight} from './campus-light.js';
+const paneGlass=roomGlass(0x416177);
 import {T,group,box,rod,bake,sign,canvas} from './kit.js';
 import {cabin,slab} from './lifts.js';
 
@@ -20,7 +22,7 @@ function portico(g,u,v,width,height,count){
     rod(p,metal,[x,5.48,.54],[x,4.43,4.15],.031);
   }
   for(let j=4.4;j<height;j+=1.82)box(p,0x8196a1,0,j,.62,width,.073,.09);
-  for(let j=-2;j<=2;j++)box(p,0xffefcb,j*2.23,4.225,3.63,.62,.075,.17);
+  for(let j=-2;j<=2;j++)box(p,downlight,j*2.23,4.225,3.63,.62,.075,.17);
 }
 export function artsCourt(w,b,entrance,detail,toilets){
   const [l,f,r,d]=b.rect,x=(l+r)/2,z=(f+d)/2,y=b.level,a=(r-l)/2,h=(d-f)/2;
@@ -99,13 +101,14 @@ export function artsCourt(w,b,entrance,detail,toilets){
         const u=lo+(j+.5)*pitch;
         if((!k&&doors.some(([m,,half=2.55])=>Math.abs(m-u)<half+1.05))||bays.some(([m,w,h])=>Math.abs(m-u)<w/2+.94&&t<h))continue;
         panel(0x384e58,u,t,.151,pitch*.625,2.19,.08);
-        panel(glass,u,t,.204,pitch*.59,2.073,.04);
+        panel(paneGlass,u,t,.204,pitch*.59,2.073,.04);
         panel(0x84959b,u,t,.24,.068,2.12,.05);
         panel(trim,u,t+.534,.24,pitch*.62,.065,.058);
         panel(stone,u,t-1.113,.192,pitch*.68,.118,.31);
       }
     }
   }
+  (w.scene.userData.porchLights??=[]).push(...[W,C].map(u=>({x:x+u,y:y+3.57,z:z+h+3.5,porch:true,frontZ:z+h,color:0xffdda9,range:10,power:22})));
   const tower=W+10.5;
   wall('z',h,1,-a,west,0,12,[[W,'南主门']],[[W,12.23,12],[tower,4.7,50]]);
   wall('z',h,1,west,east,0,3,[[C,'文科组团']],[[C,14.355,8.25]]);
@@ -165,7 +168,7 @@ export function artsSecond(w,g,q,b){
     const t=F[i]-y;
     box(g,trim,U,t,h+D+.12,W,.15,.34);
     for(let k=-1;k<=1;k++){
-      box(g,glass,U+3.6*k,t+1.74,h+D+.14,2.33,2.14,.12);
+      box(g,paneGlass,U+3.6*k,t+1.74,h+D+.14,2.33,2.14,.12);
       box(g,metal,U+3.6*k,t+1.74,h+D+.24,.074,2.16,.12);
       box(g,trim,U+3.6*k,t+2.22,h+D+.25,2.37,.068,.11);
     }
