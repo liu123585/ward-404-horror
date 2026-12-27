@@ -376,10 +376,13 @@ function fitRoad(w,m) {
   const pos=[],tex=[],height=(x,z)=>w.land(x,z)+w.ramp(x,z);
   const read=i=>[p.getX(i),p.getY(i),p.getZ(i),uv.getX(i),uv.getY(i)];
   function split(a,b,c,depth){
-    if(depth<4){
+    // Reserve extra splits for large residuals at steep banks. Keep a hard
+    // limit where a garage threshold is a discontinuity, not a smooth slope.
+    if(depth<11){
+      const tolerance=depth<4 ? .02:.045;
       const x=(a[0]+b[0]+c[0])/3,z=(a[2]+b[2]+c[2])/3;
       const error=Math.abs((a[1]+b[1]+c[1])/3-height(x,z)-lift);
-      let best=.02,pair;
+      let best=tolerance,pair;
       for(const [u,v,d] of [[a,b,c],[b,c,a],[c,a,b]]){
         const X=(u[0]+v[0])/2,Z=(u[2]+v[2])/2,Y=height(X,Z)+lift;
         const e=Math.abs((u[1]+v[1])/2-Y);
@@ -389,7 +392,7 @@ function fitRoad(w,m) {
         const [u,v,d,h]=pair;
         split(u,h,d,depth+1);split(h,v,d,depth+1);return;
       }
-      if(error>.02){
+      if(error>tolerance){
         const h=[x,height(x,z)+lift,z,(a[3]+b[3]+c[3])/3,(a[4]+b[4]+c[4])/3];
         split(a,b,h,depth+1);split(b,c,h,depth+1);split(c,a,h,depth+1);return;
       }
