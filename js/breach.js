@@ -65,6 +65,7 @@ export function masonry(w) {
     for(const p of pts)if(inHole(p))broken++;
     if(broken/pts.length>=.86)startFall(o);
   }
+  const sections=Array.from({length:8},()=>new T.Vector4());
   const motion=Array.from({length:8},()=>new T.Vector4());
   const falling=new Map();
   function startFall(o){
@@ -74,6 +75,8 @@ export function masonry(w) {
     const {min,max}=o.bounds,base=o.b.level??0,height=max.y-base;
     const m=motion[index],span=Math.max(1,max.x-min.x);
     m.set(0,base,(min.x+max.x)*.5,0);
+    const story=Math.max(2.9,Math.min(5,(o.b.h||18)/(o.b.floors||5)));
+    sections[index].set(story,min.x,min.z,Math.max(1,max.z-min.z));
     stamp(o,index+1);
     for(const {m,box} of meshes)if(box.intersectsBox(o.bounds))coat(m);
     falling.set(index,{o,m,base,span,height,start:null});
@@ -83,9 +86,9 @@ export function masonry(w) {
     for(const [id,f] of falling){
       f.start??=t;
       const elapsed=Math.max(0,t-f.start),drop=4.9*elapsed*elapsed;
-      f.m.x=drop;
+      f.m.x=elapsed;
       f.m.w=Math.min(.085,drop*.19/f.span);
-      if(drop<f.height+f.span*.06)continue;
+      if(4.9*Math.max(0,elapsed-.64)**2<f.height+f.span*.06)continue;
       falling.delete(id);f.o.falling=false;collapse(f.o);w.mapChanged?.();
       const next=buildings.find(o=>o.queued);
       if(next)startFall(next);
@@ -133,15 +136,20 @@ export function masonry(w) {
       original.onBeforeCompile(shader);
       shader.uniforms.kyCuts={value:uniforms};
       shader.uniforms.kyCount=count;shader.uniforms.kyRuins={value:ruins};
-      shader.uniforms.kyFall={value:motion};
-      shader.vertexShader='varying vec3 kyWorld; varying float kyBuried; uniform sampler2D kyRuins; uniform vec4 kyFall[8];\n'+shader.vertexShader.replace('#include <project_vertex>',`
+      shader.uniforms.kyFall={value:motion};shader.uniforms.kySections={value:sections};
+      shader.vertexShader='varying vec3 kyWorld; varying float kyBuried; uniform sampler2D kyRuins; uniform vec4 kyFall[8]; uniform vec4 kySections[8];\n'+shader.vertexShader.replace('#include <project_vertex>',`
         vec4 initialKY=modelMatrix*vec4(transformed,1.);
         kyWorld=initialKY.xyz;
         kyBuried=1.;
         int slotKY=int(texture2D(kyRuins,(kyWorld.xz+vec2(1344.,512.))/vec2(3072.,2560.)).r*255.+.5);
         if(slotKY>0 && slotKY<=8){
           vec4 fallKY=kyFall[slotKY-1];
-          float dh=max(0.,fallKY.x+fallKY.w*(kyWorld.x-fallKY.z));
+          vec4 layoutKY=kySections[slotKY-1];
+          float storyKY=floor(max(0.,kyWorld.y-fallKY.y+.2)/layoutKY.x);
+          vec2 bayKY=floor((kyWorld.xz-layoutKY.yz)/vec2(8.,7.));
+          float lagKY=min(.36,storyKY*.051)+.19*fract(dot(bayKY,vec2(.31,.59)));
+          float ageKY=max(0.,fallKY.x-lagKY);
+          float dh=max(0.,4.9*ageKY*ageKY+fallKY.w*(kyWorld.x-fallKY.z));
           kyBuried=kyWorld.y-dh-fallKY.y;
           transformed-=inverse(mat3(modelMatrix))*vec3(0.,dh,0.);
         }
@@ -244,6 +252,8 @@ export function masonry(w) {
     return true;
   }
   function applyHole(h){
+    // Repeated shots inside an existing void shouldn't evict unrelated breaches.
+    if(holes.some(p=>p.r>=h.r&&p.distanceToSquared(h)<.04))return;
     holes.push(h);if(holes.length>cap)holes.shift();
     count.value=holes.length;
     holes.forEach((p,i)=>uniforms[i].set(p.x,p.y,p.z,p.r));
