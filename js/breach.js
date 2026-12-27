@@ -13,6 +13,7 @@ export function masonry(w) {
   const mask=new Uint8Array(W*H);
   const ruins=new T.DataTexture(mask,W,H,T.RedFormat);
   ruins.minFilter=ruins.magFilter=T.NearestFilter;ruins.needsUpdate=true;
+  let revision=0;
   const collapsed=(x,z)=>x>=-ox&&x<W-ox&&z>=-oz&&z<H-oz&&mask[Math.floor(x+ox)+Math.floor(z+oz)*W]!==0;
   const buildings=w.buildings.map(b=>{
     const shape=new Path2D();
@@ -43,7 +44,7 @@ export function masonry(w) {
       (ctx.isPointInPath(o.shape,p.x,p.z)||ctx.isPointInStroke(o.shape,p.x,p.z)));
   }
   function collapse(o,silent=false){
-    o.gone=true;
+    o.gone=true;revision++;
     const {min,max}=o.bounds,x0=Math.floor(min.x),z0=Math.floor(min.z);
     canvas.width=Math.ceil(max.x)-x0;canvas.height=Math.ceil(max.z)-z0;
     ctx.setTransform(1,0,0,1,-x0,-z0);ctx.lineWidth=3;ctx.lineJoin='round';
@@ -194,5 +195,5 @@ export function masonry(w) {
     const margin=Math.min(.45,r);
     return inHole(cut.set(x,y+.18,z),margin)&&inHole(cut.set(x,y+1.51,z),margin);
   }
-  return {trace,snapshot,restore,damage,open,holes,collapsed,buildings};
+  return {trace,snapshot,restore,damage,open,holes,collapsed,buildings,get revision(){return revision}};
 }

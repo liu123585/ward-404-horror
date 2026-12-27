@@ -113,6 +113,8 @@ export function person(parent, model, height = 1.76, look = model.userData.stude
     legReach:restPoint(s+'UpLeg').distanceTo(restPoint(s+'Leg'))+restPoint(s+'Leg').distanceTo(restPoint(s+'Foot')),
   }));
   const carry = look && fitLook(body, height, look);
+  const lids=body.getObjectByName('portraitLids')?.morphTargetInfluences;
+  const blinkOffset=(root.id*.61803398875%1)*4.1;
   const shade = tile(root, shadow, 0, 0.025, 0, 1.06, 0.78, 1);
   shade.geometry.attributes.uv.copy(new T.PlaneGeometry().attributes.uv);
   const head = body.getObjectByName('Head'),
@@ -126,6 +128,10 @@ export function person(parent, model, height = 1.76, look = model.userData.stude
   const shoulderSpace=new T.Vector3();
   const nominal=height/1.76, shoeTurn=new T.Vector3(), hipSpace=new T.Vector3(), gaitPitchAxis=new T.Vector3(1,0,0);
   function pose(t = 0, ride = false, moving = false, act = {}, now = 0) {
+    if(lids){
+      const blink=(now+blinkOffset)%(3.28+.32*blinkOffset);
+      lids[0]=now>0?1-T.MathUtils.smoothstep(Math.abs(blink-.094),.009,.093):0;
+    }
     if(wristRest)wrists.forEach((w,i)=>{if(w&&wristRest[i])w.quaternion.copy(wristRest[i]);});
     const run = clamp(((act.gait || 0) - 3.25) / 3.35, 0, 1),
       stride = moving ? clamp((act.gait ?? 3) / 2.6, 0, 1) : 0;

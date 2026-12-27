@@ -2,7 +2,8 @@ import * as T from '../vendor/three.module.min.js';
 
 // World-space lighting shared by the floor, road and building batches.
 // No per-lamp shadow maps or screen-space overlays.
-const illumination={value:0},wet={value:0},dusk={value:0},lightMap={value:null};
+export const illumination={value:0},wet={value:0},dusk={value:0};
+const lightMap={value:null},overcast={value:0};
 const up=new T.Vector3(0,1,0),sunAxis=new T.Vector3(),right=new T.Vector3(),vertical=new T.Vector3();
 const view=new T.Vector3(),centre=new T.Vector3();
 const daylight=new T.Vector3(-.84,1.13,.64).normalize();
@@ -59,17 +60,103 @@ function lampMap(sites,small){
   return tex;
 }
 
+
+// A compact roof height field for reflected silhouettes and contact shading.
+// Draw the *rendered* wings independently so the two open courtyards remain open.
+const roofField={value:null};
+function campusRoofs(world,small){
+  const canvas=document.createElement('canvas');
+  const n=small?768:1536;
+  canvas.width=canvas.height=n;
+  const ctx=canvas.getContext('2d');
+  const map=new T.CanvasTexture(canvas);
+  map.flipY=false;map.generateMipmaps=false;map.minFilter=T.LinearFilter;
+  roofField.value=map;
+  // Destruction is created lazily on the first shot or during save restore.
+  let last=-1,active=null;
+  return ()=>{
+    const version=world.masonry?.revision||0;
+    if(version===last&&active===world.masonry)return;
+    last=version;active=world.masonry;
+    const solids=(active?.buildings||world.buildings.map(b=>({b}))).slice()
+      .sort((a,b)=>(a.b.h||0)-(b.b.h||0));
+    ctx.setTransform(n/2304,0,0,n/2304,n/2,n/6);
+    ctx.fillStyle='#000';ctx.fillRect(-1152,-384,2304,2304);
+    for(const o of solids){
+      const b=o.b;
+      if(o.gone||!(b.h>1))continue;
+      ctx.fillStyle='rgb('+Math.min(255,Math.round(2.5*(4+(b.level||0)+b.h)))+',0,0)';
+      if(b.reflectWings){
+        for(const [x,z,w,d,h] of b.reflectWings){
+          ctx.fillStyle='rgb('+Math.min(255,Math.round(2.5*(4+(b.level||0)+h)))+',0,0)';
+          ctx.fillRect(x,z,w,d);
+        }
+      }else if(o.shape)ctx.fill(o.shape);
+      else if(b.renderRect){
+        const [x,z,r,d]=b.renderRect;ctx.fillRect(x,z,r-x,d-z);
+      }else if(b.pts?.length){
+        ctx.beginPath();
+        for(const [x,z] of b.pts)ctx.lineTo(x,z);
+        ctx.closePath();ctx.fill();
+      }
+    }
+    map.needsUpdate=true;
+  };
+}
+
+// Sample the same map on an outgoing reflection ray. Bounded samples and a
+// smooth height test keep distant windows stable when the player strafes.
+const windowEnvironment=`
+  uniform sampler2D roofField;
+  uniform float campusNight,duskLight,cloudCover;
+  varying vec3 paneWorld;
+  float facadeAt(vec2 xz){
+    return texture2D(roofField,(xz+vec2(1152.,384.))/2304.).r*102.-4.;
+  }
+  vec3 reflectedCampus(vec3 n, float seed){
+    vec3 V=normalize(cameraPosition-paneWorld);
+    vec3 R=reflect(-V,normalize(n));
+    float fres=pow(1.-abs(dot(n,V)),3.);
+    vec3 daylight=mix(vec3(.55,.76,.94),vec3(.065,.205,.41),smoothstep(.02,.63,R.y));
+    vec3 gold=mix(vec3(1.,.45,.195),vec3(.31,.33,.53),smoothstep(.04,.57,R.y));
+    vec3 sky=mix(daylight,gold,duskLight);
+    sky=mix(sky,vec3(.42,.478,.51),cloudCover*.81);
+    float cloud=sin(R.x*21.+R.z*6.)*.32+sin(44.*R.y-R.z*21.)*.19+sin(R.x*9.+R.y*17.)*.45;
+    sky+=vec3(.36)*smoothstep(.12,.82,cloud)*smoothstep(.02,.38,R.y);
+    vec3 env=mix(vec3(.058,.084,.071),sky,smoothstep(-.075,.074,R.y));
+    vec3 nearWall=vec3(.132,.165,.194);
+    float cover=0.;
+    for(int i=0;i<8;i++){
+      float d=4.5+float(i)*(3.5+float(i)*2.1);
+      vec3 scan=paneWorld+d*R;
+      float roof=facadeAt(scan.xz);
+      float hit=step(.1,roof)*smoothstep(-1.1,1.1,roof-scan.y);
+      cover=max(cover,hit*(1.-.32*smoothstep(72.,154.,d)));
+    }
+    env=mix(env,nearWall,cover);
+    env=mix(env,vec3(.021,.039,.079)*(.41+.55*smoothstep(-.38,.43,R.y)),campusNight);
+    return env*(.274+.328*fres)*(.81+seed*.28);
+  }
+`;
+function paneShader(s){
+  Object.assign(s.uniforms,{campusNight:illumination,duskLight:dusk,cloudCover:overcast,roofField});
+  s.vertexShader='varying vec3 paneWorld;\n'+s.vertexShader.replace('#include <project_vertex>',
+    '#include <project_vertex>\n paneWorld=(modelMatrix*vec4(transformed,1.)).xyz;');
+  s.fragmentShader=windowEnvironment+s.fragmentShader;
+}
+
 // Use the draped geometry's actual position. The reflected lookup follows the
 // eye over uneven streets. No luminous floating planes across kerbs or cutouts.
 export function pavement(material,kind){
   const asphalt=kind==='asphalt',grass=kind==='grass';
   material.customProgramCacheKey=()=> 'campus-paving-'+kind;
   material.onBeforeCompile=s=>{
-    Object.assign(s.uniforms,{streetLux:illumination,streetMap:lightMap,roadWet:wet});
+    Object.assign(s.uniforms,{streetLux:illumination,streetMap:lightMap,roadWet:wet,roofField});
     s.vertexShader='varying vec3 groundXYZ;\n'+s.vertexShader.replace('#include <project_vertex>',
       '#include <project_vertex>\n groundXYZ=(modelMatrix*vec4(transformed,1.)).xyz;');
     s.fragmentShader=`varying vec3 groundXYZ;
-      uniform sampler2D streetMap; uniform float streetLux,roadWet;
+      uniform sampler2D streetMap,roofField; uniform float streetLux,roadWet;
+      float foundation(vec2 p){return smoothstep(.046,.175,texture2D(roofField,(p+vec2(1152.,384.))/2304.).r);}
       float lampAt(vec2 p){return texture2D(streetMap,(p+vec2(1152.,384.))/2304.).r;}
       `+s.fragmentShader.replace('#include <opaque_fragment>',`
         vec3 eye=normalize(cameraPosition-groundXYZ);
@@ -77,6 +164,11 @@ export function pavement(material,kind){
         vec2 xz=groundXYZ.xz;
         float grain=texture2D(map,xz*.047).r;
         float underLamp=lampAt(xz);
+        if(fall>0.){
+          vec2 d=vec2(2.75,0.);
+          float occlusion=foundation(xz+d)+foundation(xz-d)+foundation(xz+d.yx)+foundation(xz-d.yx);
+          outgoingLight*=1.-fall*min(.255,.144*occlusion);
+        }
         vec3 pool=vec3(1.,.647,.308)*streetLux*underLamp*fall;
         outgoingLight+=pool*(diffuseColor.rgb*.89+${grass?'.004':'.026'});
         ${grass?`outgoingLight*=vec3(.91,.934,.93)*(.77+grain*.63);`:`
@@ -102,25 +194,41 @@ export function pavement(material,kind){
 
 // Batched boxes keep their own UV and a stable room seed across all triangles.
 // A window stays lit or dark when the camera moves or the player revisits.
-export function roomGlass(color,transparent=null){
+export function roomGlass(color,transparent=null,curtain=false){
   const m=transparent?transparent.clone():new T.MeshPhongMaterial({color,shininess:81,specular:0x668491});
   m.userData.roomGlass=true;
-  m.customProgramCacheKey=()=>transparent?'dorm-room':'room-pane';
+  m.customProgramCacheKey=()=>curtain?'atrium-glass':transparent?'dorm-room':'room-pane';
   m.onBeforeCompile=s=>{
-    s.uniforms.campusNight=illumination;s.uniforms.duskLight=dusk;
+    paneShader(s);
     s.vertexShader='attribute float roomSeed; varying vec3 roomUV;\n'+s.vertexShader.replace('#include <begin_vertex>',
       '#include <begin_vertex>\n roomUV=vec3(uv,roomSeed);');
-    s.fragmentShader='uniform float campusNight,duskLight; varying vec3 roomUV;\n'+s.fragmentShader.replace('#include <opaque_fragment>',`
-      float lit=smoothstep(.46,.49,roomUV.z)*campusNight;
+    s.fragmentShader='varying vec3 roomUV;\n'+s.fragmentShader.replace('#include <opaque_fragment>',`
+      vec3 N=inverseTransformDirection(normal,viewMatrix);
+      float seed=roomUV.z;
       vec2 f=roomUV.xy;
+      float edge=min(min(f.x,1.-f.x),min(f.y,1.-f.y));
+      float reveal=smoothstep(0.,.088,edge);
+      vec3 reflected=reflectedCampus(N,seed);
+      ${curtain?`
+      float floorLine=fract(paneWorld.y/3.91);
+      float horizontal=smoothstep(.01,.1,floorLine)*(1.-smoothstep(.934,1.,floorLine));
+      float gallery=smoothstep(.26,.73,floorLine);
+      outgoingLight=outgoingLight*.47+reflected*(.68+.32*horizontal);
+      outgoingLight+=vec3(.115,.103,.074)*campusNight*gallery*horizontal;
+      `:`
+      float lit=smoothstep(.46,.49,seed)*campusNight;
       float lamp=1.-smoothstep(.0,.57,length((f-vec2(.53,.78))*vec2(.61,1.)));
-      float blinds=1.-.19*step(fract(f.x*9.),.62)*step(.69,roomUV.z);
-      float side=smoothstep(.0,.075,min(f.x,1.-f.x));
-      vec3 interior=mix(vec3(.84,.52,.238),vec3(.55,.665,.75),step(.89,roomUV.z));
-      outgoingLight+=mix(vec3(.068,.13,.19),vec3(.22,.112,.071),duskLight)
-        *(.12+.58*f.y)*(1.-campusNight)*(.58+.5*roomUV.z);
-      outgoingLight+=lit*interior*(.24+.67*lamp)*blinds*(.79+.21*side);
+      float blindSide=step(.5,fract(seed*8.7));
+      float draw=step(mix(f.x,1.-f.x,blindSide),.19+.41*fract(seed*5.187))*step(.41,seed);
+      float pleats=draw*(.75+.14*cos(f.x*81.));
+      float transom=smoothstep(.55,.67,f.y)*(1.-smoothstep(.74,.85,f.y));
+      vec3 interior=mix(vec3(.84,.52,.238),vec3(.55,.665,.75),step(.89,seed));
+      outgoingLight=outgoingLight*(.39+.43*seed)+reflected*(1.-.31*draw);
+      outgoingLight+=vec3(.081,.083,.084)*pleats*(1.-campusNight);
+      outgoingLight+=lit*interior*(.19+.66*lamp+.22*transom)*(1.-.45*pleats);
+      outgoingLight*=.59+.41*reveal;
       diffuseColor.a=mix(diffuseColor.a,1.,lit*.54);
+      `}
       #include <opaque_fragment>`);
   };
   return m;
@@ -134,13 +242,17 @@ export function roomBatch(geo,m){
 
 export function shellWindows(m){
   m.onBeforeCompile=s=>{
-    s.uniforms.campusNight=illumination;
-    s.fragmentShader='uniform float campusNight;\n'+s.fragmentShader.replace('#include <opaque_fragment>',`
+    paneShader(s);
+    s.fragmentShader=s.fragmentShader.replace('#include <opaque_fragment>',`
       vec2 pane=vec2(vMapUv.x*2.,vMapUv.y);
       vec2 p=fract(pane);
       float id=fract(sin(dot(floor(pane),vec2(41.9,11.5)))*8293.5);
       float frame=(step(.166,p.x)-step(.831,p.x))*(step(.265,p.y)-step(.792,p.y));
       float glass=step(.08,fract((p.x-.16)*4.39))*(1.-step(.601,p.y)*step(p.y,.628));
+      if(frame*glass>.5){
+        vec3 N=inverseTransformDirection(normal,viewMatrix);
+        outgoingLight=outgoingLight*.65+reflectedCampus(N,id)*.72;
+      }
       outgoingLight+=campusNight*frame*glass*step(.53,id)*vec3(.59,.39,.19)*(.47+p.y*.66);
       #include <opaque_fragment>`);
   };
@@ -153,6 +265,7 @@ export function campusLight(scene,world,low){
     range:18,power:46,color:0xffd49c
   }));
   lightMap.value=lampMap(lamps,low);
+  const refreshRoofs=campusRoofs(world,low);refreshRoofs();
   const sources=lamps.concat(scene.userData.porchLights||[]);
   // Two nearby pools illuminate people and walls. Fade across the next lamp's
   // distance, so swapping the third candidate in a row cannot flash.
@@ -179,6 +292,8 @@ export function campusLight(scene,world,low){
   }
   return (camera,night,weather,vehicle)=>{
     const level=night?1:weather==='sunset'?.48:0;
+    refreshRoofs();
+    overcast.value=weather==='rain'||weather==='snow'?1:0;
     illumination.value=level;wet.value=weather==='rain'?1:0;
     dusk.value=weather==='sunset'?1:0;
     focusShadow(sun,camera,night,weather,low,world.land);

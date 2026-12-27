@@ -416,6 +416,51 @@ function flagSquare(w) {
   });
 
 }
+// One draw for all the clipped hedges at Century Square. Bake a rippled
+// surface and a fringe of leaves so the silhouette reads at walking height.
+function boxwood(g){
+  const pos=[],rgb=[],idx=[];
+  let seed=0x3316;
+  const random=()=>((seed=Math.imul(seed,1664525)+1013904223>>>0)/4294967296);
+  const green=new T.Color(0x274328),tips=new T.Color(0x849748),tint=new T.Color();
+  const vertex=(x,y,z,t)=>{
+    pos.push(x,y,z);tint.copy(green).lerp(tips,Math.min(1,Math.max(.02,t)));
+    rgb.push(tint.r,tint.g,tint.b);
+  };
+  const add=(x,y,z,w,h,d)=>{
+    const side=(dx,dz,dx1,dz1,length,top=false)=>{
+      const n=Math.ceil(length/.127),r=Math.ceil((top?d:h)/.125);
+      for(let j=0;j<=r;j++)for(let i=0;i<=n;i++){
+        const u=i/n,v=j/r,t=top?1:v;
+        const px=x+dx+(dx1-dx)*u,pz=z+dz+(dz1-dz)*u+(top?d*v:0),py=y+h*(t-.5);
+        const tone=.2*t+.41*random()+.12*Math.sin(px*7.12+pz*8.5)+.12*Number(top);
+        const k=pos.length/3;
+        vertex(px,py+(random()-.46)*.073,pz,tone);
+        if(j&&i)idx.push(k-n-2,k-1,k,k-n-2,k,k-n-1);
+      }
+      for(let i=0;i<n*r;i++){
+        const u=random(),v=random(),t=top?1:v,theta=random()*TAU;
+        const px=x+dx+(dx1-dx)*u,pz=z+dz+(dz1-dz)*u+(top?d*v:0),py=y+h*(t-.5);
+        const a=.044*Math.sin(theta),b=.044*Math.cos(theta),k=pos.length/3;
+        vertex(px-a,py-.044,pz+b,.17*t);
+        vertex(px+b,py+.037+random()*.049,pz+a,.36*t+random()*.6);
+        vertex(px+a,py-.031,pz-b,random()*.32);
+        idx.push(k,k+1,k+2);
+      }
+    };
+    const a=w/2,b=d/2;
+    side(-a,-b,a,-b,w,true);
+    side(a,-b,-a,-b,w);side(-a,b,a,b,w);
+    side(-a,-b,-a,b,d);side(a,b,a,-b,d);
+  };
+  return {add,finish(){
+    const geo=new T.BufferGeometry();
+    geo.setAttribute('position',new T.Float32BufferAttribute(pos,3));
+    geo.setAttribute('color',new T.Float32BufferAttribute(rgb,3));
+    geo.setIndex(idx);geo.computeVertexNormals();
+    put(g,geo,new T.MeshLambertMaterial({vertexColors:true,side:T.DoubleSide}),0,0,0);
+  }};
+}
 export function plaza(w) {
   flagSquare(w);
   const z = w.dingZ,
@@ -423,6 +468,21 @@ export function plaza(w) {
   // Narrow, two-ended median. The five-unit aisle stays open for the
   // spawn, camera, album marker, pedestrians and both flights of stairs.
   const {a,b}=w.dingSquare;
+  const shrubs=boxwood(g);
+  // Keep the campus placement random stream unchanged.
+  const stoneMap=(base,size)=>canvas(256,256,(c,w,h)=>{
+    c.fillStyle=base;c.fillRect(0,0,w,h);
+    const pixels=c.getImageData(0,0,w,h);
+    for(let i=0;i<pixels.data.length;i+=4){
+      const a=Math.sin(i*.83537)*7+Math.cos(i*.0741)*5;
+      for(let j=0;j<3;j++)pixels.data[i+j]+=a;
+    }
+    c.putImageData(pixels,0,0);
+    c.strokeStyle='#38292866';c.lineWidth=1.1;
+    for(let i=0;i<w;i+=size)for(let j=0;j<h;j+=64)c.strokeRect(i,j,size,64);
+  });
+  const stonework=stoneMap('#b5aea2',128);
+  const curb=new T.MeshPhongMaterial({map:stonework,specular:0x181713,shininess:17});
   tile(g,paving,0,.067,0,2*a,2*b,4);
   for(const side of [-1,1]){
     tile(g,0x85817a,side*(a-.32),.076,0,.32,2*b);
@@ -432,23 +492,28 @@ export function plaza(w) {
       tile(g,0x9d8460,0,.08,t*(13.52+side*.18),15.26,.1);
       for(const [offset,length] of [[20.5,6],[30.5,9]]){
         const x=side*4.84, d=t*offset, h=g.position.y;
-        box(g,0xb7b3a7,x,.151,d,4.5,.22,length);
-        box(g,0x677c44,x,.28,d,4.18,.09,length-.34);
+        box(g,0x827e74,x,.159,d,4.42,.166,length-.06);
+        box(g,curb,x,.238,d,4.5,.066,length);
+        box(g,0x52683b,x,.28,d,4.18,.09,length-.34);
+        box(g,0x2e4927,x+side*1.59,.488,d,.81,.43,length-.45);
         // Clipped low hedges along the outer edges, below eye height.
-        box(g,0x425f35,x+side*1.59,.50,d,.88,.48,length-.38);
+        shrubs.add(x+side*1.59,.50,d,.88,.48,length-.38);
         for(const end of [-1,1])
-          box(g,0x536f3a,x-side*.46,.425,d+end*(length/2-.6),3.16,.32,.78);
+          shrubs.add(x-side*.46,.425,d+end*(length/2-.6),3.16,.32,.78);
         w.block(x,z+d,4.5,length,h+.26,h-.1);
         (w.planters??=[]).push({pose:[x,z+d,2.25,length/2,1,0],bottom:h,top:h+.26});
       }
     }
   }
+  shrubs.finish();
   // Exterior proportions informed by Ender's HAUST-Kaiyuan M7 rendering.
   // https://github.com/Enderingit/HAUST-Kaiyuan/blob/main/docs/ding.jpg
   // CC BY 4.0 https://creativecommons.org/licenses/by/4.0/
   // Original geometry for gameplay. Heights, reverse face and paving are estimates.
   const deck=2.48, base=g.position.y, half=6.1, depth=4.9;
-  const granite=0x985548, bronze=0x423e37, rim=0x756855;
+  const granite=new T.MeshPhongMaterial({map:stoneMap('#985548',64),specular:0x463b3a,shininess:23});
+  const bronze=new T.MeshPhongMaterial({color:0x534c40,specular:0x958361,shininess:32});
+  const rim=new T.MeshPhongMaterial({color:0x8b795b,specular:0xb6a478,shininess:51});
   const stairStone=0xaaa59f;
   const stepCount=15, tread=.355, rise=deck/stepCount;
   box(g,0x88837e,0,deck/2,0,half*2,deck,depth*2);
@@ -464,6 +529,8 @@ export function plaza(w) {
     for(let i=0;i<stepCount;i++){
       const h=deck-i*rise,d=s*(depth+(i+.5)*tread);
       box(g,stairStone,0,h/2,d,6.36,h,tread+.002);
+      box(g,0x6c6864,0,h-.038,d+s*tread/2,6.29,.031,.009);
+      box(g,0xc9c3b8,0,h-.009,d+s*tread/2,6.28,.022,.017);
       w.steps.push([0,z+d,3.18,tread/2+.002,h]);
       for(const side of [-1,1]){
         const x=side*3.19;

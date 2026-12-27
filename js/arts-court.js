@@ -5,7 +5,7 @@ import {cabin,slab} from './lifts.js';
 
 // The reference has four independent roof lines. Adapt the width to the street
 // grid while retaining the internal open court and shared floor datum.
-const stone=0xd3cfc4,metal=0x495965,glass=0x456679,trim=0xaaa79c;
+const stone=0xd3cfc4,metal=0x495965,glass=roomGlass(0x416073,null,true),trim=0xaaa79c;
 function portico(g,u,v,width,height,count){
   const p=group(g,u,0,v);
   for(const s of [-1,1]){
@@ -35,6 +35,7 @@ export function artsCourt(w,b,entrance,detail,toilets){
   const floor=i=>i===0?0:4+(i-1)*3.85,roof=i=>floor(i)+.83;
   const wing=(u,v)=>plan.find(([l,t,r,b])=>u>=l&&u<=r&&v>=t&&v<=b);
   b.h=roof(12);b.wingRects=plan.map(([u,v,r,d])=>[x+u,z+v,r-u,d-v]);
+  b.reflectWings=plan.map(([u,v,r,d,count])=>[x+u,z+v,r-u,d-v,roof(count)]);
   q.contains=(X,Z)=>!!wing(X-x,Z-z);
   w.zones.push(q);w.artsYard={...q.courts[0],y};
   q.teachLevels=Array.from({length:12},(_,i)=>y+floor(i));
@@ -42,16 +43,21 @@ export function artsCourt(w,b,entrance,detail,toilets){
   cabin(w,q,a-4,h-3.1,q.teachLevels.slice(0,7));
   q.floorAt=(p,X,Z)=>q.teachLevels[Math.min(primary.index(p.y),(wing(X-x,Z-z)?.[4]??1)-1)];
   q.heightAt=()=>3.85;
-  const tex=canvas(256,256,c=>{
-    c.fillStyle='#a46853';c.fillRect(0,0,256,256);
-    for(let j=0;j<16;j++)for(let i=-1;i<8;i++){
-      const tone=139+(i*17+j*13+31)%22;
-      c.fillStyle='rgb('+tone+','+(tone-62)+','+(tone-76)+')';
-      c.fillRect(i*32+j%2*16,j*16,31,15);
+  // Recessed mortar and fine variation across the fired brick faces.
+  const tex=canvas(512,512,(c,w,h)=>{
+    c.scale(w/512,h/512);
+    c.fillStyle='#705447';c.fillRect(0,0,512,512);
+    for(let j=0;j<32;j++)for(let i=-1;i<16;i++){
+      const k=(i+16)%16,noise=Math.sin(k*971+j*17.7)*.56+Math.cos(k*11+j*4.54)*.44;
+      const tone=Math.round(153+15*noise),x=i*32+j%2*16,y=j*16;
+      c.fillStyle='rgb('+tone+','+(tone-57)+','+(tone-71)+')';
+      c.fillRect(x,y,30.9,14.75);
+      c.fillStyle='#ffeeda35';c.fillRect(x,y+1,30,1.06);
+      c.fillStyle='#2b1e162e';c.fillRect(x,y+13.4,31,1.33);
     }
   });
   tex.wrapS=tex.wrapT=T.RepeatWrapping;
-  const brick=new T.MeshLambertMaterial({map:tex});
+  const brick=new T.MeshPhongMaterial({map:tex,bumpMap:tex,bumpScale:.027,specular:0x090807,shininess:7});
   for(const [L,F,R,D,count] of plan){
     const u=(L+R)/2,v=(F+D)/2,top=roof(count);
     box(g,stone,u,-.34,v,R-L,.7,D-F);
