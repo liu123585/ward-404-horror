@@ -1,4 +1,4 @@
-import { box, cyl, T } from './kit.js';
+import { box, cyl, put, T } from './kit.js';
 
 const wood=0xb18b67, edge=0x765941, iron=0x405764, teal=0x365c68;
 const seat=.562, aisle=1.06, side=1.03;
@@ -38,10 +38,20 @@ export function roomDesign(kind,width,depth){
   return {f,banks,rows,aisles,pitch,start,direction};
 }
 
+// The lacquered ply back has a shallow crown and an exposed top edge.
+const back=new T.BoxGeometry(1,1,1,6,1,1);
+const pos=back.attributes.position;
+for(let i=0;i<pos.count;i++)if(pos.getY(i)>0)
+  pos.setY(i,.5-.22*Math.pow(pos.getX(i)*2,2));
+back.computeVertexNormals();
+export function chairBack(g,c,x,y,z,width){
+  put(g,back,0xe4b374,x,y+.012,z,width+.008,.323,.039).castShadow=false;
+  put(g,back,c,x,y,z,width,.323,.046).castShadow=false;
+}
 function furniture(g,u,v,h,c,direction=1){
   const chair=box(g,c,u,h+.465,v,.442,.09,.37);
   chair.castShadow=false;
-  box(g,c,u,h+.741,v-direction*.180,.438,.265,.052).castShadow=false;
+  chairBack(g,c,u,h+.765,v-direction*.180,.438);
   box(g,iron,u,h+.214,v,.115,.42,.26).castShadow=false;
 }
 
@@ -75,7 +85,7 @@ export function renderClassroomFormat(g,r,add,solid){
         const angle=(j+.5)*2*Math.PI/5, dx=Math.sin(angle),dz=Math.cos(angle);
         const x=tx+.90*dx,z=tz+.90*dz,yaw=angle+Math.PI;
         const chair=furnitureGroup(g,x,z,yaw);
-        furniture(chair,0,0,0,j%2?0xb78b69:0x977958);
+        furniture(chair,0,0,0,0xefba41);
         add(x,z,tx+1.26*dx,tz+1.26*dz,0,yaw,{front:.57,top:.7935});
       }
     }
@@ -98,7 +108,7 @@ export function renderClassroomFormat(g,r,add,solid){
       solid(x,z,b.width-.016,.248,h+.79,Math.max(0,h-.15));
       for(let j=0;j<b.n;j++){
         const u=b.x+(j+.5)*seat;
-        furniture(g,u,row.z,h,r.format==='tiered'?0x536e7f:i%2?0xb48662:0xc19777,direction);
+        furniture(g,u,row.z,h,0xefba41,direction);
         add(u,row.z,u,row.z+direction*(.355-d.pitch*.5),h,direction<0?Math.PI:0,{front:.355,top:.7865});
       }
     }

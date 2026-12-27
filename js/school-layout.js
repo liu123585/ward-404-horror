@@ -1,4 +1,4 @@
-import { T, box, group, bake, tile, sign, rod, clamp } from './kit.js';
+import { T, canvas, put, box, group, bake, tile, sign, rod, clamp } from './kit.js';
 import { station } from './venues.js';
 import { lessons } from './offices.js';
 import { buildClassSeats } from './class-seats.js';
@@ -18,13 +18,97 @@ function runs(a,excluded) {
   return list;
 }
 const guideBoard='上课 → 黑板  /  休息 → 座位';
-function writeBoard(g,site,width){
-  const value=site==='公共教学区'?'明德博学 · 日新笃行':site;
-  box(g,iron,0,2.18,0,width+.17,1.51,.16);
-  box(g,chalk,0,2.18,-.092,width,1.39,.055);
-  box(g,warm,0,1.43,-.16,width+.1,.05,.2);
-  sign(g,value,0,2.48,-.132,width-.36,.39,'#eff0de','#1d4a43');
-  sign(g,'课程体验 · 游戏示意',0,1.93,-.135,width-.42,.34,'#eff0de','#1d4a43');
+function clockFace(w){
+  if(w.classClock)return w.classClock;
+  const map=canvas(256,64,()=>{}),c=map.image.getContext('2d');
+  let second=-1;
+  function tick(){
+    const now=Math.floor(Date.now()/1000);
+    if(now===second)return;
+    second=now;
+    c.fillStyle='#131a20';c.fillRect(0,0,256,64);
+    c.fillStyle='#ff4251';c.font='bold 49px monospace';
+    c.fillText(new Date(now*1000).toTimeString().slice(0,8),9,49);
+    map.needsUpdate=true;
+  }
+  tick();w.anim.push(tick);
+  return w.classClock=new T.MeshBasicMaterial({map});
+}
+function writeBoard(w,g,width){
+  const brass=0xc5a167;
+  box(g,iron,0,1.86,0,width+.12,2.07,.15);
+  for(const i of [-1,1])for(const j of [-1,1])
+    box(g,j>0?0x21443d:0x264a43,i*width/4,1.86+j*.5,-.094,width/2-.033,.973,.055);
+  for(const i of [-1,0,1]){
+    box(g,brass,i*width/2,1.86,-.129,.036,2.04,.04);
+    box(g,brass,0,1.86+i,-.13,width,.029,.036);
+  }
+  box(g,warm,0,.82,-.17,width+.1,.044,.195);
+  box(g,0x283f61,.32,.865,-.18,.18,.046,.088);
+  box(g,0xf7f4e8,-.54,.854,-.19,.092,.021,.022);
+  box(g,0xe6e7df,width*.235,2.84,-.228,width*.56,.1,.085);
+  box(g,iron,0,3.07,-.084,.77,.243,.095);
+  put(g,new T.PlaneGeometry(),clockFace(w),0,3.07,-.136,.72,.191).rotation.y=Math.PI;
+}
+function teachingConsole(w){
+  if(w.lectureModel)return w.lectureModel;
+  const g=new T.Group(),silver=0xc6c6c2,dark=0x253241;
+  box(g,dark,0,.385,0,1.09,.77,.528);
+  box(g,iron,0,.045,0,1.19,.09,.59);
+  box(g,dark,0,.922,0,1.4,.46,.612);
+  box(g,0x903631,0,1.103,-.307,.632,.135,.045);
+  sign(g,'河南科技大学',0,.9,-.312,.5,.123,'#dbbf82','#202c39');
+  sign(g,'HENAN UNIVERSITY OF SCIENCE AND TECHNOLOGY',0,.827,-.313,.52,.027,'#c6b896','#202c39');
+  const grille=new T.MeshLambertMaterial({map:canvas(96,128,c=>{
+    c.fillStyle='#c5c3bc';c.fillRect(0,0,96,128);
+    c.fillStyle='#46474b';
+    for(let i=-6;i<=6;i++)for(let j=-9;j<=9;j++)if(i*i/37+j*j/82<=1)c.fillRect(47+i*6,63+j*6,2,2);
+  })});
+  for(const s of [-1,1]){
+    box(g,silver,s*.435,.392,0,.22,.69,.54);
+    box(g,silver,s*.52,.93,0,.4,.48,.655);
+    put(g,new T.PlaneGeometry(),grille,s*.52,.93,-.33,.299,.421).rotation.y=Math.PI;
+  }
+  rod(g,dark,[.44,1.14,.07],[.39,1.31,.105],.009);
+  rod(g,dark,[.39,1.31,.105],[.186,1.535,.17],.009);
+  rod(g,0x131923,[.186,1.535,.17],[.135,1.59,.19],.024);
+  return w.lectureModel=bake(g);
+}
+const tube=new T.MeshBasicMaterial({color:0xfffcef});
+function fittings(w,g,r){
+  const tier=r.format==='tiered',dir=tier?-1:1,depth=r.depth;
+  let desk;
+  const rail=group(g,0,0,dir*(depth/2-.15),tier?Math.PI:0);
+  const margin=r.design?.banks?(r.width/2+r.design.banks[0].x):0;
+  const flat=r.format==='flat'&&margin>1.81;
+  if(!r.design||tier||flat||r.format==='round'){
+    const a=tier?2.76:flat?r.width/2-.97:r.format==='round'?3.45:Math.min(r.width*.25,1.58);
+    desk=teachingConsole(w).clone();
+    desk.position.set(-a,0,-.85);
+    w.block(r.x+(r.yaw?1:-1)*dir*a,r.z+(r.yaw?-1:1)*dir*(depth/2-1),1.44,.66,r.y+1.17,r.y-.1);
+    if(!r.design){
+      box(rail,0x783e39,a,.37,-.43,1.42,.74,.43);
+      box(rail,0xd9d6cb,a,.766,-.43,1.49,.088,.485);
+      w.block(r.x+(r.yaw?-1:1)*a,r.z+(r.yaw?-1:1)*(depth/2-.58),1.49,.49,r.y+.81,r.y-.1);
+    }
+  }
+  const z=-Math.min(3.5,depth*.40);
+  box(rail,0xbac1c1,.6,3.48,z,.046,.56,.046);
+  box(rail,0x292e34,.6,3.185,z,.45,.178,.346);
+  box(rail,0x111928,.74,3.18,z+.181,.095,.086,.04);
+  box(rail,0xe1dfd8,-.5,3.55,z+.55,.88,.125,.88);
+  for(let j=-4;j<=4;j++)box(rail,0x788283,-.5,3.48,z+.55+j*.061,.65,.025,.032);
+  const dx=Math.min(1.61,r.width*.35);
+  box(rail,iron,-dx,3.57,-depth/2+.15,.063,.065,depth-.48);
+  for(let i=0;i<depth-1;i+=1.85)box(rail,0xb34b39,-dx,3.57,-.69-i,.079,.084,.057);
+  for(let i=0;i<depth-1.6;i+=2.7)for(const s of [-1,1]){
+    const x=s*r.width*.294;
+    for(const j of [-.51,.51])box(rail,iron,x,3.47,-1.33-i+j,.012,.42,.012);
+    box(rail,0xe0ded3,x,3.26,-1.33-i,.147,.056,1.19);
+    box(rail,tube,x,3.221,-1.33-i,.102,.026,1.135);
+  }
+  bake(rail);
+  if(desk)rail.add(desk);
 }
 function roomDoors(w,g,r,wallColor){
   const halfOpen=r.width>=6.95?1.36:1.21, k=r.width/2;
@@ -37,7 +121,8 @@ function roomDoors(w,g,r,wallColor){
     sideFrame.castShadow=false;
     w.block(r.x+transX,r.z+transZ,width,.17,r.y+3.36,r.y-.2);
     box(g,iron,side*(halfOpen+.05),1.43,z,.09,2.86,.24);
-    box(g,wood,side*k,1.69,0,.155,3.38,r.depth);
+    box(g,0xf3f1e9,side*k,1.83,0,.155,3.66,r.depth);
+    box(g,0x908c84,side*(k-.08),.077,0,.024,.151,r.depth);
     const X=r.x+side*k;
     w.block(X,r.z,.155,r.depth,r.y+3.38,r.y-.2);
   }
@@ -103,10 +188,16 @@ function classroom(w,q,short,roomU,roomV,width,depth,face,floor,order,format){
   const info=lessons(q.n,{floor:floor+1,order}), lesson=info.featured;
   r.subject=lesson[0]; r.syllabus=info;
   tile(g,palette[short%palette.length],0,.017,0,width-.18,depth-.2,2.5);
-  roomDoors(w,g,r,palette[(short+1)%palette.length]);
+  roomDoors(w,g,r,0xeae8df);
+  if(r.format!=='tiered'){
+    // Interior lining behind the teaching wall, retaining the outer glazing on either side.
+    const lining=Math.min(width-.17,r.design?7.42:6.58);
+    box(g,0xf2efe7,0,1.84,depth/2-.111,lining,3.68,.161);
+    box(g,0xaaa59c,0,.085,depth/2-.202,lining,.17,.035);
+  }
   const zfront=-depth/2;
   for(let s of [-1,1]) {
-    box(g,0xf9efd6,s*(width/2-1.04),3.22,0,.16,.066,depth*.57);
+    box(g,tube,s*(width/2-1.04),3.22,0,.16,.066,depth*.57);
     if(s>0){
       box(g,iron,s*width*.32,1.71,zfront-.12,Math.min(2.1,width*.29),1.33,.16);
       const dir=r.yaw?-1:1;
@@ -121,12 +212,12 @@ function classroom(w,q,short,roomU,roomV,width,depth,face,floor,order,format){
     for(const side of [-1,1]){
       const roomWidth=Math.min(6.95,width*.36);
       const board=group(g,side*(roomWidth/2+1.85),0,-depth/2+.24,Math.PI);
-      writeBoard(board,lesson[0],roomWidth);
+      writeBoard(w,board,roomWidth);
     }
     r.stageZ=-depth/2+.90;
   }else{
     const board=group(g,0,0,depth/2-.15);
-    writeBoard(board,lesson[0],Math.min(width-1.15,r.design?6.78:5.45));
+    writeBoard(w,board,Math.min(width-1.15,r.design?6.78:5.45));
   }
   buildClassSeats(w,g,r);
   const turn=q.n==='农医教学楼' ? 1 : .9;
@@ -139,7 +230,9 @@ function classroom(w,q,short,roomU,roomV,width,depth,face,floor,order,format){
   // Detailed numbering is searchable without cluttering the always-on minimap.
   (w.classDestinations??=[]).push({name:q.n+' '+r.code+' · '+lesson[0],...r.entry});
   g.userData.floor=y;g.userData.range=3.88;
-  w.chunks.push([bake(g),x,z,66]);
+  bake(g);
+  fittings(w,g,r);
+  w.chunks.push([g,x,z,66]);
 }
 export function classroomRows(w,g,q,forbidden){
   q.classrooms=[];

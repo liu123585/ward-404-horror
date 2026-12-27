@@ -1,7 +1,7 @@
 import { box, sign, group } from './kit.js';
 import { person } from './people.js';
 import { studentLook } from './wardrobe.js';
-import { renderClassroomFormat } from './classroom-formats.js';
+import { chairBack, renderClassroomFormat } from './classroom-formats.js';
 
 const deskWood=0xbc9369, woodEdge=0x846248, chairWood=0xa97d54, metal=0x405663;
 const cell=5, roomPoint=(r,x,z)=>{
@@ -50,6 +50,40 @@ export function buildClassSeats(w,g,r) {
       addClassSeat(w,r,u,v,0,{u:x,v:z,h,yaw,radius:.56,desk}),
       (u,v,a,b,top,bottom)=>blockModelProp(w,r.x,r.y,r.z,r.yaw,u,v,a,b,top,bottom));
     sign(g,r.design.f.title+' · '+r.seats.length+' 个座位',0,2.84,r.depth/2-.335,3.70,.30,'#f9f5e0','#30545b');
+    return;
+  }
+  if(r.site==='农医教学楼'||r.site.startsWith('公教')){
+    const blue=r.site==='农医教学楼',color=blue?0x6ba9ec:0xefba41;
+    const skin=blue?0x70a9e5:0xd8ae6a,bin=blue?0x2d5682:0x795a34;
+    const pairs=r.width>=9.65?2:1,span=(r.width/2-.78)/pairs;
+    const n=Math.max(1,Math.min(4,Math.floor((span-.88)/.59)));
+    const length=n*.59;
+    r.seats=[];
+    for(let v=-r.depth/2+.81;v<=r.depth/2-2.03;v+=1.055){
+      for(let side of [-1,1])for(let k=0;k<pairs;k++){
+        const u=side*(.65+k*span+length/2),desk=v+.485;
+        box(g,skin,u,.779,desk,length,.053,.394);
+        box(g,bin,u,.61,desk+.152,length-.025,.267,.033);
+        box(g,bin,u,.505,desk,length-.028,.032,.326);
+        for(const d of [-1,1]){
+          const x=u+d*(length/2-.07);
+          box(g,metal,x,.388,desk,.045,.76,.089);
+          box(g,metal,x,.08,v+.134,.05,.06,.82);
+          box(g,metal,x,.408,v-.238,.045,.76,.046);
+        }
+        box(g,metal,u,.41,v,length-.05,.058,.17);
+        box(g,metal,u,.668,v-.244,length-.05,.052,.045);
+        blockModelProp(w,r.x,r.y,r.z,r.yaw,u,v+.20,length,.95,.94);
+        for(let j=0;j<n;j++){
+          const x=u+side*((j+.5)*.59-length/2);
+          box(g,color,x,.465,v,.536,.057,.394);
+          chairBack(g,color,x,.773,v-.265,.529);
+          const outer=j>=n/2;
+          addClassSeat(w,r,x,v,0,{u:u+side*(outer?1:-1)*(length/2+.415),
+            v:v+.16+(j%2-.5)*.36,radius:.62,desk:{front:.485,top:.8055}});
+        }
+      }
+    }
     return;
   }
   // Put one bank on each side of the middle aisle. Only fit outer banks when
@@ -161,7 +195,7 @@ export function classroomLife(w,models,low){
         const x=s.chairX-r.x,z=s.chairZ-r.z;
         return Math.sin(r.yaw)*x+Math.cos(r.yaw)*z;
       }));
-      const side=(r.seed&1)?1:-1;
+      const side=!r.design?1:(r.seed&1)?1:-1;
       const [tx,tz]=roomPoint(r,side*Math.min(1.52,r.width*.28),r.format==='tiered'?boardZ:Math.max(chairEnd+1.46,boardZ));
       plan=r.peoplePlan={
         teacher,tz,tx,side,order:order.map(j=>r.seats[j]),count
