@@ -189,7 +189,7 @@ export function classroomLife(w,models,low){
         const j=seed%(i+1);
         [order[i],order[j]]=[order[j],order[i]];
       }
-      const teacher=r.seed%3!==1;
+      const teacher=r.smart||r.seed%3!==1;
       const boardZ=r.stageZ??r.depth/2-1.08;
       const chairEnd=Math.max(...r.seats.map(s=>{
         const x=s.chairX-r.x,z=s.chairZ-r.z;
