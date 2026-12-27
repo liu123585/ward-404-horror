@@ -26,7 +26,7 @@ for(const file of ['index.html','js/main.js','js/jing-dorm-new.js','assets/data/
 }
 // Cache one coherent module graph, even if parallel work keeps the same source release.
 const hash=createHash('sha256');
-for(const path of ['style.css',...['js','vendor'].flatMap(dir=>
+for(const path of ['style.css','assets/audio/npc/voices.json',...['js','vendor'].flatMap(dir=>
   readdirSync(join(out,dir)).filter(name=>name.endsWith('.js')).sort().map(name=>dir+'/'+name)
 )]){
   hash.update(path).update('\0').update(readFileSync(join(out,path))).update('\0');
