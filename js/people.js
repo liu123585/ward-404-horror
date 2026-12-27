@@ -469,13 +469,15 @@ export function person(parent, model, height = 1.76, look = model.userData.stude
         if (act.hoopPose?.release > 0) {
           l.reach(l.arm, l.elbow, 0.13 * s, 1.44 + 0.37 * act.hoopPose.release, 0.42, offset);
         } else if (s === (act.hoopPose?.hand||1) && act.hoopPose?.bounce != null) {
-          l.reach(l.arm, l.elbow, s*.39, 0.8 + 0.3 * act.hoopPose.bounce, 0.06, offset);
-        } else if (s < 0 && act.racketPose?.tennis) {
-          const swing=clamp(act.racketPose.swing||0,0,1);
-          l.reach(l.arm,l.elbow,-.43+.25*swing,1.04+.27*swing,.26+.36*swing,offset);
-        } else if (s > 0 && act.racketPose && !act.racketPose.tennis) {
-          const swing=act.racketPose.swing||0;
-          l.reach(l.arm,l.elbow,.43-.22*swing,1.02+(act.racketPose.smash?.94:.38)*swing,.23+.44*swing,offset);
+          const h=act.hoopPose;
+          l.reach(l.arm,l.elbow,(h.lateral??s)*.39,.69+.41*h.bounce,.18+.13*(h.cut||0),offset);
+        } else if (act.racketPose) {
+          // Both rackets attach to RightHand (negative local X).
+          const r=act.racketPose,k=clamp(r.swing||0,0,1),phase=r.phase??0;
+          const overhead=r.smash||r.stroke==='serve',slice=r.stroke==='slice';
+          if(s<0)l.reach(l.arm,l.elbow,-.43+(.13+.57*phase)*k,
+            1.02+(overhead?.89:slice?.52-.79*phase:.34)*k,.23+(overhead?.26:.45)*k,offset);
+          else l.reach(l.arm,l.elbow,.31+.24*k,1.01+.23*k,.23-.19*k,offset);
         } else if (act.mealPose) {
           l.reach(l.arm, l.elbow, s * 0.26, 0.965, 0.43, offset);
         }
@@ -548,7 +550,9 @@ export function person(parent, model, height = 1.76, look = model.userData.stude
       racket.scale.setScalar(act.racketPose.badminton?.84:1);
       racket.position.copy(grip);
       const swing=clamp(act.racketPose.swing||0,0,1);
-      racket.rotation.set(.36+swing*.64,.09+swing*.54,.44-swing*1.12,'YXZ');
+      const r=act.racketPose,through=(r.phase??0)*swing;
+      racket.rotation.set(.36+swing*(r.smash||r.stroke==='serve'?.24:.64)+through*.47,
+        .09+swing*.54-through*.95,.44-swing*1.12+(r.stroke==='slice'?.68:0)*through,'YXZ');
       racket.visible=true;
     }else if(racket)racket.visible=false;
     const studyProp=study&&act.seat ? (learning.kind==='read'?{prop:'book',anchor:'both',angle:-.37,visible:true}:
