@@ -80,12 +80,15 @@ function fittings(w,g,r){
   let desk;
   const rail=group(g,0,0,dir*(depth/2-.15),tier?Math.PI:0);
   const margin=r.design?.banks?(r.width/2+r.design.banks[0].x):0;
-  const flat=r.format==='flat'&&margin>1.81;
+  const flat=r.format==='flat';
+  const scale=flat?Math.min(1,(margin-.24)/1.44):1;
   if(!r.design||tier||flat||r.format==='round'){
-    const a=tier?2.76:flat?r.width/2-.97:r.format==='round'?3.45:Math.min(r.width*.25,1.58);
+    const a=tier?2.76:flat?r.width/2-Math.min(.97,margin/2):r.format==='round'?3.45:Math.min(r.width*.25,1.58);
     desk=teachingConsole(w).clone();
+    desk.scale.x=scale;
+    desk.name='教学控制台';
     desk.position.set(-a,0,-.85);
-    w.block(r.x+(r.yaw?1:-1)*dir*a,r.z+(r.yaw?-1:1)*dir*(depth/2-1),1.44,.66,r.y+1.17,r.y-.1);
+    w.block(r.x+(r.yaw?1:-1)*dir*a,r.z+(r.yaw?-1:1)*dir*(depth/2-1),1.44*scale,.66,r.y+1.17,r.y-.1);
     if(!r.design){
       box(rail,0x783e39,a,.37,-.43,1.42,.74,.43);
       box(rail,0xd9d6cb,a,.766,-.43,1.49,.088,.485);

@@ -408,7 +408,9 @@ function shopDirectory() {
     underground: '乾园地下街 B1',
     second: '菁园餐厅',
   };
-  const normalize = (s) => s.toLowerCase().replace(/龙祥/g, '龙翔').replace(/の/g, '的').replace(/\s+/g, '');
+  const normalize = (s) => s.toLowerCase()
+    .replace(/公教([一二三四五])区/g,(_,n)=>'公教'+('一二三四五'.indexOf(n)+1)+'号楼')
+    .replace(/s[-－]301/g,'s301').replace(/龙祥/g, '龙翔').replace(/の/g, '的').replace(/\s+/g, '');
   const shops = world.stops
     .filter((s) => s.poi)
     .map((stop) => {
