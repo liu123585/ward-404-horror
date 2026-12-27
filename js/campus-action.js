@@ -407,6 +407,12 @@ export function campusAction(scene,camera,hud,notify){
         if(distance<(hit?.distance??range))hit={ped:actor,distance,point:pos};
       }
     }
+    // Instanced trees are outside the building triangle cache.
+    for(let k=.1;k<(hit?.distance??range);k+=.28){
+      ray.ray.at(k,probe);
+      const tree=w.treeAt?.(probe.x,probe.y,probe.z);
+      if(tree)return {point:probe.clone(),tree,distance:k};
+    }
     if(!hit&&!moving)return;
     const d=hit?.distance??range;
     const limit=hit?.wall?0:hit?d-.26:d;
@@ -597,6 +603,10 @@ export function campusAction(scene,camera,hud,notify){
     b.baseY=point.y;latestBurst=b;
     if(!hit.car)shotSound(0);
     impact(w,hit,spec,t);
+    for(const tree of w.streetTrees?.values()||[]){
+      if(!tree.visible||Math.hypot(tree.x-point.x,tree.z-point.z,Math.max(0,Math.abs(point.y-tree.y-3)-3))>spec.radius)continue;
+      tree.hp=0;tree.remove();w.mapChanged?.();
+    }
     if(!object||hit.wall)return;
     // Keep splash on adjacent panels of this frontage, never the next shop.
     for(const other of object.parent.children){
