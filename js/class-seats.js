@@ -191,12 +191,11 @@ export function classroomLife(w,models,low){
       }
       const teacher=r.smart||r.seed%3!==1;
       const boardZ=r.stageZ??r.depth/2-1.08;
-      const chairEnd=Math.max(...r.seats.map(s=>{
-        const x=s.chairX-r.x,z=s.chairZ-r.z;
-        return Math.sin(r.yaw)*x+Math.cos(r.yaw)*z;
-      }));
+      // The front corners hold a console and a cabinet. Keep the teacher
+      // between them, clear of the last chair and the writing surface.
       const side=!r.design?1:(r.seed&1)?1:-1;
-      const [tx,tz]=roomPoint(r,side*Math.min(1.52,r.width*.28),r.format==='tiered'?boardZ:Math.max(chairEnd+1.46,boardZ));
+      const offset=r.design?side*Math.min(1.52,r.width*.28):0;
+      const [tx,tz]=roomPoint(r,offset,boardZ);
       plan=r.peoplePlan={
         teacher,tz,tx,side,order:order.map(j=>r.seats[j]),count
       };
