@@ -369,6 +369,45 @@ function trimPlane(w,g,col,x,y,z,width,depth,repeat,angle=0) {
   return out;
 }
 
+// Refine only triangles where a flat chord misses the terrain by over 2 cm.
+// Operate after batching so UVs and the building cutouts stay in world space.
+function fitRoad(w,m) {
+  const geo=m.geometry,{position:p,uv}=geo.attributes;
+  const pos=[],tex=[],height=(x,z)=>w.land(x,z)+w.ramp(x,z);
+  const read=i=>[p.getX(i),p.getY(i),p.getZ(i),uv.getX(i),uv.getY(i)];
+  function split(a,b,c,depth){
+    if(depth<4){
+      const x=(a[0]+b[0]+c[0])/3,z=(a[2]+b[2]+c[2])/3;
+      const error=Math.abs((a[1]+b[1]+c[1])/3-height(x,z)-lift);
+      let best=.02,pair;
+      for(const [u,v,d] of [[a,b,c],[b,c,a],[c,a,b]]){
+        const X=(u[0]+v[0])/2,Z=(u[2]+v[2])/2,Y=height(X,Z)+lift;
+        const e=Math.abs((u[1]+v[1])/2-Y);
+        if(e>best){best=e;pair=[u,v,d,[X,Y,Z,(u[3]+v[3])/2,(u[4]+v[4])/2]]}
+      }
+      if(pair){
+        const [u,v,d,h]=pair;
+        split(u,h,d,depth+1);split(h,v,d,depth+1);return;
+      }
+      if(error>.02){
+        const h=[x,height(x,z)+lift,z,(a[3]+b[3]+c[3])/3,(a[4]+b[4]+c[4])/3];
+        split(a,b,h,depth+1);split(b,c,h,depth+1);split(c,a,h,depth+1);return;
+      }
+    }
+    for(const v of [a,b,c]){pos.push(v[0],v[1],v[2]);tex.push(v[3],v[4])}
+  }
+  let lift;
+  for(let i=0;i<p.count;i+=3){
+    lift=p.getY(i)-height(p.getX(i),p.getZ(i));
+    split(read(i),read(i+1),read(i+2),0);
+  }
+  if(pos.length===p.count*3)return;
+  geo.setAttribute('position',new T.Float32BufferAttribute(pos,3));
+  geo.setAttribute('uv',new T.Float32BufferAttribute(tex,2));
+  geo.deleteAttribute('normal');
+  geo.computeVertexNormals();
+}
+
 export function roads(w) {
   w.croppedRoadSurfaces=0;
   // Keep coincident junctions in the same depth order from a high FLY view.
@@ -568,7 +607,10 @@ export function roads(w) {
     w.drape(g);
     for(const m of g.children){
       if(m.material===asphalt||m.material===walk)m.userData.groundRoad=true;
-      if(m.userData.groundRoad||m.material===edgePaint)w.soil.register(m);
+      if(m.userData.groundRoad||m.material===edgePaint){
+        fitRoad(w,m);
+        w.soil.register(m);
+      }
     }
     w.chunks.push([g, x * 165, z * 165, 435]);
   }
@@ -579,6 +621,7 @@ export function roads(w) {
   if(marks.length)w.soil.register(w.scene.children.at(-1));
   const stripe = new T.Group();
   box(stripe, 0xf0eee3, 0, 0.053, 0, 0.4, 0.01, 3.4).castShadow = false;
+  for(const pt of stripes) pt[4]=w.land(pt[0],pt[1]);
   instances(w.scene, stripe, stripes);
   if(stripes.length)w.soil.register(w.scene.children.at(-1));
   w.treeCount=trees.length;
