@@ -8,7 +8,7 @@ import { speak } from './sound.js';
 // Keep the gameplay transform (including the current vehicle) when changing a rig.
 export function dressingRoom(scene, models, renderer) {
   const cache = new Map();
-  let current, chosen;
+  let current, chosen, preferredDye;
   function select(look) {
     const { female, outfit } = look;
     const n = (female?'f:':'m:')+outfit+':'+look.dye;
@@ -43,24 +43,27 @@ export function dressingRoom(scene, models, renderer) {
       return;
     }
     const width = canvas.width / 2, height = canvas.height, stride = width * 4;
-    target ??= new T.WebGLRenderTarget(width, height, { colorSpace: T.SRGBColorSpace });
+    target ??= new T.WebGLRenderTarget(width, height, { colorSpace: T.SRGBColorSpace, samples:Math.min(4,renderer.capabilities.maxSamples) });
     const previous = renderer.getRenderTarget(), pixels = new Uint8Array(stride * height);
     const image = new ImageData(canvas.width, height);
     const a = current.root, pos = a.position.clone(), rot = a.quaternion.clone(), visible = a.visible;
     try {
-      renderer.setRenderTarget(target);
       studio.add(a);
       a.visible = true;
       a.position.set(0, 0, 0);
       a.rotation.set(0, 0, 0);
       current.pose();
-      lens.position.z=close?.85:3.58;
+      lens.position.z=close?.70:3.58;
       const focus=close?(current.look.female?1.55:1.66):.91;
       lens.position.y=close?focus:1.13;
       lens.lookAt(0,focus,0);
       for (let i = 0; i < 2; i++) {
-        a.rotation.y = close?(i?-.96:0):i ? Math.PI - 0.46 : 0.23;
+        a.rotation.y = close?(i?-.88:0):i ? Math.PI - 0.46 : 0.23;
+        a.updateMatrixWorld(true);
+        renderer.setRenderTarget(target);
         renderer.render(studio, lens);
+        // Resolve multisampling before reading the colour attachment.
+        renderer.setRenderTarget(previous);
         renderer.readRenderTargetPixels(target, 0, 0, width, height, pixels);
         for (let y = 0; y < height; y++) {
           const from = (height - 1 - y) * stride;
@@ -81,8 +84,8 @@ export function dressingRoom(scene, models, renderer) {
     const figure = document.createElement('figure');
     figure.className = 'wardrobe-preview';
     const photo = document.createElement('canvas');
-    photo.width = 444;
-    photo.height = 300;
+    photo.width = 568;
+    photo.height = 384;
     photo.setAttribute('role','img');
     let close=false;
     photo.tabIndex=0;photo.setAttribute('role','button');
@@ -105,6 +108,8 @@ export function dressingRoom(scene, models, renderer) {
       return el;
     };
     const bodyPicker=group('player-body-picker','选择主角');
+    const hairPicker=group('player-body-picker','选择发色');
+    hairPicker.style.gridTemplateColumns='repeat(5,minmax(0,1fr))';
     const outfitPicker=group('player-outfit-picker','选择套装');
     const choice = (parent,label,change) => {
       const b=document.createElement('button');
@@ -113,8 +118,8 @@ export function dressingRoom(scene, models, renderer) {
       b.onclick=()=>{
         select(change());
         try {
-          const { female,outfit }=current.look;
-          localStorage.setItem(playerLookKey,JSON.stringify({female,outfit}));
+          const {female,outfit,dye}=current.look;
+          localStorage.setItem(playerLookKey,JSON.stringify({female,outfit,dye:outfit<23?dye:preferredDye}));
         }catch{}
         update();
       };
@@ -122,10 +127,22 @@ export function dressingRoom(scene, models, renderer) {
       return b;
     };
     const colors=['原色','栗棕','浅金','银白','烟灰'];
+    preferredDye??=current.look.dye;
+    const dyes=colors.map((label,i)=>{
+      const btn=choice(hairPicker,label,()=>{
+        preferredDye=i;close=true;
+        return playerLook(current.look.female,current.look.outfit,i);
+      });
+      const dot=document.createElement('span');
+      dot.className='outfit-swatch';
+      dot.style.backgroundColor=['#221d21','#633e31','#c59359','#eceae3','#746d72'][i];
+      btn.prepend(dot);
+      return btn;
+    });
     const bodies=['男主','女主'].map((label,i)=>
-      choice(bodyPicker,label,()=>playerLook(Boolean(i),current.look.outfit )));
+      choice(bodyPicker,label,()=>playerLook(Boolean(i),current.look.outfit,preferredDye)));
     const buttons=playerOutfits.map(({id,label,swatch})=>{
-      const button=choice(outfitPicker,label,()=>playerLook(current.look.female,id ));
+      const button=choice(outfitPicker,label,()=>playerLook(current.look.female,id,preferredDye));
       const color=document.createElement('span');
       color.className='outfit-swatch';
       color.setAttribute('aria-hidden','true');
@@ -135,6 +152,8 @@ export function dressingRoom(scene, models, renderer) {
     });
     function update() {
       const { female,outfit }=current.look,selected=playerOutfits.find(o=>o.id===outfit);
+      hairPicker.style.display=outfit<23?'grid':'none';
+      dyes.forEach((b,i)=>b.setAttribute('aria-pressed',String(current.look.dye===i)));
       bodies.forEach((b,i)=>b.setAttribute('aria-pressed',String(Number(female)===i)));
       buttons.forEach((b,i)=>b.setAttribute('aria-pressed',String(playerOutfits[i]===selected)));
       const label=(female?'女主':'男主')+' · '+selected.label+(outfit<23?' · '+colors[current.look.dye]:'');
