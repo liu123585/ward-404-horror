@@ -93,7 +93,7 @@ function registerDetailSeats(w) {
     const rail=at(0,-.038);
     w.oriented(rail.x,rail.z,yaw,2.18*scale,.632*scale,y+1.01*scale,y-.20);
     pushToSpatialCells(w,w.blocks.at(-1));
-    usable.push({x,z,y,yaw,seats});
+    usable.push({x,z,y,yaw,seats,block:w.blocks.at(-1),batch:w.detailMeshes,slot:w.ambientBenches.findIndex(p=>p[0]===x&&p[1]===z)});
   }
   w.detailBenchSeats=usable;
 }
@@ -187,8 +187,10 @@ export function restBenches(w) {
     }
     const id=style+':'+Math.floor(x/135)+':'+Math.floor(z/135);
     if(!meshBins.has(id))meshBins.set(id,{style,x,z,items:[]});
-    meshBins.get(id).items.push([x,deckY,z,yaw]);
-    benches.push({x,y:deckY,z,yaw,style,seats});
+    const items=meshBins.get(id).items;
+    const bench={x,y:deckY,z,yaw,style,seats,block:w.blocks.at(-1),slot:items.length};
+    items.push([x,deckY,z,yaw,bench]);
+    benches.push(bench);
     return true;
   };
   if(w.peonySquare){
@@ -216,6 +218,7 @@ export function restBenches(w) {
       });
       g.add(ii);
     }
+    for(const item of items)item[4].batch=g.children;
     w.chunks.push([g,x,z,267]);
   }
   w.restBenches=benches;

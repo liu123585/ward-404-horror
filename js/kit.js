@@ -284,12 +284,12 @@ function litStreets(scene) {
     p.fillStyle = a;
     p.fillRect(0, 0, w, h);
   });
-  const points = sites.map(([x,z,a=0,s=1,y=0]) => new T.Vector3(
+  const points = sites.map(([x,z,a=0,s=1,y=0],i) => sites[i].broken?new T.Vector3(0,-1000,0):new T.Vector3(
     x + 2.5*s*Math.cos(a), y + 8.09*s, z - 2.5*s*Math.sin(a)));
   const lamps = new T.Points(new T.BufferGeometry().setFromPoints(points),
     new T.PointsMaterial({ map:glow, size:3.95, transparent:true, depthWrite:false,
       blending:T.AdditiveBlending, fog:true }));
-  lamps.name = '夜间路灯';
+  lamps.name = '夜间路灯';scene.userData.lampDots=lamps.geometry.attributes.position;
   scene.add(lamps);
   return lamps;
 }

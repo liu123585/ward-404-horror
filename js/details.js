@@ -86,18 +86,22 @@ export function details(w) {
     if (!points.length) continue;
     const g = group(w.scene);
     instances(g, proto, points);
+    points.forEach((p,i)=>{p.batch=g.children;p.slot=i});
     // Collide only with instantiated planters. Keep the entire row visible
     // when approaching either end, including rows west of the central road.
     const xs = points.map(([x]) => x), left = Math.min(...xs), right = Math.max(...xs);
     w.chunks.push([g, (left + right) / 2, 50 + 100 * j, 195 + (right - left) / 2]);
-    for (const [x, z, a = 0, k = 1, y = 0] of points) {
+    for (const pt of points) {
+      const [x,z,a=0,k=1,y=0]=pt;
       // Only hard masonry, not foliage, blocks the vehicle hull. Frame and
       // height come straight from the mesh's instance transform.
-      w.planters.push({pose:[x,z,rimWidth*k/2,rimDepth*k/2,Math.cos(a),Math.sin(a)],bottom:y,top:y+rimTop*k,walkTop:y+1.14*k});
+      w.planters.push({pose:[x,z,rimWidth*k/2,rimDepth*k/2,Math.cos(a),Math.sin(a)],bottom:y,top:y+rimTop*k,walkTop:y+1.14*k,batch:pt.batch,slot:pt.slot});
       // Hero support and collision use the same rotated masonry rim.
     }
   }
+  const start=w.scene.children.length;
   instances(w.scene, bench(), rests);
+  w.detailMeshes=w.scene.children.slice(start);
   w.ambientBenches=rests;
   bake(frame);
   w.drape(frame);
