@@ -1,3 +1,4 @@
+import {coachwork,alloyWheel} from './coachwork.js';
 import { T, box, rod, cyl, orb, put, sign, bake, group, tile, shadow } from './kit.js';
 const steel = 0xa6b4b8,
   dark = 0x1b2731,
@@ -171,134 +172,6 @@ function customise(body, front, col, style) {
 }
 const woodBasket = 0x8e5e32,
   creamTrim = 0xffebbf;
-// Local +Z is forward. Form the hood and rear quarters around the working doors.
-function bodyKit(g,id,col,len,top,base){
-  const rev=id.endsWith('Revuelto'),wedge=id.startsWith('兰'),ct=id.startsWith('凯'),yu=id.endsWith('YU7');
-  const audi=id.startsWith('奥迪'),benz=id.startsWith('奔驰'),bmw=id.startsWith('宝马'),porsche=id.startsWith('保时捷');
-  const executive=audi||benz||bmw||porsche;
-  const nose=porsche?.758:executive?.905:wedge?.72:ct?.91:yu?.87:.79,z=len/2;
-  const paint=new T.MeshPhongMaterial({color:col,specular:0x737373,shininess:48,side:T.DoubleSide});
-  function shell(rows){
-    const pts=[],idx=[];
-    for(const [d,w,h] of rows){
-      const start=pts.length/3;
-      for(const [x,y] of [[-.94,.4],[-1,.52],[-1,h-.09],[-.94,h-.018],[-.72,h],[0,h+.01],[.72,h],[.94,h-.018],[1,h-.09],[1,.52],[.94,.4]])pts.push(x*w,y,d);
-      if(start)for(let j=start;j<start+10;j++)idx.push(j-11,j,j+1,j-11,j+1,j-10);
-    }
-    for(const offset of [0,pts.length/3-11])for(let i=1;i<10;i++)idx.push(offset,offset+i,offset+i+1);
-    const geo=new T.BufferGeometry();
-    geo.setAttribute('position',new T.Float32BufferAttribute(pts,3));geo.setIndex(idx);geo.computeVertexNormals();
-    put(g,geo,paint,0,0,0);
-  }
-  shell([[-z,.852,.938],[-z+.19,.912,.98],[-1.48,.935,.992],[-.31,.91,.985]]);
-  shell([[1.24,.91,.985],[1.52,.933,wedge?.9:.965],[z-.15,.893,nose+.054],[z,.84,nose]]);
-  box(g,dark,0,.51,z+.011,ct?1.12:1.48,.185,.034);
-  box(g,dark,0,.48,-z-.018,1.64,.18,.055);
-  for(let j=-3;j<=3;j++)box(g,steel,.15*j,.444,-z-.05,.013,.09,.09);
-  for(const s of [-1,1]){
-    box(g,dark,.92*s,.46,0,.05,.096,1.98);
-    if(!wedge)box(g,steel,.923*s,.878,-.678,.028,.032,.195);
-    for(const k of [-1,1])for(let i=0;i<10;i++){
-      const arc=t=>[s*.938,.35+.41*Math.sin(t),k*base/2+.414*Math.cos(t)];
-      rod(g,yu?dark:col,arc(i*Math.PI/10),arc((i+1)*Math.PI/10),.022);
-    }
-    const line=(c,x,y,u,v,r=.018,d=z+.035)=>rod(g,c,[s*x,y,d],[s*u,v,d],r);
-    box(g,dark,s*.63,nose-.093,z+.008,.39,.13,.03);
-    if(!rev)line(lamp,.46,nose-.12,.794,nose-.054);
-    if(ct)line(lamp,.794,.855,.794,.49,.024);
-    else if(wedge&&!rev)line(lamp,.633,nose-.087,.522,nose-.032);
-    else if(!rev)line(lamp,.46,nose-.12,.735,nose-.14,.014);
-    if(rev){
-      const yLight=(d,color,h)=>{
-        line(color,.43,h,.667,h,.013,d);
-        for(const t of [-1,1])line(color,.667,h,.802,h+t*.056,.014,d);
-      };
-      yLight(-z-.063,0xff2920,.815);
-      yLight(z+.058,0xf4ffff,.635);
-      box(g,dark,s*.62,.513,z+.049,.411,.128,.056);
-      for(let j=0;j<4;j++)box(g,0x404347,s*(.48+j*.072),.52,z+.081,.011,.107,.016).rotation.z=s*.32;
-      // Trapezoidal intake throat behind the door, with a painted return lip.
-      const lip=[[.956,.49,-.46],[.957,.903,-.42],[.953,.949,-1.15],[.952,.806,-1.03],[.956,.49,-.46]];
-      for(let j=1;j<lip.length;j++){
-        const pt=([x,y,d])=>[s*x,y,d];
-        rod(g,j===2?col:dark,pt(lip[j-1]),pt(lip[j]),.019);
-      }
-      for(let j=0;j<5;j++)box(g,0x181d23,s*.95,.579+j*.067,-.584-.043*j,.019,.064,.23+.092*j);
-      const tip=[s*.155,.813,-z-.087];
-      cyl(g,dark,...tip,.137,.128,6).rotation.x=Math.PI/2;
-      const v=i=>[tip[0]+.136*Math.cos(i*Math.PI/3),tip[1]+.136*Math.sin(i*Math.PI/3),-z-.156];
-      for(let j=0;j<6;j++)rod(g,steel,v(j),v(j+1),.013);
-      for(let j=0;j<3;j++)box(g,dark,s*(.24+j*.23),.405,-z+.02,.024,.155,.41).rotation.x=.22;
-    }else box(g,red,s*.645,.808,-z-.016,.346,.072,.046);
-    if(ct)line(red,.793,.82,.793,.545,.035,-z-.036);
-    if(wedge&&!rev){
-      box(g,dark,s*.65,.984,-1.934,.058,.19,.095);
-      box(g,dark,s*.938,.725,-.864,.038,.22,.43).rotation.x=-.32;
-      cyl(g,steel,s*.632,.502,-z-.069,.079,.14,12).rotation.x=Math.PI/2;
-    }
-  }
-  if(executive){
-    const chrome=0xc8d4df,black=0x111821;
-    const ring=(x,y,r,thickness=.006)=>put(g,new T.TorusGeometry(r,thickness,6,24),chrome,x,y,z+.082);
-    if(!porsche){
-      box(g,black,0,.694,z+.028,.975,.355,.039);
-      for(let i=-8;i<=8;i++)box(g,benz?chrome:0x374351,i*.054,.69,z+.053,.011,.285,.012);
-      for(const y of [.52,.87])box(g,chrome,0,y,z+.05,.98,.012,.021);
-    }
-    if(audi){
-      for(let j=-3;j<=3;j+=2)ring(j*.034,.748,.047);
-      for(let j=-2;j<=2;j++)box(g,steel,0,.669+.052*j,z+.059,.93,.008,.008);
-    }else if(benz){
-      ring(0,.705,.112,.009);
-      for(let j=0;j<3;j++){
-        const t=j*Math.PI*2/3;
-        rod(g,chrome,[0,.705,z+.084],[.107*Math.sin(t),.705+.107*Math.cos(t),z+.084],.009);
-      }
-      box(g,chrome,0,.70,z+.06,.919,.025,.025);
-      for(const s of [-1,1])box(g,chrome,.641*s,top+.119,-.504,.045,.05,1.85);
-    }else if(bmw){
-      for(const s of [-1,1]){
-        const rim=ring(s*.193,.693,.14,.011);rim.scale.x=1.24;
-        box(g,black,.193*s,.69,z+.065,.307,.249,.01);
-        for(let j=-2;j<=2;j++)box(g,steel,s*.193+j*.052,.69,z+.075,.01,.208,.013);
-      }
-      ring(0,.888,.041);
-      for(let i=0;i<4;i++)box(g,i%3?0x3377bb:0xe9e7de,i%2?.014:-.014,.875+.026*(i>>1),z+.083,.026,.026,.012);
-    }else{
-      for(const s of [-1,1]){
-        orb(g,black,s*.66,.776,z-.102,.165,.125,.177);
-        orb(g,lamp,s*.66,.804,z-.056,.128,.103,.149);
-        for(let j=0;j<4;j++)box(g,black,.628*s,1.01,-1.74-j*.086,.372,.034,.034);
-      }
-      box(g,red,0,.807,-z-.031,1.49,.027,.021);
-      sign(g,'P',0,.717,z+.045,.082,.073,'#ffda76','#691722',0);
-    }
-    for(const s of [-1,1]){
-      if(!porsche)for(let j=0;j<(audi?5:2);j++)
-        box(g,lamp,s*(.521+j*(audi?.053:.141)),.836,z+.047,.025,.055,.018).rotation.z=-s*.31;
-      for(let k=0;k<3;k++)box(g,red,s*(.53+.107*k),.753,-z-.027,.046,.069,.023);
-      cyl(g,chrome,s*.53,.495,-z-.067,.067,.089,16).rotation.x=Math.PI/2;
-    }
-  }else if(ct){
-    box(g,dark,0,.726,z+.024,.862,.31,.05);
-    for(let i=0;i<7;i++)box(g,steel,0,.589+i*.046,z+.054,.64+.031*i,.012,.013);
-    for(let i=0;i<3;i++)for(let j=-1;j<=1;j++)box(g,[0x952b27,0xe4bd52,0x183758][(i+j+3)%3],j*(.057-i*.01),.793-i*.037,z+.075,.055-i*.01,.032,.018);
-  }else if(wedge){
-    if(rev){
-      for(let j=0;j<5;j++)box(g,0x242a31,0,.996+j*.022,-2.05+.11*j,1.31-.065*j,.028,.086).rotation.x=-.18;
-      box(g,col,0,.976,-2.182,1.62,.043,.135);
-      box(g,dark,0,.369,z-.082,1.8,.043,.34);
-    }else box(g,dark,0,1.084,-1.934,1.86,.055,.255);
-    sign(g,'♉',0,.648,z+.061,.105,.09,'#f5bf46','#121317',0);
-  }else{
-    sign(g,'mi',0,nose-.082,z+.054,.142,.093,'#fafbfe','#687784',0);
-    box(g,red,0,.832,-z-.03,1.37,.039,.025);
-    box(g,red,0,.785,-z-.03,1.24,.018,.025);
-  }
-  sign(g,audi?'A U D I':benz?'Mercedes-Benz':bmw?'B M W':porsche?'P O R S C H E':ct?'CADILLAC':wedge?'Lamborghini':'X I A O M I',0,rev?.662:.89,-z-.043,.614,.067,'#fafafa','#202932');
-  sign(g,executive?'KY · '+id.split(' ')[1]:rev?'KY · V12':wedge?'KY · V10':ct?'KY · CT5':yu?'KY · YU7':'KY · SU7',0,rev?.538:.656,rev?-z-.105:-z-.04,.48,.126,'white',executive||ct||wedge?'#215489':'#23765d');
-  box(g,0x223242,0,top+.078,wedge?-.08:yu?-.47:-.23,1.321,.014,wedge?1.11:yu?1.71:1.23);
-}
 function camper(g,col){
   box(g,col,0,1.91,-.92,2.14,1.56,3.73);
   box(g,col,0,2.708,.18,2.16,.18,5.59);
@@ -344,6 +217,7 @@ function build(kind, col, style, edition) {
       let wheel = group(pivot);
       wheel.name = 'wheel';
       const width = skate ? .022 : moto ? .087 : cycle ? (style%3===2?.044:.026) : ev || parcel ? .073 : .117;
+      if(custom){alloyWheel(pivot,wheel,side,r,sport);continue;}
       put(wheel, new T.TorusGeometry(r - width, width, 7, 28), rubber, 0, 0, 0).rotation.y = 1.5708;
       if (!cycle) cyl(wheel, skate ? 0xffead6 : steel, 0, 0, 0, r - width * 1.4, width * 1.76, 24).rotation.z = 1.5708;
       for (let i = 0; i < (cycle ? 12 : 5); i++) {
@@ -368,13 +242,6 @@ function build(kind, col, style, edition) {
           cyl(wheel,0xc5c7c3,span+side*.009,.038*Math.sin(u),.038*Math.cos(u),.008,.016,6).rotation.z=Math.PI/2;
         }
         put(wheel,new T.TorusGeometry(r-.102,.009,5,32),steel,span,0,0).rotation.y=Math.PI/2;
-      }
-      if(custom){
-        put(wheel,new T.TorusGeometry(r-.119,.013,6,32),steel,side*.119,0,0).rotation.y=Math.PI/2;
-        for(let i=0;i<5;i++)for(let k of [-1,1]){
-          const t=i*Math.PI*.4,u=t+k*.214;
-          rod(wheel,sport?0xe8af4e:0xadb9c5,[side*.129,.051*Math.sin(t),.051*Math.cos(t)],[side*.12,(r-.119)*Math.sin(u),(r-.119)*Math.cos(u)],.012);
-        }
       }
       bake(wheel);
     }
@@ -498,7 +365,8 @@ function build(kind, col, style, edition) {
     bake(front);
   } else {
     const len = truck ? 5.7 : suv ? 4.62 : 4.48;
-    box(body, dark, 0, r + 0.03, 0, a * 1.75, 0.18, len - 0.21);
+    if(custom)box(body,0x12181e,0,.306,0,1.388,.123,len-.11);
+    else box(body, dark, 0, r + 0.03, 0, a * 1.75, 0.18, len - 0.21);
     // Door hinge and sill in local coordinates. +X is the driver's left.
     const edge = truck ? 2.65 : 1.24,
       back = truck ? 1.21 : -0.31,
@@ -507,6 +375,8 @@ function build(kind, col, style, edition) {
     const door = group(root, a, 0, edge);
     door.name = 'door';
     const width = edge - back;
+    if(custom)coachwork(body,door,edition,col,len,top,base,r,suv);
+    else {
     box(door, col, -0.044, (h + 0.46) / 2, -width / 2, 0.095, h - 0.46, width);
     box(door, dark, -0.11, (h + 0.46) / 2, -width / 2, 0.05, h - 0.5, width - 0.12);
     box(door, steel, 0.02, h - 0.1, -width + 0.28, 0.034, 0.046, 0.22);
@@ -528,6 +398,7 @@ function build(kind, col, style, edition) {
     for(const z of [-width+.012,-.018])box(door,0x2e3437,.006,(h+.46)/2,z,.012,h-.47,.012);
     box(door,0xc9d6df,.06,h+.144,-.396,.161,.068,.012);
     box(door,0xe9b057,.129,h+.132,-.25,.041,.016,.009);
+    }
     bake(door);
     // Mirror the entire door, including window, handle and mirror, around the opposite hinge.
     const passengerDoor = door.clone();
@@ -535,8 +406,7 @@ function build(kind, col, style, edition) {
     passengerDoor.position.x = -a;
     passengerDoor.scale.x = -1;
     root.add(passengerDoor);
-    if(custom)bodyKit(body,edition,col,len,top,base);
-    else if(!truck){
+    if(!truck&&!custom){
       // Rounded shoulders converge toward each bumper, keeping the hinge line fixed.
       for(const end of [-1,1]){
         const pts=[],idx=[],length=len/2;
@@ -562,12 +432,12 @@ function build(kind, col, style, edition) {
           }
         }
       }
-    }else for (let [lo, hi] of [
+    }else if(truck)for (let [lo, hi] of [
       [-len / 2, back],
       [edge, len / 2],
     ])
       box(body, col, 0, (h + 0.44) / 2, (lo + hi) / 2, 2 * a, h - 0.44, hi - lo);
-    box(body, dark, 0, 0.428, 0, 2 * a, 0.07, len);
+    if(!custom)box(body, dark, 0, 0.428, 0, 2 * a, 0.07, len);
     for (const side of [-1, 1])
       box(body, dark, 0.395 * side, truck ? 1.36 : 0.62, truck ? 1.86 : 0, 0.58, 0.18, 0.6);
     const dash = truck ? 2.44 : .91;
@@ -606,7 +476,7 @@ function build(kind, col, style, edition) {
       sign(body, '校园环卫', 0, 1.97, -2.81, 1.64, 0.45, 'white', '#287560');
       for (let s of [-1, 1]) box(body, 0xffae32, s * 0.76, 2.78, 1.85, 0.23, 0.21, 0.34);
       }
-    } else {
+    } else if(!custom){
       cabin(body,suv,col,top,sport||edition.startsWith('保时捷'));
     }
   }
@@ -684,6 +554,7 @@ export function vehicle(scene, kind, col, serial = 0, shared = null, edition = '
     max: shared ? 21 : model ? model[1]*1.55 : edition && kind==='sedan' ? 57 : max,
     turn,
     handlebars:['cycle','ev','moto','parcel'].includes(kind)?turn.find(part=>part.position.y===0):null,
+    pointer:root.getObjectByName('speedPointer'),
     steeringWheel:root.getObjectByName('steeringWheel'),
     wheels,
     door: root.getObjectByName('door'),
@@ -727,7 +598,7 @@ export function seated(a, v, t) {
   let q = v.root,
     local = new T.Vector3(
       !v.open ? [0,.385,-.385,.434,-.434,0][seat] : 0,
-      !v.open ? (v.kind === 'truck' ? 0.48 : v.kind === 'suv' ? -0.025 : -0.205) : v.rig?.position.y || 0,
+      !v.open ? (v.kind === 'truck' ? 0.48 : v.kind === 'suv' ? -0.025 : v.roof ? (v.name.endsWith('Revuelto')?-.365:v.name.startsWith('兰')?-.291:-.255) : -0.205) : v.rig?.position.y || 0,
       !v.open ? (v.kind === 'truck' ? 1.96 : seat>=3?-.808:0.04) : v.kind === 'skate' ? 0 : v.kind === 'parcel' ? 0.01 : -0.215,
     );
   a.root.position.copy(local.applyQuaternion(q.quaternion).add(q.position));

@@ -1581,7 +1581,9 @@ export function fleet(w, P, models, notify) {
       else msg = '按 F ' + (n.passengerDoor ? passengerSide(P,n) ? '坐副驾驶' : '坐主驾驶' : '骑行') + ' · ' + n.name;
     }
     if (el.textContent !== msg) el.textContent = msg;
-    gauge(current, P.passenger && current?.traffic && !P.board ? current.cruise || 0 : P.speed, t);
+    const displayedSpeed=P.passenger && current?.traffic && !P.board ? current.cruise || 0 : P.speed;
+    if(current?.pointer)current.pointer.rotation.z=4.84*(Math.min(1,Math.abs(displayedSpeed)*3.6/240)-.5);
+    gauge(current, displayedSpeed, t);
     return carried;
   }
   return {

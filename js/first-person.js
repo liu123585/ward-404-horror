@@ -123,13 +123,13 @@ export function firstPersonHands(scene,camera){
         const q=vehicle.root;
         for(const [i,s] of [-1,1].entries()){
           if(wheel){
-            const rim=wheel.children[0],a=s*.91;
+            const rim=wheel.children[0],a=s*1.19;
             fx.set(Math.sin(a),Math.cos(a),0).applyQuaternion(rim.quaternion).applyQuaternion(wheel.quaternion);
             up.set(0,0,-1).applyQuaternion(wheel.quaternion);
             target.set(.173*Math.sin(a),.173*Math.cos(a),0).applyQuaternion(rim.quaternion)
               .applyQuaternion(wheel.quaternion).add(wheel.position);
             // The base of the fingers sits at the wheel tube, not on the dash.
-            pos.copy(target).addScaledVector(fx,-.098).addScaledVector(up,.021);
+            pos.copy(target).addScaledVector(fx,-.062).addScaledVector(up,.017);
             elbow.set(.385+s*.217,vehicle.kind==='truck'?1.405:.805,vehicle.kind==='truck'?1.69:.088);
           } else {
             const isMoto=vehicle.kind==='moto';
