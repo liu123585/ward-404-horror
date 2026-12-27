@@ -1,4 +1,4 @@
-import {roomGlass} from './campus-light.js';
+import {roomGlass,downlight} from './campus-light.js';
 import {T,group,box,cyl,rod,bake,sign,clamp,canvas} from './kit.js';
 import {cabin} from './lifts.js';
 import {station} from './venues.js';
@@ -19,13 +19,19 @@ export function medicalCourt(w,b,toilets){
   const stone=0xdad7ce,trim=0xbebbb3,rim=0x858885,steel=0x414c54,glass=0x364d60;
   const surface=canvas(256,256,(ctx)=>{
     ctx.fillStyle='#d9d7d1';ctx.fillRect(0,0,256,256);
-    ctx.strokeStyle='#b9bab7';ctx.lineWidth=1.35;
+    for(let i=0;i<4;i++)for(let j=0;j<4;j++){
+      const x=64*i,z=64*j,tone=Math.round(215+Math.cos(i*41.3+j*17)*4);
+      ctx.fillStyle='rgb('+tone+','+(tone-1)+','+(tone-7)+')';ctx.fillRect(x,z,64,64);
+      ctx.fillStyle='#ffffff55';ctx.fillRect(x,z+1,64,1.5);
+      ctx.fillStyle='#261d1b1a';ctx.fillRect(x+62,z,2,64);
+    }
+    ctx.strokeStyle='#adaea9';ctx.lineWidth=1.28;
     for(let i=0;i<=256;i+=64){ctx.beginPath();ctx.moveTo(0,i);ctx.lineTo(256,i);ctx.moveTo(i,0);ctx.lineTo(i,256);ctx.stroke()}
   });
   surface.wrapS=surface.wrapT=T.RepeatWrapping;
-  const facade=new T.MeshStandardMaterial({map:surface,roughness:.85});
+  const facade=new T.MeshStandardMaterial({map:surface,roughness:.82,bumpMap:surface,bumpScale:.024});
   const dormer=roomGlass(0x566f86);
-  const glazing=new T.MeshPhongMaterial({color:0x5d748b,emissive:0x182331,specular:0x94a9bd,shininess:35});
+  const glazing=roomGlass(0x476377,null,true);
   const block=(u,v,dx,dz,lo,hi)=>w.block(X(u),Z(v),dx,dz,y+hi,y+lo);
   function mass(c,x1,x2,z1,z2,a,h,solid=false){
     if(x2<=x1||z2<=z1||h<=a)return;
@@ -43,6 +49,7 @@ export function medicalCourt(w,b,toilets){
   const inside=(u,v)=>plan.some(([a,b,c,d])=>u>=a-.14&&u<=b+.14&&v>=c-.14&&v<=d+.14);
   q.contains=(x,z)=>inside(x-ox,z-oz);
   q.courts=[{x:X(-539.6),z:Z(532.875),a:15.94,depth:16.125},{x:X(-488),z:Z(534),a:16.55,depth:14.9}];
+  b.reflectWings=plan.map(([a,b,c,d,h])=>[X(a),Z(c),b-a,d-c,h]);
   b.medicalPlan=plan.map(([a,b,c,d])=>[X(a),Z(c),b-a,d-c]);
   b.medicalPlan.push([X(-506.55),Z(521.2),23.75,25.6],[X(-486.4),Z(546.9),16.9,18.9]);
   const lift=cabin(w,q,31.46,510.83-536.525,heights,true,true);
@@ -158,6 +165,13 @@ export function medicalCourt(w,b,toilets){
   block(-506.42,534,.16,18.12,7.75,12.45);
   mass(trim,-506.55,-504.55,524.94,543.06,12.31,12.45);
   mass(trim,-506.55,-502.3,521.2,546.8,4.48,4.675);
+  // Warm recessed lamps under the overhang. Position lights use the actual
+  // door elevation, including the landing at the top of the exterior steps.
+  for(let i=-3;i<=3;i++)box(g,downlight,-505.53,12.276,534+i*2.46,.25,.076,1.17);
+  for(const [u,v,h] of [[-505.45,531.5,8.23],[-505.45,536.5,8.23],[-490.87,514.91,3.18]]){
+    (w.scene.userData.porchLights??=[]).push({x:X(u),y:y+h,z:Z(v),porch:true,frontZ:Z(v),color:0xffdfb4,range:12,power:32});
+  }
+  box(g,downlight,-490.95,3.25,514.91,.19,.126,2.15);
   const door=(u,z,h,width)=>{
     const leaves=[];
     for(const side of [-1,1]){
