@@ -271,6 +271,31 @@ const greetings={
   dining:['我这杯柠檬水才四块！',0,2.17,'我这杯柠檬水才四块！'],
   picnic:['下次一起去看牡丹吧。',0,1.73,'下次一起去看牡丹吧。'],
 };
+// For unrecorded station dialogue, prefer a complete local Mandarin line.
+// Leave the speech queue alone if a classroom lesson is already speaking.
+function stationSpeech(text,options,id){
+  try{
+    const engine=globalThis.speechSynthesis;
+    if(!engine||engine.speaking||engine.pending||!globalThis.SpeechSynthesisUtterance)return false;
+    const voice=engine.getVoices().find(v=>v.localService&&/^zh[-_]CN(?:$|[-_])/i.test(v.lang));
+    if(!voice)return false;
+    const line=new SpeechSynthesisUtterance(text);
+    line.voice=voice;line.lang=voice.lang;line.rate=.96;line.volume=.62;
+    const handle={stop(){
+      line.onend=line.onerror=null;
+      engine.cancel();
+    }};
+    line.onend=()=>{if(currentVoice===handle)currentVoice=null};
+    line.onerror=()=>{
+      if(id!==serial||currentVoice!==handle)return;
+      currentVoice=null;
+      speak(text,{...options,localFallback:false});
+    };
+    currentVoice=handle;
+    engine.speak(line);
+    return true;
+  }catch{currentVoice=null;return false}
+}
 export async function speak(text, options) {
   if (!text || !ctx) return false;
   const id=++serial;
@@ -282,6 +307,7 @@ export async function speak(text, options) {
     if(id!==serial) return false;
     let begin=0,finish=buffer?.duration,caption;
     if(!buffer) {
+      if(options?.onGreeting&&options.localFallback!==false&&stationSpeech(text,options,id))return true;
       const intro=greetings[options?.greeting];
       if(!intro || !files[intro[0]]) return false;
       buffer=await recording(files[intro[0]]);
