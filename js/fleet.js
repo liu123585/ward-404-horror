@@ -1460,7 +1460,16 @@ export function fleet(w, P, models, notify) {
       Math.abs(p.root.position.x-q.x)<(pass?10:22)&&Math.abs(p.root.position.z-q.z)<(pass?10:22));
     let blocked=queued;
     for(let i=0;i<steps&&d>0;i++){
-      const segment=d/steps,s=state.s+traveled+segment,a=pass?trafficOffsetPose(route,s,pass):route.sample(s,point);
+      const segment=d/steps,s=state.s+traveled+segment;
+      let a=pass?trafficOffsetPose(route,s,pass):route.sample(s,point);
+      // Flat fronts wander with distance, even when traffic is AI-driven. Project
+      // from the lane centre so the error stays bounded and stops with the wheel.
+      if(v.flatFront&&!pass&&!turn&&!a.turning&&!atGate){
+        const phase=s*.87, amplitude=Math.min(.36,.21*v.flatFront);
+        const side=amplitude*Math.sin(phase),slip=amplitude*.42*Math.cos(phase);
+        const candidate={...a,x:a.x+Math.cos(a.yaw)*side,z:a.z-Math.sin(a.yaw)*side,yaw:a.yaw+slip,slip};
+        if(streets.clear(candidate,v.kind)&&!obstruction(v,candidate,w.bridgeHeight(candidate.x,candidate.z),pedestrians,false,true))a=candidate;
+      }
       const y=w.bridgeHeight(a.x,a.z);
       const problem=!(pass?streets.clear(a,v.kind):streets.safe(route,s,v.kind))?{kind:'wall'}:obstruction(v,a,y,pedestrians,atGate);
       if(problem){
@@ -1480,6 +1489,7 @@ export function fleet(w, P, models, notify) {
       if(!state.turning&&a.turning) state.turns++;
       state.turning=a.turning;
       v.steer=pass?clamp(Math.atan(a.sideSlope)*.64,-.35,.35):a.turning?(a.steerDir||1)*Math.atan(v.base/route.radius):0;
+      if(a.slip)v.steer=clamp(v.steer+a.slip*1.5,-.36,.36);
       q.set(a.x,y+.055,a.z);
       v.root.rotation.y=a.yaw;
       traveled+=segment;
