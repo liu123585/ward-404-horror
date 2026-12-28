@@ -36,9 +36,9 @@ jobs:
             qa.actWheel.mouse((parseFloat(l.style.left)-50)*2.6,(parseFloat(l.style.top)-50)*2.6);
             return document.querySelector('.stunt-wheel:not([hidden]) strong').textContent
           }));
-          await p.evaluate(()=>window.addEventListener('keyup',ev=>{if(ev.code==='KeyX')qa.seen=qa.P.expression?.kind||'absent'}));
-          await p.keyboard.up('x');assert.equal(await p.evaluate(()=>qa.seen),'laugh');
-          console.log('test laugh');await p.waitForFunction(()=>!qa.P.expression);
+          await p.evaluate(()=>window.addEventListener('keyup',ev=>{if(ev.code==='KeyX'){const a=qa.P.expression;qa.seen=a?.kind;if(a){const tick=a.update;a.update=function(){const ret=tick.call(this);qa.last=this.kind;return ret}}}}));
+          await p.keyboard.up('x');assert.equal(await p.evaluate(()=>qa.seen),'puff');
+          console.log('test laugh');await p.waitForFunction(()=>!qa.P.expression);assert.equal(await p.evaluate(()=>qa.last),'laugh');
           console.log('test motion',await p.evaluate(()=>{
             const {P,letters,mapping,mappedKey,keyLabels,keys,action,advance,traffic}=qa;
             if(new Set(letters).size!==letters.length||['B','I','K'].some(c=>mappedKey('Key'+c)!=='Unbound'))throw Error('bindings');
