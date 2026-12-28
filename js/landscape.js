@@ -1,4 +1,4 @@
-import {pavement} from './campus-light.js';
+import {pavement,snowCover,windPower} from './campus-light.js';
 import { qianRoadLots } from './qian-dorm-links.js';
 import { clearJingNewPorches } from './jing-dorm-new.js';
 import { T, TAU, box, cyl, rod, tile, put, group, bake, canvas, surface, instances, rnd, asset } from './kit.js';
@@ -33,7 +33,8 @@ export function canopy() {
   return m;
 }
 function leafProgram(s){
-    s.uniforms.wind = clock;
+    Object.assign(s.uniforms,{wind:clock,snowCover,windPower});
+    s.fragmentShader='uniform float snowCover;\n'+s.fragmentShader;
     s.fragmentShader = s.fragmentShader.replace(
       '#include <alphamap_fragment>',
       `vec2 q = vAlphaMapUv - 0.5;
@@ -41,13 +42,15 @@ function leafProgram(s){
       float detail = texture2D(alphaMap, foliageUv).g;
       float edge = length(q) + .035*sin(q.x*46.)*cos(q.y*39.);
       diffuseColor.a *= detail * (1. - smoothstep(.35,.495,edge));
-      diffuseColor.rgb *= vec3(.76,1.01,.85) * (0.8 + .35 * detail);`,
+      diffuseColor.rgb *= vec3(.76,1.01,.85) * (0.8 + .35 * detail);
+      float dust=smoothstep(.34,.87,detail*.58+vAlphaMapUv.y*.53);
+      diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.68,.78,.86),dust*snowCover);`,
     );
     s.vertexShader =
-      'uniform float wind;\n' +
+      'uniform float wind,windPower;\n' +
       s.vertexShader.replace(
         '#include <begin_vertex>',
-        '#include <begin_vertex>\n transformed.x+=sin(wind*1.6+instanceMatrix[3].x+position.y*.63)*.024*position.y;',
+        '#include <begin_vertex>\n transformed.x+=sin(wind*1.6+instanceMatrix[3].x+position.y*.63)*(.011+.028*windPower)*position.y;',
       );
 }
 function tree() {

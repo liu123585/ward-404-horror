@@ -2,6 +2,7 @@ import * as T from '../vendor/three.module.min.js';
 
 // World-space lighting shared by the floor, road and building batches.
 // No per-lamp shadow maps or screen-space overlays.
+export const snowCover={value:0},iceCover={value:0},windPower={value:.47};
 export const illumination={value:0},wet={value:0},dusk={value:0};
 const lightMap={value:null},overcast={value:0};
 const up=new T.Vector3(0,1,0),sunAxis=new T.Vector3(),right=new T.Vector3(),vertical=new T.Vector3();
@@ -36,7 +37,7 @@ export function focusShadow(sun,camera,night,mode,low,land){
   }
   s.normalBias=texel*(low?.62:.86);
   s.bias=-.013/offset;
-  s.intensity=mode==='rain'?.32:mode==='snow'?.43:night?.62:.98;
+  s.intensity=(night?.62:.98)*(1-.64*overcast.value);
   sun.target.position.copy(centre);
   sun.position.copy(centre).addScaledVector(sunAxis,offset);
 }
@@ -147,15 +148,42 @@ function paneShader(s){
 
 // Use the draped geometry's actual position. The reflected lookup follows the
 // eye over uneven streets. No luminous floating planes across kerbs or cutouts.
+// Only up-facing, exposed surfaces near the recorded roof height collect snow.
+export function snowOnRoofs(material){
+  material.onBeforeCompile=s=>{
+    Object.assign(s.uniforms,{snowCover,roofField});
+    s.vertexShader='varying vec3 roofWorld;\n'+s.vertexShader.replace('#include <project_vertex>',`
+      #include <project_vertex>
+      vec4 roofPoint=vec4(transformed,1.);
+      #ifdef USE_INSTANCING
+        roofPoint=instanceMatrix*roofPoint;
+      #endif
+      roofWorld=(modelMatrix*roofPoint).xyz;
+    `);
+    s.fragmentShader='varying vec3 roofWorld; uniform sampler2D roofField; uniform float snowCover;\n'+
+      s.fragmentShader.replace('#include <color_fragment>',`
+        #include <color_fragment>
+        if(snowCover>.0){
+          vec2 uv=(roofWorld.xz+vec2(1152.,384.))/2304.;
+          float height=texture2D(roofField,uv).r*102.-4.;
+          float upness=inverseTransformDirection(normalize(vNormal),viewMatrix).y;
+          float dust=smoothstep(.63,.96,upness)*(1.-smoothstep(.45,1.55,abs(height-roofWorld.y)))*step(2.,height);
+          diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.78,.86,.95),dust*snowCover);
+        }
+      `);
+  };
+  return material;
+}
+
 export function pavement(material,kind){
   const asphalt=kind==='asphalt',grass=kind==='grass';
   material.customProgramCacheKey=()=> 'campus-paving-'+kind;
   material.onBeforeCompile=s=>{
-    Object.assign(s.uniforms,{streetLux:illumination,streetMap:lightMap,roadWet:wet,roofField});
+    Object.assign(s.uniforms,{streetLux:illumination,streetMap:lightMap,roadWet:wet,roofField,snowCover});
     s.vertexShader='varying vec3 groundXYZ;\n'+s.vertexShader.replace('#include <project_vertex>',
       '#include <project_vertex>\n groundXYZ=(modelMatrix*vec4(transformed,1.)).xyz;');
     s.fragmentShader=`varying vec3 groundXYZ;
-      uniform sampler2D streetMap,roofField; uniform float streetLux,roadWet;
+      uniform sampler2D streetMap,roofField; uniform float streetLux,roadWet,snowCover;
       float foundation(vec2 p){return smoothstep(.046,.175,texture2D(roofField,(p+vec2(1152.,384.))/2304.).r);}
       float lampAt(vec2 p){return texture2D(streetMap,(p+vec2(1152.,384.))/2304.).r;}
       `+s.fragmentShader.replace('#include <opaque_fragment>',`
@@ -183,6 +211,16 @@ export function pavement(material,kind){
           outgoingLight*=1.-.36*sheen;
           outgoingLight+=sheen*(sky*(.09+.51*fres)+streetLux*vec3(1.,.62,.29)*reflection*(.26+fres*.84));
         }`}
+        if(snowCover>0.){
+          float drift=texture2D(map,xz*.013).g;
+          float fine=texture2D(map,xz*.66).r;
+          float spread=.49*drift+.34*grain+.17*fine;
+          float depth=smoothstep(.0,.52,snowCover+spread*1.16-${grass?'.41':asphalt?'.86':'.68'});
+          float lit=dot(outgoingLight,vec3(.24,.65,.11));
+          vec3 frost=vec3(.76,.87,.99)*(.61+.52*spread)*mix(1.,.18,streetLux);
+          frost*=.65+.35*clamp(lit*4.,0.,1.);
+          outgoingLight=mix(outgoingLight,frost+pool*.65,depth*${asphalt?'.83':'.97'});
+        }
         #include <opaque_fragment>`);
     // Ease out shadows before the edge of the orthographic map reaches the road.
     s.fragmentShader=s.fragmentShader.replace('#include <shadowmap_pars_fragment>',
@@ -300,12 +338,16 @@ export function campusLight(scene,world,low){
   return (camera,night,weather,vehicle)=>{
     const level=night?1:weather==='sunset'?.48:0;
     refreshRoofs();refreshLamps();
-    overcast.value=weather==='rain'||weather==='snow'?1:0;
-    illumination.value=level;wet.value=weather==='rain'?1:0;
+    const climate=world.climate||{};
+    overcast.value=climate.cloud||0;
+    illumination.value=level;wet.value=climate.rain||0;
+    snowCover.value=climate.cover||0;
+    iceCover.value=Number(!!climate.ice);
+    windPower.value=climate.wind??.47;
     dusk.value=weather==='sunset'?1:0;
     focusShadow(sun,camera,night,weather,low,world.land);
     if(low)return;
-    headlight(vehicle,level||(weather==='rain'?.56:weather==='snow'?.33:0));
+    headlight(vehicle,level||overcast.value*.53);
     if(!level){for(const l of near)l.visible=false;return}
     const eye=camera.position;
     let first,second,third=29*29,d1=third,d2=third;
