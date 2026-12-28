@@ -228,6 +228,10 @@ function entrance(w, g, x, z, n, dorm = false, entry = null) {
     }
     box(leaf, 0x257872, 0, 1.27, 0, 2.81, 0.105, 0.085);
     box(leaf, stone, -s * 1.24, 1.16, -0.11, 0.05, 0.6, 0.055);
+    // Fix the pull to the travelling leaf and add paired glass safety marks.
+    for(const h of [.91,1.41])box(leaf,iron,-s*1.24,h,-.073,.073,.045,.123);
+    for(const h of [1.185,1.355])box(leaf,0xedece1,0,h,0,2.81,.018,.083);
+    box(leaf,iron,0,.18,0,2.78,.135,.093);
     return bake(leaf);
   });
   let last = 0,
@@ -267,6 +271,16 @@ function entrance(w, g, x, z, n, dorm = false, entry = null) {
       entry?.labelWidth ?? Math.min(9*ratio,label.length*1.04),.84,'#fff5cc','#78392e');
   }
   box(g,stone,x,3.9,z-1,10*ratio,.22,3.8);
+  // Recessed soffit panels, edge flashing, door sensor and linear downlights.
+  box(g,iron,x,3.823,z-2.906,10*ratio+.028,.079,.037);
+  box(g,0x273436,x,3.066,z-.258,.39,.108,.142);
+  box(g,0x72b2a5,x,3.061,z-.333,.11,.032,.014);
+  for(let j=-3;j<=3;j++)box(g,0x928e84,x+j*1.31*ratio,3.783,z-1.64,.018,.019,2.46);
+  for(const side of [-1,1]){
+    const u=x+side*2.1*ratio;
+    box(g,iron,u,3.757,z-1.83,1.47*ratio,.068,.215);
+    box(g,lamp,u,3.719,z-1.83,1.39*ratio,.019,.15);
+  }
   for (let s of [-1, 1]) {
     box(g,iron,x+3*ratio*s,1.65,z,.22,3.3,.36);
     if(entry) {
