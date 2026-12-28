@@ -8,9 +8,7 @@ const presets = Object.freeze({
   drizzle:{label:'小雨',sky:2,haze:0x9eafbd,sun:0xdce9ed,skyLamp:0xd4dfe5,soil:0x989e9d,scatter:.009,light:.86,cloud:.76,wind:.43,rain:.32},
   rain:{label:'大雨',sky:2,haze:0x788c9c,sun:0xc7d7e0,skyLamp:0xb2c7d6,soil:0x818b91,scatter:.014,light:.48,cloud:1,wind:.94,rain:.8},
   squall:{label:'暴雨',sky:6,haze:0x516477,sun:0x9bb4cb,skyLamp:0x879eb5,soil:0x677888,scatter:.022,light:.29,cloud:1,wind:1.5,rain:1},
-  flurry:{label:'小雪',sky:3,haze:0xcbd8e3,sun:0xeef5ff,skyLamp:0xdce9f6,soil:0xb5c2cd,scatter:.009,light:1.05,cloud:.64,wind:.33,flakes:.36,cover:.38},
   snow:{label:'大雪',sky:3,haze:0xd0dce5,sun:0xe3efff,skyLamp:0xdce9f6,soil:0xa8bbc7,scatter:.018,light:.67,cloud:1,wind:.78,flakes:1,cover:1,ice:true},
-  frost:{label:'雪后初晴',sky:7,haze:0xbad6ed,sun:0xfff5da,skyLamp:0xc5ddff,soil:0xd9e6ee,scatter:.0046,light:1.98,cloud:.16,wind:.2,cover:.84,ice:true},
 });
 const order = Object.keys(presets), pi = Math.PI;
 const hash = (i,j,k=0) => {
@@ -44,9 +42,9 @@ function atmosphere() {
           vec3 upper=preset==2?vec3(.18,.24,.33):vec3(.38,.47,.59);
           color=mix(lower,upper,smoothstep(0.,.92,a));
           color=mix(color,lower*.83,smoothstep(.37,.75,clouds)*smoothstep(.05,.27,a));
-          if(preset==4||preset==7){
+          if(preset==4){
             color=mix(vec3(.7,.83,.92),vec3(.12,.36,.71),smoothstep(0.,.82,a));
-            color=mix(color,vec3(.92,.95,.99),smoothstep(.36,.69,clouds)*(preset==4?.95:.38));
+            color=mix(color,vec3(.92,.95,.99),smoothstep(.36,.69,clouds)*.95);
           }
           if(preset==5)color=mix(vec3(.47,.56,.61),vec3(.69,.77,.83),a);
           if(preset==6)color*=vec3(.38,.43,.52);
