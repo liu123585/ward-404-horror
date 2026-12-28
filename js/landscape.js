@@ -72,6 +72,12 @@ function tree() {
     rod(g,bark,[x*.62,4.65+k*.36,z*.62],[x*.89+side*.75*Math.cos(a),5.22+k*.36,z*.89-side*.75*Math.sin(a)],.055);
     rod(g,bark,[0,.31,0],[.53*Math.sin(a+i),.006,.53*Math.cos(a+i)],.062);
   }
+  // Smaller shoots and narrow whitewash chips break up the uniform trunks.
+  for(let j=0;j<7;j++){
+    const a=j*2.396,c=Math.cos(a),s=Math.sin(a);
+    box(g,0xe1decf,.247*c,1.37+.034*(j%3),.247*s,.088,.115,.027).rotation.y=Math.PI/2-a;
+    rod(g,bark,[.17*c,.31,.17*s],[.37*c,.046,.37*s],.048);
+  }
   const blades=[],indices=[];
   for(let i=0;i<36;i++){
     const a=i*2.399,r=.29+(i%7)*.056,x=r*Math.cos(a),z=r*Math.sin(a),h=.085+.019*(i%6);
@@ -110,6 +116,15 @@ function lamp() {
   }
   box(g, 0x566574, 2.48, 8.26, 0, 1.4, 0.15, 0.49);
   box(g, 0xfff6da, 2.5, 8.18, 0, 1.12, 0.055, 0.38);
+  // Bolt-down base, inspection cover, reflector bands and lamp cooling ribs.
+  cyl(g,0x26363a,0,.062,0,.294,.125,10);
+  for(const s of [-1,1])for(const t of [-1,1])
+    cyl(g,0xa2a7a2,s*.161,.146,t*.161,.036,.045,6);
+  box(g,0x243339,0,.435,-.175,.166,.369,.026);
+  box(g,0x69777b,0,.435,-.193,.14,.336,.013);
+  for(const h of [.64,.70])cyl(g,0xe0ae54,0,h,0,.185,.036,12);
+  for(let j=-3;j<=3;j++)box(g,0x37434b,2.5+j*.153,8.356,0,.051,.052,.387);
+  for(const side of [-1,1])box(g,0x313e44,2.5,8.18,side*.208,1.28,.069,.043);
   return bake(g);
 }
 export function foliage(w, treeSites, lightSites) {

@@ -8,7 +8,16 @@ function aircon(g,x,y,z) {
   box(g,iron,x+0.29,y,z-0.242,0.55,0.56,0.04);
   cyl(g,0x869398,x+0.29,y,z-0.27,0.23,0.033,8).rotation.x = Math.PI/2;
   for (let j=-2;j<=2;j++) box(g,light,x-0.28,y+0.093*j,z-0.25,0.46,0.025,0.04);
-  for (const side of [-1,1]) box(g,iron,x+0.47*side,y-0.39,z,0.068,0.08,0.68);
+  for (const side of [-1,1]){
+    const u=x+.47*side;
+    box(g,iron,u,y-.39,z,.068,.08,.68);
+    rod(g,iron,[u,y-.412,z-.216],[u,y-.705,z+.277],.027);
+  }
+  cyl(g,iron,x+.29,y,z-.294,.061,.027,8).rotation.x=Math.PI/2;
+  for(let j=-2;j<=2;j++)
+    box(g,light,x+.29,y+.078*j,z-.312,2*Math.sqrt(.23**2-(.078*j)**2),.012,.018);
+  rod(g,0xb9b4a4,[x-.64,y-.19,z],[x-.755,y-.19,z],.032);
+  rod(g,0xb9b4a4,[x-.755,y-.19,z],[x-.755,y-.36,z+.32],.032);
 }
 
 // For closed shells mount labels and plant on the actual longest edge, not

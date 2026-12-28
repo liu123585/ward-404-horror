@@ -120,6 +120,21 @@ export function threshold(w,d,y,n,g) {
     box(p,0xd8ae61,-ramp/2,h+.007,-1.72+j*.9,width-ramp,.014,.07);
   }
   box(p,0x8a9594,(width-ramp)/2,.012,-.9,ramp,.116,Math.hypot(1.8,.14)).rotation.x=-Math.atan(.14/1.8);
+  // Flush joints and recessed drainage, kept within the existing step footprint.
+  const walk=width-ramp;
+  for(let j=0;j<2;j++){
+    const h=.07*(j+1),z=-1.35+j*.9;
+    for(let k=1;k<Math.ceil(walk/1.1);k++)
+      box(p,0x857f75,-width/2+k*walk/Math.ceil(walk/1.1),h+.002,z+.04,.014,.005,.77);
+    box(p,0x655e52,-ramp/2,h-.022,z-.451,walk,.022,.012);
+  }
+  box(p,0x464d4f,-ramp/2,.076,-1.55,walk-.064,.012,.112);
+  for(let k=0;k<Math.floor(walk/.14);k++)
+    box(p,0x919691,-width/2+.07+k*.14,.084,-1.55,.041,.009,.105);
+  for(let j=0;j<10;j++){
+    const t=(j+.5)/10;
+    box(p,0x606968,(width-ramp)/2,.075+.14*t,-1.8+1.8*t,ramp*.91,.012,.021);
+  }
   w.aprons.push({x,z,y,n,dx,dz,half:width/2,ramp});
 }
 
