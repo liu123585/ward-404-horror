@@ -174,6 +174,17 @@ export function libraryFeatures(w,lift) {
         wall(side*5.66,-6.5,7.44,.18);
       }
       wall(0,6.5,18.6,.18);
+      // Finish the room below the roof openings, without covering the exterior courtyard.
+      box(g,0xf2efe5,x,3.81,z,18.54,.13,12.98);
+      for(const a of [-6,-3,0,3,6]){
+        box(g,0xccc9c0,x+a,3.737,z,.026,.019,12.83);
+      }
+      for(const a of [-5,0,5])for(const h of [-1,1])
+        box(g,iron,x+a+h,3.65,z,.022,.185,.022);
+      for(const b of [-3.55,2.6])for(const a of [-6.45,-2.35,2.35,6.45]){
+        box(g,iron,x+a,3.70,z+b,2.12,.09,.29);
+        box(g,labLamp,x+a,3.647,z+b,2,.023,.22);
+      }
       sign(g,name,x,3.12,z-6.62,10.1,.86,'#fff0ca',red?'#902229':'#174b53');
       if(red){
         box(g,paint,x,2.13,z+6.34,16,3.8,.11);
