@@ -26,7 +26,7 @@ jobs:
           await p.route('**/js/fleet.js*',async route=>{let r=await route.fetch();await route.fulfill({response:r,body:(await r.text()).replace('switchSeat(n,occupied){','fixture(v){current=v},switchSeat(n,occupied){')})});
           await p.goto('http://127.0.0.1:44160/dist/index.html');
           await p.waitForFunction(()=>window.qa&&document.querySelector('#start:enabled'),null,{timeout:260000});
-          await p.evaluate(()=>{qa.renderer.setPixelRatio(.45);qa.renderer.setSize(420,250,false);document.querySelector('#start').click()});
+          await p.evaluate(()=>{qa.renderer.setPixelRatio(.3);qa.renderer.setSize(340,210,false);document.querySelector('#start').click()});
           await p.keyboard.down('w');await p.keyboard.up('w');
           for(const key of ['b','i']){await p.keyboard.press(key);assert.equal(await p.evaluate(()=>!!qa.P.expression),false)}
           await p.keyboard.down('x');
@@ -36,7 +36,8 @@ jobs:
             qa.actWheel.mouse((parseFloat(l.style.left)-50)*2.6,(parseFloat(l.style.top)-50)*2.6);
             return document.querySelector('.stunt-wheel:not([hidden]) strong').textContent
           }));
-          await p.keyboard.up('x');await p.waitForFunction(()=>qa.P.expression?.kind==='laugh');
+          await p.evaluate(()=>window.addEventListener('keyup',ev=>{if(ev.code==='KeyX')qa.seen=qa.P.expression?.kind||'absent'}));
+          await p.keyboard.up('x');assert.equal(await p.evaluate(()=>qa.seen),'laugh');
           console.log('test laugh');await p.waitForFunction(()=>!qa.P.expression);
           console.log('test motion',await p.evaluate(()=>{
             const {P,letters,mapping,mappedKey,keyLabels,keys,action,advance,traffic}=qa;
