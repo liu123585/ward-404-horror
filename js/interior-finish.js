@@ -49,3 +49,30 @@ export function chalkLesson(g,width,[title,question],second){
   for(const [i,tone] of [0xf1df9e,0xf5b5af,0xace0df].entries())
     box(g,tone,.61+i*.123,.854,-.21,.085,.019,.018).rotation.y=.13*i;
 }
+
+// Eight columns of original bindings. Each band depicts three narrow volumes.
+let bindings;
+export function bookRow(g,x,y,z,i){
+  if(!bindings)bindings=new T.MeshLambertMaterial({map:canvas(1024,320,(c,w,h)=>{
+    c.scale(w/1024,h/320);
+    const colors=['#863832','#36515d','#d0bb8a','#447677','#886045','#af933e','#444250'];
+    for(let k=0;k<24;k++){
+      const u=Math.floor(k/3)*128+[0,42,90][k%3],span=[42,48,38][k%3];
+      c.fillStyle=colors[k%7];c.fillRect(u,0,span,320);
+      const sheen=c.createLinearGradient(u,0,u+span,0);
+      for(const [t,a] of [[0,'#000a'],[.11,'#fff3'],[.44,'#fff0'],[.84,'#0001'],[1,'#0009']])sheen.addColorStop(t,a);
+      c.fillStyle=sheen;c.fillRect(u,0,span,320);
+      c.fillStyle='#eed8a8';c.fillRect(u+4,16,span-8,2);c.fillRect(u+4,21,span-8,1);
+      c.fillRect(u+5,222,span-10,2);c.fillStyle='#efe7cf';c.fillRect(u+3,252,span-6,42);
+      c.textAlign='center';c.font='bold 14px monospace';c.fillStyle='#1e3642';c.fillText('K'+(11+k),u+span/2,268);
+      c.fillText('0'+(k%9+1),u+span/2,286);
+      c.fillStyle=k%7===2?'#2d4141':'#ffedc9';c.font='bold 21px serif';
+      c.fillText(['Ⅰ','Ⅱ','Ⅲ'][k%3],u+span/2,193);
+      for(let j=0;j<4+k%4;j++)c.fillRect(u+span*.32,52+j*12,span*(.25+.14*((j+k)%2)),5);
+    }
+  })});
+  const geo=new T.PlaneGeometry(),uv=geo.attributes.uv;
+  for(let j=0;j<uv.count;j++)uv.setX(j,(i%8+.01+.98*uv.getX(j))/8);
+  const height=.39-i%3*.029;
+  put(g,geo,bindings,x,y+height*.5,z,.153,height).rotation.y=Math.PI;
+}
