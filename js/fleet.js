@@ -439,7 +439,7 @@ export function fleet(w, P, models, notify) {
       const a=driver(v);
       a.riding=v;
       a.owner={name:kind==='moto'?'摩托车骑手':'骑车同学',k:spawnSerial};
-      if(kind!=='cycle')riders.push(a);
+      riders.push(a);
     }
     const speed=low+Math.random()*(high-low);
     v.localState=v.traffic={route,s,speed,now:speed*.65,distance:0,turns:0,turning:p.turning,
