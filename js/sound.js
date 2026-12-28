@@ -661,47 +661,36 @@ export function bookPaper(kind){
 
 // One envelope drives the voiced pulses and the face, even on a slow frame.
 const chuckles=[[.10,.18],[.35,.27],[.67,.21],[.92,.20],[1.16,.19],[1.37,.19]];
-export function expression(kind,variant){
-  const start=performance.now()*.001;
+// One wheel gesture. The clip has about 120 ms of quiet before the first chuckle.
+export function expression(){
+  const start=performance.now()*.001, lead=.18;
+  let source,stopped=false;
   const out=ctx?.createGain();
-  let stopped=false;
-  if(out&&kind==='laugh'){
+  if(out){
     out.gain.value=1.4;
     out.connect(effectsBus);
     laughBuffer?.then(buffer=>{
       if(!buffer||stopped)return;
-      const source=ctx.createBufferSource();
+      const elapsed=performance.now()*.001-start-lead;
+      if(elapsed>=buffer.duration)return;
+      source=ctx.createBufferSource();
       source.buffer=buffer;
       source.connect(out);
       source.onended=()=>out.disconnect();
-      source.start();
+      source.start(ctx.currentTime+Math.max(0,-elapsed),Math.max(0,elapsed));
     });
-  }else if(out){
-    out.gain.value=.72;
-    out.connect(effectsBus);
-    const shift=variant===25?1.16:variant===26?.79:1;
-    for(const [delay,dur,hz] of [[.08,.3,265],[.52,.42,211]]){
-      const t=ctx.currentTime+delay,o=ctx.createOscillator(),env=ctx.createGain();
-      o.type='sawtooth';
-      o.frequency.setValueAtTime(hz*shift*.76,t);
-      o.frequency.exponentialRampToValueAtTime(hz*shift*1.08,t+.036);
-      o.frequency.exponentialRampToValueAtTime(hz*shift*.66,t+dur);
-      env.gain.setValueAtTime(0,t);
-      env.gain.linearRampToValueAtTime(.43,t+.032);
-      env.gain.exponentialRampToValueAtTime(.001,t+dur);
-      o.connect(env);
-      for(const f of [440,900]){
-        const formant=ctx.createBiquadFilter();
-        formant.type='bandpass';formant.frequency.value=f*shift;formant.Q.value=4;
-        env.connect(formant).connect(out);
-      }
-      o.start(t);o.stop(t+dur);
-    }
   }
-  return {kind,beat:0,stop(){stopped=true;out?.disconnect();},update(){
-    const age=performance.now()*.001-start;
-    this.beat=kind==='laugh'?chuckles.reduce((a,[t,d])=>Math.max(a,Math.sin(Math.PI*Math.min(1,Math.max(0,(age-t)/d)))),0):Math.sin(age*2.2);
-    return age<(kind==='laugh'?2.02:1.4);
+  return {kind:'puff',beat:0,stop(){
+    stopped=true;source?.stop();out?.disconnect();
+  },update(){
+    const age=performance.now()*.001-start-lead;
+    if(age<.10){
+      this.beat=Math.sin(Math.PI*(age+lead)/(lead+.10));
+    }else{
+      this.kind='laugh';
+      this.beat=chuckles.reduce((a,[t,d])=>Math.max(a,Math.sin(Math.PI*Math.min(1,Math.max(0,(age-t)/d)))),0);
+    }
+    return age<2.02;
   }};
 }
 
