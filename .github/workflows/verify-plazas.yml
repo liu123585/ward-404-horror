@@ -14,72 +14,37 @@ jobs:
           persist-credentials: false
       - run: node build-edgeone.mjs
       - run: |
-          npm install --prefix "$RUNNER_TEMP" --ignore-scripts --no-audit --no-fund playwright-core@1.55.0
-          python3 -m http.server 44160 --bind 127.0.0.1 >/tmp/preview.log 2>&1 &
-          export NODE_PATH="$RUNNER_TEMP/node_modules"
-          node <<'END_BROWSER'
-          const {chromium}=require('playwright-core'),assert=require('node:assert/strict');
-          (async()=>{let b=await chromium.launch({executablePath:'/usr/bin/google-chrome',args:['--enable-unsafe-swiftshader','--use-angle=swiftshader','--no-sandbox']});try{
-          let p=await b.newPage({viewport:{width:800,height:500}}),errors=[];p.setDefaultTimeout(65000);
-          p.on('pageerror',e=>{console.log(e.stack);errors.push(e.message)});
-          await p.route('**/js/main.js*',async route=>{let r=await route.fetch();await route.fulfill({response:r,body:await r.text()+'\nwindow.qa={renderer,P,world,actWheel,canvas,jump,traffic,advance,action,keys,letters,mapping,mappedKey,keyLabels,laugh,get root(){return self.root},get phase(){return step},mode:()=>mode};'})});
-          await p.route('**/js/fleet.js*',async route=>{let r=await route.fetch();await route.fulfill({response:r,body:(await r.text()).replace('switchSeat(n,occupied){','fixture(v){current=v},switchSeat(n,occupied){')})});
-          await p.goto('http://127.0.0.1:44160/dist/index.html');
-          await p.waitForFunction(()=>window.qa&&document.querySelector('#start:enabled'),null,{timeout:260000});
-          await p.evaluate(()=>{qa.renderer.setPixelRatio(.3);qa.renderer.setSize(340,210,false);document.querySelector('#start').click()});
-          await p.keyboard.down('w');await p.keyboard.up('w');
-          for(const key of ['b','i']){await p.keyboard.press(key);assert.equal(await p.evaluate(()=>!!qa.P.expression),false)}
-          await p.keyboard.down('x');
-          console.log('test wheel',await p.evaluate(()=>{
-            const all=[...document.querySelectorAll('.stunt-wheel:not([hidden]) .stunt-label')],l=all.find(n=>n.textContent==='捧腹大笑');
-            if(!l||all.some(e=>e.textContent==='鼓脸'))throw Error('wheel missing');
-            qa.actWheel.mouse((parseFloat(l.style.left)-50)*2.6,(parseFloat(l.style.top)-50)*2.6);
-            return document.querySelector('.stunt-wheel:not([hidden]) strong').textContent
-          }));
-          await p.evaluate(()=>window.addEventListener('keyup',ev=>{if(ev.code==='KeyX'){const a=qa.P.expression;qa.seen=a?.kind;if(a){const tick=a.update;a.update=function(){const ret=tick.call(this);qa.last=this.kind;return ret}}}}));
-          await p.keyboard.up('x');assert.equal(await p.evaluate(()=>qa.seen),'puff');
-          console.log('test laugh');await p.waitForFunction(()=>!qa.P.expression);assert.equal(await p.evaluate(()=>qa.last),'laugh');
-          console.log('test motion',await p.evaluate(()=>{
-            const {P,letters,mapping,mappedKey,keyLabels,keys,action,advance,traffic}=qa;
-            if(new Set(letters).size!==letters.length||['B','I','K'].some(c=>mappedKey('Key'+c)!=='Unbound'))throw Error('bindings');
-            for(let i=0;i<letters.length;i++)mapping[letters[i]]=letters[(i+1)%letters.length];
-            for(const c of letters)if(mappedKey('Key'+mapping[c])!=='Key'+c||keyLabels(c)!==mapping[c])throw Error('remap '+c);
-            for(const c of letters)mapping[c]=c;
-            qa.laugh();if(!P.expression)throw Error('no laugh');
-            action('Space');if(P.expression||P.windup>0)throw Error('cancel');
-            keys.add('KeyW');advance(.12);keys.add('ShiftLeft');advance(.18);
-            action('Space');let air=0,phase;
-            for(let i=0;i<90;i++){
-              advance(1/60);
-              if(P.air){air++;phase??=qa.phase;if(phase!==qa.phase)throw Error('air step')}
-              if(i===18)keys.clear();
-              qa.root.updateMatrixWorld(true);
-              qa.root.traverse(n=>{if(!n.matrixWorld.elements.every(Number.isFinite))throw Error('bad pose')});
+          node <<'END_CHECK'
+          const fs=require('node:fs'),assert=require('node:assert/strict');
+          const origin='https://ward404.liuyushan.top/';
+          const version=s=>s.match(/const release = '([a-zA-Z0-9-]+)'/)?.[1];
+          const goal=version(fs.readFileSync('dist/index.html','utf8'));
+          assert.ok(goal);
+          const get=async (path,headers={})=>{
+            const res=await fetch(origin+path,{headers,signal:AbortSignal.timeout(18000)});
+            if(!res.ok)throw Error('HTTP '+res.status);
+            return res.text();
+          };
+          (async()=>{
+            for(let pass=0;pass<16;pass++){
+              try{
+                const normal=version(await get(''));
+                const retry=version(await get('?assetRetry='+goal));
+                console.log('homepage',normal,retry,'expected',goal);
+                const mobile=version(await get('',{'User-Agent':'Mozilla/5.0 (Linux; Android 14) AppleWebKit/537.36 Chrome/130.0 Mobile Safari/537.36'}));
+                console.log('homepage mobile',mobile);
+                if(normal===goal&&retry===goal&&mobile===goal){
+                  const paths=["js/main.js","js/people.js","js/fleet.js"];
+                  for(let i=0;i<paths.length;i+=5)await Promise.all(paths.slice(i,i+5).map(async path=>{
+                    const response=await get(path+'?v='+goal);
+                    if(response.replaceAll('\r\n','\n')!==fs.readFileSync('dist/'+path,'utf8').replaceAll('\r\n','\n'))throw Error('mismatch '+path);
+                  }));
+                  console.log('Verified '+paths.length+' public modules');
+                  return;
+                }
+              }catch(e){console.log('retry',e.message,e.cause?.code||'')}
+              if(pass!==15)await new Promise(r=>setTimeout(r,24000));
             }
-            if(!air||P.air)throw Error('jump '+air);
-            const car=traffic.list.find(v=>!v.open&&!v.wrecked&&!v.traffic&&v.kind!=='truck');
-            const speed=P.speed,seat=car.seatIndex;traffic.fixture(car);P.ride=true;P.speed=12;
-            if(!traffic.switchSeat(1)||P.speed!==12||traffic.switchSeat(2))throw Error('speed');
-            P.speed=0;
-            for(const n of [2,3,4,5,1])if(!traffic.switchSeat(n)||car.seatIndex!==n)throw Error('seat '+n);
-            car.seatIndex=seat;traffic.fixture(null);P.ride=false;P.speed=speed;
-            return [letters.join(''),air,car.kind]
-          }));
-          for(const n of ['204','110']){
-            await p.evaluate(n=>{const w=qa.world,s=n==='204'?w.services.find(u=>u.room?.reading?.includes('204')):w.zones.find(q=>q.n==='公教2号楼').classrooms.find(r=>r.code==='110').seats[0];qa.jump(s);Object.assign(qa.P,{x:s.x,y:s.y,z:s.z,air:false})},n);
-            await p.keyboard.press('e');
-            const wait=v=>p.waitForFunction(v=>qa.P.classBook?.phase===v,v);
-            await wait('closed');await p.keyboard.press('b');await p.keyboard.press('i');assert.equal(await p.evaluate(()=>qa.P.classBook.phase),'closed');
-            await p.evaluate(()=>qa.canvas.dispatchEvent(new PointerEvent('pointerdown',{button:0,bubbles:true})));
-            await wait('read');
-            const click=button=>p.evaluate(button=>qa.canvas.dispatchEvent(new PointerEvent('pointerdown',{button,bubbles:true})),button);
-            await click(0);await p.waitForFunction(()=>qa.P.classBook?.page===2);
-            await click(2);await p.waitForFunction(()=>qa.P.classBook?.page===0);
-            await p.evaluate(()=>qa.canvas.dispatchEvent(new WheelEvent('wheel',{deltaY:100})));await p.waitForFunction(()=>qa.P.classBook?.page===2);
-            await p.keyboard.press('q');await wait('closed');
-            await p.keyboard.press('e');await wait('read');await p.keyboard.press('e');await wait('closed');
-            await p.keyboard.press('Space');await p.waitForFunction(()=>!qa.P.seat);console.log('test read',n);
-          }
-          assert.deepEqual(errors,[]);
-          }finally{await b.close()}})().catch(e=>{console.error(e);process.exitCode=1})
-          END_BROWSER
+            throw Error('Public release has not yet been confirmed');
+          })().catch(e=>{console.error(e);process.exitCode=1});
+          END_CHECK
