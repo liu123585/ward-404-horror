@@ -111,6 +111,11 @@ function equipment(n,delta=0){
 
 }
 canvas.addEventListener('wheel',e=>{
+  if(mode==='play'&&P.seat?.kind==='classSeat'&&!e.ctrlKey&&e.deltaY){
+    e.preventDefault();
+    classroom?.scroll(e.deltaY);
+    return;
+  }
   if(orbit||!canEquip()||e.ctrlKey||!e.deltaY)return;
   e.preventDefault();equipment(null,e.deltaY);
 },{passive:false});
@@ -905,7 +910,7 @@ function action(k,event) {
 }
 const bindings = [
   ['移动与视角','W前进','S后退','A向左','D向右','V切换视角','P拍照','!Shift|加速','!空格|跳跃 / 刹车 / 上升','!Alt|自由观察'],
-  ['校园互动','E互动 / 长按社交','F上下车 / 起身','G喝水','X按住打开动作轮盘','B就座后拿放书','!← →|课堂翻页'],
+  ['校园互动','E互动 / 长按社交','F上下车 / 起身','G喝水','X按住打开动作轮盘','!左键|坐下后拿书 / 放回','!滚轮 / ← →|翻页'],
   ['导航与环境','M地图','L暂停环游','N输入作弊码','J成就','!Esc|暂停 / 返回','!Tab|查看状态','!Enter|确认指令','!Ctrl + 1–5|车内换座（也可单按数字）'],
   ['格斗与装备','!鼠标左键|出拳 / 射击','!鼠标右键|空手踢腿 / 配镜武器单击开关镜','K踢腿（备用）','!滚轮|前后切换装备','Q下一件装备','R换弹','!0|收起装备','!1–9|选择装备'],
   ['驾驶与飞行','H鸣笛 / 按铃','O停车收放硬顶','U直升机起降','C飞行下降','!1–5|主驾、副驾、后左、后右、后中（货车仅 1–2）','!鼠标左 / 右|直升机导弹 / 机炮'],
@@ -1122,6 +1127,9 @@ canvas.onpointerdown = (e) => {
   if(actWheel.visible){e.preventDefault();return;}
   if (mode !== 'play') return;
   if (!mobile) {
+    if(P.seat?.kind==='classSeat'&&e.button===0){
+      e.preventDefault();classroom?.command('KeyE');return;
+    }
     if(companion?.inMatch){
       if(e.button===0)companion.action();
       else if(e.button===2)companion.special();
@@ -1561,7 +1569,7 @@ function ui(castNow) {
   if(P.ride&&car&&!car.open)controlText=(car.kind==='truck'?'Ctrl+1–2 换座':'Ctrl+1–5 换座')+'　'+controlText;
   if(P.ride&&car&&!car.open&&Math.abs(P.speed)<1)controlText+=car.kind==='truck'?'　1 驾驶　2 副驾':'　1 驾驶　2 副驾　3 后左　4 后右　5 后中';
   if(P.seat) controlText=P.seat.computer?'E 使用电脑　F 起身':P.seat.kind==='monitor'?'游戏内画面　E 切换镜头　F 起身':
-    P.seat.kind==='grandstand'?'看台观赛　E / F 起身':P.seat.kind==='classSeat'?(P.seat.room?.reading?'图书馆阅览':'教室就座')+'　B 拿书／放回　←／→ 翻页　V 视角　F 起身':'E 互动　F 起身';
+    P.seat.kind==='grandstand'?'看台观赛　E / F 起身':P.seat.kind==='classSeat'?(P.seat.room?.reading?'图书馆阅览':'教室就座')+'　左键 / E 拿书／放回　滚轮 翻页　V 视角　F 起身':'E 互动　F 起身';
   if(P.escalator) $('prompt').textContent=P.escalator.s.title+' · 自动上行';
   if(near?.dialog&&!near.role&&!near.actor.owner?.guard&&!near.facility) $('prompt').textContent=near.name+(mobile?' · 按住互动并拖动':' · 按住 E 移动鼠标选择');
   if (P.flying) {
@@ -1764,6 +1772,7 @@ async function init() {
   );
   staff = campusLife(world, P, models, notify);
   facilities = services(world, P, staff, {
+    readBook:()=>classroom?.command('KeyE'),
     play, notify, jump, openPanel, option, view: () => view, balance: () => cash,
     dress:pause,visitInvite:()=>tasks?.active===4,
     note:(k,v)=>progress?.note(k,v),
