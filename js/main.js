@@ -1,3 +1,5 @@
+import {roadFeedback} from './road-feedback.js';
+let roadFx;
 import {campusLight} from './campus-light.js';
 let relight;
 import { campusPets } from './campus-pets.js';
@@ -241,6 +243,7 @@ function openPanel(kind, title) {
   mode = kind;
   panel.dataset.kind = kind;
   sound.rainfall('off');
+  sound.roadNoise();
   sound.travel(false, false, 0, 0);
   resetInputs();
   document.activeElement?.blur();
@@ -1608,6 +1611,7 @@ function frame(now) {
     } else classroomPeople(null,time);
     world.passers=castNow;
     const carry=traffic.update(dt, time, castNow, game.contact, camera, mode === 'play');
+    if(mode==='play')roadFx(dt,time,P,traffic,world,camera,night);
     if(carry){
       self.root.position.x+=carry.x;self.root.position.y+=carry.y;self.root.position.z+=carry.z;
       camera.position.x+=carry.x;camera.position.y+=carry.y;camera.position.z+=carry.z;
@@ -1686,6 +1690,7 @@ async function init() {
   await world.assemble(data, dem, stage);
   await stage(85, '正在就位多车种车队与 NPC…');
   traffic = fleet(world, P, models, notify);
+  roadFx=roadFeedback(scene,mobile);
   flight = inspection(world, traffic, P, camera, notify);
   game = activity(world, P, models, notify);
   powers=traversal(world,P,notify);

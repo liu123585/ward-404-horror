@@ -773,3 +773,25 @@ export function rainfall(place){
   rainMix.shade.frequency.setTargetAtTime(cutoff,ctx.currentTime,.12);
   rainMix.impacts.gain.setTargetAtTime(drops,ctx.currentTime,.12);
 }
+
+// Follow the strongest nearby rolling sound rather than stacking every motor.
+let roadBed;
+export function roadNoise(level=0,pan=0,speed=0,wet=false,own=0){
+  if(!ctx||!ctx.createStereoPanner)return;
+  if(!roadBed){
+    if(!level&&!own)return;
+    const layer=()=>{
+      const src=ctx.createBufferSource(),filter=ctx.createBiquadFilter(),gain=ctx.createGain(),stereo=ctx.createStereoPanner();
+      src.buffer=wind.buffer;src.loop=true;filter.type='bandpass';filter.Q.value=.58;gain.gain.value=0;
+      src.connect(filter).connect(gain).connect(stereo).connect(bus);src.start(0,Math.random());
+      return {filter,gain,stereo};
+    };
+    roadBed=[layer(),layer()];
+  }
+  const [near,tires]=roadBed,t=ctx.currentTime;
+  near.stereo.pan.setTargetAtTime(Math.max(-1,Math.min(1,pan)),t,.09);
+  near.filter.frequency.setTargetAtTime((wet?1050:230)+Math.abs(speed)*19,t,.09);
+  near.gain.gain.setTargetAtTime(level*.42,t,.085);
+  tires.filter.frequency.setTargetAtTime((wet?1470:270)+own*12,t,.13);
+  tires.gain.gain.setTargetAtTime(Math.min(1,own/33)*(wet?.17:.115),t,.12);
+}

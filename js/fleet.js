@@ -1143,6 +1143,7 @@ export function fleet(w, P, models, notify) {
       ev = v.kind === 'ev', skate = v.kind==='skate', twoWheels = bike || ev || v.kind==='moto' || skate;
 
     const brakingNow=stop||forward*P.speed<-.8;
+    v.brakingLights=brakingNow;
     if(brakingNow&&!v.brakeCue&&Math.abs(P.speed)>1.5) {
       brakeSound(v.kind,Math.abs(P.speed));
       v.brakeCue=true;
