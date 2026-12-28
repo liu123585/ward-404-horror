@@ -12,7 +12,7 @@ import { librarySpec } from './landmarks.js';
 import { librarySouthGround, libraryNorthGround, libraryNorthWell } from './library-facade.js';
 import { conference } from './civic.js';
 import { frontageWalls } from './portals.js';
-import { dormFront, libraryFeatures, readingRooms, libraryFloors, upperLearning } from './campus-detail.js';
+import { dormFront, libraryFeatures, readingRooms, readingDesks, litInterior, libraryFloors, upperLearning } from './campus-detail.js';
 import { zhiyuan, addOffices, officeExterior } from './offices.js';
 import { dining } from './dining.js';
 import { addClassSeat, blockModelProp } from './class-seats.js';
@@ -115,12 +115,24 @@ function furniture(g, type) {
   }
   if (type === '书库') for (let i = -2; i <= 2; i++) shelves(i * 3.25, 4);
   if (type === '书库') {
-    for (let s of [-1, 1])
-      for (let j = 0; j < 3; j++) {
-        box(g, iron, s * 3.3, 1.13, 1 - j * 3, 0.04, 0.72, 0.06);
-        box(g, lamp, s * 3.3, 1.48, 1 - j * 3, 1.55, 0.07, 0.21);
-        box(g, 0x486488, s * 3.9, 0.86, 1 - j * 3, 0.52, 0.09, 0.4);
+    tile(g,flooring,0,.015,0,18.4,12.8,3.2);
+    for(const [x,z] of readingDesks){
+      table(x,z);
+      box(g,0x815a39,x,.746,z-.47,2.59,.042,.023);
+      for(const side of [-1,1]){
+        const u=x+side*.62;
+        seat(u,z-.87,0x376362);
+        box(g,iron,u,.075,z-.87,.44,.056,.36);
+        box(g,0xe4dbca,u+side*.43,.835,z+.3,.22,.02,.094);
+        for(const d of [-1,1])box(g,iron,u+side*.43+d*.047,.847,z+.3,.029,.007,.042);
       }
+    }
+    for(let k=-2;k<=2;k++){
+      const x=k*3.25;
+      for(let row=0;row<6;row++)box(g,wood,x,.076+row*.46,3.78,3.02,.038,.34);
+      for(const side of [-1,1])box(g,wood,x+side*1.49,1.22,3.78,.046,2.44,.34);
+    }
+    return;
   }
   if (type === '教室') {
     for (let i = -3; i <= 3; i++) box(g, stone, i * 0.42, 0.93, 4.33, 0.21, 0.044, 0.045);
@@ -184,7 +196,7 @@ function detail(w, x, y, z, type, yaw = 0, site = type) {
   if (!w.furniture.has(type)) {
     const proto = new T.Group();
     furniture(proto, type);
-    w.furniture.set(type, bake(proto));
+    w.furniture.set(type, type==='书库'?litInterior(proto):bake(proto));
   }
   const model=w.furniture.get(type),g=model.clone();
   for(const data of model.userData.furnitureBlocks??[]) blockModelProp(w,x,y,z,yaw,...data);

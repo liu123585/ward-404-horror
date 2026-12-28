@@ -1562,7 +1562,7 @@ function ui(castNow) {
   if(P.ride&&car&&!car.open)controlText=(car.kind==='truck'?'Ctrl+1–2 换座':'Ctrl+1–5 换座')+'　'+controlText;
   if(P.ride&&car&&!car.open&&Math.abs(P.speed)<1)controlText+=car.kind==='truck'?'　1 驾驶　2 副驾':'　1 驾驶　2 副驾　3 后左　4 后右　5 后中';
   if(P.seat) controlText=P.seat.computer?'E 使用电脑　F 起身':P.seat.kind==='monitor'?'游戏内画面　E 切换镜头　F 起身':
-    P.seat.kind==='grandstand'?'看台观赛　E / F 起身':P.seat.kind==='classSeat'?'教室就座　B 拿书／放回　←／→ 翻页　V 视角　F 起身':'E 互动　F 起身';
+    P.seat.kind==='grandstand'?'看台观赛　E / F 起身':P.seat.kind==='classSeat'?(P.seat.room?.reading?'图书馆阅览':'教室就座')+'　B 拿书／放回　←／→ 翻页　V 视角　F 起身':'E 互动　F 起身';
   if(P.escalator) $('prompt').textContent=P.escalator.s.title+' · 自动上行';
   if(near?.dialog&&!near.role&&!near.actor.owner?.guard&&!near.facility) $('prompt').textContent=near.name+(mobile?' · 按住互动并拖动':' · 按住 E 移动鼠标选择');
   if (P.flying) {

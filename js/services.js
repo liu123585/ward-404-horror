@@ -34,8 +34,6 @@ function campus(w, staff, places) {
         for (const [u,v,label] of readingRooms[i]) {
           for (let k = -2; k <= 2; k++) {
             if(i<4) point(n,u+3.25*k,Y,v+2.99,label+' · 选书','book',1.96).collection=i;
-            for (const dz of [0, -3])
-              point(n, u + 3.25 * k, Y, v + dz, '阅览桌 · 自习', 'study', 2.26);
           }
         }
       }
@@ -198,6 +196,11 @@ export function services(w, P, staff, api) {
     if(s.kind==='monitor') notify('游戏内校园画面 · 三屏总览，按 E 切换镜头');
     else if(s.kind==='grandstand') notify(s.name+' · E / F 起身');
     else if(s.kind==='auditoriumSeat') notify(s.name.replace(' · 坐下','')+' · E / F 起身');
+    else if(s.room?.reading){
+      s.readingTitle=borrowed;
+      s.onRead=()=>{study();s.onRead=null;};
+      notify('阅览座 · B 拿书 · ← → 翻页 · F 起身');
+    }
     else if(s.kind==='classSeat') notify('教室已就座 · B 拿书 · V 视角 · F 起身');
     else if(s.kind==='parkBench') notify('已在长凳上坐下 · E / F 起身');
     else notify(s.share?'同学：这边空着，坐吧！按 E 聊天或用餐':'已就座，按 E 用餐或起身');
@@ -302,7 +305,7 @@ export function services(w, P, staff, api) {
   }
   function study() {
     studied += borrowed ? 2 : 1;
-    gesture('read');
+    if(!P.seat)gesture('read');
     notify((borrowed ? '阅读《' + borrowed + '》' : '完成一节自习') + ' · 学习进度 ' + studied);
   }
   function rest() { notify('休息完毕'); }
@@ -498,7 +501,7 @@ export function services(w, P, staff, api) {
         ];
         return menu('自助借阅 · 选择图书', (shelves[s.collection]??['高等数学','大学英语','中国文学史']).map(name =>
           [name, () => { borrowed = name; gesture('borrow',s); bell(); notify('已借《' + name + '》，去阅览桌自习可加双倍进度'); }]));
-      case 'study': return study();
+
       case 'class': {
         const {subject,groups,extra,legacy,featured}=s.syllabus;
         const title=s.site+(s.floor?' · '+s.floor+'F':'')+' · 课程（游戏模拟，非课表）';
