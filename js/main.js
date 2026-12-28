@@ -88,7 +88,6 @@ function endExpression(){
   P.expression?.stop();P.expression=null;
 }
 function emote(kind){
-  if(![23,25,26,27,28,29].includes(self.look?.outfit))return notify('换上动物或机器人装扮即可使用表情',2);
   if(!canEquip()||P.flying||P.air||P.climb||P.punch)return;
   endExpression();
   if(gear.slot)equipment(0);
@@ -140,7 +139,7 @@ const actWheel = stuntWheel(hud,{keyLabels,
   begin(){
     if(mode!=='play')return false;
     if(P.washUse||!safeStuntState(P,time)){notify('请先站稳，再打开动作轮盘');return false;}
-    stunts.stop();resetInputs();return true;
+    endExpression();stunts.stop();resetInputs();return true;
   },
   choose(def){
     if(mode!=='play')return;
@@ -1509,7 +1508,7 @@ function ui(castNow) {
   const driveKeys='WASD 驾驶　Shift 加速　空格 刹车　F 下车　H 鸣笛　V 视角　M 地图';
   let controlText=P.ride?driveKeys:'WASD 移动　Shift 跑　空格 跳跃　E 互动　F 上车　左键 出拳　右键 踢腿　V 视角　M 地图　X 动作　Esc 设置　N 作弊码　Tab 更多';
   if(!P.ride){
-    if([23,25,26,27,28,29].includes(self.look?.outfit))controlText+='　B 大笑　I 鼓脸';
+    controlText+='　B 大笑　I 鼓脸';
     if(self.look?.outfit===20)controlText+='　按住 T 攀爬或摆荡';
     if(self.look?.outfit===21)controlText+='　T 装甲飞行';
     if(hud.classList.contains('details'))controlText+='　K 踢腿　Alt 环视　P 拍照　J 打卡册　滚轮 装备';
@@ -1600,7 +1599,7 @@ function frame(now) {
       animateRoof(v,dt);
       if(v.roofPhase===Number(v.roofOpen))movingRoofs.delete(v);
     }
-    if(P.expression&&(![23,25,26,27,28,29].includes(self.look?.outfit)||!canEquip()||gear.slot||P.air||P.punch||P.climb||keys.has('KeyW')||keys.has('KeyA')||keys.has('KeyS')||keys.has('KeyD')||!P.expression.update()))endExpression();
+    if(P.expression&&(!canEquip()||gear.slot||P.air||P.punch||P.climb||keys.has('KeyW')||keys.has('KeyA')||keys.has('KeyS')||keys.has('KeyD')||!P.expression.update()))endExpression();
     let castNow = crowd(mode === 'home' ? originView.spot : P, time, dt);
     if (mode === 'play') {
       castNow = castNow.concat(staff.update(dt, time));

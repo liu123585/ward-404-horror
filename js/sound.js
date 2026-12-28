@@ -1,5 +1,6 @@
 import { asset } from './kit.js';
-// All cues are generated on-device after a user gesture.
+import {laughClip} from './laugh-clip.js';
+let laughBuffer;
 let ctx,
   bus,
   output,
@@ -37,6 +38,8 @@ export function enable() {
   // presence band and smooth clusters of horn/brake/impact events, rather
   // than turning the whole game down.
   effectsBus = ctx.createGain();
+  const bytes=Uint8Array.from(atob(laughClip),ch=>ch.charCodeAt(0));
+  laughBuffer=ctx.decodeAudioData(bytes.buffer).catch(()=>null);
   const softTop = ctx.createBiquadFilter(), cluster = ctx.createDynamicsCompressor();
   softTop.type = 'highshelf';
   softTop.frequency.value = 1750;
@@ -737,15 +740,27 @@ export function bookPaper(kind){
 }
 
 // One envelope drives the voiced pulses and the face, even on a slow frame.
-const chuckles=[[.10,.205,340],[.326,.18,401],[.53,.16,379],[.76,.25,425],[1.06,.17,355],[1.255,.22,365],[1.525,.31,314]];
+const chuckles=[[.10,.18],[.35,.27],[.67,.21],[.92,.20],[1.16,.19],[1.37,.19]];
 export function expression(kind,variant){
   const start=performance.now()*.001;
   const out=ctx?.createGain();
-  if(out){
+  let stopped=false;
+  if(out&&kind==='laugh'){
+    out.gain.value=1.4;
+    out.connect(effectsBus);
+    laughBuffer?.then(buffer=>{
+      if(!buffer||stopped)return;
+      const source=ctx.createBufferSource();
+      source.buffer=buffer;
+      source.connect(out);
+      source.onended=()=>out.disconnect();
+      source.start();
+    });
+  }else if(out){
     out.gain.value=.72;
     out.connect(effectsBus);
     const shift=variant===25?1.16:variant===26?.79:1;
-    for(const [delay,dur,hz] of kind==='laugh'?chuckles:[[.08,.3,265],[.52,.42,211]]){
+    for(const [delay,dur,hz] of [[.08,.3,265],[.52,.42,211]]){
       const t=ctx.currentTime+delay,o=ctx.createOscillator(),env=ctx.createGain();
       o.type='sawtooth';
       o.frequency.setValueAtTime(hz*shift*.76,t);
@@ -755,7 +770,7 @@ export function expression(kind,variant){
       env.gain.linearRampToValueAtTime(.43,t+.032);
       env.gain.exponentialRampToValueAtTime(.001,t+dur);
       o.connect(env);
-      for(const f of kind==='laugh'?[845,1320,2580]:[440,900]){
+      for(const f of [440,900]){
         const formant=ctx.createBiquadFilter();
         formant.type='bandpass';formant.frequency.value=f*shift;formant.Q.value=4;
         env.connect(formant).connect(out);
@@ -763,7 +778,7 @@ export function expression(kind,variant){
       o.start(t);o.stop(t+dur);
     }
   }
-  return {kind,beat:0,stop(){out?.disconnect();},update(){
+  return {kind,beat:0,stop(){stopped=true;out?.disconnect();},update(){
     const age=performance.now()*.001-start;
     this.beat=kind==='laugh'?chuckles.reduce((a,[t,d])=>Math.max(a,Math.sin(Math.PI*Math.min(1,Math.max(0,(age-t)/d)))),0):Math.sin(age*2.2);
     return age<(kind==='laugh'?2.02:1.4);

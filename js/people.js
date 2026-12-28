@@ -231,6 +231,7 @@ export function person(parent, model, height = 1.76, look = model.userData.stude
     if (head) {
       head.quaternion.copy(neck);
       if(gait)head.rotateX(-lean*.66);
+      if(act.expression)head.rotateX(act.expression.kind==='laugh'?-.26+.21*act.expression.beat:.095*act.expression.beat);
       if(act.fallPose){head.rotateY(.73*act.fallPose.flat);head.rotateX(-.18*act.fallPose.kneel);}
       head.rotateX(gesture * Math.sin(beat * 0.77) * 0.14 + (service?.head??0));
       if(learning){
@@ -462,6 +463,11 @@ export function person(parent, model, height = 1.76, look = model.userData.stude
             0.29 + g * (j === 1 ? 0.9 : 0.07),
           );
         }
+      }
+      if(act.expression){
+        const k=act.expression.beat, laugh=act.expression.kind==='laugh';
+        const y=laugh?(s<0?1.01+.048*k:1.22+.06*k):1.41+.05*k;
+        l.reach(l.arm,l.elbow,s*(laugh?.108:.17),y,laugh?.26:.19,body.position.y-bindY);
       }
       if (!ride && !b && !act.swim && !act.punch && !act.air && !act.climb &&
           !act.seat && (act.mealPose || act.hoopPose || act.racketPose)) {
