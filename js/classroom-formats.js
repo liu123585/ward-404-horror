@@ -52,6 +52,7 @@ function furniture(g,u,v,h,c,direction=1){
   const chair=box(g,c,u,h+.465,v,.442,.09,.37);
   chair.castShadow=false;
   chairBack(g,c,u,h+.765,v-direction*.180,.438);
+  box(g,iron,u,h+.563,v-direction*.171,.076,.22,.043).castShadow=false;
   box(g,iron,u,h+.214,v,.115,.42,.26).castShadow=false;
 }
 
