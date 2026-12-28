@@ -9,7 +9,7 @@ import { traversal } from './traversal.js';
 let powers;
 import { mapSaves } from './map-saves.js';
 let saves;
-import { contactSide, travelPhase } from './character-gait.js';
+import { contactSide, travelPhase, gaitStyle } from './character-gait.js';
 import {attachAtlas} from './atlas-controls.js';
 import { takeEscalator } from './portals.js';
 import { libraryFloors } from './campus-detail.js';
@@ -1319,7 +1319,9 @@ function move(dt, draw = true) {
       const inside=P.carTop||world.zones.some(q=>q.contains?q.contains(x,z):
         Math.abs(x-q.x)<q.a&&Math.abs(z-q.z)<q.b);
       const surface=(P.carTop||P.propTop?.key?.car)?'metal':(P.propTop||inside)?'tile':world.surfaceAt(x,z,y);
-      sound.footstep(surface,P.gait,side);
+      const gait=gaitStyle(P.gait);
+      const foot=inside||P.propTop?surface:weather.footfall(P,side,surface,.5*gait.cycle*gait.support*gait.stride);
+      sound.footstep(foot,P.gait,side);
     }
   }
 

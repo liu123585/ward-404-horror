@@ -120,6 +120,53 @@ export function campusWeather(scene, world, { mobile=false }={}) {
   const puddle=new T.InstancedMesh(new T.PlaneGeometry(2,2),wetFilm(),maxPuddles);
   puddle.name='路面浅积水'; puddle.frustumCulled=false; puddle.count=0;
   root.add(dome,rain.obj,snow.obj,rings,puddle);
+  // A single print atlas, mirrored at alternating heel strikes.
+  const stamp=document.createElement('canvas');stamp.width=64;stamp.height=128;
+  const ink=stamp.getContext('2d');
+  ink.fillStyle='#fff';
+  for(const [x,y,rx,ry] of [[31,36,24,34],[26,70,14,20],[31,99,19,24]]){
+    ink.beginPath();ink.ellipse(x,y,rx,ry,.08,0,2*pi);ink.fill();
+  }
+  for(let i=10;i<124;i+=10)ink.clearRect(0,i,64,2);
+  const prints=new T.InstancedMesh(new T.PlaneGeometry(),new T.MeshBasicMaterial({
+    map:new T.CanvasTexture(stamp),side:T.DoubleSide,transparent:true,opacity:.46,depthWrite:false,
+    polygonOffset:true,polygonOffsetFactor:-1,polygonOffsetUnits:-2}),mobile?22:42);
+  prints.count=0;prints.name='雪地脚印';prints.frustumCulled=false;root.add(prints);
+  const contacts=[];
+  function footfall(p,side,kind,lead){
+    const cold=world.frozen;
+    if((!cold&&!presets[mode].rain)||roofed(p.x,p.y,p.z)||p.flying)return kind;
+    const c=Math.cos(p.yaw),s=Math.sin(p.yaw);
+    const x=p.x+c*side*.116+s*lead,z=p.z-s*side*.116+c*lead;
+    const y=land(x,z);
+    if(world.lake?.(x,z)!=null||Math.abs(p.y-y)>.085||world.deck?.(x,z,p.y)!=null)return kind;
+    if(!cold&&kind==='grass')return kind;
+    if(contacts.length>=prints.instanceMatrix.count)contacts.shift();
+    contacts.push({x,y:y+(kind==='grass'?.014:.055),z,side,yaw:p.yaw,born:elapsed});
+    return cold?'snow':'wet';
+  }
+  function traces(cold){
+    const life=cold?13:.31;
+    prints.count=0;
+    while(contacts.length&&elapsed-contacts[0].born>life)contacts.shift();
+    for(const m of contacts){
+      const age=(elapsed-m.born)/life;
+      if(!cold){
+        if(rings.count<maxRings&&imprint(m.x,m.z,m.y+.032,.065+.21*age,.1+.23*age,
+          0,0,rings,rings.count,.14*(1-age)**3))rings.count++;
+        continue;
+      }
+      transform.position.set(m.x,m.y,m.z);
+      transform.rotation.set(-pi/2,m.yaw+pi+m.side*.07,0,'YXZ');
+      if(m.side<0)transform.rotateY(pi);
+      transform.scale.set(.153,.32,1);
+      transform.updateMatrix();
+      prints.setMatrixAt(prints.count,transform.matrix);
+      prints.setColorAt(prints.count++,shade.setHex(0x425471).lerp(white,age**3));
+    }
+    if(prints.count){prints.instanceMatrix.needsUpdate=true;prints.instanceColor.needsUpdate=true;}
+  }
+  const white=new T.Color(0xffffff);
   const originalDome=scene.children.find(m=>m!==root && m.renderOrder===-100 && m.material?.uniforms?.dusk);
   const fill=scene.children.find(m=>m.isHemisphereLight), sun=scene.children.find(m=>m.isDirectionalLight);
   const shade=new T.Color(), transform=new T.Object3D(), up=new T.Vector3(0,0,1), norm=new T.Vector3();
@@ -177,7 +224,7 @@ export function campusWeather(scene, world, { mobile=false }={}) {
   function clearFx() {
     exposure='off';
     root.visible=false; before && restore();
-    cellX=cellZ=Infinity;
+    contacts.length=prints.count=0;cellX=cellZ=Infinity;
     muted=-1;
   }
   function restore() {
@@ -257,8 +304,9 @@ export function campusWeather(scene, world, { mobile=false }={}) {
       if(wet){ layer.data[n++]=x+wind+.081*preset.wind; layer.data[n++]=alt+.24+preset.rain*.34+k*.23; layer.data[n++]=z-.05; }
     }
     layer.obj.geometry.attributes.position.needsUpdate=true;
+    rings.count=0;
+    traces(cold);
     if(rings.visible){
-      rings.count=0;
       for(let i=0;i<ground.length&&rings.count<maxRings;i++){
         const gy=ground[i]; if(!Number.isFinite(gy)) continue;
         const ix=cellX-radius+(i%side), iz=cellZ-radius+Math.floor(i/side);
@@ -287,9 +335,9 @@ export function campusWeather(scene, world, { mobile=false }={}) {
   function next(){return set(order[(order.indexOf(mode)+1)%order.length]);}
   function dispose(){
     delete world.flagBreeze;delete world.climate;delete world.frozen;
-    clearFx(); scene.remove(root);
+    prints.material.map.dispose();clearFx(); scene.remove(root);
     root.traverse(m=>{m.geometry?.dispose();m.material?.dispose();});
   }
   set('clear');
-  return {get exposure(){return exposure},choices:order.map(key=>[key,presets[key].label]),tick,set,next,dispose,get mode(){return mode;},get label(){return presets[mode].label;}};
+  return {footfall,get exposure(){return exposure},choices:order.map(key=>[key,presets[key].label]),tick,set,next,dispose,get mode(){return mode;},get label(){return presets[mode].label;}};
 }

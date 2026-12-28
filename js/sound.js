@@ -163,6 +163,8 @@ export function travel(active, ride, _distance, speed, kind) {
 const soleSurfaces={
   tile:[142,288,506,.042,.24,.095,.18],
   asphalt:[125,224,395,.045,.23,.049,.15],
+  snow:[78,114,181,.066,.08,.32,.036],
+  wet:[137,217,390,.051,.19,.18,.095],
   grass:[99,165,275,.054,.19,.046,.12],
   metal:[139,322,606,.041,.20,.079,.22],
 };
@@ -189,7 +191,16 @@ function soleBuffer(surface,variant){
       *env(t,.005,77);
     const soleRoll=(toeShape*w(toeMid,u,-205)+lo*.21+(mid-lo)*(gripShape+.07))
       *env(u,.007,surface==='metal'?56:72);
-    out[i]=(heel+soleRoll)*Math.min(1,(duration-t)*74);
+    let contact=0;
+    if(surface==='snow'){
+      // A soft granular compression that follows the sole roll.
+      const crush=.4+.6*Math.sin(t*178+variant)**6;
+      contact=(mid-lo)*crush*(env(t,.009,28)+.73*env(u,.012,35))*.52;
+    }else if(surface==='wet'){
+      const spray=(noise-mid)*.17+.06*Math.sin(tau*t*(740+3200*t));
+      contact=spray*(env(t,.003,43)+.66*env(u,.005,49));
+    }
+    out[i]=(heel+soleRoll+contact)*Math.min(1,(duration-t)*74);
   }
   soleBuffers.set(key,buffer);
   return buffer;
