@@ -6,7 +6,7 @@ import { playerStunts, STUNTS } from './stunts.js';
 import { tone } from './sound.js';
 import { createBasketballMatch, createBadmintonMatch, createTennisTiebreak } from './campus-match-rules.js';
 
-export function campusCompanion(w, P, traffic, {notify, dance, dancing, view, hud, relocate, turnTo=()=>{}, aim=()=>({side:0,depth:0})}) {
+export function campusCompanion(w, P, traffic, {notify, keyLabels=x=>x, dance, dancing, view, hud, relocate, turnTo=()=>{}, aim=()=>({side:0,depth:0})}) {
   let active=null;
   const basketball=[w.courts?.court,...(w.jiaCourts||[]),...(w.stadiumBasketCourts||[]),...(w.jingWestBasketCourts||[])];
   const badminton=(w.fields||[]).filter(q=>q.kind==='badminton');
@@ -34,7 +34,7 @@ export function campusCompanion(w, P, traffic, {notify, dance, dancing, view, hu
   cancel.type='button';cancel.textContent='取消';cancel.setAttribute?.('aria-label','取消同学约定');
   cancel.onclick=()=>clear('已取消约定');
   status.append(label);if(isMobile)status.append(cancel);hud.append(status);
-  const cancelHint=isMobile?'':' · Shift+E 取消';
+  const cancelHint=isMobile?'':keyLabels(' · Shift+E 取消');
   const d=(a,b)=>Math.hypot(a.x-b.x,a.z-b.z);
   const local=(q,p)=>{const t=q.yaw||0,s=Math.sin(t),c=Math.cos(t),x=p.x-q.x,z=p.z-q.z;return {u:x*c-z*s,v:x*s+z*c};};
   const css=(q,a,b)=>{const t=q.yaw||0,s=Math.sin(t),c=Math.cos(t);return {x:q.x+a*c+b*s,z:q.z-a*s+b*c,y:q.y};};
@@ -130,7 +130,7 @@ export function campusCompanion(w, P, traffic, {notify, dance, dancing, view, hu
       silent.start(def);
       active.last=Number.isFinite(p.y)?p.y:P.y;
     } else if(kind==='follow')notify(name+' 跟你同行 · 停稳后等同学上车');
-    else notify(name+' 跟你去 '+(court.n||'球场')+' · E 可取消');
+    else notify(name+' 跟你去 '+(court.n||'球场')+' · Shift+E 取消');
     status.hidden=false;
     return true;
   }
@@ -564,7 +564,7 @@ export function campusCompanion(w, P, traffic, {notify, dance, dancing, view, hu
     }
     const score=q.arc?.score??q.match.state.score;
     label.textContent=(q.kind==='basketball'?'篮球单挑':q.kind==='tennis'?'网球抢七':'羽毛球')+
-      '　'+score.player+' : '+score.npc+'　'+hint+(isMobile?'':' · 退格键退出比赛');
+      '　'+score.player+' : '+score.npc+'　'+keyLabels(hint)+(isMobile?'':' · 退格键退出比赛');
   }
   return { special,invite,tick,action,clear,get active(){return active;}, get inMatch(){return !!active?.match;} };
 }

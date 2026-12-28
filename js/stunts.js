@@ -29,7 +29,7 @@ function wedge(center,slice){
   return 'M '+polar(a,125)+' A 125 125 0 0 1 '+polar(b,125)+' L '+polar(b,39)+
     ' A 39 39 0 0 0 '+polar(a,39)+' Z';
 }
-export function stuntWheel(hud,{begin,choose,rotated=()=>false,choices=STUNTS,person,finish}){
+export function stuntWheel(hud,{keyLabels=x=>x,begin,choose,rotated=()=>false,choices=STUNTS,person,finish}){
   const slice=tau/choices.length;
   const doc=hud.ownerDocument, ns='http://www.w3.org/2000/svg';
   const make=(tag,cls,parent)=>{const e=doc.createElement(tag);e.className=cls;parent.append(e);return e;};
@@ -75,8 +75,8 @@ export function stuntWheel(hud,{begin,choose,rotated=()=>false,choices=STUNTS,pe
     if(source||!begin())return false;
     source=from;
     overlay.hidden=false;
-    hint.textContent=person?person+(from==='key'?' · 移动鼠标选择 · 松开 E 确认':' · 拖动选择 · 松手确认'):
-      from==='key'?'移动鼠标选方向 · 松开 X 执行 · Esc 取消':'拖向动作 · 松手执行 · 回到中心取消';
+    hint.textContent=person?person+(from==='key'?keyLabels(' · 移动鼠标选择 · 松开 E 确认'):' · 拖动选择 · 松手确认'):
+      from==='key'?keyLabels('移动鼠标选方向 · 松开 X 执行 · Esc 取消'):'拖向动作 · 松手执行 · 回到中心取消';
     update(0,0);
     return true;
   }

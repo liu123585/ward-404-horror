@@ -83,7 +83,7 @@ let firstPerson=false;
 const gear=campusAction(scene,camera,hud,notify);
 const canEquip=()=>mode==='play'&&!P.ride&&!P.board&&!P.seat&&!P.chargeUse&&!P.washUse&&
   !P.tether&&!P.swim&&!P.heli&&!flight?.landing&&!P.escalator&&!P.drinkPose?.show&&!P.mealPose&&!companion?.inMatch&&
-  !actWheel.visible&&!stunts.active&&!orbit;
+  !actWheel.visible&&!stunts.active;
 function endExpression(){
   P.expression?.stop();P.expression=null;
 }
@@ -108,7 +108,7 @@ function equipment(n,delta=0){
 
 }
 canvas.addEventListener('wheel',e=>{
-  if(!canEquip()||e.ctrlKey||!e.deltaY)return;
+  if(orbit||!canEquip()||e.ctrlKey||!e.deltaY)return;
   e.preventDefault();equipment(null,e.deltaY);
 },{passive:false});
 gear.swap.remove();
@@ -134,7 +134,7 @@ const stunts = playerStunts({
     return ()=>{clap?.();cheer?.();};
   },
 },scene);
-const actWheel = stuntWheel(hud,{
+const actWheel = stuntWheel(hud,{keyLabels,
   choices:[...STUNTS,{id:'laugh',title:'大笑'},{id:'puff',title:'鼓脸'}],
   rotated:()=>turned,
   begin(){
@@ -187,7 +187,7 @@ window.addEventListener('resize', resize);
 window.addEventListener('orientationchange', () => setTimeout(resize, 200));
 resize();
 function notify(msg, duration = 3) {
-  $('toast').textContent = msg;
+  $('toast').textContent = typeof msg==='string'?keyLabels(msg):msg;
   $('toast').hidden = false;
   until = time + duration;
 }
@@ -529,7 +529,7 @@ function companionMenu(event) {
     {id:'tennis',title:'网球单打'}, {id:'dance',title:'一起跳舞'},
     {id:'follow',title:'一起同行'}, {id:'talk',title:'聊两句'}
   ];
-  socialWheel=stuntWheel(hud,{
+  socialWheel=stuntWheel(hud,{keyLabels,
     choices,person:owner.name||'同学',rotated:()=>turned,
     begin(){
       // Freeze the selected actor and camera while retaining pointer lock.
@@ -820,7 +820,11 @@ function action(k,event) {
   }
   if (mode !== 'play') return;
   if(classroom?.command(k))return;
-  if(k==='KeyT'&&companion?.inMatch)return companion.special();
+  if(companion?.inMatch){
+    if(k==='KeyT')return companion.special();
+    if(k==='KeyE'||k==='Punch')return companion.action();
+    if(['KeyF','KeyG','KeyU','KeyK','KeyN'].includes(k))return;
+  }
   if(k==='KeyT'&&!P.ride&&!P.board&&!P.seat&&!P.swim&&!P.escalator&&!P.climb&&!P.washUse&&!P.chargeUse&&!companion?.active&&!stunts.active){
     if(self.look.outfit===21&&!P.heli){
       equipment(0);P.jet=!P.flying;flight.toggle();
@@ -843,7 +847,7 @@ function action(k,event) {
   if(gear.slot){
     if(k==='KeyR')return gear.refill(time);
     if(k==='Punch')return gear.press(world,time);
-    if(['KeyF','KeyE','KeyG','KeyK','KeyP','AltLeft','AltRight','KeyU'].includes(k))equipment(0);
+    if(['KeyF','KeyE','KeyG','KeyK','KeyP','KeyU'].includes(k))equipment(0);
   }
   if(companion?.active&&(companion.inMatch?k==='Backspace':k==='KeyE'&&(keys.has('ShiftLeft')||keys.has('ShiftRight'))))
     return companion.clear('已取消约定');
@@ -851,6 +855,7 @@ function action(k,event) {
 
   if(k==='KeyU')return toggleHeli();
   if(k==='KeyV'){
+    aiming=false;
     firstPerson=!firstPerson;
 
     notify(firstPerson?'第一人称':'第三人称',1);
@@ -871,12 +876,11 @@ function action(k,event) {
     else if(k==='KeyM') showMap();
     return;
   }
-  if (k==='KeyN'||k==='Enter'||k==='NumpadEnter') {event?.preventDefault();return commandPanel();}
+  if (k==='KeyN') {event?.preventDefault();return commandPanel();}
   if (P.flying && (P.heli ? k!=='KeyM' : !['KeyM','Punch'].includes(k))) return;
   if(P.ride&&traffic.active?.kind==='skate'&&(k==='KeyT'||(mobile&&k==='KeyE'))){
     traffic.trick(keys.has('ShiftLeft')||keys.has('ShiftRight'));return;
   }
-  if(companion?.inMatch && ['KeyK','Punch'].includes(k))return;
   if (k === 'KeyK') game.punch(time, true);
   if (k === 'Space') game.leap();
   if (k === 'Punch') game.punch(time);
@@ -888,8 +892,11 @@ function action(k,event) {
 const bindings = [
   ['移动与视角','W前进','S后退','A向左','D向右','V切换视角','P拍照','!Shift|加速','!空格|跳跃 / 刹车 / 上升','!Alt|自由观察'],
   ['校园互动','E互动 / 长按社交','F上下车 / 起身','G喝水','X按住打开动作轮盘','B拿放书 / 大笑','I表情','!← →|课堂翻页'],
-  ['导航与环境','M地图','L暂停环游','N输入作弊码','J成就','!Esc|暂停 / 返回','!Tab|查看状态','!Enter|确认指令','!Ctrl + 1–5|车内换座'],
-  ['驾驶与装备','H鸣笛','O停车收放硬顶','U直升机起降','C飞行下降','T特殊动作','K出拳','Q切换装备','R补充弹药','!鼠标左键|射击','!鼠标右键|单击开镜 / 再点关镜','!0|收起装备','!1–9|选择装备','!鼠标左 / 右|直升机导弹 / 机炮','!Backspace|取消比赛']
+  ['导航与环境','M地图','L暂停环游','N输入作弊码','J成就','!Esc|暂停 / 返回','!Tab|查看状态','!Enter|确认指令','!Ctrl + 1–5|车内换座（也可单按数字）'],
+  ['格斗与装备','!鼠标左键|出拳 / 射击','!鼠标右键|空手踢腿 / 配镜武器单击开关镜','K踢腿（备用）','!滚轮|前后切换装备','Q下一件装备','R换弹','!0|收起装备','!1–9|选择装备'],
+  ['驾驶与飞行','H鸣笛 / 按铃','O停车收放硬顶','U直升机起降','C飞行下降','!1–5|主驾、副驾、后左、后右、后中（货车仅 1–2）','!鼠标左 / 右|直升机导弹 / 机炮'],
+  ['球赛与动作','!鼠标左键|投篮 / 抢断 / 挥拍，也可用互动键','!鼠标右键|篮球变向 / 封盖','!Shift + 左键|近筐扣篮 / 高球扣杀','T篮球变向或封盖 / 滑板 / 装扮技能','!Backspace|退出球赛','!Shift + 互动|取消同行'],
+  ['大地图','!滚轮 / 拖动|缩放 / 移动地图','!方向键|移动地图（聚焦地图时）','!+ / − / 0|放大 / 缩小 / 复位']
 ];
 const letters=bindings.flatMap(([, ...items])=>items.filter(x=>x[0]!=='!').map(x=>x[0]));
 const storageKey='kaiyuan.controls.1';
@@ -947,7 +954,7 @@ function leaveControls(){
 $('keySettings').onclick=showControls;
 window.addEventListener('keydown', (e) => {
   if(mobile)return;
-  if(mode==='play'&&P.ride&&e.ctrlKey&&/^(Digit|Numpad)[1-5]$/.test(e.code)){
+  if(mode==='play'&&P.ride&&!actWheel.visible&&!socialWheel&&!e.altKey&&!e.metaKey&&!e.shiftKey&&/^(Digit|Numpad)[1-5]$/.test(e.code)){
     e.preventDefault();if(!e.repeat)traffic.switchSeat(+e.code.at(-1),companion?.active?.seated===traffic.active);return;
   }
   if(mode==='controls'){
@@ -961,11 +968,13 @@ window.addEventListener('keydown', (e) => {
     }
     return;
   }
+  if(e.ctrlKey||e.metaKey||e.isComposing)return;
   const code=mappedKey(e.code);
   if(code==='Tab'&&mode==='play'){e.preventDefault();hud.classList.add('details');return;}
   if (e.target.matches?.('input') && code !== 'Escape') return;
   if(code==='Backspace'&&mode==='play'&&companion?.inMatch)e.preventDefault();
   if(code==='KeyX'&&mode==='play'){
+    if(companion?.inMatch||socialWheel)return;
     e.preventDefault();
     if(gear.slot)equipment(0);
     if(!e.repeat)actWheel.open('key');
@@ -1094,6 +1103,12 @@ canvas.onpointerdown = (e) => {
   if(actWheel.visible){e.preventDefault();return;}
   if (mode !== 'play') return;
   if (!mobile) {
+    if(companion?.inMatch){
+      if(e.button===0)companion.action();
+      else if(e.button===2)companion.special();
+      lock();return;
+    }
+    if(orbit)return;
     if(P.heli&&!flight.landing&&(e.button===0||e.button===2)){
       gear.airPress(world,time,P,e.button===0);lock();return;
     }
@@ -1415,7 +1430,7 @@ function paintControls(text){
     const value=raw.trim();
     if(!value)continue;
     const cell=document.createElement('span');
-    const pair=value.match(/^(?:按住 )?(Ctrl\+1–[25]|[A-Za-z0-9–]+(?: [+/] [A-Za-z右键]+)?|空格|鼠标|左键|右键|滚轮(?: \/ Q)?) *(.*)$/);
+    const pair=value.match(/^(?:按住 )?(Ctrl\+1–[25]|[A-Za-z0-9–]+(?: [+/] [A-Za-z左右键]+)?|空格|鼠标|(?:左键|右键)(?: \/ [A-Z])?|滚轮(?: \/ [A-Z])?) *(.*)$/);
     if(pair&&pair[2]){
       const cap=document.createElement('kbd');
       cap.textContent=pair[1];
@@ -1487,17 +1502,17 @@ function ui(castNow) {
   const drinkLabel=facilities.drink.hint(), drinkControl=$('drinkControl');
   drinkControl.hidden=!drinkLabel;
   drinkControl.disabled=!facilities.drink.available();
-  const drinkText=drinkLabel ? (mobile?'':'[G] ')+drinkLabel : '';
+  const drinkText=drinkLabel ? (mobile?'':keyLabels('[G] '))+drinkLabel : '';
   if(drinkControl.textContent!==drinkText) drinkControl.textContent=drinkText;
   $('toast').hidden = time >= until;
   const car=traffic.active;
   const driveKeys='WASD 驾驶　Shift 加速　空格 刹车　F 下车　H 鸣笛　V 视角　M 地图';
-  let controlText=P.ride?driveKeys:'WASD 移动　Shift 跑　空格 跳跃　E 互动　F 上车　V 视角　M 地图　X 动作　Esc 设置　N 作弊码　Enter 确认';
+  let controlText=P.ride?driveKeys:'WASD 移动　Shift 跑　空格 跳跃　E 互动　F 上车　左键 出拳　右键 踢腿　V 视角　M 地图　X 动作　Esc 设置　N 作弊码　Tab 更多';
   if(!P.ride){
     if([23,25,26,27,28,29].includes(self.look?.outfit))controlText+='　B 大笑　I 鼓脸';
     if(self.look?.outfit===20)controlText+='　按住 T 攀爬或摆荡';
     if(self.look?.outfit===21)controlText+='　T 装甲飞行';
-    if(hud.classList.contains('details'))controlText+='　左键 连招　K 踢　Alt 环视　P 拍照　J 打卡册　滚轮 装备';
+    if(hud.classList.contains('details'))controlText+='　K 踢腿　Alt 环视　P 拍照　J 打卡册　滚轮 装备';
   }else if(car?.kind==='skate')controlText='WASD 滑行　T 小跳　Shift + T 翻板　空格 刹车　F 下板　V 视角';
   else if(car?.kind==='cycle')controlText='WASD 骑行　空格 刹车　F 下车　V 视角　M 地图';
   else if(car?.kind==='ev'||car?.kind==='moto')controlText=driveKeys.replace('驾驶','骑行');
@@ -1506,7 +1521,7 @@ function ui(castNow) {
   if(stunts.active) $('prompt').textContent = stunts.active.title+(mobile?' · 移动取消':' · WASD 移动取消');
   if(P.ride&&traffic.active?.roof)controlText+='　O 收放硬顶';
   if(P.passenger)controlText=(['','','副驾驶','后排左窗','后排右窗','后排中间'][traffic.active?.seatIndex]||'副驾驶')+'　鼠标环顾　F 下车';
-  if(P.ride&&car&&!car.open)controlText=(car.kind==='truck'?'Ctrl+1–2 换座':'Ctrl+1–5 换座')+'　'+controlText;
+  if(P.ride&&car&&!car.open)controlText=(car.kind==='truck'?'1–2 换座':'1–5 换座')+'　'+controlText;
   if(P.ride&&car&&!car.open&&Math.abs(P.speed)<1)controlText+=car.kind==='truck'?'　1 驾驶　2 副驾':'　1 驾驶　2 副驾　3 后左　4 后右　5 后中';
   if(P.seat) controlText=P.seat.kind==='monitor'?'游戏内画面　E 切换镜头　F 起身':
     P.seat.kind==='grandstand'?'看台观赛　E / F 起身':P.seat.kind==='classSeat'?'教室就座　B 拿书／放回　←／→ 翻页　V 视角　F 起身':'E 互动　F 起身';
@@ -1523,7 +1538,9 @@ function ui(castNow) {
   }
   if (orbit) controlText = 'Alt 自由视角　鼠标环视　P 拍照　松开 Alt 回正';
   if(companion?.inMatch){
-    controlText='WASD 移动　E 比赛动作　T 特殊动作　Backspace 退出比赛';
+    controlText='WASD 移动　'+(companion.active.kind==='basketball'?
+      '左键 / E 投篮或抢断　右键 / T 变向或封盖　Shift + 左键 扣篮':
+      '左键 / E 发球或回球'+(companion.active.kind==='badminton'?'　Shift + 左键 扣杀':''))+'　Backspace 退出比赛';
     $('prompt').textContent='';$('nameplate').hidden=true;near=null;
   }
   const petHint=!companion?.inMatch&&pets?.hint(time);
@@ -1539,7 +1556,7 @@ function ui(castNow) {
       prompt.textContent='[F] 骑电动车　[E] 接上充电器';
     }
   }
-  const rebound=prompt.textContent.replace(/\[([A-Z])\]/g,(_,key)=>'['+(mapping[key]??key)+']');
+  const rebound=prompt.textContent.replace(/\[([A-Z])\]|按住 E/g,(raw,key)=>key?'['+(mapping[key]??key)+']':keyLabels(raw));
   if(rebound!==prompt.textContent)prompt.textContent=rebound;
   paintControls(keyLabels(controlText));
   drawMap($('mini'), P);
@@ -1741,7 +1758,7 @@ async function init() {
   heli=sightseeingHeli(scene);
   tour=campusTour(world,P,{notify,spots});
   companion=campusCompanion(world,P,traffic,{
-    notify,view:()=>view,hud,
+    notify,keyLabels,view:()=>view,hud,
     turnTo:yaw=>{view=yaw;},
     relocate:spot=>{jump(spot);pitch=-.17;},
     aim:()=>({fast:keys.has('ShiftLeft')||keys.has('ShiftRight'),side:Number(keys.has('KeyD'))-Number(keys.has('KeyA')),depth:Number(keys.has('KeyW'))-Number(keys.has('KeyS'))}),
