@@ -4,6 +4,7 @@ import * as T from '../vendor/three.module.min.js';
 // No per-lamp shadow maps or screen-space overlays.
 export const snowCover={value:0},iceCover={value:0},windPower={value:.47};
 export const illumination={value:0},wet={value:0},dusk={value:0};
+const stormTime={value:0};
 const lightMap={value:null},overcast={value:0};
 const up=new T.Vector3(0,1,0),sunAxis=new T.Vector3(),right=new T.Vector3(),vertical=new T.Vector3();
 const view=new T.Vector3(),centre=new T.Vector3();
@@ -179,11 +180,11 @@ export function pavement(material,kind){
   const asphalt=kind==='asphalt',grass=kind==='grass';
   material.customProgramCacheKey=()=> 'campus-paving-'+kind;
   material.onBeforeCompile=s=>{
-    Object.assign(s.uniforms,{streetLux:illumination,streetMap:lightMap,roadWet:wet,roofField,snowCover});
+    Object.assign(s.uniforms,{streetLux:illumination,streetMap:lightMap,roadWet:wet,stormTime,roofField,snowCover});
     s.vertexShader='varying vec3 groundXYZ;\n'+s.vertexShader.replace('#include <project_vertex>',
       '#include <project_vertex>\n groundXYZ=(modelMatrix*vec4(transformed,1.)).xyz;');
     s.fragmentShader=`varying vec3 groundXYZ;
-      uniform sampler2D streetMap,roofField; uniform float streetLux,roadWet,snowCover;
+      uniform sampler2D streetMap,roofField; uniform float streetLux,roadWet,stormTime,snowCover;
       float foundation(vec2 p){return smoothstep(.046,.175,texture2D(roofField,(p+vec2(1152.,384.))/2304.).r);}
       float lampAt(vec2 p){return texture2D(streetMap,(p+vec2(1152.,384.))/2304.).r;}
       `+s.fragmentShader.replace('#include <opaque_fragment>',`
@@ -203,12 +204,19 @@ export function pavement(material,kind){
         if(roadWet>.001){
           float fres=pow(1.-clamp(eye.y,0.,1.),3.);
           float waterCover=smoothstep(.12,.66,grain+texture2D(map,xz*.29).g*.43);
-          float sheen=roadWet*fall*${asphalt?'1.':'.42'}*(.42+.58*waterCover);
-          vec2 reflectXZ=xz-eye.xz*(8./max(.17,eye.y));
+          float sheen=roadWet*fall*${asphalt?'1.':'.65'}*(.42+.58*waterCover);
+          // Break up long reflected light pools with two moving capillary waves.
+          vec2 drift=vec2(stormTime*.066,-stormTime*.099);
+          vec2 waves=texture2D(map,xz*.43+drift).rg-texture2D(map,xz*.57-drift.yx).gr;
+          float shimmer=clamp(dot(waves,vec2(.8,1.2)),-.32,.32);
+          vec2 reflectXZ=xz-eye.xz*(7./max(.14,eye.y))+waves*3.;
+          float skyline=max(foundation(mix(xz,reflectXZ,.55)),foundation(reflectXZ));
           float reflection=lampAt(reflectXZ+vec2(grain*2.-.78));
-          reflection+=.41*lampAt(mix(xz,reflectXZ,.48));
+          reflection+=.62*lampAt(mix(xz,reflectXZ,.48))+.34*lampAt(mix(xz,reflectXZ,.24));
+          reflection*=1.+shimmer;
           vec3 sky=mix(vec3(.235,.302,.383),vec3(.029,.058,.103),streetLux);
-          outgoingLight*=1.-.36*sheen;
+          sky*=(1.-.68*skyline)*(1.+shimmer);
+          outgoingLight*=1.-.43*sheen;
           outgoingLight+=sheen*(sky*(.09+.51*fres)+streetLux*vec3(1.,.62,.29)*reflection*(.26+fres*.84));
         }`}
         if(snowCover>0.){
@@ -340,6 +348,7 @@ export function campusLight(scene,world,low){
     refreshRoofs();refreshLamps();
     const climate=world.climate||{};
     overcast.value=climate.cloud||0;
+    stormTime.value=(performance.now()*.001)%4096;
     illumination.value=level;wet.value=climate.rain||0;
     snowCover.value=climate.cover||0;
     iceCover.value=Number(!!climate.ice);

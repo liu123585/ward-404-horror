@@ -72,21 +72,28 @@ function wetFilm() {
   return new T.ShaderMaterial({
     uniforms:{clock:{value:0},afterDark:{value:0}},
     transparent:true, depthWrite:false, polygonOffset:true,polygonOffsetFactor:-2,polygonOffsetUnits:-2,
-    vertexShader:`varying vec2 p; void main(){p=uv*2.-1.;gl_Position=projectionMatrix*modelViewMatrix*instanceMatrix*vec4(position,1.);}`,
+    vertexShader:`varying vec2 p; varying vec3 spot;
+      void main(){
+        p=uv*2.-1.;
+        vec4 world=modelMatrix*instanceMatrix*vec4(position,1.);
+        spot=world.xyz;gl_Position=projectionMatrix*viewMatrix*world;
+      }`,
     fragmentShader:`
-      varying vec2 p; uniform float clock,afterDark;
+      varying vec2 p; varying vec3 spot; uniform float clock,afterDark;
       float h(vec2 q){return fract(sin(dot(q,vec2(97.1,251.7)))*43758.5);}
       void main(){
         float a=atan(p.y,p.x);
         float edge=length(p)+.07*sin(a*4.+.4)+.045*cos(a*7.);
         float fade=1.-smoothstep(.69,1.,edge);
-        vec2 grid=p*4.; vec2 cell=floor(grid);
+        vec2 grid=spot.xz*3.6; vec2 cell=floor(grid);
         float k=h(cell);
         float age=fract(clock*(.85+k*.55)+k*11.);
         vec2 center=vec2(.29+h(cell+3.)*.4,.29+h(cell-11.)*.4);
         float ring=(1.-smoothstep(.012,.044,abs(length(fract(grid)-center)-age*.48)))*(1.-age);
         vec3 c=mix(vec3(.10,.14,.18),vec3(.35,.44,.53),.28+ring*.58)*mix(1.,.24,afterDark);
-        gl_FragColor=vec4(c,fade*(.31+ring*.32));
+        float grazing=pow(1.-clamp(normalize(cameraPosition-spot).y,0.,1.),3.);
+        c+=vec3(.13,.17,.22)*grazing*mix(1.,.14,afterDark);
+        gl_FragColor=vec4(c,fade*(.19+.21*grazing+ring*.42));
         #include <colorspace_fragment>
       }`,
   });
@@ -97,8 +104,18 @@ export function campusWeather(scene, world, { mobile=false }={}) {
   const dome=atmosphere();
   const rain=cloudParticles(mobile?280:530,true), snow=cloudParticles(mobile?220:430,false);
   const maxRings=mobile?36:72,maxPuddles=mobile?18:38;
-  const rings=new T.InstancedMesh(new T.RingGeometry(.73,1,11),
-    new T.MeshBasicMaterial({color:0xc9dce9,opacity:.56,transparent:true,depthWrite:false,polygonOffset:true,polygonOffsetFactor:-2}),maxRings);
+  const crown=new T.RingGeometry(.82,1,16).toNonIndexed();
+  const vertices=Array.from(crown.attributes.position.array);
+  crown.dispose();
+  for(let i=0;i<7;i++){
+    const a=2*pi*i/7,x=Math.cos(a),y=Math.sin(a);
+    vertices.push(.56*x-.07*y,.56*y+.07*x,0,.56*x+.07*y,.56*y-.07*x,0,
+      .87*x,.87*y,.3+.47*hash(i,4,6));
+  }
+  const impact=new T.BufferGeometry();
+  impact.setAttribute('position',new T.Float32BufferAttribute(vertices,3));
+  const rings=new T.InstancedMesh(impact,
+    new T.MeshBasicMaterial({color:0xc9dce9,side:T.DoubleSide,opacity:.47,transparent:true,depthWrite:false,polygonOffset:true,polygonOffsetFactor:-2}),maxRings);
   rings.name='雨滴溅落'; rings.frustumCulled=false; rings.count=0;
   const puddle=new T.InstancedMesh(new T.PlaneGeometry(2,2),wetFilm(),maxPuddles);
   puddle.name='路面浅积水'; puddle.frustumCulled=false; puddle.count=0;
@@ -108,6 +125,7 @@ export function campusWeather(scene, world, { mobile=false }={}) {
   const shade=new T.Color(), transform=new T.Object3D(), up=new T.Vector3(0,0,1), norm=new T.Vector3();
   const cellSize=mobile?3.0:2.6, radius=mobile?4:5, side=2*radius+1;
   const ground=new Float32Array(side*side);
+  let exposure='off';
   let mode='clear', elapsed=0, cellX=Infinity, cellZ=Infinity, muted=-1, before=null, lastFog;
   function land(x,z){ return world.land(x,z); }
   function blocked(x,z,y){
@@ -123,7 +141,7 @@ export function campusWeather(scene, world, { mobile=false }={}) {
       world.zones?.some(b=>(b.contains?b.contains(x,z):Math.abs(x-b.x)<b.a&&Math.abs(z-b.z)<b.b) &&
         y<land(x,z)+(b.h??10));
   }
-  function imprint(x,z,y,w,h,i,j,out,index){
+  function imprint(x,z,y,w,h,i,j,out,index,lift=1){
     const ex=.38, dx=(land(x+ex,z)-land(x-ex,z))/(2*ex),
       dz=(land(x,z+ex)-land(x,z-ex))/(2*ex);
     if(!Number.isFinite(dx+dz)||Math.abs(dx)+Math.abs(dz)>.28) return false;
@@ -131,7 +149,7 @@ export function campusWeather(scene, world, { mobile=false }={}) {
     norm.set(-dx,1,-dz).normalize();
     transform.quaternion.setFromUnitVectors(up,norm);
     transform.rotateZ(hash(i,j,6)*pi);
-    transform.scale.set(w,h,1);
+    transform.scale.set(w,h,lift);
     transform.updateMatrix();
     out.setMatrixAt(index,transform.matrix);
     return true;
@@ -150,12 +168,13 @@ export function campusWeather(scene, world, { mobile=false }={}) {
       if (!presets[mode].rain||world.soil?.dents.some(([a,b])=>sq(a-x,b-z)<10)||puddle.count>=maxPuddles||hash(i,j,8)>presets[mode].rain*.73||
           !world.onRoad?.(x,z,0)||!world.onRoad(x+.62,z,0)||!world.onRoad(x-.62,z,0)||
           !world.onRoad(x,z+.62,0)||!world.onRoad(x,z-.62,0)) continue;
-      const size=.26+hash(i,j,10)*.33;
+      const size=.34+hash(i,j,10)*.52;
       if(imprint(x,z,y+.081,size*1.18,size,i,j,puddle,puddle.count)) puddle.count++;
     }
     puddle.instanceMatrix.needsUpdate=true;
   }
   function clearFx() {
+    exposure='off';
     root.visible=false; before && restore();
     cellX=cellZ=Infinity;
     muted=-1;
@@ -209,6 +228,8 @@ export function campusWeather(scene, world, { mobile=false }={}) {
     }
     const wet=!!preset.rain, cold=!!preset.flakes;
     const indoor=p.y<land(p.x,p.z)-1.1||roofed(p.x,p.y,p.z);
+    exposure=!wet?'off':indoor?'shelter':world.lake?.(p.x,p.z)!=null?'water':
+      world.onRoad?.(p.x,p.z,0)?'street':'open';
     rain.obj.visible=wet&&!indoor&&h<24;
     snow.obj.visible=cold&&!indoor&&h<24;
     rings.visible=puddle.visible=wet&&!indoor&&h<19;
@@ -247,7 +268,7 @@ export function campusWeather(scene, world, { mobile=false }={}) {
         if(f>.52*preset.rain) continue;
         const s=.038+f*.25;
         const y=world.lake?.(x,z)??land(x,z);
-        if(Number.isFinite(y)&&imprint(x,z,y+.074,s,s,ix,iz,rings,rings.count)) rings.count++;
+        if(Number.isFinite(y)&&imprint(x,z,y+.074,s,s,ix,iz,rings,rings.count,.001+.09*Math.max(0,1-f*4.5))) rings.count++;
       }
       rings.instanceMatrix.needsUpdate=true;
       puddle.material.uniforms.clock.value=elapsed;
@@ -269,5 +290,5 @@ export function campusWeather(scene, world, { mobile=false }={}) {
     root.traverse(m=>{m.geometry?.dispose();m.material?.dispose();});
   }
   set('clear');
-  return {choices:order.map(key=>[key,presets[key].label]),tick,set,next,dispose,get mode(){return mode;},get label(){return presets[mode].label;}};
+  return {get exposure(){return exposure},choices:order.map(key=>[key,presets[key].label]),tick,set,next,dispose,get mode(){return mode;},get label(){return presets[mode].label;}};
 }
