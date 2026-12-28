@@ -1424,3 +1424,9 @@ body:not(.mobile) #hud #tips{bottom:12px;left:50%;max-width:calc(100vw - 2 * cla
 #panel[data-kind="environment"] button[aria-pressed="true"]::before{content:"";position:absolute;bottom:3px;left:40%;width:20%;height:2px;background:#e6c480}
 #panel[data-kind="environment"] article {width:min(530px,94vw);max-height:92vh;overflow:auto}
 @media(max-width:480px){#panel[data-kind="environment"] nav:first-of-type{grid-template-columns:repeat(3,minmax(0,1fr))}}
+#home.loading #loader {position:relative;bottom:auto;box-sizing:border-box}
+#home.loading .row {display:none}
+#campusLine{font-size:15px;font-weight:600;margin:17px 0 6px;letter-spacing:.04em;color:#185766;line-height:1.55}
+#campusLine::before{content:"";display:inline-block;width:16px;height:3px;vertical-align:middle;margin-right:9px;background:#c28e39}
+.restNote{margin:0;font-size:12px;letter-spacing:.02em;color:#526879;line-height:1.6}
+@media(max-height:490px){#home.loading .intro{bottom:4%}#home.loading h1{font-size:38px;margin:3px 0 8px}#home.loading #loader{padding:7px 14px}#campusLine{margin-top:7px;font-size:13px}#home.loading .brand{top:3%}}

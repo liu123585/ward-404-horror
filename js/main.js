@@ -1651,6 +1651,7 @@ async function init() {
   if(!mobile)sound.prepareStunts(STUNTS);
   function loadBar(n,msg) {
     $('phase').textContent = msg;
+    $('campusLine').textContent=n<35?'琴湖的风，先替你翻了一页书。':n<85?'从北门到琴湖，今天走条没走过的路。':n<97?'操场的灯亮了，下一支舞轮到你。':'开元的故事，从你迈出的第一步开始。';
     $('percent').textContent = n + '%';
     $('bar').style.transform = 'scaleX(' + n / 100 + ')';
   }
