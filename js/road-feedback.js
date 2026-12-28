@@ -69,15 +69,18 @@ export function roadFeedback(scene,low){
     roadNoise(loud,pan,rate,wet,p.ride?Math.abs(p.speed):0);
     const v=p.ride&&!p.passenger&&!p.board&&!p.air?traffic.active:null;
     const speed=Math.abs(p.speed);
-    if(v&&!v.open&&!v.wrecked&&speed>5){
-      const hard=v.brakingLights&&speed>7;
-      const road=world.onRoad(p.x,p.z)||world.deck(p.x,p.z,p.y)!=null;
-      const current={v,hard:hard&&road&&!wet&&!snow,ends:[]};
+    // Include the segment leading into the first brake frame, even when
+    // a slow render spans several fixed physics steps.
+    const initial=last?.v===v?Math.max(speed,last.speed):speed;
+    if(v&&!v.open&&!v.wrecked&&initial>5){
+      const hard=v.brakingLights&&initial>7;
+      const road=world.onRoad(p.x,p.z,1.1)||world.parkingAt?.(p.x,p.z,p.y)||world.deck(p.x,p.z,p.y)!=null;
+      const current={v,speed,ends:[]};
       for(const side of [-1,1]){
         const a=rear(v,side),b=last?.ends[current.ends.length];
-        if(current.hard){
+        if(road&&!wet&&!snow){
           current.ends.push(a.clone());
-          if(last?.v===v&&last.hard&&b&&a.distanceTo(b)<Math.min(8,dt*speed+1)){
+          if(hard&&last?.v===v&&b&&a.distanceTo(b)<Math.min(10,dt*initial+1)){
             lines.push({a:a.clone(),b,time});
             if(lines.length>rubber.instanceMatrix.count)lines.shift();
           }
