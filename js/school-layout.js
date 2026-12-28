@@ -75,11 +75,24 @@ function smartDisplay(g,r,width){
   r.slide();
 }
 
+// Share a wiped chalk surface across classrooms.
+const slate=new T.MeshLambertMaterial({map:canvas(768,320,(c,W,H)=>{
+  c.scale(W/768,H/320);
+  const tone=c.createLinearGradient(0,0,690,320);
+  tone.addColorStop(0,'#405e56');tone.addColorStop(1,'#23433f');
+  c.fillStyle=tone;c.fillRect(0,0,768,320);
+  c.lineCap='round';
+  for(let i=0;i<116;i++){
+    const x=i*317%818-36,y=i*151%355;
+    c.strokeStyle=i%3?'rgba(203,210,192,.034)':'rgba(17,43,43,.064)';
+    c.lineWidth=4+i%17;c.beginPath();c.moveTo(x,y);c.quadraticCurveTo(x+63,y-24,x+124,y+13);c.stroke();
+  }
+})});
 function writeBoard(w,g,width){
   const brass=0xc5a167;
   box(g,iron,0,1.86,0,width+.12,2.07,.15);
   for(const i of [-1,1])for(const j of [-1,1])
-    box(g,j>0?0x21443d:0x264a43,i*width/4,1.86+j*.5,-.094,width/2-.033,.973,.055);
+    box(g,slate,i*width/4,1.86+j*.5,-.094,width/2-.033,.973,.055);
   for(const i of [-1,0,1]){
     box(g,brass,i*width/2,1.86,-.129,.036,2.04,.04);
     box(g,brass,0,1.86+i,-.13,width,.029,.036);
@@ -113,6 +126,14 @@ function teachingConsole(w){
   rod(g,dark,[.44,1.14,.07],[.39,1.31,.105],.009);
   rod(g,dark,[.39,1.31,.105],[.186,1.535,.17],.009);
   rod(g,0x131923,[.186,1.535,.17],[.135,1.59,.19],.024);
+  // Monitor, keyboard and controls on the instructor's side.
+  box(g,0x182128,0,1.16,-.092,.57,.034,.316);
+  box(g,0x466376,0,1.179,-.092,.504,.006,.26);
+  box(g,0x767b80,0,1.16,.189,.497,.022,.148);
+  for(let j=0;j<5;j++)for(let i=0;i<13;i++)
+    box(g,0x29323a,(i-6)*.036,1.175,.139+j*.025,.031,.01,.02);
+  box(g,0x18242b,-.51,1.18,.142,.19,.026,.126);
+  for(let i=0;i<4;i++)box(g,i===0?0x6edaac:0x879198,-.57+i*.04,1.195,.142,.024,.008,.044);
   return w.lectureModel=bake(g);
 }
 const tube=new T.MeshBasicMaterial({color:0xfffcef});
@@ -128,8 +149,9 @@ function fittings(w,g,r){
     desk=teachingConsole(w).clone();
     desk.scale.x=scale;
     desk.name='教学控制台';
-    desk.position.set(-a,0,-.85);
-    w.block(r.x+(r.yaw?1:-1)*dir*a,r.z+(r.yaw?-1:1)*dir*(depth/2-1),1.44*scale,.66,r.y+1.17,r.y-.1);
+    const setback=r.site==='农医教学楼' ? .81 : 1;
+    desk.position.set(-a,0,.15-setback);
+    w.block(r.x+(r.yaw?1:-1)*dir*a,r.z+(r.yaw?-1:1)*dir*(depth/2-setback),1.44*scale,.66,r.y+1.17,r.y-.1);
     if(!r.design){
       box(rail,0x783e39,a,.37,-.43,1.42,.74,.43);
       box(rail,0xd9d6cb,a,.766,-.43,1.49,.088,.485);
@@ -137,11 +159,28 @@ function fittings(w,g,r){
     }
   }
   const z=-Math.min(3.5,depth*.40);
-  box(rail,0xbac1c1,.6,3.48,z,.046,.56,.046);
+  if(!tier){
+    box(rail,0xf3f2eb,0,3.645,.15-depth/2,r.width-.15,.07,depth-.16);
+    box(rail,0xecebe3,0,3.47,.15-depth+.07,r.width-.17,.28,.14);
+    const mid=Math.min(r.width-.17,r.design?7.42:6.58)/2;
+    for(const s of [-1,1]){
+      const x=s*(mid-.19);
+      box(rail,0xcac9c0,x,2.52,-.072,.038,2.19,.034);
+      box(rail,0xe5e2da,x,1.41,-.09,.17,.238,.076);
+      for(let j=-1;j<=1;j++)box(rail,0x9faaa9,x+j*.042,1.42,-.132,.03,.083,.014);
+      box(rail,0x46515a,x,3.08,-.151,.27,.381,.203);
+      box(rail,0x232c33,x,3.08,-.259,.225,.334,.018);
+    }
+  }
+  box(rail,0xbac1c1,.6,3.438,z,.046,tier ? .56 : .345,.046);
   box(rail,0x292e34,.6,3.185,z,.45,.178,.346);
   box(rail,0x111928,.74,3.18,z+.181,.095,.086,.04);
   box(rail,0xe1dfd8,-.5,3.55,z+.55,.88,.125,.88);
   for(let j=-4;j<=4;j++)box(rail,0x788283,-.5,3.48,z+.55+j*.061,.65,.025,.032);
+  for(const side of [-1,1]){
+    box(rail,0x9b9f9c,-.5+side*.38,3.473,z+.55,.043,.035,.721);
+    box(rail,0xa2a5a2,-.5,3.473,z+.55+side*.38,.721,.035,.043);
+  }
   const dx=Math.min(1.61,r.width*.35);
   box(rail,iron,-dx,3.57,-depth/2+.15,.063,.065,depth-.48);
   for(let i=0;i<depth-1;i+=1.85)box(rail,0xb34b39,-dx,3.57,-.69-i,.079,.084,.057);
@@ -242,7 +281,7 @@ function classroom(w,q,short,roomU,roomV,width,depth,face,floor,order,format){
   }
   const zfront=-depth/2;
   for(let s of [-1,1]) {
-    box(g,tube,s*(width/2-1.04),3.22,0,.16,.066,depth*.57);
+    if(r.format==='tiered')box(g,tube,s*(width/2-1.04),3.22,0,.16,.066,depth*.57);
     if(s>0){
       box(g,iron,s*width*.32,1.71,zfront-.12,Math.min(2.1,width*.29),1.33,.16);
       const dir=r.yaw?-1:1;

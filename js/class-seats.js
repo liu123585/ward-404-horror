@@ -50,7 +50,7 @@ export function buildClassSeats(w,g,r) {
     renderClassroomFormat(g,r,(u,v,x,z,h,yaw,desk)=>
       addClassSeat(w,r,u,v,0,{u:x,v:z,h,yaw,radius:.56,desk}),
       (u,v,a,b,top,bottom)=>blockModelProp(w,r.x,r.y,r.z,r.yaw,u,v,a,b,top,bottom));
-    sign(g,r.design.f.title+' · '+r.seats.length+' 个座位',0,2.84,r.depth/2-.335,3.70,.30,'#f9f5e0','#30545b');
+    sign(g,r.design.f.title+' · '+r.seats.length+' 个座位',0,3.18,-r.depth/2-.097,2.58,.222,'#f9f5e0','#30545b');
     return;
   }
   if(r.site==='农医教学楼'||r.site.startsWith('公教')){
@@ -60,10 +60,15 @@ export function buildClassSeats(w,g,r) {
     const n=Math.max(1,Math.min(4,Math.floor((span-.88)/.59)));
     const length=n*.59;
     r.seats=[];
-    for(let v=-r.depth/2+.81;v<=r.depth/2-2.03;v+=1.055){
+    // Preserve capacity while leaving space in front of the lectern.
+    const rows=Math.max(0,1+Math.floor((r.depth-2.84)/1.055));
+    for(let row=0;row<rows;row++){
+      const v=-r.depth/2+(blue ? .73 : .81)+row*(blue ? .96 : 1.055);
       for(let side of [-1,1])for(let k=0;k<pairs;k++){
         const u=side*(.65+k*span+length/2),desk=v+.485;
         box(g,skin,u,.779,desk,length,.053,.394);
+        box(g,blue?0xa4c9e3:0xe4bc83,u,.782,desk-.197,length,.022,.009);
+        for(let j=1;j<n;j++)box(g,bin,u+j*.59-length/2,.609,desk,.019,.186,.324);
         box(g,bin,u,.61,desk+.152,length-.025,.267,.033);
         box(g,bin,u,.505,desk,length-.028,.032,.326);
         for(const d of [-1,1]){
