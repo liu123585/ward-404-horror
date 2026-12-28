@@ -22,8 +22,49 @@ export function traceVehicle(list,source,limit){
       box.min.set(x,y,z);box.max.set(a,b,c);return ray.intersectBox(box,p);
     }
     if(v.open){
-      if(v.kind==='skate'){if(slab(-.17,.01,-.44,.17,.19,.44))accept('body');}
-      else if(slab(-.26,.13,-.92,.26,.78,.92)||slab(-.33,.78,.39,.33,1.18,.69))accept('body');
+      if(v.kind==='skate'){
+        if(slab(-.17,.01,-.44,.17,.19,.44))accept('body');
+        continue;
+      }
+      // Wheel pivots live in vehicle space, including both rear wheels on a trike.
+      const trike=v.kind==='parcel',bike=v.kind==='cycle';
+      if(!v.wrecked){
+        for(let i=0;i<v.wheels.length;i++){
+          const q=v.wheels[i].parent.position,r=v.r+.025,half=bike?.055:.105;
+          // Clip ray against axle thickness and the circular tread independently.
+          const y=o.y-q.y,z=o.z-q.z,A=d.y*d.y+d.z*d.z,B=y*d.y+z*d.z,C=y*y+z*z-r*r;
+          let enter=0,exit=limit;
+          if(Math.abs(d.x)<1e-7){if(Math.abs(o.x-q.x)>half)continue;}
+          else{
+            const mid=(q.x-o.x)/d.x,span=half/Math.abs(d.x);
+            enter=Math.max(enter,mid-span);exit=Math.min(exit,mid+span);
+          }
+          if(A<1e-12){if(C>0)continue;}
+          else{
+            const disc=B*B-A*C;if(disc<0)continue;
+            const root=Math.sqrt(disc);
+            enter=Math.max(enter,(-B-root)/A);exit=Math.min(exit,(-B+root)/A);
+          }
+          if(enter<=exit){
+            ray.at(enter,p);
+            accept(v.flat?.has(i)?'body':q.z>0?'front':'rear',i);
+          }
+        }
+        if(v.traffic&&v.owner?.root.visible){
+          const z=trike?.01:-.215;
+          if(slab(-.235,.78,z-.18,.235,1.39,z+.31))accept('rider');
+          if(slab(-.16,1.39,z-.09,.16,1.73,z+.31))accept('rider');
+          for(const side of [-1,1]){
+            const x=side*.18;
+            if(slab(x-.088,.34,z+.06,x+.088,.89,z+.48))accept('rider');
+            if(slab(x-.085,.97,z+.21,x+.085,1.32,z+.67))accept('rider');
+          }
+        }
+      }
+      const width=bike?.075:.16;
+      if(slab(-width,.23,-.37,width,.79,.36))accept('body');
+      if(slab(-.31,.76,.39,.31,1.14,.65))accept('body');
+      if(trike&&slab(-.57,.47,-1.21,.57,1.34,-.33))accept('body');
       continue;
     }
     const len=truck?2.85:v.kind==='suv'?2.31:2.24;
@@ -67,12 +108,13 @@ export function hitSystem(w,scene,list,notify,stopDriver,destroy){
     const {car:v,part,index}=hit;
     if(v.wrecked)return;
     w.mapChanged?.();
-    if(v.open){
+    if(spec.radius&& !v.open){detonate(v);return;}
+    if(v.open&&part!=='rider'&&(spec.radius||part==='body')){
       v.heat=(v.heat||0)+spec.power;
-      if(spec.radius||v.heat>=5)destroy(v);
+      if(spec.radius||v.heat>=5){destroy(v);if(spec.radius)shotSound(0);}
+      else notify('车身受损',.7);
       return;
     }
-    if(spec.radius){detonate(v);return}
     if(part==='front'||part==='rear'){
       (v.flat??=new Set()).add(index);
       const wheel=v.wheels[index];wheel.scale.set(1,.66,.66);wheel.position.y=-v.r*.31;
@@ -82,16 +124,18 @@ export function hitSystem(w,scene,list,notify,stopDriver,destroy){
       return;
     }
     if(part==='glass'){shatter(v);shotSound(-2);return}
-    if(part==='driver'&&v.owner&&v.traffic){
+    if((part==='driver'||part==='rider')&&v.owner&&v.traffic){
       const a=v.owner,angle=v.root.rotation.y;
       const pos=v.root.position;
       stopDriver(v);
-      a.riding=null;a.owner={name:'司机',k:1};a.root.visible=true;
+      a.riding=null;a.owner={name:a.owner?.name||(v.open?'骑手':'司机'),k:1};a.root.visible=true;
       const x=pos.x+1.43*Math.cos(angle),z=pos.z-1.43*Math.sin(angle);
       a.root.position.set(x,w.bridgeHeight(x,z)+.055,z);
       react(w,a,t,Math.cos(angle),-Math.sin(angle),2,true,notify);
       Object.assign(a.owner,{dead:true,diedAt:t,down:Infinity,recover:Infinity});
-      fallen.add(a);return;
+      fallen.add(a);
+      if(spec.radius){destroy(v);shotSound(0);}
+      return;
     }
     v.heat=(v.heat||0)+spec.power*(part==='hood'?3:1);
     if(v.heat>=14&&!burning.has(v)){

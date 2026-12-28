@@ -426,12 +426,12 @@ export function campusAction(scene,camera,hud,notify){
     hit=w.vehicleHits?.trace(ray.ray,hit?.distance??range)??hit;
     hit=w.streetDamage?.trace(ray.ray,hit?.distance??range)??hit;
     const body=new T.Sphere(new T.Vector3(),.315);
-    for(const actor of w.passers||[]){
+    for(const actor of (w.passers||[]).concat(w.classActors||[])){
       const p=actor.owner,q=actor.root.position;
-      if(!actor.root.visible||!p||p.dead||p.guard||p.companion||p.role||actor.riding)continue;
+      if(!actor.root.visible||!p||p.dead||actor.riding)continue;
       const prone=!!p.reaction?.crash;
       for(let j=0;j<3;j++){
-        body.center.set(q.x,prone?q.y+.18:q.y+.4+j*.55,q.z);
+        body.center.set(q.x,prone?q.y+.18:q.y+.4+j*(p.classSeat?.39:.55),q.z);
         if(prone){body.center.x+=Math.sin(actor.root.rotation.y)*j*.43;body.center.z+=Math.cos(actor.root.rotation.y)*j*.43;}
         const pos=ray.ray.intersectSphere(body,new T.Vector3());
         if(!pos)continue;
@@ -481,12 +481,16 @@ export function campusAction(scene,camera,hud,notify){
     if(hit?.ped){
       const a=hit.ped,p=a.owner;
       if(p.dead)return;
+      if(p.companion)w.releaseCompanion?.(a);
       const dir=ray.ray.direction;
       if(!p.reaction?.crash)react(w,a,t,dir.x,dir.z,2,true,notify);
       if(!p.reaction)return;
       if(p.health!=null)w.greenImpacts?.splash(a.root.position,t,dir.x,dir.z,true);
       p.health=(p.health??5)-spec.power;
-      if(p.health<=0){p.dead=true;p.diedAt=t;p.down=p.recover=Infinity;}
+      if(p.health<=0&&(p.role||p.guard)){
+        // Keep staffed services available after the knockdown.
+        p.down=t+5;p.recover=p.down+1.22;p.health=5;
+      }else if(p.health<=0){p.dead=true;p.diedAt=t;p.down=p.recover=Infinity;}
       hitUntil=t+.16;
       return;
     }

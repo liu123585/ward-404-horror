@@ -1768,6 +1768,7 @@ async function init() {
       equipment(0);P.vx=P.vz=0;view=P.yaw+Math.PI;pitch=-.115;stunts.start(def);return true;
     },
   });
+  world.releaseCompanion=a=>{if(companion.active?.actor===a)companion.clear();};
   hud.querySelector('.stunt-trigger')?.remove();
   if(!mobile)saves=mapSaves(world,{gear,openPanel,option,notify,play});
   prepareHome();

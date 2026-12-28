@@ -770,7 +770,12 @@ export function fleet(w, P, models, notify) {
     flowing.delete(v);v.localState=null;v.traffic=null;v.cruise=0;
     if(v===current)P.speed=0;
   }
-  w.vehicleHits=hitSystem(w,scene,list,notify,v=>{halt(v);v.owner=null},(v,silent=false)=>{
+  w.vehicleHits=hitSystem(w,scene,list,notify,v=>{
+    halt(v);
+    const i=riders.indexOf(v.owner);
+    if(i>=0)riders.splice(i,1);
+    v.owner=null;
+  },(v,silent=false)=>{
     halt(v);disconnect(v);
     for(let i=0;i<3&&!v.wrecked;i++)applyWear(v,0,1,30,0,()=>1);
     v.wrecked=true;v.recoil=null;v.tip=null;v.wreckFxDelay=0;
