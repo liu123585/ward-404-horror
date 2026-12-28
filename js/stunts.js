@@ -29,7 +29,7 @@ function wedge(center,slice){
   return 'M '+polar(a,125)+' A 125 125 0 0 1 '+polar(b,125)+' L '+polar(b,39)+
     ' A 39 39 0 0 0 '+polar(a,39)+' Z';
 }
-export function stuntWheel(hud,{begin,choose,rotated=()=>false,choices=STUNTS,person,finish}){
+export function stuntWheel(hud,{keyLabels=x=>x,begin,choose,rotated=()=>false,choices=STUNTS,person,finish}){
   const slice=tau/choices.length;
   const doc=hud.ownerDocument, ns='http://www.w3.org/2000/svg';
   const make=(tag,cls,parent)=>{const e=doc.createElement(tag);e.className=cls;parent.append(e);return e;};
@@ -75,8 +75,8 @@ export function stuntWheel(hud,{begin,choose,rotated=()=>false,choices=STUNTS,pe
     if(source||!begin())return false;
     source=from;
     overlay.hidden=false;
-    hint.textContent=person?person+(from==='key'?' · 移动鼠标选择 · 松开 E 确认':' · 拖动选择 · 松手确认'):
-      from==='key'?'移动鼠标选方向 · 松开 X 执行 · Esc 取消':'拖向动作 · 松手执行 · 回到中心取消';
+    hint.textContent=person?person+(from==='key'?keyLabels(' · 移动鼠标选择 · 松开 E 确认'):' · 拖动选择 · 松手确认'):
+      from==='key'?keyLabels('移动鼠标选方向 · 松开 X 执行 · Esc 取消'):'拖向动作 · 松手执行 · 回到中心取消';
     update(0,0);
     return true;
   }
@@ -145,11 +145,13 @@ export function stuntRoom(w,p,id){
       (w.lake(a,b)!=null&&w.deck(a,b,center)==null&&h<=w.bridgeHeight(a,b,center)+.05))return false;
   }
   const [left,right,back,front]=range;
+  const radius=Math.hypot(Math.max(-left,right),Math.max(-back,front));
+  const traffic=w.localFootTraffic?.(p.x,p.z,radius+.105)??w.footTraffic;
   for(let i=0,n=Math.ceil((right-left)/.16);i<=n;i++){
     for(let j=0,m=Math.ceil((front-back)/.16);j<=m;j++){
       const [x,z]=spot(mix(left,right,i/n),mix(back,front,j/m));
       if(w.solid(x,z,.105,false,center+.14)||w.solid(x,z,.105,false,center+.98)||
-        w.footTraffic?.(x,z,center,.105,null,x,z,false))return false;
+        traffic?.(x,z,center,.105,null,x,z,false))return false;
     }
   }
   return true;
@@ -430,8 +432,8 @@ function stageEffects(scene){
   const group=new T.Group();
   group.name='stunt-stage-fx'; group.visible=false;
   const stage=new T.Group(); stage.name='stunt-stage-light'; group.add(stage);
-  const light=new T.SpotLight(0xffffff,12,5,.33,.72,1.6);
-  light.position.set(0,2.76,0);stage.add(light,light.target);
+  // The additive cone and floor wash are local. Changing scene light counts
+  // invalidates the shared shader variants for every lit campus material.
   const wash=new T.Mesh(
     new T.PlaneGeometry(3.33,3.33),
     new T.ShaderMaterial({
@@ -476,10 +478,10 @@ function stageEffects(scene){
   const bit=new T.Object3D();
   scene.add(group);
   return {
+    warm(renderer,camera){return renderer.compileAsync(group,camera,scene);},
     place(actor,height){group.position.set(actor.root.position.x,height,actor.root.position.z);},
     begin(def){
       const color=stageColors[STUNTS.indexOf(def)]??stageColors[0];
-      light.color.setHex(color);
       wash.material.uniforms.color.value.setHex(color);
       beam.material.uniforms.color.value.setHex(color);
       confetti.visible=false;
@@ -487,7 +489,6 @@ function stageEffects(scene){
     during(elapsed){
       group.visible=stage.visible=true;
       const v=sstep(elapsed/.22)*(.91+.09*Math.sin(elapsed*tau*.7));
-      light.intensity=12*v;
       wash.material.uniforms.strength.value=beam.material.uniforms.strength.value=v;
     },
     finale(age){
@@ -513,6 +514,12 @@ export function playerStunts(audio,scene){
   function stop(){silence();active=null;elapsed=0;tail=-1;fx?.hide();}
   return {
     get active(){return active;},stop,
+    prepare(actor,renderer,camera){
+      if(actor?.body)skeleton(actor.body);
+      if(!scene||fx)return;
+      fx=stageEffects(scene);
+      return fx.warm(renderer,camera);
+    },
     start(def){
       stop();active=def;
       if(scene){fx??=stageEffects(scene);fx.begin(def);}

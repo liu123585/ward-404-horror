@@ -257,7 +257,7 @@ export function activity(w, P, models, notify) {
     moveLifts(w,P,dt);
     gates(w, P, dt, notify, fleet.active);
     let ground = floor(w, P, P.x, P.z),
-      water = w.deck(P.x, P.z, P.y) == null ? w.lake(P.x, P.z) : null;
+      water = !w.frozen && w.deck(P.x, P.z, P.y) == null ? w.lake(P.x, P.z) : null;
     const leftProp=P.propTop;
     const onFoot=!P.ride&&!P.board&&!P.swim&&!P.climb&&!P.flying;
     const descending=!P.air||P.vy<=0;

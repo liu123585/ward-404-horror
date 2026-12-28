@@ -52,6 +52,12 @@ export function fleet(w, P, models, notify) {
     lastHorn = -2;
   const dry = (x, z) => !w.solid(x, z, 0.38) && (w.lake(x, z) == null || w.deck(x, z) != null);
   w.footTraffic=(...args)=>findFootCar(list,...args);
+  // One broad phase per wheel selection, then reuse the original narrow phase.
+  w.localFootTraffic=(x,z,radius)=>{
+    const nearby=list.filter(({root:{position:q}})=>
+      Math.abs(q.x-x)<=3.4+radius && Math.abs(q.z-z)<=3.4+radius);
+    return (...args)=>findFootCar(nearby,...args);
+  };
   w.carTopAt=(x,z,y,support)=>carTopAt(w,list,x,z,y,support);
   w.carRoofJump=p=>carRoofJump(w,list,p);
   w.separateFoot=(...args)=>separateFoot(list,...args);
@@ -770,7 +776,12 @@ export function fleet(w, P, models, notify) {
     flowing.delete(v);v.localState=null;v.traffic=null;v.cruise=0;
     if(v===current)P.speed=0;
   }
-  w.vehicleHits=hitSystem(w,scene,list,notify,v=>{halt(v);v.owner=null},(v,silent=false)=>{
+  w.vehicleHits=hitSystem(w,scene,list,notify,v=>{
+    halt(v);
+    const i=riders.indexOf(v.owner);
+    if(i>=0)riders.splice(i,1);
+    v.owner=null;
+  },(v,silent=false)=>{
     halt(v);disconnect(v);
     for(let i=0;i<3&&!v.wrecked;i++)applyWear(v,0,1,30,0,()=>1);
     v.wrecked=true;v.recoil=null;v.tip=null;v.wreckFxDelay=0;
@@ -1132,6 +1143,7 @@ export function fleet(w, P, models, notify) {
       ev = v.kind === 'ev', skate = v.kind==='skate', twoWheels = bike || ev || v.kind==='moto' || skate;
 
     const brakingNow=stop||forward*P.speed<-.8;
+    v.brakingLights=brakingNow;
     if(brakingNow&&!v.brakeCue&&Math.abs(P.speed)>1.5) {
       brakeSound(v.kind,Math.abs(P.speed));
       v.brakeCue=true;

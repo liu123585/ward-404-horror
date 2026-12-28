@@ -1,4 +1,4 @@
-import { T, group, box, cyl, bake, orb, put } from './kit.js';
+import { T, canvas, group, box, cyl, bake, orb, put } from './kit.js';
 import { tone,shotSound } from './sound.js';
 
 // Keep the frontage in its original chunk for culling. Only its detachable
@@ -39,10 +39,40 @@ const slots=[
   {name:'金乌 · 轻机枪',base:5,size:72,rate:.108,power:2,tint:0xf5bf45,len:.66,auto:true},
 ];
 
-const finish=new T.MeshPhongMaterial({vertexColors:true,specular:0x515961,shininess:29});
+// One baked-in wear mask for the metalwork. Use a local seed so changing
+// finishes never changes the campus layout or match simulations.
+const wear=canvas(256,256,(c,w,h)=>{
+  let seed=543;
+  const rand=()=>((seed=Math.imul(1664525,seed)+1013904223>>>0)/4294967296);
+  c.fillStyle='#000';c.fillRect(0,0,w,h);
+  for(let j=0;j<340;j++){
+    const x=rand()*w,y=j<230?(j%2?1:255)+(rand()-.5)*7:rand()*h;
+    c.strokeStyle='rgba(255,255,255,'+(.18+.74*rand())+')';
+    c.lineWidth=.55+rand()*1.7;
+    c.beginPath();c.moveTo(x,y);c.lineTo(x+rand()*(j<230?21:9),y+(rand()-.5)*6);c.stroke();
+  }
+});
+const optics={2:1.25,3:4,5:1.25,6:8,7:1.25,11:1.25,13:4,14:1.25};
+const finish=new T.MeshPhongMaterial({vertexColors:true,map:wear,specular:0x515961,shininess:29});
+finish.onBeforeCompile=shader=>{
+  shader.fragmentShader=shader.fragmentShader
+    .replace('#include <map_fragment>','')
+    .replace('#include <color_fragment>',`#include <color_fragment>
+      float chips=texture2D(map,vMapUv).r;
+      diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.54,.55,.52),chips*.84);`);
+};
 function polish(g){
   bake(g);
-  for(const child of g.children)if(child.material.vertexColors)child.material=finish;
+  for(const child of g.children)if(child.material.vertexColors){
+    const geo=child.geometry,{position:p,normal:n}=geo.attributes;
+    const uv=new Float32Array(p.count*2);
+    for(let i=0;i<p.count;i++){
+      const top=Math.abs(n.getY(i))>.75;
+      uv[i*2]=(Math.abs(n.getZ(i))>.75?p.getX(i):p.getZ(i))*6.5;
+      uv[i*2+1]=.5+(top?p.getX(i):p.getY(i))*12;
+    }
+    geo.setAttribute('uv',new T.BufferAttribute(uv,2));child.material=finish;
+  }
 }
 function model(parent,id){
   const i=slots[id].base??id;
@@ -123,7 +153,8 @@ function model(parent,id){
       if(i===2||i===5){
         for(const side of [-1,1])box(g,ink,side*.026,.076,-.105,.007,.048,.024);
         box(g,metal,0,.101,-.105,.053,.008,.024);
-        orb(g,0xff4f35,0,.077,-.107,.003,.003,.003);
+        box(g,new T.MeshPhongMaterial({color:0x78b8c2,transparent:true,opacity:.28,depthWrite:false}),0,.077,-.105,.045,.038,.002);
+        orb(g,new T.MeshBasicMaterial({color:0xff311a}),0,.077,-.102,.002,.002,.001);
       }
       if(i===3||i===6){
         const r=i===6?.042:.031;
@@ -297,7 +328,7 @@ function muzzleEffect(scene,rack,modelsAngle){
     const a=Math.min(1,(t-b.start)/.34);
     light.position.copy(b.mesh.position);light.position.y+=.64+a*.86;
     light.distance=b.radius*2.8;light.color.setRGB(1,.54-.31*a,.13-.10*a);
-    light.intensity=112*(1-a)**2;
+    light.intensity=178*(1-a)**2;
   }
   return {fireAt,stop,spill,tick(dt){draw(dt);pending=false;}};
 }
@@ -395,12 +426,12 @@ export function campusAction(scene,camera,hud,notify){
     hit=w.vehicleHits?.trace(ray.ray,hit?.distance??range)??hit;
     hit=w.streetDamage?.trace(ray.ray,hit?.distance??range)??hit;
     const body=new T.Sphere(new T.Vector3(),.315);
-    for(const actor of w.passers||[]){
+    for(const actor of (w.passers||[]).concat(w.classActors||[])){
       const p=actor.owner,q=actor.root.position;
-      if(!actor.root.visible||!p||p.dead||p.guard||p.companion||p.role||actor.riding)continue;
+      if(!actor.root.visible||!p||p.dead||actor.riding)continue;
       const prone=!!p.reaction?.crash;
       for(let j=0;j<3;j++){
-        body.center.set(q.x,prone?q.y+.18:q.y+.4+j*.55,q.z);
+        body.center.set(q.x,prone?q.y+.18:q.y+.4+j*(p.classSeat?.39:.55),q.z);
         if(prone){body.center.x+=Math.sin(actor.root.rotation.y)*j*.43;body.center.z+=Math.cos(actor.root.rotation.y)*j*.43;}
         const pos=ray.ray.intersectSphere(body,new T.Vector3());
         if(!pos)continue;
@@ -450,12 +481,16 @@ export function campusAction(scene,camera,hud,notify){
     if(hit?.ped){
       const a=hit.ped,p=a.owner;
       if(p.dead)return;
+      if(p.companion)w.releaseCompanion?.(a);
       const dir=ray.ray.direction;
       if(!p.reaction?.crash)react(w,a,t,dir.x,dir.z,2,true,notify);
       if(!p.reaction)return;
       if(p.health!=null)w.greenImpacts?.splash(a.root.position,t,dir.x,dir.z,true);
       p.health=(p.health??5)-spec.power;
-      if(p.health<=0){p.dead=true;p.diedAt=t;p.down=p.recover=Infinity;}
+      if(p.health<=0&&(p.role||p.guard)){
+        // Keep staffed services available after the knockdown.
+        p.down=t+5;p.recover=p.down+1.22;p.health=5;
+      }else if(p.health<=0){p.dead=true;p.diedAt=t;p.down=p.recover=Infinity;}
       hitUntil=t+.16;
       return;
     }
@@ -596,6 +631,19 @@ export function campusAction(scene,camera,hud,notify){
       sprite.scale.setScalar(j===0?1.76:1.15-.13*(j%4));
       sprite.material.rotation=a;g.add(sprite);
     }
+    // A single reusable set of glowing trails per burst, with no physics bodies.
+    const lines=new T.BufferGeometry();
+    lines.setAttribute('position',new T.BufferAttribute(new Float32Array(48*6),3));
+    const sparks=new T.LineSegments(lines,new T.LineBasicMaterial({
+      color:0xffb34d,transparent:true,depthWrite:false,blending:T.AdditiveBlending,toneMapped:false
+    }));
+    sparks.frustumCulled=false;
+    const ring=new T.Mesh(new T.RingGeometry(.94,1,56),new T.MeshBasicMaterial({
+      color:0xffc282,transparent:true,side:T.DoubleSide,depthWrite:false,blending:T.AdditiveBlending
+    }));
+    ring.rotation.x=-Math.PI/2;
+    const trail=group(scene);trail.add(ring,sparks);
+    g.userData.trail=trail;
     g.name='爆燃';return g;
   }
   let latestBurst;
@@ -606,6 +654,9 @@ export function campusAction(scene,camera,hud,notify){
     if(!b){b={mesh:fireCloud()};bursts.push(b);}
     b.mesh.visible=true;b.mesh.position.copy(point);b.start=t;b.radius=spec.radius;
     b.baseY=point.y;latestBurst=b;
+    const trail=b.mesh.userData.trail;
+    trail.position.copy(point);trail.position.y+=.12;
+    trail.rotation.y=Math.random()*Math.PI;trail.visible=true;
     if(!hit.car)shotSound(0);
     impact(w,hit,spec,t);
     w.streetDamage?.blast(point,spec.radius,hit.prop);
@@ -646,12 +697,27 @@ export function campusAction(scene,camera,hud,notify){
       }
     }
     for(const b of bursts)if(b.mesh.visible){
-      const age=Math.min(1,(t-b.start)/.34);
-      b.mesh.visible=age<1;
+      const elapsed=t-b.start,age=Math.min(1,elapsed/.56);
+      const trail=b.mesh.userData.trail,[ring,sparks]=trail.children;
+      b.mesh.visible=trail.visible=elapsed<1.08;
+      const u=Math.min(1,elapsed/.38);
+      ring.scale.setScalar(b.radius*(.14+1.04*Math.sqrt(u)));
+      ring.material.opacity=.72*(1-u)**2;
+      sparks.material.opacity=Math.max(0,1-elapsed/1.08)**1.4;
+      const points=sparks.geometry.attributes.position;
+      for(let j=0;j<48;j++){
+        const a=j*2.4,speed=b.radius*(.42+(j%11)*.12),vy=1.7+(j%7)*1.19;
+        for(let k=0;k<2;k++){
+          const t=Math.max(0,elapsed-k*.042),r=speed*(1-Math.exp(-2.3*t));
+          points.setXYZ(j*2+k,r*Math.cos(a),Math.max(0,vy*t-6*t*t),r*Math.sin(a));
+        }
+      }
+      points.needsUpdate=true;
       b.mesh.scale.setScalar(b.radius*(.33+.46*Math.sqrt(age)));
       b.mesh.position.y=b.baseY+age*.79;
       for(const [i,m] of b.mesh.children.entries()){
         const u=Math.min(1,age*(1+.16*(i%4)));
+        m.visible=age<1;
         m.material.opacity=(i?.84:1)*(1-u);
         m.material.color.setRGB(1,(i?.63:.91)*(1-u)+.058,(i?.12:.44)*(1-u));
       }
@@ -738,9 +804,12 @@ export function campusAction(scene,camera,hud,notify){
     }
   }
   function tick(w,dt,t,enabled,zoom,first,actor,P,pitch,landing){
-    const focus=enabled&&(slot===6||slot===13)&&zoom;
-    aim.classList.toggle('scoped',focus);
-    const target=focus?(slot===6?4:2.6):1;
+    const focus=!!(enabled&&zoom&&optics[slot]&&!P.heli);
+    const dot=focus&&optics[slot]<2;
+    aim.classList.toggle('reflex',dot);
+    if(focus)aim.dataset.lens=dot?'红点':optics[slot]+'×';
+    aim.classList.toggle('scoped',focus&&!dot);
+    const target=focus?optics[slot]:1;
     if(camera.zoom!==target){camera.zoom=target;camera.updateProjectionMatrix();}
     for(const e of streaks)if(e.mesh.visible){
       // Input between slow frames must still reach at least one render.
@@ -768,6 +837,7 @@ export function campusAction(scene,camera,hud,notify){
 
     }
     pivot.visible=!!slot&&enabled;
+    rack.visible=!focus;
     tag.hidden=aim.hidden=!pivot.visible;
     if(enabled&&P.heli&&!landing){
       aim.hidden=false;
@@ -806,6 +876,6 @@ export function campusAction(scene,camera,hud,notify){
   }
   return {groundMarks:()=>scars.map(m=>[m.position.x,m.position.y-.028,m.position.z,m.scale.x]),
     restoreMarks(rows){for(const [x,h,z,sizeOnGround] of rows)scar({x,z},h,{sizeOnGround});},
-    count:slots.length,get slot(){return slot;},select,wheel,refill,tick,pose,swap,
+    get optic(){return optics[slot]||0;},count:slots.length,get slot(){return slot;},select,wheel,refill,tick,pose,swap,
     press(w,t){held=true;trigger(w,t);},airPress,release(){held=airHeld=false;}};
 }

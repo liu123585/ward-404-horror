@@ -1,4 +1,4 @@
-import {shellWindows} from './campus-light.js';
+import {shellWindows,iceCover,wet} from './campus-light.js';
 import { waterHouse } from './jing-water-house.js';
 import { splitFarmGroup, splitFarmRoad, farmShell, farmPortal } from './farm-buildings.js';
 import { jingNewFootprints, renderJingNewDorm } from './jing-dorm-new.js';
@@ -420,6 +420,17 @@ export class Campus {
       [x + (c*i*width + s*j*depth)/2, z + (c*j*depth - s*i*width)/2]);
     this.blocks.push([...bounds(pts), pts, top, bottom, {x,z,c,s,a:width/2,b:depth/2}]);
   }
+  surfaceAt(x,z,y){
+    if(this.parkingAt?.(x,z,y))return 'asphalt';
+    if(this.deck(x,z,y)!=null||this.flagCourt.height(x,z)!=null)return 'tile';
+    // Stone slabs from librarySouth, gateway and the peony court.
+    const garden=this.peonySquare;
+    if((x>=-240&&x<=-44&&z>=18.5&&z<=207.5)||
+       (Math.abs(x)<=59&&Math.abs(z+19)<=33.5)||
+       (garden&&Math.abs(x-garden.x)<garden.a&&Math.abs(z-garden.z)<garden.b))return 'tile';
+    if(Math.abs(this.flagRing.distance(x,z))<=this.flagRing.width/2)return 'asphalt';
+    return this.pavingAt?.(x,z)??'grass';
+  }
   onRoad(x, z, r = 0) {
     if(this.roadClearanceAt?.(x,z))return false;
     return this.segments.some(
@@ -503,9 +514,11 @@ export class Campus {
     lakeMaterial.onBeforeCompile=shader=>{
       shader.uniforms.uBank={value:bank};
       shader.uniforms.uClock=clock;
+      shader.uniforms.uIce=iceCover;
+      shader.uniforms.uRain=wet;
       shader.vertexShader='varying vec2 lakeXZ;\n'+shader.vertexShader.replace(
         '#include <begin_vertex>','#include <begin_vertex>\n lakeXZ=position.xz;');
-      shader.fragmentShader='varying vec2 lakeXZ; uniform sampler2D uBank; uniform float uClock;\n'+
+      shader.fragmentShader='varying vec2 lakeXZ; uniform sampler2D uBank; uniform float uClock,uIce,uRain;\n'+
         shader.fragmentShader.replace('#include <map_fragment>',`
           vec2 p=lakeXZ*.049;
           float swell=sin(p.x*5.+p.y*12.+uClock)*.027;
@@ -520,7 +533,26 @@ export class Campus {
         `).replace('#include <normal_fragment_maps>',`
           #include <normal_fragment_maps>
           vec3 waves=mat3(viewMatrix)*vec3(waveA-.235,0.,waveB-.235);
-          normal=normalize(normal+.58*waves);
+          if(uIce>.5){
+            vec2 cell=lakeXZ*.46;
+            vec2 warp=vec2(sin(cell.y*2.3+sin(cell.x)),cos(cell.x*1.64+cell.y*.36));
+            vec2 edge=abs(fract(cell+.068*warp)-.5);
+            float seam=smoothstep(.486,.499,max(edge.x,edge.y));
+            float frost=texture2D(map,lakeXZ*.09).g;
+            float milky=texture2D(map,lakeXZ*.015).g;
+            diffuseColor.rgb=mix(vec3(.18,.36,.48),vec3(.74,.86,.92),clamp(.15+milky+.41*shoal+.41*frost,0.,1.));
+            diffuseColor.rgb+=vec3(.24)*seam*smoothstep(.14,.36,frost);
+            normal=normalize(normal+mat3(viewMatrix)*vec3(.018*warp.x,0.,.018*warp.y));
+          }else{
+            normal=normalize(normal+(.58+uRain*.94)*waves);
+            diffuseColor.rgb*=1.-uRain*.31;
+            if(uRain>0.){
+              vec2 drop=lakeXZ*1.78;
+              float age=fract(uClock*1.86+fract(sin(dot(floor(drop),vec2(12.4,53.7)))*498.2));
+              float ring=1.-smoothstep(.008,.035,abs(length(fract(drop)-.5)-age*.49));
+              diffuseColor.rgb+=vec3(.18)*uRain*ring*(1.-age);
+            }
+          }
           float grazing=1.-clamp(dot(normal,normalize(vViewPosition)),0.,1.);
           diffuseColor.rgb=mix(diffuseColor.rgb,vec3(.37,.52,.63),.65*grazing*grazing);
         `);

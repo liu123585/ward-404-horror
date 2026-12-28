@@ -34,6 +34,47 @@ function clockFace(w){
   tick();w.anim.push(tick);
   return w.classClock=new T.MeshBasicMaterial({map});
 }
+// Room identity: lx.haust.edu.cn/info/1029/7847.htm. The interactive
+// display is a game design, not a survey of installed hardware.
+function smartDisplay(g,r,width){
+  const map=canvas(1024,512,()=>{}), c=map.image.getContext('2d');
+  const panel=new T.MeshBasicMaterial({map,toneMapped:false});
+  const span=Math.min(width-.36,3.38);
+  box(g,0x192833,0,1.88,-.185,span+.1,span/2+.1,.075);
+  const face=put(g,new T.PlaneGeometry(),panel,0,1.88,-.23,span,span/2);
+  face.rotation.y=Math.PI;face.castShadow=false;face.name='107 课堂屏';
+  box(g,0x5ce1b8,.36*span,1.88-span/4-.024,-.231,.057,.014,.011);
+  r.slide=(topic,i=0)=>{
+    c.save();c.scale(map.image.width/1024,map.image.height/512);
+    const bg=c.createLinearGradient(0,0,1024,512);
+    bg.addColorStop(0,'#0a2036');bg.addColorStop(1,'#15545c');
+    c.fillStyle=bg;c.fillRect(0,0,1024,512);
+    const label=(text,x,y,size,color,max=906)=>{
+      c.font='600 '+size+'px "Microsoft YaHei",sans-serif';c.fillStyle=color;
+      c.fillText(text,x,y,max);
+    };
+    label('开元校区    /    公教一区    /    智慧教室 107',55,68,29,'#93e5d5');
+    c.fillStyle='#54878c';c.fillRect(56,99,910,2);
+    if(topic){
+      const pages=topic.pages, [title,body]=pages[i%pages.length];
+      label(topic.title,56,157,32,'#ffc981');
+      label(title,55,240,55,'#ffffff');
+      const lines=body.match(/.{1,24}/gu)||[];
+      lines.forEach((line,j)=>label(line,56,307+j*49,35,'#e7f7fa'));
+      for(let j=0;j<pages.length;j++){
+        c.fillStyle=j===i%pages.length?'#75edc8':'#447980';
+        c.fillRect(56+j*910/pages.length,465,910/pages.length-10,8);
+      }
+    }else{
+      label('智慧教室',53,279,94,'#ffffff');
+      label('107',681,298,134,'#76e0cf',283);
+      label('进入教室，查看本节课的学习要点',57,412,34,'#bee7e3');
+    }
+    c.restore();map.needsUpdate=true;
+  };
+  r.slide();
+}
+
 function writeBoard(w,g,width){
   const brass=0xc5a167;
   box(g,iron,0,1.86,0,width+.12,2.07,.15);
@@ -80,12 +121,15 @@ function fittings(w,g,r){
   let desk;
   const rail=group(g,0,0,dir*(depth/2-.15),tier?Math.PI:0);
   const margin=r.design?.banks?(r.width/2+r.design.banks[0].x):0;
-  const flat=r.format==='flat'&&margin>1.81;
+  const flat=r.format==='flat';
+  const scale=flat?Math.min(1,(margin-.24)/1.44):1;
   if(!r.design||tier||flat||r.format==='round'){
-    const a=tier?2.76:flat?r.width/2-.97:r.format==='round'?3.45:Math.min(r.width*.25,1.58);
+    const a=tier?2.76:flat?r.width/2-Math.min(.97,margin/2):r.format==='round'?3.45:Math.min(r.width*.25,1.58);
     desk=teachingConsole(w).clone();
+    desk.scale.x=scale;
+    desk.name='教学控制台';
     desk.position.set(-a,0,-.85);
-    w.block(r.x+(r.yaw?1:-1)*dir*a,r.z+(r.yaw?-1:1)*dir*(depth/2-1),1.44,.66,r.y+1.17,r.y-.1);
+    w.block(r.x+(r.yaw?1:-1)*dir*a,r.z+(r.yaw?-1:1)*dir*(depth/2-1),1.44*scale,.66,r.y+1.17,r.y-.1);
     if(!r.design){
       box(rail,0x783e39,a,.37,-.43,1.42,.74,.43);
       box(rail,0xd9d6cb,a,.766,-.43,1.49,.088,.485);
@@ -182,6 +226,7 @@ function classroom(w,q,short,roomU,roomV,width,depth,face,floor,order,format){
   const y=q.teachLevels[floor], x=q.x+roomU,z=q.z+roomV, yaw=face==='N'?Math.PI:0;
   const r={x,y,z,yaw,width,depth,site:q.n,floor:floor+1,
     code:String(floor+1)+String(order+1).padStart(2,'0'),roomU,roomV};
+  r.smart=q.n==='公教1号楼'&&r.code==='107';
   if(format){r.design=roomDesign(format,width,depth);if(r.design){r.format=format;(q.capacityRooms??=[]).push(r);}}
   // Each room is independently culled/baked. Signs are deliberately compact.
   const g=group(w.scene,x,y,z,yaw);
@@ -207,7 +252,7 @@ function classroom(w,q,short,roomU,roomV,width,depth,face,floor,order,format){
       sign(g,guideBoard,s*width*.32,1.26,zfront-.216,Math.min(1.92,width*.27),.22,'#f7ecd6','#536c6d');
     }
   }
-  sign(g,r.code+' '+(r.design?.f.title??'教室'),0,3.01,zfront-.125,r.design?3.80:2.36,.48,'#fff6d8','#284b57');
+  sign(g,r.code+' '+(r.smart?'智慧教室':r.design?.f.title??'教室'),0,3.01,zfront-.125,r.design?3.80:2.36,.48,'#fff6d8','#284b57');
   if(r.format==='tiered'){
     for(const side of [-1,1]){
       const roomWidth=Math.min(6.95,width*.36);
@@ -217,7 +262,9 @@ function classroom(w,q,short,roomU,roomV,width,depth,face,floor,order,format){
     r.stageZ=-depth/2+.90;
   }else{
     const board=group(g,0,0,depth/2-.15);
-    writeBoard(w,board,Math.min(width-1.15,r.design?6.78:5.45));
+    const boardWidth=Math.min(width-1.15,r.design?6.78:5.45);
+    writeBoard(w,board,boardWidth);
+    if(r.smart)smartDisplay(board,r,boardWidth);
   }
   buildClassSeats(w,g,r);
   const turn=q.n==='农医教学楼' ? 1 : .9;
@@ -228,7 +275,7 @@ function classroom(w,q,short,roomU,roomV,width,depth,face,floor,order,format){
   r.spot=spot; r.entry={x,y,z:outerZ,yaw};
   q.classrooms.push(r);
   // Detailed numbering is searchable without cluttering the always-on minimap.
-  (w.classDestinations??=[]).push({name:q.n+' '+r.code+' · '+lesson[0],...r.entry});
+  (w.classDestinations??=[]).push({name:q.n+' '+r.code+(r.smart?' 智慧教室':'')+' · '+lesson[0],...r.entry});
   g.userData.floor=y;g.userData.range=3.88;
   bake(g);
   fittings(w,g,r);

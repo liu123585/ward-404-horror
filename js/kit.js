@@ -1,4 +1,4 @@
-import {roomGlass,roomBatch} from './campus-light.js';
+import {roomGlass,roomBatch,snowOnRoofs} from './campus-light.js';
 import * as T from '../vendor/three.module.min.js';
 import { mergeGeometries } from '../vendor/BufferGeometryUtils.js';
 export { T };
@@ -203,7 +203,7 @@ export function sign(
   return m;
 }
 // Bake meshes in a local coordinate frame. Keep small movable groups independent.
-const paint = new T.MeshLambertMaterial({ vertexColors: true });
+const paint = snowOnRoofs(new T.MeshLambertMaterial({ vertexColors: true }));
 export function bake(root) {
   root.updateWorldMatrix(true, true);
   const inverse = root.matrixWorld.clone().invert(),

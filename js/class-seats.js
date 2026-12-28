@@ -1,4 +1,5 @@
 import { box, sign, group } from './kit.js';
+import { reactionPose } from './reactions.js';
 import { person } from './people.js';
 import { studentLook } from './wardrobe.js';
 import { chairBack, renderClassroomFormat } from './classroom-formats.js';
@@ -162,6 +163,17 @@ export function classroomLife(w,models,low){
   root.name='classroom-life';
   let current=[], nextAt=-1;
   const pools={teacher:[],student:[]};
+  const actors=w.classActors=[];
+  function reacting(a,anchor,role,p,now){
+    actors.push(a);
+    if(a.anchor!==anchor){
+      a.anchor=anchor;
+      a.root.rotation.set(0,0,0);
+      a.owner={role,name:role==='teacher'?'讲师':'同学',x:a.root.position.x,
+        y:a.root.position.y-.055,z:a.root.position.z,classSeat:role==='student'};
+    }
+    return !!a.owner.reaction&&reactionPose(w,a,p,now,.053);
+  }
   const poseOverlay={note:{kind:'note'},read:{kind:'read'},listen:{kind:'listen'}};
   const classroomEntry={kind:'classSeat'};
   function actor(role,i){
@@ -189,14 +201,13 @@ export function classroomLife(w,models,low){
         const j=seed%(i+1);
         [order[i],order[j]]=[order[j],order[i]];
       }
-      const teacher=r.seed%3!==1;
+      const teacher=r.smart||r.seed%3!==1;
       const boardZ=r.stageZ??r.depth/2-1.08;
-      const chairEnd=Math.max(...r.seats.map(s=>{
-        const x=s.chairX-r.x,z=s.chairZ-r.z;
-        return Math.sin(r.yaw)*x+Math.cos(r.yaw)*z;
-      }));
+      // The front corners hold a console and a cabinet. Keep the teacher
+      // between them, clear of the last chair and the writing surface.
       const side=!r.design?1:(r.seed&1)?1:-1;
-      const [tx,tz]=roomPoint(r,side*Math.min(1.52,r.width*.28),r.format==='tiered'?boardZ:Math.max(chairEnd+1.46,boardZ));
+      const offset=r.design?side*Math.min(1.52,r.width*.28):0;
+      const [tx,tz]=roomPoint(r,offset,boardZ);
       plan=r.peoplePlan={
         teacher,tz,tx,side,order:order.map(j=>r.seats[j]),count
       };
@@ -226,6 +237,7 @@ export function classroomLife(w,models,low){
       current=rooms;
     }
     nextAt=now+.053;
+    actors.length=0;
     let tc=0,sc=0;
     const painted=new Set();
     for(const r of rooms){
@@ -235,6 +247,7 @@ export function classroomLife(w,models,low){
         const turn=phase<1?(1-phase)**2:phase>9?Math.min(1,((phase-9)/.92)**2):0;
         const face=r.yaw+Math.PI*(r.format==='tiered'?turn:1-turn);
         a.root.position.set(plan.tx,r.y+.025,plan.tz);
+        if(reacting(a,r,'teacher',p,now)){painted.add(a);continue;}
         a.root.rotation.y=face;
         a.root.userData={room:r.code??r.site,activity:turn>.65?'blackboard':'lecture'};
         a.pose(0,false,false,{learning:{kind:turn>.65?'blackboard':'lecture',side}},clock);
@@ -249,6 +262,7 @@ export function classroomLife(w,models,low){
         const kind=(plan.teacher?['listen','note','read']:['read','note','read'])[i%3];
         const a=actor('student',sc++);
         a.root.position.set(s.chairX,s.y+.050,s.chairZ);
+        if(reacting(a,s,'student',p,now)){painted.add(a);r.occupied.add(s);continue;}
         a.root.rotation.y=s.yaw;
         a.root.userData={room:r.code??r.site,activity:kind};
         a.pose(0,false,false,{seat:classroomEntry,learning:poseOverlay[kind]},clock);

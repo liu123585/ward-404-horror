@@ -230,7 +230,9 @@ export function person(parent, model, height = 1.76, look = model.userData.stude
       serviceMotion(act.serviceUse,{seat:act.seat,yaw:root.rotation.y,crouch:dip}) : null;
     if (head) {
       head.quaternion.copy(neck);
+      if(act.glance&&!down&&!ride)head.rotateY(act.glance);
       if(gait)head.rotateX(-lean*.66);
+      if(act.expression)head.rotateX(act.expression.kind==='laugh'?-.26+.21*act.expression.beat:.095*act.expression.beat);
       if(act.fallPose){head.rotateY(.73*act.fallPose.flat);head.rotateX(-.18*act.fallPose.kneel);}
       head.rotateX(gesture * Math.sin(beat * 0.77) * 0.14 + (service?.head??0));
       if(learning){
@@ -463,19 +465,26 @@ export function person(parent, model, height = 1.76, look = model.userData.stude
           );
         }
       }
+      if(act.expression){
+        const k=act.expression.beat, laugh=act.expression.kind==='laugh';
+        const y=laugh?(s<0?1.01+.048*k:1.22+.06*k):1.41+.05*k;
+        l.reach(l.arm,l.elbow,s*(laugh?.108:.17),y,laugh?.26:.19,body.position.y-bindY);
+      }
       if (!ride && !b && !act.swim && !act.punch && !act.air && !act.climb &&
           !act.seat && (act.mealPose || act.hoopPose || act.racketPose)) {
         const offset = body.position.y - bindY;
         if (act.hoopPose?.release > 0) {
           l.reach(l.arm, l.elbow, 0.13 * s, 1.44 + 0.37 * act.hoopPose.release, 0.42, offset);
         } else if (s === (act.hoopPose?.hand||1) && act.hoopPose?.bounce != null) {
-          l.reach(l.arm, l.elbow, s*.39, 0.8 + 0.3 * act.hoopPose.bounce, 0.06, offset);
-        } else if (s < 0 && act.racketPose?.tennis) {
-          const swing=clamp(act.racketPose.swing||0,0,1);
-          l.reach(l.arm,l.elbow,-.43+.25*swing,1.04+.27*swing,.26+.36*swing,offset);
-        } else if (s > 0 && act.racketPose && !act.racketPose.tennis) {
-          const swing=act.racketPose.swing||0;
-          l.reach(l.arm,l.elbow,.43-.22*swing,1.02+(act.racketPose.smash?.94:.38)*swing,.23+.44*swing,offset);
+          const h=act.hoopPose;
+          l.reach(l.arm,l.elbow,(h.lateral??s)*.39,.69+.41*h.bounce,.18+.13*(h.cut||0),offset);
+        } else if (act.racketPose) {
+          // Both rackets attach to RightHand (negative local X).
+          const r=act.racketPose,k=clamp(r.swing||0,0,1),phase=r.phase??0;
+          const overhead=r.smash||r.stroke==='serve',slice=r.stroke==='slice';
+          if(s<0)l.reach(l.arm,l.elbow,-.43+(.13+.57*phase)*k,
+            1.02+(overhead?.89:slice?.52-.79*phase:.34)*k,.23+(overhead?.26:.45)*k,offset);
+          else l.reach(l.arm,l.elbow,.31+.24*k,1.01+.23*k,.23-.19*k,offset);
         } else if (act.mealPose) {
           l.reach(l.arm, l.elbow, s * 0.26, 0.965, 0.43, offset);
         }
@@ -548,7 +557,9 @@ export function person(parent, model, height = 1.76, look = model.userData.stude
       racket.scale.setScalar(act.racketPose.badminton?.84:1);
       racket.position.copy(grip);
       const swing=clamp(act.racketPose.swing||0,0,1);
-      racket.rotation.set(.36+swing*.64,.09+swing*.54,.44-swing*1.12,'YXZ');
+      const r=act.racketPose,through=(r.phase??0)*swing;
+      racket.rotation.set(.36+swing*(r.smash||r.stroke==='serve'?.24:.64)+through*.47,
+        .09+swing*.54-through*.95,.44-swing*1.12+(r.stroke==='slice'?.68:0)*through,'YXZ');
       racket.visible=true;
     }else if(racket)racket.visible=false;
     const studyProp=study&&act.seat ? (learning.kind==='read'?{prop:'book',anchor:'both',angle:-.37,visible:true}:
@@ -806,6 +817,24 @@ export function walkers(w, models, low, vehicles = []) {
       p.gait=(p.gait||0)+(moved/Math.max(dt,.001)-(p.gait||0))*factor;
       a.gaitPhase=travelPhase(a.gaitPhase??p.k,moved,p.gait);
       p.groundLift=.051;
+      // A brief look at a passing runner or car, without steering off the sidewalk.
+      const dx=player.x-x,dz=player.z-z;
+      const noticed=player.ride?Math.abs(player.speed)>5:player.gait>4;
+      const range=player.ride?10:5;
+      let glance=0;
+      if(noticed&&dx*dx+dz*dz<range*range&&Math.abs(player.y-a.root.position.y)<2.5&&
+         !(p.down>t||p.talk>t||p.flee>t||p.recover>t||p.hop)){
+        const bearing=Math.atan2(dx,dz)-a.root.rotation.y;
+        const angle=Math.atan2(Math.sin(bearing),Math.cos(bearing));
+        if(Math.abs(angle)<1.9){
+          if(t>=(p.nextLook??0)){
+            p.lookUntil=t+.55+.14*(Math.abs(p.k)%4);
+            p.nextLook=t+4;
+          }
+          if(t<p.lookUntil)glance=T.MathUtils.clamp(angle,-.85,.85);
+        }
+      }
+      p.glance=T.MathUtils.damp(p.glance||0,glance,8,dt);
       if ((x - player.x) ** 2 + (z - player.z) ** 2 < 24 ** 2 || !a.last || t - a.last > 0.14) {
         a.pose(
           a.gaitPhase,

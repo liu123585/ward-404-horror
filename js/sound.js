@@ -1,5 +1,6 @@
 import { asset } from './kit.js';
-// All cues are generated on-device after a user gesture.
+import {laughClip} from './laugh-clip.js';
+let laughBuffer;
 let ctx,
   bus,
   output,
@@ -37,6 +38,8 @@ export function enable() {
   // presence band and smooth clusters of horn/brake/impact events, rather
   // than turning the whole game down.
   effectsBus = ctx.createGain();
+  const bytes=Uint8Array.from(atob(laughClip),ch=>ch.charCodeAt(0));
+  laughBuffer=ctx.decodeAudioData(bytes.buffer).catch(()=>null);
   const softTop = ctx.createBiquadFilter(), cluster = ctx.createDynamicsCompressor();
   softTop.type = 'highshelf';
   softTop.frequency.value = 1750;
@@ -160,6 +163,8 @@ export function travel(active, ride, _distance, speed, kind) {
 const soleSurfaces={
   tile:[142,288,506,.042,.24,.095,.18],
   asphalt:[125,224,395,.045,.23,.049,.15],
+  snow:[78,114,181,.066,.08,.32,.036],
+  wet:[137,217,390,.051,.19,.18,.095],
   grass:[99,165,275,.054,.19,.046,.12],
   metal:[139,322,606,.041,.20,.079,.22],
 };
@@ -186,7 +191,16 @@ function soleBuffer(surface,variant){
       *env(t,.005,77);
     const soleRoll=(toeShape*w(toeMid,u,-205)+lo*.21+(mid-lo)*(gripShape+.07))
       *env(u,.007,surface==='metal'?56:72);
-    out[i]=(heel+soleRoll)*Math.min(1,(duration-t)*74);
+    let contact=0;
+    if(surface==='snow'){
+      // A soft granular compression that follows the sole roll.
+      const crush=.4+.6*Math.sin(t*178+variant)**6;
+      contact=(mid-lo)*crush*(env(t,.009,28)+.73*env(u,.012,35))*.52;
+    }else if(surface==='wet'){
+      const spray=(noise-mid)*.17+.06*Math.sin(tau*t*(740+3200*t));
+      contact=spray*(env(t,.003,43)+.66*env(u,.005,49));
+    }
+    out[i]=(heel+soleRoll+contact)*Math.min(1,(duration-t)*74);
   }
   soleBuffers.set(key,buffer);
   return buffer;
@@ -469,100 +483,42 @@ export function wallBump(speed) {
   if(Math.abs(speed)>=1.25) cue('wallCrash',Math.min(.8,Math.abs(speed)/12),.9,.32);
 }
 
-// Local original rhythm and applause clips for the player's action wheel.
-// No timer or queued audio survives a canceled animation or a new choice.
-const moveAudio=new Map(), moveTempo={bounce:120,shuffle:120,wave:120,flare:117,airflare:131,mill:114,spin:126};
-const moveKick={bounce:[0,3,7,10],shuffle:[0,4,8,12],wave:[0,6,10],flare:[0,7,10,14],
-  airflare:[0,4,7,11,14],mill:[0,7,8,13],spin:[0,6,10,13,15]};
-const moveNotes={bounce:[48,55,58,55],shuffle:[45,52,57,55],wave:[50,57,60,57],
-  flare:[43,50,53,55],airflare:[47,54,59,62],mill:[41,48,51,48],spin:[52,55,59,64]};
-const moveClap={bounce:[0,.21,.47],shuffle:[0,.13,.28,.48],wave:[.05,.29,.54],
-  flare:[0,.036,.16,.23,.35,.54],airflare:[0,.084,.17,.49,.57,.67],
-  mill:[0,.12,.24,.36,.48,.60,.75],spin:[.04,.14,.24,.32]};
-function actionBuffer(def,applause){
-  const key=def.id+':'+def.seconds+':'+Number(applause);
-  if(moveAudio.has(key))return moveAudio.get(key);
-  const rate=ctx.sampleRate, cadence=moveClap[def.id]??moveClap.bounce;
-  const pattern=moveNotes[def.id]??moveNotes.bounce, bpm=moveTempo[def.id]??120;
-  const seconds=applause?cadence.at(-1)+.20:def.seconds;
-  const b=ctx.createBuffer(1,Math.ceil(rate*seconds),rate), d=b.getChannelData(0);
-  let seed=113981+pattern[0]*19231, low=0,mid=0;
-  const kicks=moveKick[def.id]??moveKick.bounce;
-  const wave=(f,t)=>Math.sin(Math.PI*2*f*t);
-  const decay=(x,f)=>x<0?0:Math.min(1,x*560)*Math.exp(-x*f);
-  if(applause){
-    for(let i=0;i<d.length;i++){
-      const t=i/rate;
-      seed=(Math.imul(seed,1664525)+1013904223)>>>0;
-      const noise=seed/2147483648-1;
-      low+=(noise-low)*.025;mid+=(noise-mid)*.25;
-      const band=mid-low, grit=noise-mid;
-      let v=0;
-      for(const [j,offset] of cadence.entries()){
-        const a=t-offset;
-        v+=(.46*band+.2*grit+.18*wave(724+j*31,a))*decay(a,42)+
-          (.38*band+.12*grit)*decay(a-.017,37);
-      }
-      d[i]=Math.max(-.92,Math.min(.92,v*Math.min(1,t*94,(seconds-t)*24)));
+// Synthesize once during campus loading. No PCM loops on key release or landing.
+const moveAudio=new Map();
+let preparation;
+export function prepareStunts(defs){
+  if(preparation||!window.AudioContext)return preparation;
+  const url=new URL('./stunt-samples.js',import.meta.url);
+  url.search=new URL(import.meta.url).search;
+  const jobs=defs.flatMap(({id,seconds})=>[false,true].map(applause=>({
+    key:id+':'+Number(applause),def:{id,seconds},applause
+  })));
+  jobs.push({key:'cheer'});
+  const save=(key,samples)=>{
+    const b=new AudioBuffer({length:samples.length,numberOfChannels:1,sampleRate:44100});
+    b.copyToChannel(samples,0);
+    moveAudio.set(key,b);
+  };
+  preparation=new Promise((resolve,reject)=>{
+    let worker;
+    try{
+      worker=new Worker(url,{type:'module'});
+      worker.onerror=()=>{worker.terminate();reject(new Error('Audio worker unavailable'));};
+      worker.onmessage=({data})=>{
+        save(data.key,data.samples);
+        if(moveAudio.size===jobs.length){worker.terminate();resolve();}
+      };
+      for(const job of jobs)worker.postMessage(job);
+    }catch(e){worker?.terminate();reject(e);}
+  }).catch(async()=>{
+    // Older browsers without module workers can still prepare during loading.
+    const {renderCue}=await import(url.href);
+    for(const job of jobs)if(!moveAudio.has(job.key)){
+      await new Promise(done=>setTimeout(done,0));
+      save(job.key,renderCue(job));
     }
-  } else {
-    // An eight-count backing loop with kick, snare, hats, a pitched bass and
-    // clipped chord/melody stabs. All notes are synthesised locally.
-    const eighth=30/bpm, sixteen=eighth/2;
-    const voice=(offset,span,fn)=>{
-      const n=Math.max(0,Math.round(offset*rate));
-      for(let j=0;j<Math.min(d.length-n,Math.ceil(span*rate));j++){
-        const u=j/rate;d[n+j]+=fn(u)*Math.min(1,u*340);
-      }
-    };
-    for(let i=0;i*sixteen<seconds;i++){
-      const at=i*sixteen,k=i%16;
-      const root=pattern[Math.floor(i/8)%pattern.length];
-      const bass=440*2**((root-69)/12);
-      if(kicks.includes(k)){
-        voice(at,.26,u=>.75*Math.sin(Math.PI*2*(49*u+2.6*(1-Math.exp(-u*58))))*Math.exp(-u*16));
-      }
-      if(k===4||k===12||(def.id==='shuffle'&&k===15)){
-        voice(at,.19,u=>{
-          seed=(Math.imul(seed,1664525)+1013904223)>>>0;
-          const raw=seed/2147483648-1;
-          mid+=(raw-mid)*.22;
-          return (.72*mid+.20*(raw-mid)+.26*wave(178,u))*Math.exp(-u*22);
-        });
-      }
-      if(k%2===0||k===3||k===15){
-        voice(at,k===6||k===14?.16:.079,u=>{
-          seed=(Math.imul(seed,1664525)+1013904223)>>>0;
-          const raw=seed/2147483648-1;
-          low+=(raw-low)*.39;
-          return (raw-low)*(k%4===2?.24:.15)*Math.exp(-u*(k===6||k===14?23:65));
-        });
-      }
-      if(k%4===0||k===6||k===11||k===14){
-        const f=bass*(k===6?1.5:k===14?2:1);
-        voice(at,eighth*.97,u=>(.51*wave(f,u)+.15*wave(f*2,u)+.07*wave(f*3,u))*Math.exp(-u*8));
-      }
-      if(k===2||k===6||k===9||k===14||(def.id==='wave'&&k===12)){
-        const melody=pattern[(Math.floor(i/2)+1)%pattern.length];
-        const f=440*2**((melody+(k===9?24:12)-69)/12);
-        const chord=def.id==='wave'||def.id==='bounce'?1.25992:1.18921;
-        voice(at,eighth*1.65,u=>{
-          const env=Math.exp(-u*(def.id==='wave'?8:13));
-          const vibrant=def.id==='shuffle'||def.id==='spin'||def.id==='airflare';
-          return (.22*wave(f,u)+.16*wave(f*chord,u)+.11*wave(f*1.4983,u)+
-            (vibrant?.083:.048)*wave(f*2,u)+.032*wave(f*3,u))*env;
-        });
-      }
-    }
-    let energy=0;
-    for(let i=0;i<d.length;i++)energy+=d[i]*d[i];
-    const gain=Math.min(2.2,.24/Math.sqrt(energy/d.length));
-    for(let i=0;i<d.length;i++){
-      const t=i/rate;
-      d[i]=Math.tanh(d[i]*gain*1.04)*Math.min(1,t*125,(seconds-t)*30);
-    }
-  }
-  moveAudio.set(key,b);return b;
+  }).catch(err=>console.warn('Dance cues unavailable',err));
+  return preparation;
 }
 
 export function stuntSound(def,applause=false){
@@ -570,7 +526,9 @@ export function stuntSound(def,applause=false){
   enable();
   if(!ctx||ctx.state==='closed')return;
   const node=ctx.createBufferSource(), gain=ctx.createGain();
-  node.buffer=actionBuffer(def,applause);
+  const clip=moveAudio.get(def.id+':'+Number(applause));
+  if(!clip)return;
+  node.buffer=clip;
   gain.gain.value=applause?.26:.94;
   node.connect(gain).connect(danceBus);
   let ended=false, stopping=false;
@@ -600,44 +558,9 @@ export function stuntSound(def,applause=false){
   return stop;
 }
 
-let localCrowdCheer;
 export function stuntCheer(){
-  if(!ctx||ctx.state==='closed')return;
-  const rate=ctx.sampleRate,duration=1.22;
-  if(!localCrowdCheer||localCrowdCheer.sampleRate!==rate){
-    localCrowdCheer=ctx.createBuffer(1,Math.ceil(rate*duration),rate);
-    const pcm=localCrowdCheer.getChannelData(0);
-    // Staggered rising-and-falling vowel calls, not another burst of claps.
-    const voices=[
-      [.05,.70,215,390,670,1290,.31],[.14,.78,162,455,820,1420,.24],
-      [.25,.83,255,470,720,1550,.27],[.38,.70,192,360,920,1490,.23],
-      [.19,.94,137,410,710,1175,.21],
-    ];
-    const phases=voices.map(()=>0);
-    let seed=1030751,slow=0,breath=0;
-    for(let i=0;i<pcm.length;i++){
-      const seconds=i/rate;
-      seed=(Math.imul(seed,1664525)+1013904223)>>>0;
-      const white=seed/2147483648-1;
-      slow+=(white-slow)*.049;breath+=(white-breath)*.31;
-      let sample=0;
-      for(let v=0;v<voices.length;v++){
-        const [delay,len,base,crest,f1,f2,volume]=voices[v],t=(seconds-delay)/len;
-        if(t<=0||t>=1)continue;
-        const pitch=base+(crest-base)*Math.sin(Math.PI*t)**1.52+6*Math.sin(seconds*(45+3*v));
-        const phase=phases[v]+=tau*pitch/rate;
-        const envelope=Math.sin(Math.PI*t)**.70*Math.min(1,t/.13,(1-t)/.16);
-        let vowel=.27*Math.sin(phase);
-        for(let j=2;j<=8;j++){
-          const frequency=pitch*j;
-          const formant=.68*Math.exp(-Math.pow((frequency-f1)/260,2))+.48*Math.exp(-Math.pow((frequency-f2)/370,2));
-          vowel+=formant*Math.sin(phase*j)/Math.sqrt(j);
-        }
-        sample+=volume*envelope*(vowel+.27*(breath-slow));
-      }
-      pcm[i]=Math.tanh(sample*1.24)*Math.min(1,(duration-seconds)*25);
-    }
-  }
+  const localCrowdCheer=moveAudio.get('cheer');
+  if(!ctx||ctx.state==='closed'||!localCrowdCheer)return;
   const node=ctx.createBufferSource(),gain=ctx.createGain();
   node.buffer=localCrowdCheer; gain.gain.value=.29;
   node.connect(gain).connect(danceBus);
@@ -737,15 +660,27 @@ export function bookPaper(kind){
 }
 
 // One envelope drives the voiced pulses and the face, even on a slow frame.
-const chuckles=[[.10,.205,340],[.326,.18,401],[.53,.16,379],[.76,.25,425],[1.06,.17,355],[1.255,.22,365],[1.525,.31,314]];
+const chuckles=[[.10,.18],[.35,.27],[.67,.21],[.92,.20],[1.16,.19],[1.37,.19]];
 export function expression(kind,variant){
   const start=performance.now()*.001;
   const out=ctx?.createGain();
-  if(out){
+  let stopped=false;
+  if(out&&kind==='laugh'){
+    out.gain.value=1.4;
+    out.connect(effectsBus);
+    laughBuffer?.then(buffer=>{
+      if(!buffer||stopped)return;
+      const source=ctx.createBufferSource();
+      source.buffer=buffer;
+      source.connect(out);
+      source.onended=()=>out.disconnect();
+      source.start();
+    });
+  }else if(out){
     out.gain.value=.72;
     out.connect(effectsBus);
     const shift=variant===25?1.16:variant===26?.79:1;
-    for(const [delay,dur,hz] of kind==='laugh'?chuckles:[[.08,.3,265],[.52,.42,211]]){
+    for(const [delay,dur,hz] of [[.08,.3,265],[.52,.42,211]]){
       const t=ctx.currentTime+delay,o=ctx.createOscillator(),env=ctx.createGain();
       o.type='sawtooth';
       o.frequency.setValueAtTime(hz*shift*.76,t);
@@ -755,7 +690,7 @@ export function expression(kind,variant){
       env.gain.linearRampToValueAtTime(.43,t+.032);
       env.gain.exponentialRampToValueAtTime(.001,t+dur);
       o.connect(env);
-      for(const f of kind==='laugh'?[845,1320,2580]:[440,900]){
+      for(const f of [440,900]){
         const formant=ctx.createBiquadFilter();
         formant.type='bandpass';formant.frequency.value=f*shift;formant.Q.value=4;
         env.connect(formant).connect(out);
@@ -763,7 +698,7 @@ export function expression(kind,variant){
       o.start(t);o.stop(t+dur);
     }
   }
-  return {kind,beat:0,stop(){out?.disconnect();},update(){
+  return {kind,beat:0,stop(){stopped=true;out?.disconnect();},update(){
     const age=performance.now()*.001-start;
     this.beat=kind==='laugh'?chuckles.reduce((a,[t,d])=>Math.max(a,Math.sin(Math.PI*Math.min(1,Math.max(0,(age-t)/d)))),0):Math.sin(age*2.2);
     return age<(kind==='laugh'?2.02:1.4);
@@ -800,4 +735,74 @@ export function shotSound(id){
   const src=ctx.createBufferSource(),g=ctx.createGain();
   src.buffer=shotBuffers.get(id);src.playbackRate.value=.966+Math.random()*.068;
   g.gain.value=id===0?.47:id===9?.18:.29;src.connect(g).connect(effectsBus);src.start();
+}
+
+// Two independent stereo loops avoid allocating nodes for individual drops.
+let rainMix;
+function makeRain(){
+  const level=ctx.createGain(), shade=ctx.createBiquadFilter(), impacts=ctx.createGain();
+  level.gain.value=0;
+  shade.type='lowpass';shade.Q.value=.48;
+  impacts.connect(shade);shade.connect(level).connect(bus);
+  for(const close of [false,true]){
+    const rate=24000, n=close?151217:105829;
+    const clip=ctx.createBuffer(2,n,rate);
+    for(let channel=0;channel<2;channel++){
+      const samples=clip.getChannelData(channel);
+      let low=0,mid=0;
+      for(let i=0;i<n;i++){
+        const x=Math.random()*2-1;
+        low+=(x-low)*.026;mid+=(x-mid)*.36;
+        if(!close)samples[i]=(.49*low+.19*mid+.055*x)*(.89+.11*Math.sin(6.283*i/n));
+      }
+      if(close)for(let start=0;start<n;start+=60+Math.floor(Math.random()*620)){
+        const amp=.025+.26*Math.random()**3, pitch=.31+Math.random()*.92;
+        let envelope=amp,phase=0;
+        for(let j=0;j<620;j++){
+          phase+=pitch*(1+.001*j);
+          samples[(start+j)%n]+=envelope*(.31*Math.sin(phase)+Math.random()*1.5-.75);
+          envelope*=.991;
+        }
+      }
+    }
+    const src=ctx.createBufferSource();
+    src.buffer=clip;src.loop=true;src.connect(close?impacts:shade);src.start();
+  }
+  return {level,shade,impacts};
+}
+const stormMix={
+  off:[0,850,.1],shelter:[.29,900,.16],street:[.72,9700,1.14],
+  open:[.64,6900,.61],water:[.69,5400,.92],
+};
+export function rainfall(place){
+  if(!ctx||(!rainMix&&place==='off'))return;
+  rainMix??=makeRain();
+  if(place===rainMix.place)return;
+  const [volume,cutoff,drops]=stormMix[place];
+  rainMix.place=place;
+  rainMix.level.gain.setTargetAtTime(volume,ctx.currentTime,volume?.17:.045);
+  rainMix.shade.frequency.setTargetAtTime(cutoff,ctx.currentTime,.12);
+  rainMix.impacts.gain.setTargetAtTime(drops,ctx.currentTime,.12);
+}
+
+// Follow the strongest nearby rolling sound rather than stacking every motor.
+let roadBed;
+export function roadNoise(level=0,pan=0,speed=0,wet=false,own=0){
+  if(!ctx||!ctx.createStereoPanner)return;
+  if(!roadBed){
+    if(!level&&!own)return;
+    const layer=()=>{
+      const src=ctx.createBufferSource(),filter=ctx.createBiquadFilter(),gain=ctx.createGain(),stereo=ctx.createStereoPanner();
+      src.buffer=wind.buffer;src.loop=true;filter.type='bandpass';filter.Q.value=.58;gain.gain.value=0;
+      src.connect(filter).connect(gain).connect(stereo).connect(bus);src.start(0,Math.random());
+      return {filter,gain,stereo};
+    };
+    roadBed=[layer(),layer()];
+  }
+  const [near,tires]=roadBed,t=ctx.currentTime;
+  near.stereo.pan.setTargetAtTime(Math.max(-1,Math.min(1,pan)),t,.09);
+  near.filter.frequency.setTargetAtTime((wet?1050:230)+Math.abs(speed)*19,t,.09);
+  near.gain.gain.setTargetAtTime(level*.42,t,.085);
+  tires.filter.frequency.setTargetAtTime((wet?1470:270)+own*12,t,.13);
+  tires.gain.gain.setTargetAtTime(Math.min(1,own/33)*(wet?.17:.115),t,.12);
 }

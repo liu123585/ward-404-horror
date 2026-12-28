@@ -128,7 +128,7 @@ export function qinWaterfowl(w) {
     flock.visible=d(x,z,site)<145;
     if(!flock.visible)return;
     for(const {root,body,neck,waves,legs,i} of birds) {
-      const [X,Z,yaw,Y,walk]=route(t,i), phase=t*2.1+i*1.67;
+      const [X,Z,yaw,Y,stride]=route(t,i),walk=w.frozen?1:stride, phase=t*2.1+i*1.67;
       root.position.set(X-site.x,Y-surface,Z-site.z);
       const turn=yaw-root.rotation.y;
       root.rotation.y+=Math.atan2(Math.sin(turn),Math.cos(turn))*.19;

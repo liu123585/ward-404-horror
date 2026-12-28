@@ -10,7 +10,7 @@
     <link rel="manifest" href="manifest.json" />
     <script>
       // Single release ID for the entry point, relative imports, CSS and runtime assets.
-      const release = '20261227-courtwalk';
+      const release = '20261228-raincourt';
       const page = new URL(location.href);
       const retry = page.searchParams.get('assetRetry');
       const suffix = '?v=' + release + (retry ? '&retry=' + encodeURIComponent(retry) : '');
@@ -51,6 +51,8 @@
           <div id="loader" role="status">
             <div><span id="phase">正在连接开元校区…</span><b id="percent">0%</b></div>
             <div class="track"><i id="bar"></i></div>
+            <p id="campusLine">琴湖的风，先替你翻了一页书。</p>
+            <p class="restNote">适度游戏，注意休息。别错过窗外的好天气。</p>
           </div>
           <div class="row">
             <button id="start" class="gold" disabled>进入校园　→</button><button data-map>校园地图</button

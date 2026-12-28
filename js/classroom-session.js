@@ -60,6 +60,7 @@ export function classroomSession(w,P,hud){
     controls.hidden=true;subtitle.hidden=true;
   }
   function stopRoom(){
+    room?.slide?.();
     stopVoice();room=topic=null;lead=false;wordTime=0;
     line=0;delay=0;caption='';
   }
@@ -83,8 +84,8 @@ export function classroomSession(w,P,hud){
     stopRoom();
     if(!r)return;
     room=r;
-    if(r.seed%3===1)return; // self-study classrooms intentionally stay quiet.
-    topic=roomLesson(r);lead=true;delay=.38;
+    if(!r.smart&&r.seed%3===1)return; // self-study classrooms intentionally stay quiet.
+    topic=roomLesson(r);r.slide?.(topic);lead=true;delay=.38;
   }
   function attenuation(){
     const plan=room?.peoplePlan;
@@ -92,6 +93,7 @@ export function classroomSession(w,P,hud){
     return (P.seat?.room===room ? .99 : .83)*trim(1.06-d*.026,.56,1);
   }
   function narrate(){
+    if(!lead)room.slide?.(topic,line);
     const isIntro=lead, text=isIntro?intro:topic.lines[line];
     const token=++ticket;
     caption=text;wordTime=sentenceTime(text);

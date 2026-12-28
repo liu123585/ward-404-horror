@@ -1,3 +1,5 @@
+import {roadFeedback} from './road-feedback.js';
+let roadFx;
 import {campusLight} from './campus-light.js';
 let relight;
 import { campusPets } from './campus-pets.js';
@@ -7,7 +9,7 @@ import { traversal } from './traversal.js';
 let powers;
 import { mapSaves } from './map-saves.js';
 let saves;
-import { contactSide, travelPhase } from './character-gait.js';
+import { contactSide, travelPhase, gaitStyle } from './character-gait.js';
 import {attachAtlas} from './atlas-controls.js';
 import { takeEscalator } from './portals.js';
 import { libraryFloors } from './campus-detail.js';
@@ -83,25 +85,31 @@ let firstPerson=false;
 const gear=campusAction(scene,camera,hud,notify);
 const canEquip=()=>mode==='play'&&!P.ride&&!P.board&&!P.seat&&!P.chargeUse&&!P.washUse&&
   !P.tether&&!P.swim&&!P.heli&&!flight?.landing&&!P.escalator&&!P.drinkPose?.show&&!P.mealPose&&!companion?.inMatch&&
-  !actWheel.visible&&!stunts.active&&!orbit;
+  !actWheel.visible&&!stunts.active;
 function endExpression(){
   P.expression?.stop();P.expression=null;
 }
 function emote(kind){
-  if(![23,25,26,27,28,29].includes(self.look?.outfit))return notify('换上动物或机器人装扮即可使用表情',2);
   if(!canEquip()||P.flying||P.air||P.climb||P.punch)return;
   endExpression();
   if(gear.slot)equipment(0);
   P.expression=sound.expression(kind,self.look.outfit);
 }
+let aiming=false;
+function sightActive(){return aiming && !!gear.optic && !orbit && !P.heli;}
+function opticHint(){
+  return gear.optic?'　右键 '+(aiming?'关镜':'开镜')+'（'+(gear.optic<2?'红点':gear.optic+'×')+'）':'';
+}
 function equipment(n,delta=0){
   if(n!==0&&!canEquip())return;
   P.weaponPose=null;
+  const previousSlot=gear.slot;
   firstPerson=delta?gear.wheel(delta,firstPerson,performance.now()):gear.select(n,firstPerson);
+  if(previousSlot!==gear.slot||!gear.optic)aiming=false;
 
 }
 canvas.addEventListener('wheel',e=>{
-  if(!canEquip()||e.ctrlKey||!e.deltaY)return;
+  if(orbit||!canEquip()||e.ctrlKey||!e.deltaY)return;
   e.preventDefault();equipment(null,e.deltaY);
 },{passive:false});
 gear.swap.remove();
@@ -127,13 +135,13 @@ const stunts = playerStunts({
     return ()=>{clap?.();cheer?.();};
   },
 },scene);
-const actWheel = stuntWheel(hud,{
+const actWheel = stuntWheel(hud,{keyLabels,
   choices:[...STUNTS,{id:'laugh',title:'大笑'},{id:'puff',title:'鼓脸'}],
   rotated:()=>turned,
   begin(){
     if(mode!=='play')return false;
     if(P.washUse||!safeStuntState(P,time)){notify('请先站稳，再打开动作轮盘');return false;}
-    stunts.stop();resetInputs();return true;
+    endExpression();stunts.stop();resetInputs();return true;
   },
   choose(def){
     if(mode!=='play')return;
@@ -180,7 +188,7 @@ window.addEventListener('resize', resize);
 window.addEventListener('orientationchange', () => setTimeout(resize, 200));
 resize();
 function notify(msg, duration = 3) {
-  $('toast').textContent = msg;
+  $('toast').textContent = typeof msg==='string'?keyLabels(msg):msg;
   $('toast').hidden = false;
   until = time + duration;
 }
@@ -194,6 +202,7 @@ function endOrbit() {
   lastView = time;
 }
 function resetInputs() {
+  aiming=false;
   powers?.release();gear.release();
   endOrbit();
   keys.clear();
@@ -206,6 +215,7 @@ function lock() {
     } catch {}
 }
 function play() {
+  sound.prepareStunts(STUNTS);
   if (!world || !self) return;
   latest = 0;
   sound.enable();
@@ -232,6 +242,8 @@ function openPanel(kind, title) {
   if (mode === 'home' || mode === 'play') panelFrom = mode;
   mode = kind;
   panel.dataset.kind = kind;
+  sound.rainfall('off');
+  sound.roadNoise();
   sound.travel(false, false, 0, 0);
   resetInputs();
   document.activeElement?.blur();
@@ -292,6 +304,7 @@ function pause() {
   wardrobe.menu($('options'), (actor) => {
     if(P.jet&&P.flying&&actor.look.outfit!==21&&!flight.landing)flight.toggle();
     self = actor;
+    stunts.prepare(self,renderer,camera);
     if (P.board) boardingPose(self, P, P.board, time);
     else if (P.ride) seated(self, traffic.active, time);
     else self.pose(step, false, P.gait > .01, P, time);
@@ -408,7 +421,9 @@ function shopDirectory() {
     underground: '乾园地下街 B1',
     second: '菁园餐厅',
   };
-  const normalize = (s) => s.toLowerCase().replace(/龙祥/g, '龙翔').replace(/の/g, '的').replace(/\s+/g, '');
+  const normalize = (s) => s.toLowerCase()
+    .replace(/公教([一二三四五])区/g,(_,n)=>'公教'+('一二三四五'.indexOf(n)+1)+'号楼')
+    .replace(/s[-－]301/g,'s301').replace(/龙祥/g, '龙翔').replace(/の/g, '的').replace(/\s+/g, '');
   const shops = world.stops
     .filter((s) => s.poi)
     .map((stop) => {
@@ -519,7 +534,7 @@ function companionMenu(event) {
     {id:'tennis',title:'网球单打'}, {id:'dance',title:'一起跳舞'},
     {id:'follow',title:'一起同行'}, {id:'talk',title:'聊两句'}
   ];
-  socialWheel=stuntWheel(hud,{
+  socialWheel=stuntWheel(hud,{keyLabels,
     choices,person:owner.name||'同学',rotated:()=>turned,
     begin(){
       // Freeze the selected actor and camera while retaining pointer lock.
@@ -719,34 +734,31 @@ function snap(portrait = true, guest = null) {
 }
 function environmentMenu(){
   openPanel('environment','天气、昼夜与光影');
-  let preset=weather.mode, light=lightOverride;
-  const choices=[];
-  function row(title,values,read,select){
+  function row(title,values,current,select){
     const h=document.createElement('h3');h.textContent=title;
     const list=document.createElement('nav');
     list.setAttribute('aria-label',title);$('options').append(h,list);
     for(const [key,label] of values){
-      const btn=option(label,()=>{select(key);refresh();},list);
-      choices.push(()=>btn.setAttribute('aria-pressed',String(key===read())));
+      const btn=option(label,()=>{
+        select(key);
+        $('weatherToggle').textContent=weather.label;
+        lighting();sun(camera.position,night);
+        renderer.shadowMap.needsUpdate=true;
+        play();
+      },list);
+      btn.setAttribute('aria-pressed',String(key===current));
     }
   }
-  const refresh=()=>choices.forEach(f=>f());
-  row('天气',[['clear','晴天'],['sunset','夕阳'],['rain','大雨'],['snow','大雪']],()=>preset,v=>{
-    preset=v;if(v==='sunset')light=false;
+  row('天气',weather.choices,weather.mode,v=>{
+    weather.set(v);
+    if(v==='sunset')lightOverride=false;
   });
-  row('时间',[[false,'白天'],[true,'夜晚'],[null,'跟随本机时间']],()=>light,v=>{
-    light=v;if(preset==='sunset')preset='clear';
+  row('时间',[[false,'白天'],[true,'夜晚'],[null,'跟随本机时间']],lightOverride,v=>{
+    lightOverride=v;
+    if(weather.mode==='sunset')weather.set('clear');
   });
-  let shadows=renderer.shadowMap.enabled, exposure=renderer.toneMappingExposure;
-  if(!isIOS)row('实时阴影',[[true,'开启'],[false,'关闭']],()=>shadows,v=>shadows=v);
-  row('画面亮度',[[.76,'柔和'],[.91,'标准'],[1.12,'明亮']],()=>exposure,v=>exposure=v);
-  refresh();
-  option('应用并继续',()=>{
-    renderer.toneMappingExposure=exposure;
-    renderer.shadowMap.enabled=shadows;
-    renderer.shadowMap.needsUpdate=true;
-    $('weatherToggle').textContent=weather.set(preset);
-    lightOverride=light;lighting();sun(camera.position,night);play();
+  if(!isIOS)row('实时阴影',[[true,'开启'],[false,'关闭']],renderer.shadowMap.enabled,v=>{
+    renderer.shadowMap.enabled=v;
   });
 }
 $('weatherToggle').onclick=openEnvironment;
@@ -810,7 +822,11 @@ function action(k,event) {
   }
   if (mode !== 'play') return;
   if(classroom?.command(k))return;
-  if(k==='KeyT'&&companion?.inMatch)return companion.special();
+  if(companion?.inMatch){
+    if(k==='KeyT')return companion.special();
+    if(k==='KeyE'||k==='Punch')return companion.action();
+    if(['KeyF','KeyG','KeyU','KeyK','KeyN'].includes(k))return;
+  }
   if(k==='KeyT'&&!P.ride&&!P.board&&!P.seat&&!P.swim&&!P.escalator&&!P.climb&&!P.washUse&&!P.chargeUse&&!companion?.active&&!stunts.active){
     if(self.look.outfit===21&&!P.heli){
       equipment(0);P.jet=!P.flying;flight.toggle();
@@ -833,7 +849,7 @@ function action(k,event) {
   if(gear.slot){
     if(k==='KeyR')return gear.refill(time);
     if(k==='Punch')return gear.press(world,time);
-    if(['KeyF','KeyE','KeyG','KeyK','KeyP','AltLeft','AltRight','KeyU'].includes(k))equipment(0);
+    if(['KeyF','KeyE','KeyG','KeyK','KeyP','KeyU'].includes(k))equipment(0);
   }
   if(companion?.active&&(companion.inMatch?k==='Backspace':k==='KeyE'&&(keys.has('ShiftLeft')||keys.has('ShiftRight'))))
     return companion.clear('已取消约定');
@@ -841,6 +857,7 @@ function action(k,event) {
 
   if(k==='KeyU')return toggleHeli();
   if(k==='KeyV'){
+    aiming=false;
     firstPerson=!firstPerson;
 
     notify(firstPerson?'第一人称':'第三人称',1);
@@ -861,12 +878,11 @@ function action(k,event) {
     else if(k==='KeyM') showMap();
     return;
   }
-  if (k==='KeyN'||k==='Enter'||k==='NumpadEnter') {event?.preventDefault();return commandPanel();}
+  if (k==='KeyN') {event?.preventDefault();return commandPanel();}
   if (P.flying && (P.heli ? k!=='KeyM' : !['KeyM','Punch'].includes(k))) return;
   if(P.ride&&traffic.active?.kind==='skate'&&(k==='KeyT'||(mobile&&k==='KeyE'))){
     traffic.trick(keys.has('ShiftLeft')||keys.has('ShiftRight'));return;
   }
-  if(companion?.inMatch && ['KeyK','Punch'].includes(k))return;
   if (k === 'KeyK') game.punch(time, true);
   if (k === 'Space') game.leap();
   if (k === 'Punch') game.punch(time);
@@ -878,8 +894,11 @@ function action(k,event) {
 const bindings = [
   ['移动与视角','W前进','S后退','A向左','D向右','V切换视角','P拍照','!Shift|加速','!空格|跳跃 / 刹车 / 上升','!Alt|自由观察'],
   ['校园互动','E互动 / 长按社交','F上下车 / 起身','G喝水','X按住打开动作轮盘','B拿放书 / 大笑','I表情','!← →|课堂翻页'],
-  ['导航与环境','M地图','L暂停环游','N输入作弊码','J成就','!Esc|暂停 / 返回','!Tab|查看状态','!Enter|确认指令','!Ctrl + 1–5|车内换座'],
-  ['驾驶与装备','H鸣笛','O停车收放硬顶','U直升机起降','C飞行下降','T特殊动作','K出拳','Q切换装备','R补充弹药','Z瞄准','!0–9|选择装备','!鼠标左 / 右|直升机导弹 / 机炮','!Backspace|取消比赛']
+  ['导航与环境','M地图','L暂停环游','N输入作弊码','J成就','!Esc|暂停 / 返回','!Tab|查看状态','!Enter|确认指令','!Ctrl + 1–5|车内换座（也可单按数字）'],
+  ['格斗与装备','!鼠标左键|出拳 / 射击','!鼠标右键|空手踢腿 / 配镜武器单击开关镜','K踢腿（备用）','!滚轮|前后切换装备','Q下一件装备','R换弹','!0|收起装备','!1–9|选择装备'],
+  ['驾驶与飞行','H鸣笛 / 按铃','O停车收放硬顶','U直升机起降','C飞行下降','!1–5|主驾、副驾、后左、后右、后中（货车仅 1–2）','!鼠标左 / 右|直升机导弹 / 机炮'],
+  ['球赛与动作','!鼠标左键|投篮 / 抢断 / 挥拍，也可用互动键','!鼠标右键|篮球变向 / 封盖','!Shift + 左键|近筐扣篮 / 高球扣杀','T篮球变向或封盖 / 滑板 / 装扮技能','!Backspace|退出球赛','!Shift + 互动|取消同行'],
+  ['大地图','!滚轮 / 拖动|缩放 / 移动地图','!方向键|移动地图（聚焦地图时）','!+ / − / 0|放大 / 缩小 / 复位']
 ];
 const letters=bindings.flatMap(([, ...items])=>items.filter(x=>x[0]!=='!').map(x=>x[0]));
 const storageKey='kaiyuan.controls.1';
@@ -937,7 +956,7 @@ function leaveControls(){
 $('keySettings').onclick=showControls;
 window.addEventListener('keydown', (e) => {
   if(mobile)return;
-  if(mode==='play'&&P.ride&&e.ctrlKey&&/^(Digit|Numpad)[1-5]$/.test(e.code)){
+  if(mode==='play'&&P.ride&&!actWheel.visible&&!socialWheel&&!e.altKey&&!e.metaKey&&!e.shiftKey&&/^(Digit|Numpad)[1-5]$/.test(e.code)){
     e.preventDefault();if(!e.repeat)traffic.switchSeat(+e.code.at(-1),companion?.active?.seated===traffic.active);return;
   }
   if(mode==='controls'){
@@ -951,11 +970,13 @@ window.addEventListener('keydown', (e) => {
     }
     return;
   }
+  if(e.ctrlKey||e.metaKey||e.isComposing)return;
   const code=mappedKey(e.code);
   if(code==='Tab'&&mode==='play'){e.preventDefault();hud.classList.add('details');return;}
   if (e.target.matches?.('input') && code !== 'Escape') return;
   if(code==='Backspace'&&mode==='play'&&companion?.inMatch)e.preventDefault();
   if(code==='KeyX'&&mode==='play'){
+    if(companion?.inMatch||socialWheel)return;
     e.preventDefault();
     if(gear.slot)equipment(0);
     if(!e.repeat)actWheel.open('key');
@@ -1061,6 +1082,7 @@ $('drinkControl').onclick = ()=>action('KeyG');
 $('close').onclick = ()=>mode==='controls'?leaveControls():closePanel();
 document.querySelectorAll('[data-map]').forEach((el) => (el.onclick = showMap));
 function look(x, y, m) {
+  if(sightActive())m/=gear.optic;
   view -= x * m;
   pitch = clamp(pitch - y * m, P.flying ? -1.56 : -0.91, P.flying ? .18 : .57);
   lastView = time;
@@ -1083,12 +1105,18 @@ canvas.onpointerdown = (e) => {
   if(actWheel.visible){e.preventDefault();return;}
   if (mode !== 'play') return;
   if (!mobile) {
+    if(companion?.inMatch){
+      if(e.button===0)companion.action();
+      else if(e.button===2)companion.special();
+      lock();return;
+    }
+    if(orbit)return;
     if(P.heli&&!flight.landing&&(e.button===0||e.button===2)){
       gear.airPress(world,time,P,e.button===0);lock();return;
     }
     if(gear.slot){
       if(e.button===0&&canEquip())gear.press(world,time);
-      else if(e.button===2)equipment(0);
+      else if(e.button===2&&gear.optic&&canEquip()){e.preventDefault();aiming=!aiming;}
       lock();return;
     }
     if ((e.button === 0 || e.button === 2) && document.pointerLockElement === canvas && !flight.landing && !P.seat && !P.escalator && !P.chargeUse && !P.washUse)
@@ -1288,11 +1316,12 @@ function move(dt, draw = true) {
     const side=contactSide(previousStep,step);
     if(side){
       const {x,y,z}=P;
-      const inside=P.carTop||world.zones.some(q=>q.contains?q.contains(x,z):
+      const inside=P.carTop||world.zones.some(q=>q.courts?.some(c=>Math.abs(x-c.x)<c.a&&Math.abs(z-c.z)<c.depth)?false:q.contains?q.contains(x,z):
         Math.abs(x-q.x)<q.a&&Math.abs(z-q.z)<q.b);
-      const surface=(P.carTop||P.propTop?.key?.car)?'metal':(P.propTop||inside)?'tile':world.onRoad(x,z)?'asphalt':
-        world.onRoad(x,z,3.25)||world.deck(x,z,y)!=null?'tile':'grass';
-      sound.footstep(surface,P.gait,side);
+      const surface=(P.carTop||P.propTop?.key?.car)?'metal':(P.propTop||inside)?'tile':world.surfaceAt(x,z,y);
+      const gait=gaitStyle(P.gait);
+      const foot=inside||P.propTop?surface:weather.footfall(P,side,surface,.5*gait.cycle*gait.support*gait.stride);
+      sound.footstep(foot,P.gait,side);
     }
   }
 
@@ -1316,7 +1345,8 @@ function follow(ground, blend, v) {
   const seatedView=!!P.seat&&P.seat.kind!=='monitor';
   if(P.heli){viewHands.hide();return flight.follow(view,pitch,firstPerson);}
   const duet=companion?.active?.kind==='dance'&&stunts.active;
-  if(!duet&&firstPerson&&!orbit&&!P.board&&P.seat?.kind!=='monitor'){
+  const sight=sightActive();
+  if(!duet&&(firstPerson||sight)&&!orbit&&!P.board&&P.seat?.kind!=='monitor'){
     self.root.visible=false;
     if(P.ride&&v){
       const q=v.root,truck=v.kind==='truck',suv=v.kind==='suv';
@@ -1329,7 +1359,7 @@ function follow(ground, blend, v) {
       camera.position.set(P.x,ground+(seatedView?1.18:1.62),P.z);
       camera.rotation.set(pitch,Math.PI+view,0,'YXZ');
     }
-    if(P.flying||stunts.active)viewHands.hide();
+    if(sight||P.flying||stunts.active)viewHands.hide();
     else viewHands.paint(P,self,v,step,time,gear.slot);
     return;
   }
@@ -1375,6 +1405,19 @@ function follow(ground, blend, v) {
   camera.rotation.set(pitch, Math.PI + view, 0, 'YXZ');
   if(duet){const p=companion.active.actor.root.position;camera.lookAt((P.x+p.x)/2,ground+.96,(P.z+p.z)/2)}
 }
+let district;
+function nearbyDistrict(){
+  // Keep map shortcuts out of the location HUD. A small margin prevents
+  // two adjacent place names swapping every time the player crosses a seam.
+  let best=district,limit=best?distance(best)-6:Infinity;
+  for(const spot of spots){
+    if(/^(试驾|跑车)\s*·/.test(spot.name))continue;
+    const d=distance(spot);
+    if(d<limit){limit=d;best=spot;}
+  }
+  district=best;
+  return best?.name??'开元校区';
+}
 function teachingLocation(){
   if(P.flying||P.ride)return;
   const level=(base,max)=>Math.min(max,Math.max(1,1+Math.floor((P.y-base+.85)/4)));
@@ -1403,7 +1446,7 @@ function paintControls(text){
     const value=raw.trim();
     if(!value)continue;
     const cell=document.createElement('span');
-    const pair=value.match(/^(?:按住 )?(Ctrl\+1–[25]|[A-Za-z0-9–]+(?: [+/] [A-Za-z右键]+)?|空格|鼠标|左键|右键|滚轮(?: \/ Q)?) *(.*)$/);
+    const pair=value.match(/^(?:按住 )?(Ctrl\+1–[25]|[A-Za-z0-9–]+(?: [+/] [A-Za-z左右键]+)?|空格|鼠标|(?:左键|右键)(?: \/ [A-Z])?|滚轮(?: \/ [A-Z])?) *(.*)$/);
     if(pair&&pair[2]){
       const cap=document.createElement('kbd');
       cap.textContent=pair[1];
@@ -1462,7 +1505,12 @@ function ui(castNow) {
   }
   else if (near?.role === 'president' && !P.ride && near.actor.owner.photoUntil > time)
     $('prompt').textContent = (mobile ? '' : '[E] ') + '与校长合影';
-  $('location').textContent = (companion?.inMatch ? companion.active.court.n : null) ?? classroom?.location ?? teachingLocation() ?? (world.below(P) ? '乾园地下商业街 B1' : [...spots].sort((a,b)=>distance(a)-distance(b))[0].name);
+  const placeName = (companion?.inMatch ? companion.active.court.n : null) ?? classroom?.location ?? teachingLocation() ?? (world.below(P) ? '乾园地下商业街 B1' : nearbyDistrict());
+  const label=$('location');
+  if(label.textContent!==placeName){
+    label.textContent=placeName;
+    if(!stillHome.matches)label.animate([{opacity:.3,transform:'translateY(5px)'},{opacity:1,transform:'none'}],{duration:420});
+  }
   const L=nearbyLift(world,P);
   if (L) {
     const floor=L.index(L.y)+1;
@@ -1475,26 +1523,26 @@ function ui(castNow) {
   const drinkLabel=facilities.drink.hint(), drinkControl=$('drinkControl');
   drinkControl.hidden=!drinkLabel;
   drinkControl.disabled=!facilities.drink.available();
-  const drinkText=drinkLabel ? (mobile?'':'[G] ')+drinkLabel : '';
+  const drinkText=drinkLabel ? (mobile?'':keyLabels('[G] '))+drinkLabel : '';
   if(drinkControl.textContent!==drinkText) drinkControl.textContent=drinkText;
   $('toast').hidden = time >= until;
   const car=traffic.active;
   const driveKeys='WASD 驾驶　Shift 加速　空格 刹车　F 下车　H 鸣笛　V 视角　M 地图';
-  let controlText=P.ride?driveKeys:'WASD 移动　Shift 跑　空格 跳跃　E 互动　F 上车　V 视角　M 地图　X 动作　Esc 设置　N 作弊码　Enter 确认';
+  let controlText=P.ride?driveKeys:'WASD 移动　Shift 跑　空格 跳跃　E 互动　F 上车　左键 出拳　右键 踢腿　V 视角　M 地图　X 动作　Esc 设置　N 作弊码　Tab 更多';
   if(!P.ride){
-    if([23,25,26,27,28,29].includes(self.look?.outfit))controlText+='　B 大笑　I 鼓脸';
+    controlText+='　B 大笑　I 鼓脸';
     if(self.look?.outfit===20)controlText+='　按住 T 攀爬或摆荡';
     if(self.look?.outfit===21)controlText+='　T 装甲飞行';
-    if(hud.classList.contains('details'))controlText+='　左键 连招　K 踢　Alt 环视　P 拍照　J 打卡册　滚轮 装备';
+    if(hud.classList.contains('details'))controlText+='　K 踢腿　Alt 环视　P 拍照　J 打卡册　滚轮 装备';
   }else if(car?.kind==='skate')controlText='WASD 滑行　T 小跳　Shift + T 翻板　空格 刹车　F 下板　V 视角';
   else if(car?.kind==='cycle')controlText='WASD 骑行　空格 刹车　F 下车　V 视角　M 地图';
   else if(car?.kind==='ev'||car?.kind==='moto')controlText=driveKeys.replace('驾驶','骑行');
-  if(gear.slot&&!mobile)controlText='滚轮 / Q 全部武器　1–9 快选　V 切视角　左键 射击　R 换弹　0 / 右键 收起'+
-    ((gear.slot===6||gear.slot===13)?'　按住 Z 放大':gear.slot===9?'　按住左键预转':'');
+  if(gear.slot&&!mobile)controlText='滚轮 / Q 全部武器　1–9 快选　V 切视角　左键 射击　R 换弹　0 收起'+opticHint()+
+    (gear.slot===9?'　按住左键预转':'');
   if(stunts.active) $('prompt').textContent = stunts.active.title+(mobile?' · 移动取消':' · WASD 移动取消');
   if(P.ride&&traffic.active?.roof)controlText+='　O 收放硬顶';
   if(P.passenger)controlText=(['','','副驾驶','后排左窗','后排右窗','后排中间'][traffic.active?.seatIndex]||'副驾驶')+'　鼠标环顾　F 下车';
-  if(P.ride&&car&&!car.open)controlText=(car.kind==='truck'?'Ctrl+1–2 换座':'Ctrl+1–5 换座')+'　'+controlText;
+  if(P.ride&&car&&!car.open)controlText=(car.kind==='truck'?'1–2 换座':'1–5 换座')+'　'+controlText;
   if(P.ride&&car&&!car.open&&Math.abs(P.speed)<1)controlText+=car.kind==='truck'?'　1 驾驶　2 副驾':'　1 驾驶　2 副驾　3 后左　4 后右　5 后中';
   if(P.seat) controlText=P.seat.kind==='monitor'?'游戏内画面　E 切换镜头　F 起身':
     P.seat.kind==='grandstand'?'看台观赛　E / F 起身':P.seat.kind==='classSeat'?'教室就座　B 拿书／放回　←／→ 翻页　V 视角　F 起身':'E 互动　F 起身';
@@ -1503,7 +1551,7 @@ function ui(castNow) {
   if (P.flying) {
     flight.display();
     controlText = 'WASD 巡航　空格 上升　C 下降　Shift 加速　鼠标 转向　Alt 环视　左键 空中连拳　M 地图';
-    if(gear.slot)controlText='飞行中　左键 射击　滚轮 / Q 切换　0 收起　空格 上升　C 下降';
+    if(gear.slot)controlText='飞行中　左键 射击　滚轮 / Q 切换　0 收起　空格 上升　C 下降'+opticHint();
     if(P.heli) controlText='WASD 平移　空格 上升　C 下降　U 自动降落　V 视角　左键 导弹　右键 机炮　Shift 加速';
     $('prompt').textContent = '';
     $('nameplate').hidden = true;
@@ -1511,7 +1559,9 @@ function ui(castNow) {
   }
   if (orbit) controlText = 'Alt 自由视角　鼠标环视　P 拍照　松开 Alt 回正';
   if(companion?.inMatch){
-    controlText='WASD 移动　E 比赛动作　T 特殊动作　Backspace 退出比赛';
+    controlText='WASD 移动　'+(companion.active.kind==='basketball'?
+      '左键 / E 投篮或抢断　右键 / T 变向或封盖　Shift + 左键 扣篮':
+      '左键 / E 发球或回球'+(companion.active.kind==='badminton'?'　Shift + 左键 扣杀':''))+'　Backspace 退出比赛';
     $('prompt').textContent='';$('nameplate').hidden=true;near=null;
   }
   const petHint=!companion?.inMatch&&pets?.hint(time);
@@ -1527,7 +1577,7 @@ function ui(castNow) {
       prompt.textContent='[F] 骑电动车　[E] 接上充电器';
     }
   }
-  const rebound=prompt.textContent.replace(/\[([A-Z])\]/g,(_,key)=>'['+(mapping[key]??key)+']');
+  const rebound=prompt.textContent.replace(/\[([A-Z])\]|按住 E/g,(raw,key)=>key?'['+(mapping[key]??key)+']':keyLabels(raw));
   if(rebound!==prompt.textContent)prompt.textContent=rebound;
   paintControls(keyLabels(controlText));
   drawMap($('mini'), P);
@@ -1566,12 +1616,13 @@ function frame(now) {
     if (now >= nextLighting) { lighting(); nextLighting = now + 1000; }
     sun(camera.position, night);
     weather?.tick(dt,P,night,camera.position);
+    sound.rainfall(mode==='play' ? weather?.exposure??'off' : 'off');
     heli?.tick(dt,P,mode==='play'&&P.heli&&!firstPerson);
     if(mode==='play')for(const v of movingRoofs){
       animateRoof(v,dt);
       if(v.roofPhase===Number(v.roofOpen))movingRoofs.delete(v);
     }
-    if(P.expression&&(![23,25,26,27,28,29].includes(self.look?.outfit)||!canEquip()||gear.slot||P.air||P.punch||P.climb||keys.has('KeyW')||keys.has('KeyA')||keys.has('KeyS')||keys.has('KeyD')||!P.expression.update()))endExpression();
+    if(P.expression&&(!canEquip()||gear.slot||P.air||P.punch||P.climb||keys.has('KeyW')||keys.has('KeyA')||keys.has('KeyS')||keys.has('KeyD')||!P.expression.update()))endExpression();
     let castNow = crowd(mode === 'home' ? originView.spot : P, time, dt);
     if (mode === 'play') {
       castNow = castNow.concat(staff.update(dt, time));
@@ -1579,10 +1630,20 @@ function frame(now) {
     } else classroomPeople(null,time);
     world.passers=castNow;
     const carry=traffic.update(dt, time, castNow, game.contact, camera, mode === 'play');
+    if(mode==='play')roadFx(dt,time,P,traffic,world,camera,night);
     if(carry){
       self.root.position.x+=carry.x;self.root.position.y+=carry.y;self.root.position.z+=carry.z;
       camera.position.x+=carry.x;camera.position.y+=carry.y;camera.position.z+=carry.z;
       if(viewHands.root.visible)viewHands.paint(P,self,traffic.active,step,time);
+    }
+    // Widen the centered chase lens gradually. Keep scoped and first-person
+    // framing exact and respect reduced-motion preferences.
+    const dynamic=mode==='play'&&!firstPerson&&!stillHome.matches&&!sightActive()&&!P.seat&&!P.flying;
+    const burst=P.ride?8*T.MathUtils.smoothstep(Math.abs(P.speed),5,42):
+      3*T.MathUtils.smoothstep(P.gait||0,4,11.6);
+    const nextFov=dynamic?T.MathUtils.damp(camera.fov,59+burst,4,dt):59;
+    if(Math.abs(nextFov-camera.fov)>.002||(!dynamic&&camera.fov!==59)){
+      camera.fov=nextFov;camera.updateProjectionMatrix();
     }
     const shake = game.tick(castNow, dt, time, traffic);
     if (!P.flying && Number.isFinite(shake)) camera.position.y += shake;
@@ -1603,7 +1664,7 @@ function frame(now) {
     if(gear.slot&&!canEquip())equipment(0);
     if(mode==='play')powers.paint(self);
     world.greenImpacts?.tick(time);
-    gear.tick(world,dt,time,mode==='play',keys.has('KeyZ'),firstPerson,self,P,pitch,flight.landing);
+    gear.tick(world,dt,time,mode==='play',sightActive(),firstPerson||sightActive(),self,P,pitch,flight.landing);
     relight(camera,night,weather.mode,mode==='play'&&P.ride?traffic.active:null);
     renderer.render(scene, camera);
     if (mode === 'play' && night && !nightSeen && typeof progress !== 'undefined' && progress) {
@@ -1621,8 +1682,10 @@ function frame(now) {
   requestAnimationFrame(frame);
 }
 async function init() {
+  if(!mobile)sound.prepareStunts(STUNTS);
   function loadBar(n,msg) {
     $('phase').textContent = msg;
+    $('campusLine').textContent=n<35?'琴湖的风，先替你翻了一页书。':n<85?'从北门到琴湖，今天走条没走过的路。':n<97?'操场的灯亮了，下一支舞轮到你。':'开元的故事，从你迈出的第一步开始。';
     $('percent').textContent = n + '%';
     $('bar').style.transform = 'scaleX(' + n / 100 + ')';
   }
@@ -1655,6 +1718,7 @@ async function init() {
   await world.assemble(data, dem, stage);
   await stage(85, '正在就位多车种车队与 NPC…');
   traffic = fleet(world, P, models, notify);
+  roadFx=roadFeedback(scene,mobile);
   flight = inspection(world, traffic, P, camera, notify);
   game = activity(world, P, models, notify);
   powers=traversal(world,P,notify);
@@ -1703,6 +1767,7 @@ async function init() {
   tasks=missions(world,P,models,traffic,hud,notify,saveBalance,progress);
   wardrobe = dressingRoom(scene, models, renderer);
   self = wardrobe.initial;
+  if(!mobile)stunts.prepare(self,renderer,camera)?.catch(console.warn);
 
   self.root.position.set(P.x, 0.06, P.z);
   self.pose();
@@ -1729,7 +1794,7 @@ async function init() {
   heli=sightseeingHeli(scene);
   tour=campusTour(world,P,{notify,spots});
   companion=campusCompanion(world,P,traffic,{
-    notify,view:()=>view,hud,
+    notify,keyLabels,view:()=>view,hud,
     turnTo:yaw=>{view=yaw;},
     relocate:spot=>{jump(spot);pitch=-.17;},
     aim:()=>({fast:keys.has('ShiftLeft')||keys.has('ShiftRight'),side:Number(keys.has('KeyD'))-Number(keys.has('KeyA')),depth:Number(keys.has('KeyW'))-Number(keys.has('KeyS'))}),
@@ -1739,6 +1804,7 @@ async function init() {
       equipment(0);P.vx=P.vz=0;view=P.yaw+Math.PI;pitch=-.115;stunts.start(def);return true;
     },
   });
+  world.releaseCompanion=a=>{if(companion.active?.actor===a)companion.clear();};
   hud.querySelector('.stunt-trigger')?.remove();
   if(!mobile)saves=mapSaves(world,{gear,openPanel,option,notify,play});
   prepareHome();
