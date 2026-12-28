@@ -1,3 +1,4 @@
+import {litInterior} from './campus-detail.js';
 import {station} from './venues.js';
 import {roomGlass,downlight} from './campus-light.js';
 const paneGlass=roomGlass(0x416177);
@@ -222,22 +223,37 @@ function mockCourt(w,q,mid,front){
     sign(g,u?'审判员':'审判长',u,1.37,3.88,.75,.25,'#291d19','#f2dfba');
   }
   for(let i=0;i<5;i++)for(const s of [-1,1]){
-    const v=-4.34+i*1.09;
+    const v=-4.68+i*1.255;
     solid(s*3.93,v,5.64,.54,.98);
     for(let j=0;j<8;j++){
       const u=s*(1.45+j*.71);
+      station(w,x+u,y,z+v+.62,'S301 · '+(5-i)+'排'+(s<0?9+j:8-j)+'座 · 坐下','auditoriumSeat',
+        {site:q.n,floor:3,chairX:x+u,chairZ:z+v,yaw:0,radius:.49});
       box(g,metal,u,.23,v,.11,.46,.27);
       box(g,0x37679e,u,.45,v,.63,.12,.52);
       box(g,0x4476b3,u,.76,v-.24,.64,.52,.10);
       box(g,0x442e29,u,.74,v-.30,.54,.39,.048);
     }
   }
+  // Keep the main aisle open to the hearing interaction.
+  for(const s of [-1,1]){
+    const t=group(g,s*5.76,0,2.56,s*Math.PI/2);
+    box(t,wood,0,.42,0,2.48,.84,.73);
+    box(t,edge,0,.87,0,2.57,.078,.81);
+    sign(t,s<0?'原告席':'被告席',0,1,-.31,.51,.18,'#fff0bf','#52271c');
+    rod(t,metal,[.43,.91,0],[.34,1.23,.11],.015);
+    solid(s*5.76,2.56,.81,2.57,.92);
+  }
+  box(g,wood,0,.39,2.98,3.31,.78,.72);
+  box(g,edge,0,.809,2.98,3.43,.071,.79);
+  sign(g,'书记员',0,.943,2.68,.54,.18,'#fff0bf','#52271c');
+  solid(0,2.98,3.43,.79,.85);
   box(g,0xe8e4da,0,3.68,0,16,.09,12.5);
   for(let i=-6;i<=6;i++)for(let j=-5;j<=5;j++){
     box(g,0xcac8bf,i*1.2,3.61,j*1.11,1.18,.04,1.09);
     if(i%3===0&&j%3===0)box(g,downlight,i*1.2,3.57,j*1.11,.81,.05,.72);
   }
-  station(w,x,y,z+2.13,'S301 模拟法庭 · 参加模拟庭审','mockcourt',{site:q.n,floor:3,radius:1.65,label:'教学模拟'});
+  station(w,x,y,z+1.85,'S301 模拟法庭 · 参加模拟庭审','mockcourt',{site:q.n,floor:3,radius:1.65,label:'教学模拟'});
   w.routes.push({name:q.n+' · S301 模拟法庭',x,y,z:z-7.54,yaw:0});
-  g.userData.floor=y;g.userData.range=3.75;w.chunks.push([bake(g),x,z,110]);
+  g.userData.floor=y;g.userData.range=3.75;w.chunks.push([litInterior(g),x,z,110]);
 }
