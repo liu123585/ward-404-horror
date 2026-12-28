@@ -230,6 +230,7 @@ export function person(parent, model, height = 1.76, look = model.userData.stude
       serviceMotion(act.serviceUse,{seat:act.seat,yaw:root.rotation.y,crouch:dip}) : null;
     if (head) {
       head.quaternion.copy(neck);
+      if(act.glance&&!down&&!ride)head.rotateY(act.glance);
       if(gait)head.rotateX(-lean*.66);
       if(act.expression)head.rotateX(act.expression.kind==='laugh'?-.26+.21*act.expression.beat:.095*act.expression.beat);
       if(act.fallPose){head.rotateY(.73*act.fallPose.flat);head.rotateX(-.18*act.fallPose.kneel);}
@@ -816,6 +817,24 @@ export function walkers(w, models, low, vehicles = []) {
       p.gait=(p.gait||0)+(moved/Math.max(dt,.001)-(p.gait||0))*factor;
       a.gaitPhase=travelPhase(a.gaitPhase??p.k,moved,p.gait);
       p.groundLift=.051;
+      // A brief look at a passing runner or car, without steering off the sidewalk.
+      const dx=player.x-x,dz=player.z-z;
+      const noticed=player.ride?Math.abs(player.speed)>5:player.gait>4;
+      const range=player.ride?10:5;
+      let glance=0;
+      if(noticed&&dx*dx+dz*dz<range*range&&Math.abs(player.y-a.root.position.y)<2.5&&
+         !(p.down>t||p.talk>t||p.flee>t||p.recover>t||p.hop)){
+        const bearing=Math.atan2(dx,dz)-a.root.rotation.y;
+        const angle=Math.atan2(Math.sin(bearing),Math.cos(bearing));
+        if(Math.abs(angle)<1.9){
+          if(t>=(p.nextLook??0)){
+            p.lookUntil=t+.55+.14*(Math.abs(p.k)%4);
+            p.nextLook=t+4;
+          }
+          if(t<p.lookUntil)glance=T.MathUtils.clamp(angle,-.85,.85);
+        }
+      }
+      p.glance=T.MathUtils.damp(p.glance||0,glance,8,dt);
       if ((x - player.x) ** 2 + (z - player.z) ** 2 < 24 ** 2 || !a.last || t - a.last > 0.14) {
         a.pose(
           a.gaitPhase,
