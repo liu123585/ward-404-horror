@@ -1,3 +1,4 @@
+import {desktop} from './interior-finish.js';
 import { box, cyl, put, T } from './kit.js';
 
 const wood=0xb18b67, edge=0x765941, iron=0x405764, teal=0x365c68;
@@ -74,7 +75,7 @@ export function renderClassroomFormat(g,r,add,solid){
   const d=r.design;
   if(d.tables){
     for(const [tx,tz] of d.tables){
-      cyl(g,wood,tx,.756,tz,.59,.075).castShadow=false;
+      cyl(g,desktop(wood),tx,.756,tz,.59,.075).castShadow=false;
       cyl(g,iron,tx,.36,tz,.103,.71).castShadow=false;
       cyl(g,edge,tx,.081,tz,.29,.1).castShadow=false;
       // Interior round table only; chairs remain movable visual pieces.
@@ -103,7 +104,7 @@ export function renderClassroomFormat(g,r,add,solid){
   for(const [i,row] of d.rows.entries()){
     for(const b of d.banks){
       const direction=d.direction,h=row.top, x=b.x+b.width/2, z=row.z+direction*.355, face=r.format==='tiered'?teal:wood;
-      box(g,face,x,h+.754,z,b.width-.016,.065,.248).castShadow=false;
+      box(g,direction<0?face:desktop(face),x,h+.754,z,b.width-.016,.065,.248).castShadow=false;
       box(g,iron,x,h+.530,z+direction*.057,b.width-.045,.38,.06).castShadow=false;
       for(let j=0;j<b.n;j+=3)box(g,iron,b.x+(j+.5)*seat,h+.337,z,.067,.67,.183).castShadow=false;
       solid(x,z,b.width-.016,.248,h+.79,Math.max(0,h-.15));
