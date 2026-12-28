@@ -730,34 +730,31 @@ function snap(portrait = true, guest = null) {
 }
 function environmentMenu(){
   openPanel('environment','天气、昼夜与光影');
-  let preset=weather.mode, light=lightOverride;
-  const choices=[];
-  function row(title,values,read,select){
+  function row(title,values,current,select){
     const h=document.createElement('h3');h.textContent=title;
     const list=document.createElement('nav');
     list.setAttribute('aria-label',title);$('options').append(h,list);
     for(const [key,label] of values){
-      const btn=option(label,()=>{select(key);refresh();},list);
-      choices.push(()=>btn.setAttribute('aria-pressed',String(key===read())));
+      const btn=option(label,()=>{
+        select(key);
+        $('weatherToggle').textContent=weather.label;
+        lighting();sun(camera.position,night);
+        renderer.shadowMap.needsUpdate=true;
+        play();
+      },list);
+      btn.setAttribute('aria-pressed',String(key===current));
     }
   }
-  const refresh=()=>choices.forEach(f=>f());
-  row('天气',[['clear','晴天'],['sunset','夕阳'],['rain','大雨'],['snow','大雪']],()=>preset,v=>{
-    preset=v;if(v==='sunset')light=false;
+  row('天气',weather.choices,weather.mode,v=>{
+    weather.set(v);
+    if(v==='sunset')lightOverride=false;
   });
-  row('时间',[[false,'白天'],[true,'夜晚'],[null,'跟随本机时间']],()=>light,v=>{
-    light=v;if(preset==='sunset')preset='clear';
+  row('时间',[[false,'白天'],[true,'夜晚'],[null,'跟随本机时间']],lightOverride,v=>{
+    lightOverride=v;
+    if(weather.mode==='sunset')weather.set('clear');
   });
-  let shadows=renderer.shadowMap.enabled, exposure=renderer.toneMappingExposure;
-  if(!isIOS)row('实时阴影',[[true,'开启'],[false,'关闭']],()=>shadows,v=>shadows=v);
-  row('画面亮度',[[.76,'柔和'],[.91,'标准'],[1.12,'明亮']],()=>exposure,v=>exposure=v);
-  refresh();
-  option('应用并继续',()=>{
-    renderer.toneMappingExposure=exposure;
-    renderer.shadowMap.enabled=shadows;
-    renderer.shadowMap.needsUpdate=true;
-    $('weatherToggle').textContent=weather.set(preset);
-    lightOverride=light;lighting();sun(camera.position,night);play();
+  if(!isIOS)row('实时阴影',[[true,'开启'],[false,'关闭']],renderer.shadowMap.enabled,v=>{
+    renderer.shadowMap.enabled=v;
   });
 }
 $('weatherToggle').onclick=openEnvironment;

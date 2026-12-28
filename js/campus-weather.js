@@ -1,10 +1,16 @@
 import { T } from './kit.js';
 
 const presets = Object.freeze({
-  clear: { label:'晴天' },
-  sunset:{ label:'夕阳', sky:1, haze:0xf2b38a, sun:0xffbd83, skyLamp:0xe0e3ff, soil:0xe6c1a9, scatter:.0041 },
-  rain:  { label:'大雨', sky:2, haze:0x788c9c, sun:0xc7d7e0, skyLamp:0xb2c7d6, soil:0x818b91, scatter:.014 },
-  snow:  { label:'大雪', sky:3, haze:0xd0dce5, sun:0xe3efff, skyLamp:0xdce9f6, soil:0xa8bbc7, scatter:.018 },
+  clear:{label:'晴天',wind:.47},
+  cloudy:{label:'多云',sky:4,haze:0xb4cbd9,sun:0xfff2d8,skyLamp:0xd4e6fa,soil:0xd4cbb7,scatter:.005,light:1.52,cloud:.46,wind:.64},
+  sunset:{label:'夕阳',sky:1,haze:0xf2b38a,sun:0xffbd83,skyLamp:0xe0e3ff,soil:0xe6c1a9,scatter:.0041,light:2.45,wind:.25},
+  fog:{label:'浓雾',sky:5,haze:0xb8c6cc,sun:0xe1e8e8,skyLamp:0xcddce0,soil:0x9babb5,scatter:.033,light:.38,cloud:.92,wind:.12},
+  drizzle:{label:'小雨',sky:2,haze:0x9eafbd,sun:0xdce9ed,skyLamp:0xd4dfe5,soil:0x989e9d,scatter:.009,light:.86,cloud:.76,wind:.43,rain:.32},
+  rain:{label:'大雨',sky:2,haze:0x788c9c,sun:0xc7d7e0,skyLamp:0xb2c7d6,soil:0x818b91,scatter:.014,light:.48,cloud:1,wind:.94,rain:.8},
+  squall:{label:'暴雨',sky:6,haze:0x516477,sun:0x9bb4cb,skyLamp:0x879eb5,soil:0x677888,scatter:.022,light:.29,cloud:1,wind:1.5,rain:1},
+  flurry:{label:'小雪',sky:3,haze:0xcbd8e3,sun:0xeef5ff,skyLamp:0xdce9f6,soil:0xb5c2cd,scatter:.009,light:1.05,cloud:.64,wind:.33,flakes:.36,cover:.38},
+  snow:{label:'大雪',sky:3,haze:0xd0dce5,sun:0xe3efff,skyLamp:0xdce9f6,soil:0xa8bbc7,scatter:.018,light:.67,cloud:1,wind:.78,flakes:1,cover:1,ice:true},
+  frost:{label:'雪后初晴',sky:7,haze:0xbad6ed,sun:0xfff5da,skyLamp:0xc5ddff,soil:0xd9e6ee,scatter:.0046,light:1.98,cloud:.16,wind:.2,cover:.84,ice:true},
 });
 const order = Object.keys(presets), pi = Math.PI;
 const hash = (i,j,k=0) => {
@@ -38,6 +44,12 @@ function atmosphere() {
           vec3 upper=preset==2?vec3(.18,.24,.33):vec3(.38,.47,.59);
           color=mix(lower,upper,smoothstep(0.,.92,a));
           color=mix(color,lower*.83,smoothstep(.37,.75,clouds)*smoothstep(.05,.27,a));
+          if(preset==4||preset==7){
+            color=mix(vec3(.7,.83,.92),vec3(.12,.36,.71),smoothstep(0.,.82,a));
+            color=mix(color,vec3(.92,.95,.99),smoothstep(.36,.69,clouds)*(preset==4?.95:.38));
+          }
+          if(preset==5)color=mix(vec3(.47,.56,.61),vec3(.69,.77,.83),a);
+          if(preset==6)color*=vec3(.38,.43,.52);
           color*=mix(1.,.13,night);
         }
         gl_FragColor=vec4(color,1.);
@@ -108,7 +120,7 @@ export function campusWeather(scene, world, { mobile=false }={}) {
   let mode='clear', elapsed=0, cellX=Infinity, cellZ=Infinity, muted=-1, before=null, lastFog;
   function land(x,z){ return world.land(x,z); }
   function blocked(x,z,y){
-    if (world.lake?.(x,z)!=null || world.conference?.floor?.(x,z)!=null ||
+    if (world.conference?.floor?.(x,z)!=null ||
         world.market?.stair?.(x,z)!=null) return true;
     return world.solid?.(x,z,.25,true,y+.65);
   }
@@ -141,8 +153,10 @@ export function campusWeather(scene, world, { mobile=false }={}) {
     for(let iz=-radius;iz<=radius;iz++) for(let ix=-radius;ix<=radius;ix++){
       const i=tx+ix,j=tz+iz,x=(i+.5)*cellSize,z=(j+.5)*cellSize, y=land(x,z);
       if(!Number.isFinite(y)||blocked(x,z,y)||roofed(x,y,z)) continue;
-      ground[(iz+radius)*side+ix+radius]=y;
-      if (mode!=='rain'||world.soil?.dents.some(([a,b])=>sq(a-x,b-z)<10)||puddle.count>=maxPuddles||hash(i,j,8)>.55||
+      const water=world.lake?.(x,z);
+      ground[(iz+radius)*side+ix+radius]=water??y;
+      if(water!=null)continue;
+      if (!presets[mode].rain||world.soil?.dents.some(([a,b])=>sq(a-x,b-z)<10)||puddle.count>=maxPuddles||hash(i,j,8)>presets[mode].rain*.73||
           !world.onRoad?.(x,z,0)||!world.onRoad(x+.62,z,0)||!world.onRoad(x-.62,z,0)||
           !world.onRoad(x,z+.62,0)||!world.onRoad(x,z-.62,0)) continue;
       const size=.26+hash(i,j,10)*.33;
@@ -196,13 +210,13 @@ export function campusWeather(scene, world, { mobile=false }={}) {
     if(fill){
       fill.color.setHex(preset.skyLamp);
       fill.groundColor.setHex(preset.soil);
-      fill.intensity=weatherNight?1.01:(mode==='rain'?1.49:1.52);
+      fill.intensity=weatherNight?1.01:(mode==='squall'?1.12:1.52);
     }
     if(sun){
       sun.color.setHex(preset.sun);
-      sun.intensity=weatherNight?.41:({sunset:2.45,rain:.48,snow:.67}[mode]);
+      sun.intensity=weatherNight?.41:preset.light;
     }
-    const wet=mode==='rain', cold=mode==='snow';
+    const wet=!!preset.rain, cold=!!preset.flakes;
     const indoor=p.y<land(p.x,p.z)-1.1||roofed(p.x,p.y,p.z);
     rain.obj.visible=wet&&!indoor&&h<24;
     snow.obj.visible=cold&&!indoor&&h<24;
@@ -211,7 +225,10 @@ export function campusWeather(scene, world, { mobile=false }={}) {
     const cx=Math.floor(p.x/cellSize),cz=Math.floor(p.z/cellSize);
     if(cx!==cellX||cz!==cellZ||dentCount!==(world.soil?.dents.length??0)) rebuild(cx,cz);
     const layer=wet?rain:snow, span=2*(radius+.5)*cellSize;
-    for(let i=0,n=0;i<layer.count;i++){
+    const count=Math.ceil(layer.count*(wet?preset.rain:preset.flakes));
+    layer.obj.geometry.setDrawRange(0,count*(wet?2:1));
+    layer.obj.material.opacity=wet?.24+.36*preset.rain:.9;
+    for(let i=0,n=0;i<count;i++){
       const [u,v,t,k]=layer.seed[i];
       // Tile the sample offsets in world space. Only drops at the edge wrap
       // when the player crosses a cell; the whole curtain never jumps.
@@ -222,9 +239,9 @@ export function campusWeather(scene, world, { mobile=false }={}) {
         gy=ground[iz*side+ix];
       const cycle=elapsed*(wet?(1.1+k*.47):(.115+k*.12))+t;
       const f=1-(cycle-Math.floor(cycle)), alt=Number.isFinite(gy)?gy+.045+f*(wet?15:13):p.y-70;
-      const wind=wet?f*.86:Math.sin(elapsed*1.6+i)*.21;
+      const wind=wet?f*preset.wind*1.43:Math.sin(elapsed*1.6+i)*.24+f*preset.wind*2.4;
       layer.data[n++]=x+wind; layer.data[n++]=alt; layer.data[n++]=z;
-      if(wet){ layer.data[n++]=x+wind+.11; layer.data[n++]=alt+.53+k*.27; layer.data[n++]=z-.05; }
+      if(wet){ layer.data[n++]=x+wind+.081*preset.wind; layer.data[n++]=alt+.24+preset.rain*.34+k*.23; layer.data[n++]=z-.05; }
     }
     layer.obj.geometry.attributes.position.needsUpdate=true;
     if(rings.visible){
@@ -236,9 +253,9 @@ export function campusWeather(scene, world, { mobile=false }={}) {
         if(sq(x-p.x,z-p.z)>169) continue;
         const phase=elapsed*(1.6+hash(ix,iz,13))+hash(ix,iz,14)*5.2;
         const f=phase-Math.floor(phase);
-        if(f>.44) continue;
+        if(f>.52*preset.rain) continue;
         const s=.038+f*.25;
-        const y=land(x,z);
+        const y=world.lake?.(x,z)??land(x,z);
         if(Number.isFinite(y)&&imprint(x,z,y+.074,s,s,ix,iz,rings,rings.count)) rings.count++;
       }
       rings.instanceMatrix.needsUpdate=true;
@@ -249,14 +266,17 @@ export function campusWeather(scene, world, { mobile=false }={}) {
   function set(value){
     if(!Object.hasOwn(presets,value)) return false;
     if(mode!==value){clearFx();mode=value;}
-    world.flagBreeze={clear:.47,sunset:.25,snow:.61,rain:.94}[mode];
+    world.climate=presets[mode];
+    world.frozen=!!world.climate.ice;
+    world.flagBreeze=world.climate.wind;
     return presets[mode].label;
   }
   function next(){return set(order[(order.indexOf(mode)+1)%order.length]);}
   function dispose(){
-    delete world.flagBreeze;
+    delete world.flagBreeze;delete world.climate;delete world.frozen;
     clearFx(); scene.remove(root);
     root.traverse(m=>{m.geometry?.dispose();m.material?.dispose();});
   }
-  return {tick,set,next,dispose,get mode(){return mode;},get label(){return presets[mode].label;}};
+  set('clear');
+  return {choices:order.map(key=>[key,presets[key].label]),tick,set,next,dispose,get mode(){return mode;},get label(){return presets[mode].label;}};
 }

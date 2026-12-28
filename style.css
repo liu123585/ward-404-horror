@@ -1417,3 +1417,10 @@ body:not(.mobile) #hud #tips{bottom:12px;left:50%;max-width:calc(100vw - 2 * cla
 }
 .action-aim.reflex::after{inset:50% auto auto 50%;width:5px;height:5px;transform:translate(-50%,-50%);background:#ff3024;box-shadow:0 0 3px #781600,0 0 9px #ff4135}
 .action-aim.reflex.hit::after{background:#ffed83;box-shadow:0 0 12px #ffba43}
+#panel[data-kind="environment"] nav {display:grid;grid-template-columns:repeat(3,minmax(0,1fr))}
+#panel[data-kind="environment"] nav:first-of-type {grid-template-columns:repeat(5,minmax(0,1fr))}
+#panel[data-kind="environment"] nav:last-of-type:not(:first-of-type):has(>button:nth-child(2):last-child){grid-template-columns:repeat(2,minmax(0,1fr))}
+#panel[data-kind="environment"] nav button {width:100%;min-width:0;padding:11px 3px;position:relative;font-size:14px}
+#panel[data-kind="environment"] button[aria-pressed="true"]::before{content:"";position:absolute;bottom:3px;left:40%;width:20%;height:2px;background:#e6c480}
+#panel[data-kind="environment"] article {width:min(530px,94vw);max-height:92vh;overflow:auto}
+@media(max-width:480px){#panel[data-kind="environment"] nav:first-of-type{grid-template-columns:repeat(3,minmax(0,1fr))}}
