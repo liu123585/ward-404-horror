@@ -52,6 +52,12 @@ export function fleet(w, P, models, notify) {
     lastHorn = -2;
   const dry = (x, z) => !w.solid(x, z, 0.38) && (w.lake(x, z) == null || w.deck(x, z) != null);
   w.footTraffic=(...args)=>findFootCar(list,...args);
+  // One broad phase per wheel selection, then reuse the original narrow phase.
+  w.localFootTraffic=(x,z,radius)=>{
+    const nearby=list.filter(({root:{position:q}})=>
+      Math.abs(q.x-x)<=3.4+radius && Math.abs(q.z-z)<=3.4+radius);
+    return (...args)=>findFootCar(nearby,...args);
+  };
   w.carTopAt=(x,z,y,support)=>carTopAt(w,list,x,z,y,support);
   w.carRoofJump=p=>carRoofJump(w,list,p);
   w.separateFoot=(...args)=>separateFoot(list,...args);

@@ -213,6 +213,7 @@ function lock() {
     } catch {}
 }
 function play() {
+  sound.prepareStunts(STUNTS);
   if (!world || !self) return;
   latest = 0;
   sound.enable();
@@ -299,6 +300,7 @@ function pause() {
   wardrobe.menu($('options'), (actor) => {
     if(P.jet&&P.flying&&actor.look.outfit!==21&&!flight.landing)flight.toggle();
     self = actor;
+    stunts.prepare(self,renderer,camera);
     if (P.board) boardingPose(self, P, P.board, time);
     else if (P.ride) seated(self, traffic.active, time);
     else self.pose(step, false, P.gait > .01, P, time);
@@ -1649,6 +1651,7 @@ function frame(now) {
   requestAnimationFrame(frame);
 }
 async function init() {
+  if(!mobile)sound.prepareStunts(STUNTS);
   function loadBar(n,msg) {
     $('phase').textContent = msg;
     $('percent').textContent = n + '%';
@@ -1731,6 +1734,7 @@ async function init() {
   tasks=missions(world,P,models,traffic,hud,notify,saveBalance,progress);
   wardrobe = dressingRoom(scene, models, renderer);
   self = wardrobe.initial;
+  if(!mobile)stunts.prepare(self,renderer,camera)?.catch(console.warn);
 
   self.root.position.set(P.x, 0.06, P.z);
   self.pose();
