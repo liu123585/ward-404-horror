@@ -199,9 +199,9 @@ export function services(w, P, staff, api) {
     else if(s.room?.reading){
       s.readingTitle=borrowed;
       s.onRead=()=>{study();s.onRead=null;};
-      notify('阅览座 · 左键拿书 · 滚轮翻页 · F 起身');
+      notify('阅览座 · 左键拿书 · 空格起身');
     }
-    else if(s.kind==='classSeat') notify('教室已就座 · 左键拿书 · 滚轮翻页 · F 起身');
+    else if(s.kind==='classSeat') notify('教室已就座 · 左键拿书 · 空格起身');
     else if(s.kind==='parkBench') notify('已在长凳上坐下 · E / F 起身');
     else notify(s.share?'同学：这边空着，坐吧！按 E 聊天或用餐':'已就座，按 E 用餐或起身');
   }
@@ -576,7 +576,7 @@ export function services(w, P, staff, api) {
     }
   }
   function nearby() {
-    if(P.seat?.kind==='classSeat')return {name:'拿放书 · 滚轮翻页 · [F] 起身',enter:()=>api.readBook()};
+    if(P.seat?.kind==='classSeat')return {name:'拿放书 · 空格起身',enter:()=>api.readBook()};
     if(P.seat) return {name:P.seat.kind==='monitor'?'切换画面 · F 起身':(P.seat.kind==='grandstand'||P.seat.kind==='classSeat'||P.seat.kind==='auditoriumSeat'||P.seat.kind==='parkBench')?'E / F 起身':'用餐 / 聊天 · F 起身',enter:seatedMenu};
     if(P.escalator||P.washUse) return null;
     if (P.ride || P.flying || P.swim || P.board) return null;

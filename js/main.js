@@ -910,9 +910,9 @@ function action(k,event) {
 }
 const bindings = [
   ['移动与视角','W前进','S后退','A向左','D向右','V切换视角','P拍照','!Shift|加速','!空格|跳跃 / 刹车 / 上升','!Alt|自由观察'],
-  ['校园互动','E互动 / 长按社交','F上下车 / 起身','G喝水','X按住打开动作轮盘','!左键|坐下后拿书 / 放回','!滚轮 / ← →|翻页'],
+  ['校园互动','E互动 / 拿放书 / 长按社交','F上下车 / 起身','G喝水','X按住打开动作轮盘','!左键|拿书 / 下一页','!右键|上一页','!滚轮 / ← →|翻页','!空格|起身'],
   ['导航与环境','M地图','L暂停环游','N输入作弊码','J成就','!Esc|暂停 / 返回','!Tab|查看状态','!Enter|确认指令','!Ctrl + 1–5|车内换座（也可单按数字）'],
-  ['格斗与装备','!鼠标左键|出拳 / 射击','!鼠标右键|空手踢腿 / 配镜武器单击开关镜','K踢腿（备用）','!滚轮|前后切换装备','Q下一件装备','R换弹','!0|收起装备','!1–9|选择装备'],
+  ['格斗与装备','!鼠标左键|出拳 / 射击','!鼠标右键|空手踢腿 / 配镜武器单击开关镜','K踢腿（备用）','!滚轮|前后切换装备','Q下一件装备 / 阅读时放回书','R换弹','!0|收起装备','!1–9|选择装备'],
   ['驾驶与飞行','H鸣笛 / 按铃','O停车收放硬顶','U直升机起降','C飞行下降','!1–5|主驾、副驾、后左、后右、后中（货车仅 1–2）','!鼠标左 / 右|直升机导弹 / 机炮'],
   ['球赛与动作','!鼠标左键|投篮 / 抢断 / 挥拍，也可用互动键','!鼠标右键|篮球变向 / 封盖','!Shift + 左键|近筐扣篮 / 高球扣杀','T篮球变向或封盖 / 滑板 / 装扮技能','!Backspace|退出球赛','!Shift + 互动|取消同行'],
   ['大地图','!滚轮 / 拖动|缩放 / 移动地图','!方向键|移动地图（聚焦地图时）','!+ / − / 0|放大 / 缩小 / 复位']
@@ -1127,8 +1127,8 @@ canvas.onpointerdown = (e) => {
   if(actWheel.visible){e.preventDefault();return;}
   if (mode !== 'play') return;
   if (!mobile) {
-    if(P.seat?.kind==='classSeat'&&e.button===0){
-      e.preventDefault();classroom?.command('KeyE');return;
+    if(P.seat?.kind==='classSeat'&&(e.button===0||e.button===2)){
+      e.preventDefault();classroom?.pointer(e.button);return;
     }
     if(companion?.inMatch){
       if(e.button===0)companion.action();
@@ -1553,11 +1553,11 @@ function ui(castNow) {
   $('toast').hidden = time >= until;
   const car=traffic.active;
   const driveKeys='WASD 驾驶　Shift 加速　空格 刹车　F 下车　H 鸣笛　V 视角　M 地图';
-  let controlText=P.ride?driveKeys:'WASD 移动　Shift 跑　空格 跳跃　E 互动　F 上车　左键 出拳　右键 踢腿　V 视角　M 地图　X 动作　Esc 设置　N 输入作弊码　Tab 更多';
+  let controlText=P.ride?driveKeys:'WASD 移动　Shift 跑　空格 跳跃　E 互动　F 上车　X 动作　M 地图　V 视角　Esc 设置　N 输入作弊码　Tab 更多';
   if(!P.ride){
     if(self.look?.outfit===20)controlText+='　按住 T 攀爬或摆荡';
     if(self.look?.outfit===21)controlText+='　T 装甲飞行';
-    if(hud.classList.contains('details'))controlText+='　Enter 确认指令　K 踢腿　Alt 环视　P 拍照　J 打卡册　滚轮 装备';
+    if(hud.classList.contains('details'))controlText+='　左键 出拳　右键 踢腿　滚轮 装备　Alt 环视　P 拍照　J 打卡册　Enter 确认';
   }else if(car?.kind==='skate')controlText='WASD 滑行　T 小跳　Shift + T 翻板　空格 刹车　F 下板　V 视角';
   else if(car?.kind==='cycle')controlText='WASD 骑行　空格 刹车　F 下车　V 视角　M 地图';
   else if(car?.kind==='ev'||car?.kind==='moto')controlText=driveKeys.replace('驾驶','骑行');
@@ -1569,9 +1569,13 @@ function ui(castNow) {
   if(P.ride&&car&&!car.open)controlText=(car.kind==='truck'?'Ctrl+1–2 换座':'Ctrl+1–5 换座')+'　'+controlText;
   if(P.ride&&car&&!car.open&&Math.abs(P.speed)<1)controlText+=car.kind==='truck'?'　1 驾驶　2 副驾':'　1 驾驶　2 副驾　3 后左　4 后右　5 后中';
   if(P.seat) controlText=P.seat.computer?'E 使用电脑　F 起身':P.seat.kind==='monitor'?'游戏内画面　E 切换镜头　F 起身':
-    P.seat.kind==='grandstand'?'看台观赛　E / F 起身':P.seat.kind==='classSeat'?(P.seat.room?.reading?'图书馆阅览':'教室就座')+'　左键 / E 拿书／放回　滚轮 翻页　V 视角　F 起身':'E 互动　F 起身';
+    P.seat.kind==='grandstand'?'看台观赛　E / F 起身':'E 互动　F 起身';
   if(P.escalator) $('prompt').textContent=P.escalator.s.title+' · 自动上行';
   if(near?.dialog&&!near.role&&!near.actor.owner?.guard&&!near.facility) $('prompt').textContent=near.name+(mobile?' · 按住互动并拖动':' · 按住 E 移动鼠标选择');
+  if(P.seat?.kind==='classSeat'&&!mobile){
+    controlText=classroom.controls()+'　空格 起身　V 视角';
+    $('prompt').textContent='';
+  }
   if (P.flying) {
     flight.display();
     controlText = 'WASD 巡航　空格 上升　C 下降　Shift 加速　鼠标 转向　Alt 环视　左键 空中连拳　M 地图';
