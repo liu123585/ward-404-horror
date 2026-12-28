@@ -240,6 +240,7 @@ function openPanel(kind, title) {
   if (mode === 'home' || mode === 'play') panelFrom = mode;
   mode = kind;
   panel.dataset.kind = kind;
+  sound.rainfall('off');
   sound.travel(false, false, 0, 0);
   resetInputs();
   document.activeElement?.blur();
@@ -1593,6 +1594,7 @@ function frame(now) {
     if (now >= nextLighting) { lighting(); nextLighting = now + 1000; }
     sun(camera.position, night);
     weather?.tick(dt,P,night,camera.position);
+    sound.rainfall(mode==='play' ? weather?.exposure??'off' : 'off');
     heli?.tick(dt,P,mode==='play'&&P.heli&&!firstPerson);
     if(mode==='play')for(const v of movingRoofs){
       animateRoof(v,dt);

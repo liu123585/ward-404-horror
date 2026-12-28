@@ -725,3 +725,51 @@ export function shotSound(id){
   src.buffer=shotBuffers.get(id);src.playbackRate.value=.966+Math.random()*.068;
   g.gain.value=id===0?.47:id===9?.18:.29;src.connect(g).connect(effectsBus);src.start();
 }
+
+// Two independent stereo loops avoid allocating nodes for individual drops.
+let rainMix;
+function makeRain(){
+  const level=ctx.createGain(), shade=ctx.createBiquadFilter(), impacts=ctx.createGain();
+  level.gain.value=0;
+  shade.type='lowpass';shade.Q.value=.48;
+  impacts.connect(shade);shade.connect(level).connect(bus);
+  for(const close of [false,true]){
+    const rate=24000, n=close?151217:105829;
+    const clip=ctx.createBuffer(2,n,rate);
+    for(let channel=0;channel<2;channel++){
+      const samples=clip.getChannelData(channel);
+      let low=0,mid=0;
+      for(let i=0;i<n;i++){
+        const x=Math.random()*2-1;
+        low+=(x-low)*.026;mid+=(x-mid)*.36;
+        if(!close)samples[i]=(.49*low+.19*mid+.055*x)*(.89+.11*Math.sin(6.283*i/n));
+      }
+      if(close)for(let start=0;start<n;start+=60+Math.floor(Math.random()*620)){
+        const amp=.025+.26*Math.random()**3, pitch=.31+Math.random()*.92;
+        let envelope=amp,phase=0;
+        for(let j=0;j<620;j++){
+          phase+=pitch*(1+.001*j);
+          samples[(start+j)%n]+=envelope*(.31*Math.sin(phase)+Math.random()*1.5-.75);
+          envelope*=.991;
+        }
+      }
+    }
+    const src=ctx.createBufferSource();
+    src.buffer=clip;src.loop=true;src.connect(close?impacts:shade);src.start();
+  }
+  return {level,shade,impacts};
+}
+const stormMix={
+  off:[0,850,.1],shelter:[.29,900,.16],street:[.72,9700,1.14],
+  open:[.64,6900,.61],water:[.69,5400,.92],
+};
+export function rainfall(place){
+  if(!ctx||(!rainMix&&place==='off'))return;
+  rainMix??=makeRain();
+  if(place===rainMix.place)return;
+  const [volume,cutoff,drops]=stormMix[place];
+  rainMix.place=place;
+  rainMix.level.gain.setTargetAtTime(volume,ctx.currentTime,volume?.17:.045);
+  rainMix.shade.frequency.setTargetAtTime(cutoff,ctx.currentTime,.12);
+  rainMix.impacts.gain.setTargetAtTime(drops,ctx.currentTime,.12);
+}
