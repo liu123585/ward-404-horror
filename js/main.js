@@ -1318,8 +1318,7 @@ function move(dt, draw = true) {
       const {x,y,z}=P;
       const inside=P.carTop||world.zones.some(q=>q.contains?q.contains(x,z):
         Math.abs(x-q.x)<q.a&&Math.abs(z-q.z)<q.b);
-      const surface=(P.carTop||P.propTop?.key?.car)?'metal':(P.propTop||inside)?'tile':world.onRoad(x,z)?'asphalt':
-        world.onRoad(x,z,3.25)||world.deck(x,z,y)!=null?'tile':'grass';
+      const surface=(P.carTop||P.propTop?.key?.car)?'metal':(P.propTop||inside)?'tile':world.surfaceAt(x,z,y);
       sound.footstep(surface,P.gait,side);
     }
   }

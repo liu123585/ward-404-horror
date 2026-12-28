@@ -128,6 +128,7 @@ export function campusWeather(scene, world, { mobile=false }={}) {
   let exposure='off';
   let mode='clear', elapsed=0, cellX=Infinity, cellZ=Infinity, muted=-1, before=null, lastFog;
   function land(x,z){ return world.land(x,z); }
+  const paved=(x,z)=>world.surfaceAt?world.surfaceAt(x,z,land(x,z))!=='grass':world.onRoad?.(x,z,0);
   function blocked(x,z,y){
     if (world.conference?.floor?.(x,z)!=null ||
         world.market?.stair?.(x,z)!=null) return true;
@@ -166,8 +167,8 @@ export function campusWeather(scene, world, { mobile=false }={}) {
       ground[(iz+radius)*side+ix+radius]=water??y;
       if(water!=null)continue;
       if (!presets[mode].rain||world.soil?.dents.some(([a,b])=>sq(a-x,b-z)<10)||puddle.count>=maxPuddles||hash(i,j,8)>presets[mode].rain*.73||
-          !world.onRoad?.(x,z,0)||!world.onRoad(x+.62,z,0)||!world.onRoad(x-.62,z,0)||
-          !world.onRoad(x,z+.62,0)||!world.onRoad(x,z-.62,0)) continue;
+          !paved(x,z)||!paved(x+.62,z)||!paved(x-.62,z)||
+          !paved(x,z+.62)||!paved(x,z-.62)) continue;
       const size=.34+hash(i,j,10)*.52;
       if(imprint(x,z,y+.081,size*1.18,size,i,j,puddle,puddle.count)) puddle.count++;
     }
@@ -229,7 +230,7 @@ export function campusWeather(scene, world, { mobile=false }={}) {
     const wet=!!preset.rain, cold=!!preset.flakes;
     const indoor=p.y<land(p.x,p.z)-1.1||roofed(p.x,p.y,p.z);
     exposure=!wet?'off':indoor?'shelter':world.lake?.(p.x,p.z)!=null?'water':
-      world.onRoad?.(p.x,p.z,0)?'street':'open';
+      paved(p.x,p.z)?'street':'open';
     rain.obj.visible=wet&&!indoor&&h<24;
     snow.obj.visible=cold&&!indoor&&h<24;
     rings.visible=puddle.visible=wet&&!indoor&&h<19;

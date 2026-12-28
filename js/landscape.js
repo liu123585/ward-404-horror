@@ -312,11 +312,15 @@ export function prepareRoadClearance(w) {
     return [...hits];
   };
 }
-function trimPlane(w,g,col,x,y,z,width,depth,repeat,angle=0) {
+function trimPlane(w,g,col,x,y,z,width,depth,repeat,angle=0,kind) {
   const c=Math.cos(angle),s=Math.sin(angle),a=width/2,b=depth/2;
   const quad=boxPts(-a,-b,a,b).map(([u,v])=>[x+c*u+s*v,z-s*u+c*v]);
   const lots=w.roadCandidates(bounds2(quad));
-  if(!lots.length) return tile(g,col,x,y,z,width,depth,repeat,angle);
+  function intact(){
+    if(kind)w.recordPaving(quad,kind);
+    return tile(g,col,x,y,z,width,depth,repeat,angle);
+  }
+  if(!lots.length)return intact();
   let pieces=[quad],wasCut=false;
   for(const {p,rect} of lots){
     const next=[];
@@ -347,7 +351,8 @@ function trimPlane(w,g,col,x,y,z,width,depth,repeat,angle=0) {
     pieces=next;
     if(!pieces.length)break;
   }
-  if(!wasCut) return tile(g,col,x,y,z,width,depth,repeat,angle);
+  if(!wasCut)return intact();
+  if(kind)for(const polygon of pieces)w.recordPaving(polygon,kind);
   w.croppedRoadSurfaces++;
   if(!pieces.length)return;
   const pos=[],uv=[],normals=[];
@@ -457,6 +462,26 @@ function fitRoad(w,m) {
 }
 
 export function roads(w) {
+  // Index the same clipped polygons sent to the GPU. Road centrelines alone
+  // omit end caps, sidewalks, and cutouts around building entrances.
+  const paving=new Map(), cell=x=>Math.floor(x/24);
+  w.recordPaving=(polygon,kind)=>{
+    const [l,f,r,d]=bounds2(polygon),entry={polygon,kind};
+    for(let i=cell(l);i<=cell(r);i++)for(let j=cell(f);j<=cell(d);j++){
+      const key=i+256*j;
+      if(!paving.has(key))paving.set(key,[]);
+      paving.get(key).push(entry);
+    }
+  };
+  w.pavingAt=(x,z)=>{
+    const list=paving.get(cell(x)+256*cell(z));
+    let result=null;
+    if(list)for(const {polygon,kind} of list)if(isIn(x,z,polygon)){
+      if(kind==='asphalt')return kind;
+      result=kind;
+    }
+    return result;
+  };
   w.croppedRoadSurfaces=0;
   // Keep coincident junctions in the same depth order from a high FLY view.
   const edgePaint=new T.MeshPhongMaterial({color:0xf4eee0,specular:0x111111});
@@ -563,9 +588,9 @@ export function roads(w) {
         width = r.w,
         main = width >= 7,
         g = chunk(x, z);
-      trimPlane(w,g,walk,x,.012,z,width+(main?5.1:.92),L+width*.78,3,angle);
+      trimPlane(w,g,walk,x,.012,z,width+(main?5.1:.92),L+width*.78,3,angle,'tile');
       if (!main) continue;
-      trimPlane(w,g,asphalt,x,.026,z,width,L+width*.67,4,angle);
+      trimPlane(w,g,asphalt,x,.026,z,width,L+width*.67,4,angle,'asphalt');
       for (let s of [-1, 1]) {
         const offset = s * (width / 2 - 0.21);
         trimPlane(w,g,edgePaint,x+offset*nx,.047,z+offset*nz,.105,L,1,angle);

@@ -1,3 +1,4 @@
+import { pavement } from "./campus-light.js";
 import { libraryFacade, librarySouth, libraryNorth } from './library-facade.js';
 import { canopy } from './landscape.js';
 import {
@@ -24,7 +25,7 @@ const pale = 0xede7d9,
   glass = 0x38617a;
 const roof = 0x5f6465,
   red = 0x964936;
-const paving = surface('#ccc9c1', 128, 64, 20, true);
+const paving = pavement(new T.MeshLambertMaterial({map:surface('#ccc9c1',128,64,20,true)}),'walk');
 const script = 'STXingkai,STKaiti,KaiTi,serif';
 // Public front-face reference: provincial campus aerial at 00:01 and the
 // Humanities College's gate photo. Stone panel sizes/depths are game estimates.

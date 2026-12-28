@@ -420,6 +420,17 @@ export class Campus {
       [x + (c*i*width + s*j*depth)/2, z + (c*j*depth - s*i*width)/2]);
     this.blocks.push([...bounds(pts), pts, top, bottom, {x,z,c,s,a:width/2,b:depth/2}]);
   }
+  surfaceAt(x,z,y){
+    if(this.parkingAt?.(x,z,y))return 'asphalt';
+    if(this.deck(x,z,y)!=null||this.flagCourt.height(x,z)!=null)return 'tile';
+    // Stone slabs from librarySouth, gateway and the peony court.
+    const garden=this.peonySquare;
+    if((x>=-240&&x<=-44&&z>=18.5&&z<=207.5)||
+       (Math.abs(x)<=59&&Math.abs(z+19)<=33.5)||
+       (garden&&Math.abs(x-garden.x)<garden.a&&Math.abs(z-garden.z)<garden.b))return 'tile';
+    if(Math.abs(this.flagRing.distance(x,z))<=this.flagRing.width/2)return 'asphalt';
+    return this.pavingAt?.(x,z)??'grass';
+  }
   onRoad(x, z, r = 0) {
     if(this.roadClearanceAt?.(x,z))return false;
     return this.segments.some(

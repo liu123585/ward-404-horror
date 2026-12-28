@@ -74,12 +74,12 @@ export function roadFeedback(scene,low){
     const initial=last?.v===v?Math.max(speed,last.speed):speed;
     if(v&&!v.open&&!v.wrecked&&initial>5){
       const hard=v.brakingLights&&initial>7;
-      const road=world.onRoad(p.x,p.z,1.1)||world.parkingAt?.(p.x,p.z,p.y)||world.deck(p.x,p.z,p.y)!=null;
+      const road=world.surfaceAt(p.x,p.z,p.y)!=='grass';
       const current={v,speed,ends:[]};
       for(const side of [-1,1]){
-        const a=rear(v,side),b=last?.ends[current.ends.length];
-        if(road&&!wet&&!snow){
-          current.ends.push(a.clone());
+        const a=rear(v,side),b=last?.ends[side===-1?0:1];
+        if(road&&!wet&&!snow&&world.surfaceAt(a.x,a.z,a.y)!=='grass'){
+          current.ends[side===-1?0:1]=a.clone();
           if(hard&&last?.v===v&&b&&a.distanceTo(b)<Math.min(10,dt*initial+1)){
             lines.push({a:a.clone(),b,time});
             if(lines.length>rubber.instanceMatrix.count)lines.shift();
