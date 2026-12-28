@@ -133,7 +133,7 @@ export function person(parent, model, height = 1.76, look = model.userData.stude
       lids[0]=now>0?1-T.MathUtils.smoothstep(Math.abs(blink-.094),.009,.093):0;
     }
     if(wristRest)wrists.forEach((w,i)=>{if(w&&wristRest[i])w.quaternion.copy(wristRest[i]);});
-    const run = clamp(((act.gait || 0) - 3.25) / 3.35, 0, 1),
+    const run = moving&&!ride&&!act.seat&&!act.air&&!act.climb ? clamp(((act.gait || 0) - 3.25) / 3.35, 0, 1) : 0,
       stride = moving ? clamp((act.gait ?? 3) / 2.6, 0, 1) : 0;
     const cleanGait=look&&!ride&&!act.boarding&&!act.vehicle&&!act.seat&&!act.swim&&!act.air&&!act.climb&&
       !act.punch&&!(act.down>now)&&!(act.recover>now)&&!act.flying&&!act.escalator&&!act.chargeUse&&!act.washUse&&
@@ -193,8 +193,13 @@ export function person(parent, model, height = 1.76, look = model.userData.stude
         (.049+.043*gait.run)*q+(.008-.004*gait.run)*q*Math.sin(phase-1.05);
       // Limit fore-aft reach at heel strike instead of dragging the pelvis down.
       for(const l of limbs){
-        const f=footfall(t,l.side,gait,l.fall), c=Math.cos(f.pitch), sin=Math.sin(f.pitch);
-        f.tx=l.side*(.101-.015*gait.run)*nominal;
+        const f=footfall(t,l.side,gait,l.fall);
+        // Project the stride into aim space, keeping the feet on their own sides.
+        const forward=act.stepForward??1, side=act.stepSide??0;
+        f.pitch*=forward;
+        const c=Math.cos(f.pitch), sin=Math.sin(f.pitch);
+        f.tx=l.side*(.101-.015*gait.run)*nominal+clamp(f.z*side,-.056,.056)*nominal;
+        f.z*=forward;
         f.ty=(.074*c+.05*sin+Math.hypot(.028*c,.144*sin))*nominal-act.groundLift+f.y;
         f.tz=f.z-.023*nominal;
         root.worldToLocal(l.hip.getWorldPosition(hipSpace));

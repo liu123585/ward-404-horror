@@ -44,7 +44,7 @@ function clearance(x,z,c,s,shape,q,k,t,other) {
 const colors = [0xf4f4f0, 0x232f40, 0xbac5cb, 0x2862a2],
   cycleColors = [0x128aff, 0xffc119, 0x18cfb3];
 const pick = (items) => items[Math.floor(Math.random() * items.length)];
-export function fleet(w, P, models, notify) {
+export function fleet(w, P, models, notify, keyLabels=s=>s) {
   const list = [], riders = [], trafficLanes = [], departedDrivers = new Set(),
     scene = w.scene;
   let current = null,
@@ -1614,6 +1614,7 @@ export function fleet(w, P, models, notify) {
       else if (n.kind === 'ev' && n.charging) msg = '靠近并按 E 拔下充电器';
       else msg = '按 F ' + (n.passengerDoor ? passengerSide(P,n) ? '坐副驾驶' : '坐主驾驶' : '骑行') + ' · ' + n.name;
     }
+    if(msg)msg=keyLabels(msg);
     if (el.textContent !== msg) el.textContent = msg;
     const displayedSpeed=P.passenger && current?.traffic && !P.board ? current.cruise || 0 : P.speed;
     if(current?.pointer)current.pointer.rotation.z=4.84*(Math.min(1,Math.abs(displayedSpeed)*3.6/240)-.5);
@@ -1624,6 +1625,7 @@ export function fleet(w, P, models, notify) {
     switchSeat(n,occupied){
       const v=current;
       if(!v||v.open||v.wrecked||P.board||n<1||n>5)return false;
+      if(n===(P.passenger?(v.seatIndex||2):1))return true;
       if(n>2&&v.kind==='truck'){notify('货车没有后排座位');return false}
       if(n===1&&v.traffic||n===2&&occupied){notify('这个座位已有人');return false}
       if(!v.traffic&&n!==1&&Math.abs(P.speed)>1){notify('请先停车再离开驾驶位');return false}
