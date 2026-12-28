@@ -17,7 +17,7 @@ export function medicalCourt(w,b,toilets){
   const g=group(w.scene,ox,y,oz), room=group(w.scene,q.x,y,q.z);
   g.name=n+' · 东庭院与环楼';
   const stone=0xdad7ce,trim=0xbebbb3,rim=0x858885,steel=0x414c54,glass=0x364d60;
-  const surface=canvas(256,256,(ctx)=>{
+  const surface=canvas(256,256,(ctx,W,H)=>{
     ctx.fillStyle='#d9d7d1';ctx.fillRect(0,0,256,256);
     for(let i=0;i<4;i++)for(let j=0;j<4;j++){
       const x=64*i,z=64*j,tone=Math.round(215+Math.cos(i*41.3+j*17)*4);
@@ -25,6 +25,15 @@ export function medicalCourt(w,b,toilets){
       ctx.fillStyle='#ffffff55';ctx.fillRect(x,z+1,64,1.5);
       ctx.fillStyle='#261d1b1a';ctx.fillRect(x+62,z,2,64);
     }
+    // Fine aggregate and a narrow shadow beneath each panel joint.
+    const pixels=ctx.getImageData(0,0,W,H);
+    let state=617;
+    for(let y=0;y<H;y++)for(let x=0;x<W;x++){
+      state=(Math.imul(state,1664525)+1013904223)>>>0;
+      const grain=(state/4294967296-.5)*13-9*Math.exp(-((y+63)%64)/3);
+      for(let k=0;k<3;k++)pixels.data[4*(x+y*W)+k]+=grain;
+    }
+    ctx.putImageData(pixels,0,0);
     ctx.strokeStyle='#adaea9';ctx.lineWidth=1.28;
     for(let i=0;i<=256;i+=64){ctx.beginPath();ctx.moveTo(0,i);ctx.lineTo(256,i);ctx.moveTo(i,0);ctx.lineTo(i,256);ctx.stroke()}
   });
