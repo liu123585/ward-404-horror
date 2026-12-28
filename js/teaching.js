@@ -145,6 +145,8 @@ const palette={
   orange:['#bd7953','#9d745e',.25,.070,15],
   gray:['#c6c9c6','#a6aaa7',.58,.255,9],
   tile:['#d2cfc4','#b6b3ae',.54,.31,10],
+  render:['#e1ded3','#c9c6bb',.68,.26,13],
+  basecoat:['#aba9a1','#898883',.62,.32,18],
   paver:['#b3a58f','#867d72',.20,.10,11],
 };
 const media=new Map(), facadePlane=new T.PlaneGeometry();
@@ -165,6 +167,21 @@ function courseMaterials(key){
         ctx.fillStyle='rgba(255,246,225,.12)';ctx.fillRect(x+1,y+1,dx-2,1);
       }
     }
+    if(key==='render'||key==='basecoat'){
+      ctx.fillStyle=tone;ctx.fillRect(0,0,W,H);
+      const wash=ctx.createLinearGradient(0,0,0,H);
+      wash.addColorStop(0,'rgba(54,45,32,.05)');
+      wash.addColorStop(.075,'rgba(54,45,32,.18)');
+      wash.addColorStop(.14,'rgba(54,45,32,.03)');
+      wash.addColorStop(1,'rgba(54,45,32,.05)');
+      ctx.fillStyle=wash;ctx.fillRect(0,0,W,H);
+      if(key==='basecoat'){
+        for(let i=0;i<8;i++){
+          ctx.fillStyle=mortar;ctx.fillRect(i*W/8,0,1,H);
+          ctx.fillStyle='#ffffff36';ctx.fillRect(i*W/8+1,0,1,H);
+        }
+      }
+    }
     const p=ctx.getImageData(0,0,W,H);
     for(let i=0;i<p.data.length;i+=4){
       const n=(noise()-.5)*grain;
@@ -172,7 +189,9 @@ function courseMaterials(key){
     }
     ctx.putImageData(p,0,0);
   });
-  const m={material:new T.MeshLambertMaterial({map,name:'Original procedural masonry · '+key}),w:across*jointW,h:tall*jointH};
+  const material=new T.MeshPhongMaterial({map,bumpMap:map,bumpScale:brick?.019:.011,
+    specular:0x080807,shininess:6,name:'Campus facade · '+key});
+  const m={material,w:across*jointW,h:tall*jointH};
   media.set(key,m);
   return m;
 }
@@ -224,11 +243,12 @@ function schoolFront(_w,g,q,index,u,v,A,B,base=0,height=3.6) {
   wall(0,0,bottom,len);wall(0,head,height,len);
   if(base>0&&!artEnd) {
     span(band,0,.055,.224,len,.13,.132);
+    finish(courseMaterials('render'),0,.055,.224,len,.201);
     span(line,0,.029,.067,len,.08,.126);
   } else if(!base) {
     const plinth=engGround?0x8c8e86:band;
     span(plinth,0,.06,.55,len,.14,.128);
-    if(engGround)finish(courseMaterials('gray'),0,.07,.54,len,.200);
+    finish(courseMaterials(engGround?'gray':'basecoat'),0,.065,.545,len,.203);
   }
   const margin=ribbon?Math.max(.31,len*.1):.16, avail=len-2*margin;
   const count=ribbon?1:Math.max(1,Math.round(avail/skin.spacing)),pitch=avail/count;

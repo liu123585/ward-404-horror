@@ -1,3 +1,4 @@
+import {arcade} from './lab-arcade.js';
 import {T,canvas,put} from './kit.js';
 
 // A single shared desktop texture keeps all 36 screens in one material batch.
@@ -29,7 +30,7 @@ const paths={
  home:'M3 3h7v7H3z M14 3h7v7h-7z M3 14h7v7H3z M14 14h7v7h-7z',
 };
 const icon=k=>'<svg width="22" height="22" viewBox="0 0 24 24" stroke="currentColor" fill="none" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="'+paths[k]+'"/></svg>';
-const apps={search:'浏览器',notes:'记事本',game:'接通电路'};
+const apps={search:'浏览器',notes:'记事本',game:'游戏厅'};
 const css=`
 :host{position:fixed;inset:0;display:grid;place-items:center;background:radial-gradient(ellipse,#263139,#090d13);z-index:2147483646;color:white;font:14px/1.5 "Microsoft YaHei",sans-serif;user-select:none;cursor:default}
 *{box-sizing:border-box}button,input,textarea,select{font:inherit;color:inherit}button,select{cursor:pointer}button{border:none;background:none;display:inline-flex;align-items:center;justify-content:center;gap:7px;padding:7px 11px;border-radius:7px}button:hover{background:#6b99d438}button:focus-visible,a:focus-visible{outline:2px solid #15b8d9}button:active{transform:translateY(1px)}[hidden]{display:none!important}
@@ -83,13 +84,14 @@ export function labDesktop(seat,places,exit){
   clock();const timer=setInterval(clock,10000);
   function leave(){
     if(closed)return;
-    closed=true;clearInterval(timer);host.remove();exit();
+    closed=true;games.dispose();clearInterval(timer);host.remove();exit();
   }
+  const games=arcade(root,body,circuit,()=>!closed&&current==='game'&&!win.hidden);
   $('#leave').onclick=leave;
   $('#desktop').onclick=()=>{if(current)win.hidden=!win.hidden};
   $('header button').onclick=()=>win.hidden=true;
   $('header button:nth-of-type(2)').onclick=()=>win.classList.toggle('full');
-  $('header button:last-child').onclick=()=>{win.hidden=true;current='';body.replaceChildren()};
+  $('header button:last-child').onclick=()=>{if(current==='game')games.stop();win.hidden=true;current='';body.replaceChildren()};
   const windows=new Map();
   function launch(id){
     win.hidden=false;
@@ -99,7 +101,7 @@ export function labDesktop(seat,places,exit){
     if(windows.has(id)){body.append(...windows.get(id));windows.delete(id);$('input')?.focus();return}
     if(id==='search')browser();
     if(id==='notes')notes();
-    if(id==='game')circuit();
+    if(id==='game')games.menu();
   }
   for(const b of root.querySelectorAll('[data-app]'))b.onclick=()=>launch(b.dataset.app);
   function browser(){
