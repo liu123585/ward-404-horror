@@ -1545,12 +1545,12 @@ function ui(castNow) {
   $('toast').hidden = time >= until;
   const car=traffic.active;
   const driveKeys='WASD 驾驶　Shift 加速　空格 刹车　F 下车　H 鸣笛　V 视角　M 地图';
-  let controlText=P.ride?driveKeys:'WASD 移动　Shift 跑　空格 跳跃　E 互动　F 上车　左键 出拳　右键 踢腿　V 视角　M 地图　X 动作　Esc 设置　N 作弊码　Tab 更多';
+  let controlText=P.ride?driveKeys:'WASD 移动　Shift 跑　空格 跳跃　E 互动　F 上车　左键 出拳　右键 踢腿　V 视角　M 地图　X 动作　Esc 设置　N 输入作弊码　Tab 更多';
   if(!P.ride){
     controlText+='　B 大笑　I 鼓脸';
     if(self.look?.outfit===20)controlText+='　按住 T 攀爬或摆荡';
     if(self.look?.outfit===21)controlText+='　T 装甲飞行';
-    if(hud.classList.contains('details'))controlText+='　K 踢腿　Alt 环视　P 拍照　J 打卡册　滚轮 装备';
+    if(hud.classList.contains('details'))controlText+='　Enter 确认指令　K 踢腿　Alt 环视　P 拍照　J 打卡册　滚轮 装备';
   }else if(car?.kind==='skate')controlText='WASD 滑行　T 小跳　Shift + T 翻板　空格 刹车　F 下板　V 视角';
   else if(car?.kind==='cycle')controlText='WASD 骑行　空格 刹车　F 下车　V 视角　M 地图';
   else if(car?.kind==='ev'||car?.kind==='moto')controlText=driveKeys.replace('驾驶','骑行');
@@ -1559,7 +1559,7 @@ function ui(castNow) {
   if(stunts.active) $('prompt').textContent = stunts.active.title+(mobile?' · 移动取消':' · WASD 移动取消');
   if(P.ride&&traffic.active?.roof)controlText+='　O 收放硬顶';
   if(P.passenger)controlText=(['','','副驾驶','后排左窗','后排右窗','后排中间'][traffic.active?.seatIndex]||'副驾驶')+'　鼠标环顾　F 下车';
-  if(P.ride&&car&&!car.open)controlText=(car.kind==='truck'?'1–2 换座':'1–5 换座')+'　'+controlText;
+  if(P.ride&&car&&!car.open)controlText=(car.kind==='truck'?'Ctrl+1–2 换座':'Ctrl+1–5 换座')+'　'+controlText;
   if(P.ride&&car&&!car.open&&Math.abs(P.speed)<1)controlText+=car.kind==='truck'?'　1 驾驶　2 副驾':'　1 驾驶　2 副驾　3 后左　4 后右　5 后中';
   if(P.seat) controlText=P.seat.computer?'E 使用电脑　F 起身':P.seat.kind==='monitor'?'游戏内画面　E 切换镜头　F 起身':
     P.seat.kind==='grandstand'?'看台观赛　E / F 起身':P.seat.kind==='classSeat'?'教室就座　B 拿书／放回　←／→ 翻页　V 视角　F 起身':'E 互动　F 起身';
@@ -1574,6 +1574,12 @@ function ui(castNow) {
     $('nameplate').hidden = true;
     near = null;
   }
+  if(P.swim)controlText='WASD 游泳　Shift 加速　鼠标 环视　V 视角　M 地图　Esc 设置';
+  if(stunts.active)controlText='WASD 结束动作　鼠标 环视　V 视角　Esc 设置';
+  if(P.board)controlText=P.board.exit?'正在下车':'正在上车';
+  if(P.escalator)controlText='自动上行　鼠标 环视';
+  if(P.washUse)controlText='正在洗手　请等待动作完成';
+  if(P.flying&&flight.landing)controlText='自动降落中　鼠标 环视';
   if (orbit) controlText = 'Alt 自由视角　鼠标环视　P 拍照　松开 Alt 回正';
   if(companion?.inMatch){
     controlText='WASD 移动　'+(companion.active.kind==='basketball'?
@@ -1584,8 +1590,9 @@ function ui(castNow) {
   const petHint=!companion?.inMatch&&pets?.hint(time);
   if(petHint)$('prompt').textContent=petHint;
   const prompt=$('prompt');
-  if(!mobile&&!P.ride&&!P.flying&&!P.seat&&!P.board&&!companion?.inMatch&&!orbit){
+  if(!mobile&&!P.ride&&!P.flying&&!P.seat&&!P.board&&!P.swim&&!P.washUse&&!P.escalator&&!stunts.active&&!companion?.inMatch&&!orbit){
     const v=traffic.nearest();
+    if(near?.station?.computer)controlText='E 坐下使用电脑　Esc 退出电脑　F 起身';
     if(P.chargeUse){prompt.textContent=P.chargeUse.unplug?'正在拔下充电器…':'正在接入充电器…';controlText='请等待操作完成';}
     else if(v?.kind==='ev'&&!v.wrecked&&v.charging){
       prompt.textContent=traffic.extra()?'正在充电 · 先按 [E] 拔下充电器，再按 [F] 骑车':'正在充电 · 请靠近车头，按 [E] 拔下充电器';
