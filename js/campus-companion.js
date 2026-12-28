@@ -46,7 +46,7 @@ export function campusCompanion(w, P, traffic, {notify, keyLabels=x=>x, dance, d
     if(boarding?.hinge)boarding.hinge.rotation.y=0;
     if(seated) leaveSeat(active,seated);
     owner.companion=false;P.pickup=false; active.match?.cancel(); silent.stop(); active=null;
-    P.hoopPose=P.racketPose=P.defensePose=null;P.sportLift=0;
+    P.reachPose=P.hoopPose=P.racketPose=P.defensePose=null;P.sportLift=0;
     ball.visible=bird.visible=felt.visible=false;status.hidden=true;
     if(msg)notify(msg);
   }
@@ -212,7 +212,7 @@ export function campusCompanion(w, P, traffic, {notify, keyLabels=x=>x, dance, d
       if(!q.match.serve(who))return false;
     }else{
       const a=q.arc;
-      if(a?.to!==who||a.age<a.length*.59||d(from,bird.position)>1.83||bird.position.y<c.y+.36)return false;
+      if(a?.to!==who||a.age<a.length*.59||d(from,bird.position)>1.83||bird.position.y<from.y+.36||bird.position.y>from.y+2.85)return false;
     }
     const dir=player?aim():null;
     const target=local(c,player?p:P);
@@ -305,7 +305,7 @@ export function campusCompanion(w, P, traffic, {notify, keyLabels=x=>x, dance, d
       const a=q.arc;
       if(a?.to!==who||a.age<a.length*.79)return false;
       const ballNow=bounceSample(a);
-      if(d(from,ballNow)>(player?1.74:2.12)||ballNow.y>c.y+2.1)return false;
+      if(d(from,ballNow)>(player?1.74:2.12)||ballNow.y>from.y+2.1||(player&&P.air&&ballNow.y<P.y+.16))return false;
       if(forward<.54){
         const point=q.match.rally(player?'npc':'player');q.arc=null;felt.visible=false;q.since=0;
         playTennisSwing(q,who);resultTennis(q,point,'回球没过网');return true;
@@ -388,7 +388,10 @@ export function campusCompanion(w, P, traffic, {notify, keyLabels=x=>x, dance, d
   }
   function special(){
     const q=active;
-    if(!q?.match||q.kind!=='basketball'||q.arc||q.match.state.phase!=='live')return;
+    if(!q?.match||q.kind!=='basketball'||q.match.state.phase==='complete')return;
+    if(q.arc||q.match.state.phase!=='live'){
+      q.contest=.48;return;
+    }
     if(q.match.state.possession==='npc'){
       if(q.cool>0)return;
       q.block=.64;q.cool=1.18;return;
@@ -401,8 +404,9 @@ export function campusCompanion(w, P, traffic, {notify, keyLabels=x=>x, dance, d
     const s=q.match.state;
     if(s.phase==='complete')return false;
     if(q.kind==='basketball'){
-      if(q.arc)return true;
+      if(q.arc){q.reach=.4;return true;}
       if(s.possession==='npc'&&s.phase==='live'){
+        q.reach=.4;
         if(q.steal>0)return true;
         q.steal=1.35;
         const p=q.actor.root.position,dist=d(P,p),a=view();
@@ -419,14 +423,18 @@ export function campusCompanion(w, P, traffic, {notify, keyLabels=x=>x, dance, d
       }
       if(s.phase==='live'&&s.possession==='player')return shot(q,'player');
     } else if(q.kind==='tennis'){
-      if(s.phase==='serve'&&s.server==='npc')return notify('等同学发球'),true;
-      if(!hitTennis(q,'player')&&s.phase==='rally')notify('等来球靠近，再按 E 回球');
+      // Animation is independent of the rule engine. A miss cannot change possession.
+      if((s.phase==='serve'&&s.server==='npc')||!hitTennis(q,'player')){
+        playTennisSwing(q,'player',aim().depth<0?'slice':'drive');
+      }
       return true;
-    } else if(s.phase!=='serve'||s.server==='player') {
-      if(!shuttle(q,'player'))notify('等球靠近，再按 E 回球');
+    } else {
+      if((s.phase==='serve'&&s.server==='npc')||!shuttle(q,'player')){
+        q.swings.player=.38;q.smash=!!aim().fast;
+      }
       return true;
     }
-    return false;
+
   }
   function tick(dt,t,playing){
     const q=active;
@@ -490,7 +498,8 @@ export function campusCompanion(w, P, traffic, {notify, keyLabels=x=>x, dance, d
     if(s.phase==='complete'&&!q.arc){clear((s.winner==='player'?'你赢了':'同学赢了')+' · '+s.score.player+' : '+s.score.npc);return;}
     let hint;
     if(q.kind==='basketball'){
-      for(const timer of ['cool','cut','block'])q[timer]=Math.max(0,(q[timer]||0)-dt);
+      for(const timer of ['cool','cut','block','reach','contest'])q[timer]=Math.max(0,(q[timer]||0)-dt);
+      P.reachPose=q.reach?Math.sin(Math.PI*q.reach/.4):0;
       P.sportLift=q.block?.46*Math.sin(Math.PI*q.block/.64):0;
       P.defensePose=s.possession==='npc'&&!q.arc?(q.block?1.6:.57):null;
       let pose={};
@@ -518,7 +527,7 @@ export function campusCompanion(w, P, traffic, {notify, keyLabels=x=>x, dance, d
       const cut=carrier===P&&q.cut>0?Math.min(1,(.54-q.cut)/.36):1;
       const lateral=T.MathUtils.lerp(q.previousHand||hand,hand,cut*cut*(3-2*cut));
       const rebound=Math.abs(Math.sin(q.since*7));
-      const bounce=s.phase==='check'?1:cut<1?Math.abs(2*cut-1)*.85:rebound;
+      const bounce=s.phase==='check'||(carrier===P&&P.air)?1:cut<1?Math.abs(2*cut-1)*.85:rebound;
       if(q.lastBounce>.24&&bounce<=.24)tone(124,53,0,.078,.055);
       q.lastBounce=bounce;
       ball.rotation.x+=dt*3;ball.visible=true;
@@ -549,6 +558,8 @@ export function campusCompanion(w, P, traffic, {notify, keyLabels=x=>x, dance, d
       if(!moving)facing(q,t,pose);
       if(!q.arc)q.match.tick(dt);
       }
+      if(q.contest)P.defensePose=1.65*Math.sin(Math.PI*q.contest/.48);
+      if(P.air)P.sportLift=0;
     } else if(q.kind==='tennis'){
       hint=tickTennis(q,dt,t);
     } else {

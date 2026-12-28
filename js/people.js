@@ -470,8 +470,8 @@ export function person(parent, model, height = 1.76, look = model.userData.stude
         const y=laugh?(s<0?1.01+.048*k:1.22+.06*k):1.41+.05*k;
         l.reach(l.arm,l.elbow,s*(laugh?.108:.17),y,laugh?.26:.19,body.position.y-bindY);
       }
-      if (!ride && !b && !act.swim && !act.punch && !act.air && !act.climb &&
-          !act.seat && (act.mealPose || act.hoopPose || act.racketPose)) {
+      if (!ride && !b && !act.swim && !act.punch && !act.climb &&
+          !act.seat && ((!act.air && act.mealPose) || act.hoopPose || act.racketPose)) {
         const offset = body.position.y - bindY;
         if (act.hoopPose?.release > 0) {
           l.reach(l.arm, l.elbow, 0.13 * s, 1.44 + 0.37 * act.hoopPose.release, 0.42, offset);
@@ -500,6 +500,10 @@ export function person(parent, model, height = 1.76, look = model.userData.stude
       if(!ride&&act.defensePose>0){
         const strength=act.defensePose;
         l.reach(l.arm,l.elbow,s*(.28+.13*strength),1.06+.48*strength,.34+.06*Math.sin(now*6+s),body.position.y-bindY);
+      }
+      if(!ride&&act.reachPose&&s<0){
+        const k=act.reachPose;
+        l.reach(l.arm,l.elbow,-.38+.29*k,1.22-.28*k,.32+.44*k,body.position.y-bindY);
       }
       if(plugWeight>0&&s>0){
         const h=plugReach,k=plugWeight,mix=T.MathUtils.lerp;

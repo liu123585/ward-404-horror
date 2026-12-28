@@ -1585,7 +1585,7 @@ function ui(castNow) {
   if(companion?.inMatch){
     controlText='WASD 移动　'+(companion.active.kind==='basketball'?
       '左键 / E 投篮或抢断　右键 / T 变向或封盖　Shift + 左键 扣篮':
-      '左键 / E 发球或回球'+(companion.active.kind==='badminton'?'　Shift + 左键 扣杀':''))+'　Backspace 退出比赛';
+      '左键 / E 挥拍或发球'+(companion.active.kind==='badminton'?'　Shift + 左键 扣杀':''))+'　空格 跳跃　Backspace 退出比赛';
     $('prompt').textContent='';$('nameplate').hidden=true;near=null;
   }
   const petHint=!companion?.inMatch&&pets?.hint(time);
