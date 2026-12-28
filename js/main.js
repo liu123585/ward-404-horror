@@ -148,6 +148,7 @@ const actWheel = stuntWheel(hud,{keyLabels,
   begin(){
     if(mode!=='play')return false;
     if(P.washUse||!safeStuntState(P,time)){notify('请先站稳，再打开动作轮盘');return false;}
+    if(gear.slot)equipment(0);
     endExpression();stunts.stop();resetInputs();return true;
   },
   choose(def){
@@ -236,6 +237,7 @@ function play() {
   lock();
 }
 function openPanel(kind, title) {
+  endExpression();
   socialWheel?.close(false);
   if(gear.slot)equipment(0);
   classroom?.pause();
@@ -347,6 +349,7 @@ function pause() {
   if (tasks.active) link('退出当前任务', () => { tasks.cancel(); play(); });
 }
 function jump(s) {
+  endExpression();
   powers?.release();P.jet=false;
   classroom?.reset();
   tour?.relocated();
@@ -843,7 +846,7 @@ function action(k,event) {
   if(companion?.inMatch){
     if(k==='KeyT')return companion.special();
     if(k==='KeyE'||k==='Punch')return companion.action();
-    if(['KeyF','KeyG','KeyU','KeyK','KeyN'].includes(k))return;
+    if(['KeyF','KeyG','KeyU','KeyN'].includes(k))return;
   }
   if(k==='KeyT'&&!P.ride&&!P.board&&!P.seat&&!P.swim&&!P.escalator&&!P.climb&&!P.washUse&&!P.chargeUse&&!companion?.active&&!stunts.active){
     if(self.look.outfit===21&&!P.heli){
@@ -866,7 +869,7 @@ function action(k,event) {
   if(gear.slot){
     if(k==='KeyR')return gear.refill(time);
     if(k==='Punch')return gear.press(world,time);
-    if(['KeyF','KeyE','KeyG','KeyK','KeyP','KeyU'].includes(k))equipment(0);
+    if(['KeyF','KeyE','KeyG','KeyP','KeyU'].includes(k))equipment(0);
   }
   if(companion?.active&&(companion.inMatch?k==='Backspace':k==='KeyE'&&(keys.has('ShiftLeft')||keys.has('ShiftRight'))))
     return companion.clear('已取消约定');
@@ -881,7 +884,10 @@ function action(k,event) {
     return;
   }
   if(k==='KeyP')return snap();
-  if(stunts.active&&['Space','KeyK','Punch','KeyF','KeyE','KeyG','Enter','NumpadEnter'].includes(k))stunts.stop();
+  if((stunts.active||P.expression)&&k==='Space'){
+    endExpression();stunts.stop();return;
+  }
+  if(stunts.active&&['Punch','KeyF','KeyE','KeyG'].includes(k))stunts.stop();
   if ((k === 'AltLeft' || k === 'AltRight') && !P.board && !flight.landing)
     orbit ??= { view, pitch };
   if(P.chargeUse||P.washUse) return;
@@ -900,7 +906,6 @@ function action(k,event) {
   if(P.ride&&traffic.active?.kind==='skate'&&(k==='KeyT'||(mobile&&k==='KeyE'))){
     traffic.trick(keys.has('ShiftLeft')||keys.has('ShiftRight'));return;
   }
-  if (k === 'KeyK') game.punch(time, true);
   if (k === 'Space') game.leap();
   if (k === 'Punch') game.punch(time);
   if (k === 'KeyF') mount();
@@ -910,9 +915,9 @@ function action(k,event) {
 }
 const bindings = [
   ['移动与视角','W前进','S后退','A向左','D向右','V切换视角','P拍照','!Shift|加速','!空格|跳跃 / 刹车 / 上升','!Alt|自由观察'],
-  ['校园互动','E互动 / 拿放书 / 长按社交','F上下车 / 起身','G喝水','X按住打开动作轮盘','!左键|拿书 / 下一页','!右键|上一页','!滚轮 / ← →|翻页','!空格|起身'],
-  ['导航与环境','M地图','L暂停环游','N输入作弊码','J成就','!Esc|暂停 / 返回','!Tab|查看状态','!Enter|确认指令','!Ctrl + 1–5|车内换座（也可单按数字）'],
-  ['格斗与装备','!鼠标左键|出拳 / 射击','!鼠标右键|空手踢腿 / 配镜武器单击开关镜','K踢腿（备用）','!滚轮|前后切换装备','Q下一件装备 / 阅读时放回书','R换弹','!0|收起装备','!1–9|选择装备'],
+  ['校园互动','E互动 / 拿放书 / 长按社交','F上下车 / 起身','G喝水','X按住打开动作轮盘','!左键|拿书 / 下一页','!右键|上一页','!滚轮 / ← →|翻页','!空格|起身 / 停止动作'],
+  ['导航与环境','M地图','L暂停环游','N输入作弊码','J成就','!Esc|暂停 / 返回','!Tab|按住查看更多操作','!Enter|确认指令','!Ctrl + 1–5|车内换座（也可单按数字）'],
+  ['格斗与装备','!鼠标左键|出拳 / 射击','!鼠标右键|空手踢腿 / 配镜武器单击开关镜','!滚轮|前后切换装备','Q下一件装备 / 阅读时放回书','R换弹','!0|收起装备','!1–9|选择装备'],
   ['驾驶与飞行','H鸣笛 / 按铃','O停车收放硬顶','U直升机起降','C飞行下降','!1–5|主驾、副驾、后左、后右、后中（货车仅 1–2）','!鼠标左 / 右|直升机导弹 / 机炮'],
   ['球赛与动作','!鼠标左键|投篮 / 抢断 / 挥拍，也可用互动键','!鼠标右键|篮球变向 / 封盖','!Shift + 左键|近筐扣篮 / 高球扣杀','T篮球变向或封盖 / 滑板 / 装扮技能','!Backspace|退出球赛','!Shift + 互动|取消同行'],
   ['大地图','!滚轮 / 拖动|缩放 / 移动地图','!方向键|移动地图（聚焦地图时）','!+ / − / 0|放大 / 缩小 / 复位']
@@ -977,7 +982,7 @@ window.addEventListener('keydown', (e) => {
     return;
   }
   if(mobile)return;
-  if(mode==='play'&&P.ride&&!actWheel.visible&&!socialWheel&&!e.altKey&&!e.metaKey&&!e.shiftKey&&/^(Digit|Numpad)[1-5]$/.test(e.code)){
+  if(mode==='play'&&P.ride&&!P.board&&!traffic.active?.open&&!actWheel.visible&&!socialWheel&&!e.altKey&&!e.metaKey&&!e.shiftKey&&/^(Digit|Numpad)[1-5]$/.test(e.code)){
     e.preventDefault();if(!e.repeat)traffic.switchSeat(+e.code.at(-1),companion?.active?.seated===traffic.active);return;
   }
   if(mode==='controls'){
@@ -999,7 +1004,6 @@ window.addEventListener('keydown', (e) => {
   if(code==='KeyX'&&mode==='play'){
     if(companion?.inMatch||socialWheel)return;
     e.preventDefault();
-    if(gear.slot)equipment(0);
     if(!e.repeat)actWheel.open('key');
     return;
   }
@@ -1144,6 +1148,9 @@ canvas.onpointerdown = (e) => {
       else if(e.button===2&&gear.optic&&canEquip()){e.preventDefault();aiming=!aiming;}
       lock();return;
     }
+    if((e.button===0||e.button===2)&&document.pointerLockElement===canvas&&(P.expression||stunts.active)){
+      endExpression();stunts.stop();return;
+    }
     if ((e.button === 0 || e.button === 2) && document.pointerLockElement === canvas && !flight.landing && !P.seat && !P.escalator && !P.chargeUse && !P.washUse)
       game.punch(time, e.button === 2);
     lock();
@@ -1241,7 +1248,6 @@ function move(dt, draw = true) {
     }
     return;
   }
-  if (keys.has('KeyK')&&!companion?.inMatch) game.punch(time, true);
   const fromYaw = P.yaw;
   let dx = 0,
     dz = 0;
@@ -1334,10 +1340,11 @@ function move(dt, draw = true) {
     if (walked < len * 0.4) P.speed *= Math.exp(-dt * 30);
     traffic.sync(walked * Math.sign(P.speed), draw);
   }
-  P.gait = T.MathUtils.damp(P.gait || 0, P.ride ? 0 : walked / dt, 20, dt);
+  const walking=footing&&!P.air&&!P.ride&&!P.swim&&!P.climb&&!P.flying;
+  P.gait = T.MathUtils.damp(P.gait || 0, walking ? walked / dt : 0, 20, dt);
   const previousStep=step;
-  step = P.swim ? step+dt*1.65+walked*2.45 : travelPhase(step,walked,P.gait);
-  if(!P.ride&&footing&&!P.air&&!P.swim&&!P.climb&&walked>1e-5&&P.gait>.25){
+  step = P.swim ? step+dt*1.65+walked*2.45 : walking ? travelPhase(step,walked,P.gait) : step;
+  if(walking&&walked>1e-5&&P.gait>.25){
     const side=contactSide(previousStep,step);
     if(side){
       const {x,y,z}=P;
@@ -1355,7 +1362,15 @@ function move(dt, draw = true) {
   else {
     self.root.visible = true;
     P.weaponPose=gear.pose(time,pitch,self.look);
-    if(P.weaponPose)P.yaw=view;
+    P.stepForward=1;P.stepSide=0;
+    if(P.weaponPose){
+      P.yaw=view;
+      if(walking&&walked>1e-5){
+        const dx=(P.x-startX)/walked,dz=(P.z-startZ)/walked;
+        P.stepForward=dx*Math.sin(view)+dz*Math.cos(view);
+        P.stepSide=dx*Math.cos(view)-dz*Math.sin(view);
+      }
+    }
     self.root.rotation.set(0, P.expression&&!firstPerson?view+Math.PI:P.yaw, 0, 'YXZ');
     P.groundLift=(P.carTop||P.propTop)?.008:.057;
     self.root.position.set(P.x,ground+P.groundLift+(P.sportLift||0),P.z);
@@ -1559,15 +1574,15 @@ function ui(castNow) {
     if(self.look?.outfit===21)controlText+='　T 装甲飞行';
     if(hud.classList.contains('details'))controlText+='　左键 出拳　右键 踢腿　滚轮 装备　Alt 环视　P 拍照　J 打卡册　Enter 确认';
   }else if(car?.kind==='skate')controlText='WASD 滑行　T 小跳　Shift + T 翻板　空格 刹车　F 下板　V 视角';
-  else if(car?.kind==='cycle')controlText='WASD 骑行　空格 刹车　F 下车　V 视角　M 地图';
+  else if(car?.kind==='cycle')controlText='WASD 骑行　H 按铃　空格 刹车　F 下车　V 视角　M 地图';
   else if(car?.kind==='ev'||car?.kind==='moto')controlText=driveKeys.replace('驾驶','骑行');
   if(gear.slot&&!mobile)controlText='滚轮 / Q 全部武器　1–9 快选　V 切视角　左键 射击　R 换弹　0 收起'+opticHint()+
     (gear.slot===9?'　按住左键预转':'');
   if(stunts.active) $('prompt').textContent = stunts.active.title+(mobile?' · 移动取消':' · WASD 移动取消');
-  if(P.ride&&traffic.active?.roof)controlText+='　O 收放硬顶';
+  if(P.ride&&traffic.active?.roof&&Math.abs(P.speed)<=1)controlText+='　O 收放硬顶';
   if(P.passenger)controlText=(['','','副驾驶','后排左窗','后排右窗','后排中间'][traffic.active?.seatIndex]||'副驾驶')+'　鼠标环顾　F 下车';
   if(P.ride&&car&&!car.open)controlText=(car.kind==='truck'?'Ctrl+1–2 换座':'Ctrl+1–5 换座')+'　'+controlText;
-  if(P.ride&&car&&!car.open&&Math.abs(P.speed)<1)controlText+=car.kind==='truck'?'　1 驾驶　2 副驾':'　1 驾驶　2 副驾　3 后左　4 后右　5 后中';
+  if(P.ride&&car&&!car.open&&hud.classList.contains('details'))controlText+=car.kind==='truck'?'　1 驾驶　2 副驾':'　1 驾驶　2 副驾　3 后左　4 后右　5 后中';
   if(P.seat) controlText=P.seat.computer?'E 使用电脑　F 起身':P.seat.kind==='monitor'?'游戏内画面　E 切换镜头　F 起身':
     P.seat.kind==='grandstand'?'看台观赛　E / F 起身':'E 互动　F 起身';
   if(P.escalator) $('prompt').textContent=P.escalator.s.title+' · 自动上行';
@@ -1585,8 +1600,9 @@ function ui(castNow) {
     $('nameplate').hidden = true;
     near = null;
   }
-  if(P.swim)controlText='WASD 游泳　Shift 加速　鼠标 环视　V 视角　M 地图　Esc 设置';
-  if(stunts.active)controlText='WASD 结束动作　鼠标 环视　V 视角　Esc 设置';
+  if(P.swim)controlText='WASD 游泳　空格 上岸　Shift 加速　鼠标 环视　V 视角　M 地图　Esc 设置';
+  if(P.climb)controlText='正在攀爬　鼠标 环视';
+  if(stunts.active||P.expression)controlText='空格 停止动作　WASD 移动取消　鼠标 环视　V 视角　Esc 设置';
   if(P.board)controlText=P.board.exit?'正在下车':'正在上车';
   if(P.escalator)controlText='自动上行　鼠标 环视';
   if(P.washUse)controlText='正在洗手　请等待动作完成';
@@ -1601,7 +1617,7 @@ function ui(castNow) {
   const petHint=!companion?.inMatch&&pets?.hint(time);
   if(petHint)$('prompt').textContent=petHint;
   const prompt=$('prompt');
-  if(!mobile&&!P.ride&&!P.flying&&!P.seat&&!P.board&&!P.swim&&!P.washUse&&!P.escalator&&!stunts.active&&!companion?.inMatch&&!orbit){
+  if(!mobile&&!P.ride&&!P.flying&&!P.seat&&!P.board&&!P.swim&&!P.washUse&&!P.escalator&&!stunts.active&&!P.expression&&!companion?.inMatch&&!orbit){
     const v=traffic.nearest();
     if(near?.station?.computer)controlText='E 坐下使用电脑　Esc 退出电脑　F 起身';
     if(P.chargeUse){prompt.textContent=P.chargeUse.unplug?'正在拔下充电器…':'正在接入充电器…';controlText='请等待操作完成';}
@@ -1645,7 +1661,10 @@ function frame(now) {
     if (mode === 'home') {
       viewHands.hide();
       aerial();
-    } else advance(dt);
+    } else {
+      if(P.expression&&(!canEquip()||gear.slot||P.flying||P.windup>0||P.air||P.punch||P.climb||keys.has('KeyW')||keys.has('KeyA')||keys.has('KeyS')||keys.has('KeyD')||!P.expression.update()))endExpression();
+      advance(dt);
+    }
     const focus = mode === 'home' ? originView : P;
     world.eye = mode === 'home' ? camera.position.y : P.y;
     world.update(focus.x, focus.z, time);
@@ -1658,7 +1677,6 @@ function frame(now) {
       animateRoof(v,dt);
       if(v.roofPhase===Number(v.roofOpen))movingRoofs.delete(v);
     }
-    if(P.expression&&(!canEquip()||gear.slot||P.air||P.punch||P.climb||keys.has('KeyW')||keys.has('KeyA')||keys.has('KeyS')||keys.has('KeyD')||!P.expression.update()))endExpression();
     let castNow = crowd(mode === 'home' ? originView.spot : P, time, dt);
     if (mode === 'play') {
       castNow = castNow.concat(staff.update(dt, time));
@@ -1753,7 +1771,7 @@ async function init() {
   world.message = notify;
   await world.assemble(data, dem, stage);
   await stage(85, '正在就位多车种车队与 NPC…');
-  traffic = fleet(world, P, models, notify);
+  traffic = fleet(world, P, models, notify, keyLabels);
   roadFx=roadFeedback(scene,mobile);
   flight = inspection(world, traffic, P, camera, notify);
   game = activity(world, P, models, notify);
