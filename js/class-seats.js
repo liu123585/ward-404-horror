@@ -1,3 +1,4 @@
+import {desktop} from './interior-finish.js';
 import { box, sign, group } from './kit.js';
 import { reactionPose } from './reactions.js';
 import { person } from './people.js';
@@ -66,7 +67,7 @@ export function buildClassSeats(w,g,r) {
       const v=-r.depth/2+(blue ? .73 : .81)+row*(blue ? .96 : 1.055);
       for(let side of [-1,1])for(let k=0;k<pairs;k++){
         const u=side*(.65+k*span+length/2),desk=v+.485;
-        box(g,skin,u,.779,desk,length,.053,.394);
+        box(g,blue?skin:desktop(skin),u,.779,desk,length,.053,.394);
         box(g,blue?0xa4c9e3:0xe4bc83,u,.782,desk-.197,length,.022,.009);
         for(let j=1;j<n;j++)box(g,bin,u+j*.59-length/2,.609,desk,.019,.186,.324);
         box(g,bin,u,.61,desk+.152,length-.025,.267,.033);
@@ -102,7 +103,7 @@ export function buildClassSeats(w,g,r) {
     const v=row0+row*1.46;
     for(const [u,aisle] of banks){
       const desk=v+.92;
-      box(g,deskWood,u,.773,desk,.90,.065,.465);
+      box(g,desktop(deskWood),u,.773,desk,.90,.065,.465);
       box(g,woodEdge,u,.734,desk+.193,.87,.042,.036);
       for(const x of [-.36,.36]) {
         for(const z of [-.165,.165]) box(g,metal,u+x,.356,desk+z,.046,.714,.046);

@@ -443,15 +443,27 @@ function build(kind, col, style, edition) {
     const dash = truck ? 2.44 : .91;
     box(body, dark, 0, h - .08, dash, a * 1.81, .21, .42);
     box(body, steel, 0, h - .075, dash - .213, a * 1.73, .019, .017);
-    const steeringWheel=group(root,.385,h+.035,dash-.37);
+    const wheelY=h+(custom?-.023:.035);
+    const steeringWheel=group(root,.385,wheelY,dash-.37);
     steeringWheel.name='steeringWheel';steeringWheel.rotation.x=-.49;
     const rim=group(steeringWheel);rim.name='steeringRim';
     put(rim,new T.TorusGeometry(.173,.021,6,20),0x172029,0,0,0);
     for(const a of [-1.048,1.048,Math.PI]) {
       rod(rim,0x3d4a54,[0,0,0],[Math.sin(a)*.158,Math.cos(a)*.158,0],.019);
     }
-    orb(rim,0x26333f,0,0,.005,.052,.044,.024);bake(rim);
-    rod(body,dark,[.385,h + .035,dash - .37],[.385,h - .05,dash],.045);
+    orb(rim,0x26333f,0,0,.005,.052,.044,.024);
+    if(custom){
+      box(rim,0xe3bc6d,0,.173,0,.016,.041,.044);
+      for(const s of [-1,1]){
+        const pad=group(rim,s*.092,.048,-.012,s*.05);
+        pad.rotation.z=s*.49;
+        box(pad,0x222934,0,0,0,.061,.042,.023);
+        for(const u of [-.017,0,.017])box(pad,0x98a3af,u,0,-.013,.009,.015,.004);
+        box(body,0x48515e,.385+s*.115,wheelY+.031,dash-.322,.034,.128,.012).rotation.x=-.49;
+      }
+    }
+    bake(rim);
+    rod(body,dark,[.385,wheelY,dash - .37],[.385,h - .05,dash],.045);
 
     if(!custom){
     for (let s of [-1, 1]) {

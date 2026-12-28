@@ -3,7 +3,7 @@ import { classroomBook } from './classroom-book.js';
 import { roomLesson } from './classroom-text.js';
 import { bookPaper, classroomVoice } from './sound.js';
 
-const keys=new Set(['KeyB','ArrowLeft','ArrowRight']);
+const keys=new Set(['KeyE','ArrowLeft','ArrowRight']);
 const intro='坐前排吧，黑板上这一步最关键。';
 const introAudio='./assets/audio/npc/sup06.wav';
 const trim=(value,low,high)=>Math.max(low,Math.min(high,value));
@@ -160,7 +160,7 @@ export function classroomSession(w,P,hud){
     const key=[playing,phase,page,total,caption,audible,topic?.id,source].join('|');
     if(key===lastKeys&&!force)return;
     lastKeys=key;
-    toggle.textContent=(mobile?'':'B ')+(phase==='closed'?'拿书':'放回');
+    toggle.textContent=(mobile?'':'左键 ')+(phase==='closed'?'拿书':'放回');
     toggle.setAttribute('aria-label',phase==='closed'?'拿起课本':'把课本放回桌上');
     toggle.disabled=phase!=='closed'&&phase!=='read';
     previous.textContent='← 上一页';next.textContent='下一页 →';
@@ -174,11 +174,12 @@ export function classroomSession(w,P,hud){
   }
   function command(code){
     if(!playing||!inSeat()||!keys.has(code))return false;
-    const changed=code==='KeyB'?book.takeOrPut():book.flip(code==='ArrowLeft'?-1:1);
+    if(activeSeat!==P.seat)setSeat(P.seat);
+    const changed=code==='KeyE'?book.takeOrPut():book.flip(code==='ArrowLeft'?-1:1);
     if(changed){if(book.phase==='take')activeSeat?.onRead?.();bookPaper(book.phase);updateUI(true);}
     return true;
   }
-  toggle.onclick=()=>command('KeyB');
+  toggle.onclick=()=>command('KeyE');
   previous.onclick=()=>command('ArrowLeft');next.onclick=()=>command('ArrowRight');
   mute.onclick=()=>{
     audible=!audible;
@@ -190,6 +191,7 @@ export function classroomSession(w,P,hud){
     pause,
     reset(){pause();stopRoom();stopBook();},
     command,
+    scroll(delta){if(book.phase==='read')command(delta<0?'ArrowLeft':'ArrowRight');},
     intercept(code){return playing&&!!inSeat()&&keys.has(code);},
     get location(){return room?titleFor(room):null;},
     get audioMode(){return source;},

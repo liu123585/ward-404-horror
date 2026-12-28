@@ -1,3 +1,4 @@
+import {desktop,bookRow} from './interior-finish.js';
 import {roomGlass} from './campus-light.js';
 const hallGlass=roomGlass(0x40617a);
 import {residence,galleryWall} from './jiayuan.js';
@@ -36,25 +37,19 @@ function furniture(g, type) {
     if(type!=='寝室') prop(x,z+(.235-back)*.5,.52,.315+back,1.06);
   }
   function table(x, z) {
-    box(g, wood, x, 0.78, z, 2.6, 0.09, 0.94);
+    box(g, desktop(0xb48960), x, 0.78, z, 2.6, 0.09, 0.94);
     prop(x,z,2.6,.94,.825);
     for (let s of [-1, 1]) box(g, iron, x + s, 0.39, z, 0.1, 0.78, 0.76);
   }
   function shelves(x, z) {
     box(g, wood, x, 1.22, z, 3, 2.44, 0.34);
     prop(x,z-.104,3,.55,2.44);
-    for (let j = 0; j < 5; j++)
-      for (let i = 0; i < 17; i++)
-        box(
-          g,
-          [red, iron, stone, 0xbb9444, 0x367c70][(i * 7 + j) % 5],
-          x - 1.35 + i * 0.17,
-          0.29 + j * 0.46,
-          z - 0.22,
-          0.145,
-          0.39 - (i % 3) * 0.035,
-          0.31,
-        );
+    for(let j=0;j<5;j++)for(let i=0;i<17;i++){
+      const index=i+7*j+Math.round(8*(x+7)),h=.39-index%3*.029;
+      const u=x-1.35+i*.17,base=.096+j*.46;
+      box(g,0xb6a885,u,base+h/2,z-.22,.152,h,.31);
+      bookRow(g,u,base,z-.376,index);
+    }
   }
   for (let x of [-5, 0, 5]) if (type !== '报告厅') box(g, lamp, x, 3.53, 0, 3, 0.08, 0.26);
   if (type === '报告厅') {

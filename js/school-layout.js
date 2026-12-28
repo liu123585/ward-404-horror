@@ -1,3 +1,4 @@
+import {chalkLesson,ceilingTiles} from './interior-finish.js';
 import { T, canvas, put, box, group, bake, tile, sign, rod, clamp } from './kit.js';
 import { station } from './venues.js';
 import { lessons } from './offices.js';
@@ -160,6 +161,7 @@ function fittings(w,g,r){
   }
   const z=-Math.min(3.5,depth*.40);
   if(!tier){
+    tile(rail,ceilingTiles,0,3.605,.15-depth/2,r.width-.16,depth-.17,.62).rotation.x=Math.PI/2;
     box(rail,0xf3f2eb,0,3.645,.15-depth/2,r.width-.15,.07,depth-.16);
     box(rail,0xecebe3,0,3.47,.15-depth+.07,r.width-.17,.28,.14);
     const mid=Math.min(r.width-.17,r.design?7.42:6.58)/2;
@@ -297,6 +299,7 @@ function classroom(w,q,short,roomU,roomV,width,depth,face,floor,order,format){
       const roomWidth=Math.min(6.95,width*.36);
       const board=group(g,side*(roomWidth/2+1.85),0,-depth/2+.24,Math.PI);
       writeBoard(w,board,roomWidth);
+      chalkLesson(board,roomWidth,side<0?lesson:info.list[1]||lesson,side>0);
     }
     r.stageZ=-depth/2+.90;
   }else{
@@ -304,6 +307,7 @@ function classroom(w,q,short,roomU,roomV,width,depth,face,floor,order,format){
     const boardWidth=Math.min(width-1.15,r.design?6.78:5.45);
     writeBoard(w,board,boardWidth);
     if(r.smart)smartDisplay(board,r,boardWidth);
+    else chalkLesson(board,boardWidth,lesson,false);
   }
   buildClassSeats(w,g,r);
   const turn=q.n==='农医教学楼' ? 1 : .9;

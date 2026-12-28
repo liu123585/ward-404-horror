@@ -199,7 +199,12 @@ export function medicalCourt(w,b,toilets){
   for(const v of [525.4,539.5,544.3])mass(stone,-526.55,-526.13,v-.21,v+.21,0,16.38,true);
   w.routes.push({name:n+' · 一楼露天内院',x:X(-543),y,z:Z(531),yaw:Math.PI});
   wing('z',549,-1,-555.55,-523.65,24.15,8,[[ -545,-541 ]],1);
-  wing('x',-555.55,1,516.75,549,23.25,8);
+  wing('x',-555.55,1,516.75,549,23.25,8,[[531,535]]);
+  // A continuous path from the west teaching wing across the open court.
+  for(const u of [-555.55,-523.65]){
+    mass(0xa49d92,u-.44,u+.44,531,535,.005,.017);
+    box(g,downlight,u,3.01,533,.28,.045,2.65);
+  }
   // East access and gallery share the courtWall openings.
   wing('z',516.75,1,-506.55,-499.59,24.35,2,[],1);
   wing('z',549,-1,-504.57,-476.4,24.15,7,[],1);
@@ -215,7 +220,22 @@ export function medicalCourt(w,b,toilets){
   // Recessed curtain wall at the head of the stair. Only the door zone
   // is open at level two. Desks and the teaching corridors stay usable.
   const front=face('x',-504.57,1);
-  front(facade,518.3,549,-.4,4.645,-.98,1.96,true);
+  // Ground-floor return beside the stair. The exact reveal is estimated.
+  const passage=520.55,half=1.5;
+  front(facade,518.3,passage-half,-.4,4.645,-.98,1.96,true);
+  front(facade,passage+half,549,-.4,4.645,-.98,1.96,true);
+  front(facade,passage-half,passage+half,3.25,4.645,-.98,1.96,true);
+  for(const s of [-1,1]){
+    const v=passage+s*half;
+    box(g,steel,-505.55,1.62,v,2.06,3.24,.07);
+    box(g,trim,-504.49,1.64,v,.17,3.28,.18);
+    box(g,0x827e76,-499,.01,passage+s*1.39,21,.018,.068);
+  }
+  box(g,stone,-505.55,.008,passage,2.06,.016,2.94);
+  box(g,steel,-504.38,3.28,passage,.82,.11,3.36);
+  box(g,downlight,-505.5,3.19,passage,.21,.066,1.84);
+  mass(0xbcb9b0,-523.65,-506.55,518.86,535,-.03,0);
+  for(let j=0;j<8;j++)mass(trim,-522.8+j*2,-522.78+j*2,518.92,535,0,.004);
   front(facade,518.3,549,12.45,23,-.98,1.96,true);
   for(const [a,b] of [[518.3,524.94],[543.06,544.59],[547.02,549]]){
     front(facade,a,b,4.675,12.45,-.98,1.96,true);
@@ -361,6 +381,8 @@ export function medicalCourt(w,b,toilets){
     block(-516.7,v,1.3,3.35,rise,rise+1);
     station(w,X(-515.34),y+rise,Z(v),'农医2F · 连廊背书／自习','study',{site:n,floor:2,radius:1.6});
   }
+  route(' · 一楼东侧露天通道',-510.6,passage,0,Math.PI/2);
+  route(' · 一楼西翼内院口',-559.6,533,0,Math.PI/2);
   route(' · 二层自习廊',-512.3,534,rise);
   toilets(w,room,q);
   classroomRows(w,room,q,face=>face==='N'?[[.1,50]]:[[-50,-44],[43,50]]);

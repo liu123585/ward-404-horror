@@ -1,3 +1,4 @@
+import {updateConsole} from './coachwork.js';
 import {labDesktop} from './lab-desktop.js';
 import {roadFeedback} from './road-feedback.js';
 let roadFx;
@@ -90,11 +91,11 @@ const canEquip=()=>mode==='play'&&!P.ride&&!P.board&&!P.seat&&!P.chargeUse&&!P.w
 function endExpression(){
   P.expression?.stop();P.expression=null;
 }
-function emote(kind){
+function laugh(){
   if(!canEquip()||P.flying||P.air||P.climb||P.punch)return;
   endExpression();
   if(gear.slot)equipment(0);
-  P.expression=sound.expression(kind,self.look.outfit);
+  P.expression=sound.expression();
 }
 let aiming=false;
 function sightActive(){return aiming && !!gear.optic && !orbit && !P.heli;}
@@ -110,6 +111,11 @@ function equipment(n,delta=0){
 
 }
 canvas.addEventListener('wheel',e=>{
+  if(mode==='play'&&P.seat?.kind==='classSeat'&&!e.ctrlKey&&e.deltaY){
+    e.preventDefault();
+    classroom?.scroll(e.deltaY);
+    return;
+  }
   if(orbit||!canEquip()||e.ctrlKey||!e.deltaY)return;
   e.preventDefault();equipment(null,e.deltaY);
 },{passive:false});
@@ -137,7 +143,7 @@ const stunts = playerStunts({
   },
 },scene);
 const actWheel = stuntWheel(hud,{keyLabels,
-  choices:[...STUNTS,{id:'laugh',title:'大笑'},{id:'puff',title:'鼓脸'}],
+  choices:[...STUNTS,{id:'laugh',title:'捧腹大笑'}],
   rotated:()=>turned,
   begin(){
     if(mode!=='play')return false;
@@ -146,7 +152,7 @@ const actWheel = stuntWheel(hud,{keyLabels,
   },
   choose(def){
     if(mode!=='play')return;
-    if(def.id==='laugh'||def.id==='puff')return emote(def.id);
+    if(def.id==='laugh')return laugh();
     if(!safeStuntState(P,time)){notify('先站稳，再做动作');return;}
     if(!stuntRoom(world,P,def.room)){
       notify('这里空间不够，请到平坦空地再试');return;
@@ -855,7 +861,6 @@ function action(k,event) {
     notify(v.roofOpen?'正在收起硬顶':'正在关闭硬顶');
     return;
   }
-  if(k==='KeyB'||k==='KeyI')return emote(k==='KeyB'?'laugh':'puff');
   if(/^Digit[0-9]$/.test(k))return equipment(Number(k.at(-1)));
   if(k==='KeyQ')return equipment((gear.slot+1)%gear.count);
   if(gear.slot){
@@ -905,7 +910,7 @@ function action(k,event) {
 }
 const bindings = [
   ['移动与视角','W前进','S后退','A向左','D向右','V切换视角','P拍照','!Shift|加速','!空格|跳跃 / 刹车 / 上升','!Alt|自由观察'],
-  ['校园互动','E互动 / 长按社交','F上下车 / 起身','G喝水','X按住打开动作轮盘','B拿放书 / 大笑','I表情','!← →|课堂翻页'],
+  ['校园互动','E互动 / 长按社交','F上下车 / 起身','G喝水','X按住打开动作轮盘','!左键|坐下后拿书 / 放回','!滚轮 / ← →|翻页'],
   ['导航与环境','M地图','L暂停环游','N输入作弊码','J成就','!Esc|暂停 / 返回','!Tab|查看状态','!Enter|确认指令','!Ctrl + 1–5|车内换座（也可单按数字）'],
   ['格斗与装备','!鼠标左键|出拳 / 射击','!鼠标右键|空手踢腿 / 配镜武器单击开关镜','K踢腿（备用）','!滚轮|前后切换装备','Q下一件装备','R换弹','!0|收起装备','!1–9|选择装备'],
   ['驾驶与飞行','H鸣笛 / 按铃','O停车收放硬顶','U直升机起降','C飞行下降','!1–5|主驾、副驾、后左、后右、后中（货车仅 1–2）','!鼠标左 / 右|直升机导弹 / 机炮'],
@@ -1122,6 +1127,9 @@ canvas.onpointerdown = (e) => {
   if(actWheel.visible){e.preventDefault();return;}
   if (mode !== 'play') return;
   if (!mobile) {
+    if(P.seat?.kind==='classSeat'&&e.button===0){
+      e.preventDefault();classroom?.command('KeyE');return;
+    }
     if(companion?.inMatch){
       if(e.button===0)companion.action();
       else if(e.button===2)companion.special();
@@ -1547,7 +1555,6 @@ function ui(castNow) {
   const driveKeys='WASD 驾驶　Shift 加速　空格 刹车　F 下车　H 鸣笛　V 视角　M 地图';
   let controlText=P.ride?driveKeys:'WASD 移动　Shift 跑　空格 跳跃　E 互动　F 上车　左键 出拳　右键 踢腿　V 视角　M 地图　X 动作　Esc 设置　N 输入作弊码　Tab 更多';
   if(!P.ride){
-    controlText+='　B 大笑　I 鼓脸';
     if(self.look?.outfit===20)controlText+='　按住 T 攀爬或摆荡';
     if(self.look?.outfit===21)controlText+='　T 装甲飞行';
     if(hud.classList.contains('details'))controlText+='　Enter 确认指令　K 踢腿　Alt 环视　P 拍照　J 打卡册　滚轮 装备';
@@ -1562,7 +1569,7 @@ function ui(castNow) {
   if(P.ride&&car&&!car.open)controlText=(car.kind==='truck'?'Ctrl+1–2 换座':'Ctrl+1–5 换座')+'　'+controlText;
   if(P.ride&&car&&!car.open&&Math.abs(P.speed)<1)controlText+=car.kind==='truck'?'　1 驾驶　2 副驾':'　1 驾驶　2 副驾　3 后左　4 后右　5 后中';
   if(P.seat) controlText=P.seat.computer?'E 使用电脑　F 起身':P.seat.kind==='monitor'?'游戏内画面　E 切换镜头　F 起身':
-    P.seat.kind==='grandstand'?'看台观赛　E / F 起身':P.seat.kind==='classSeat'?(P.seat.room?.reading?'图书馆阅览':'教室就座')+'　B 拿书／放回　←／→ 翻页　V 视角　F 起身':'E 互动　F 起身';
+    P.seat.kind==='grandstand'?'看台观赛　E / F 起身':P.seat.kind==='classSeat'?(P.seat.room?.reading?'图书馆阅览':'教室就座')+'　左键 / E 拿书／放回　滚轮 翻页　V 视角　F 起身':'E 互动　F 起身';
   if(P.escalator) $('prompt').textContent=P.escalator.s.title+' · 自动上行';
   if(near?.dialog&&!near.role&&!near.actor.owner?.guard&&!near.facility) $('prompt').textContent=near.name+(mobile?' · 按住互动并拖动':' · 按住 E 移动鼠标选择');
   if (P.flying) {
@@ -1584,7 +1591,7 @@ function ui(castNow) {
   if(companion?.inMatch){
     controlText='WASD 移动　'+(companion.active.kind==='basketball'?
       '左键 / E 投篮或抢断　右键 / T 变向或封盖　Shift + 左键 扣篮':
-      '左键 / E 发球或回球'+(companion.active.kind==='badminton'?'　Shift + 左键 扣杀':''))+'　Backspace 退出比赛';
+      '左键 / E 挥拍或发球'+(companion.active.kind==='badminton'?'　Shift + 左键 扣杀':''))+'　空格 跳跃　Backspace 退出比赛';
     $('prompt').textContent='';$('nameplate').hidden=true;near=null;
   }
   const petHint=!companion?.inMatch&&pets?.hint(time);
@@ -1605,6 +1612,7 @@ function ui(castNow) {
   if(rebound!==prompt.textContent)prompt.textContent=rebound;
   paintControls(keyLabels(controlText));
   drawMap($('mini'), P);
+  updateConsole(P.ride?traffic.active:null,$('mini'),P.passenger?traffic.active?.cruise||0:P.speed,night);
 }
 let prev = 0,
   acc = 0;
@@ -1764,6 +1772,7 @@ async function init() {
   );
   staff = campusLife(world, P, models, notify);
   facilities = services(world, P, staff, {
+    readBook:()=>classroom?.command('KeyE'),
     play, notify, jump, openPanel, option, view: () => view, balance: () => cash,
     dress:pause,visitInvite:()=>tasks?.active===4,
     note:(k,v)=>progress?.note(k,v),

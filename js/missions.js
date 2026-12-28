@@ -154,7 +154,7 @@ export function missions(w,P,models,fleet,hud,notify,credit,progress) {
     // One registered event scooter per start; no duplicates for retries.
     let v = bikes[i];
     if (v && v === fleet.active) return;
-    if (!v) {
+    if (!v || !fleet.list.includes(v)) {
       v=vehicle(w.scene,'ev',[0x377cd6,0xff8556,0x079778,0xffbf24][i%4],900+i);
       bikes[i] = v;
       fleet.list.push(v);

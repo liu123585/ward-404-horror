@@ -5,6 +5,34 @@ import {react,reactionPose} from './reactions.js';
 // Only operate on a vehicle instance. The fleet shares geometry and materials.
 const o=new T.Vector3(),d=new T.Vector3(),p=new T.Vector3(),inv=new T.Quaternion();
 const ray=new T.Ray(o,d),box=new T.Box3(),sphere=new T.Sphere();
+// Follow the posed joints, including feet at the bottom of the pedal stroke.
+// Cache bone references only. World transforms change every frame.
+const mountedBones=new WeakMap(),start=new T.Vector3(),end=new T.Vector3();
+function riderLimbs(actor,origin,accept){
+  if(!actor.body)return;
+  let limbs=mountedBones.get(actor.body);
+  if(!limbs){
+    limbs=[];
+    for(const side of ['Left','Right']){
+      for(const [a,b,r] of [['Arm','ForeArm',.092],['ForeArm','Hand',.078],
+        ['UpLeg','Leg',.113],['Leg','Foot',.091],['Foot','ToeBase',.084]]){
+        const from=actor.body.getObjectByName(side+a),to=actor.body.getObjectByName(side+b);
+        if(from&&to)limbs.push({from,to,r});
+      }
+    }
+    mountedBones.set(actor.body,limbs);
+  }
+  for(const {from,to,r} of limbs){
+    from.getWorldPosition(start).sub(origin).applyQuaternion(inv);
+    to.getWorldPosition(end).sub(origin).applyQuaternion(inv);
+    const steps=Math.max(1,Math.ceil(start.distanceTo(end)/r));
+    sphere.radius=r;
+    for(let j=0;j<=steps;j++){
+      sphere.center.lerpVectors(start,end,j/steps);
+      if(ray.intersectSphere(sphere,p))accept('rider');
+    }
+  }
+}
 export function traceVehicle(list,source,limit){
   let hit;
   for(const v of list){
@@ -54,11 +82,7 @@ export function traceVehicle(list,source,limit){
           const z=trike?.01:-.215;
           if(slab(-.235,.78,z-.18,.235,1.39,z+.31))accept('rider');
           if(slab(-.16,1.39,z-.09,.16,1.73,z+.31))accept('rider');
-          for(const side of [-1,1]){
-            const x=side*.18;
-            if(slab(x-.088,.34,z+.06,x+.088,.89,z+.48))accept('rider');
-            if(slab(x-.085,.97,z+.21,x+.085,1.32,z+.67))accept('rider');
-          }
+          riderLimbs(v.owner,v.root.position,accept);
         }
       }
       const width=bike?.075:.16;
@@ -193,5 +217,8 @@ export function hitSystem(w,scene,list,notify,stopDriver,destroy){
       }
     }
   }
-  return {snapshot,restore,tick,reset,strike,trace:(source,limit)=>traceVehicle(list,source,limit)};
+  function forget(v){
+    for(const [key,parkedCar] of parked)if(parkedCar===v){parked.delete(key);break;}
+  }
+  return {snapshot,restore,tick,reset,forget,strike,trace:(source,limit)=>traceVehicle(list,source,limit)};
 }

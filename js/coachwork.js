@@ -161,6 +161,11 @@ function panels(g,door,d){
   }
   orb(door,wedge?black:chrome,.009,.871,-1.286,.019,.019,.102);
   box(door,trim,-.121,.751,-.839,.037,.36,1.174);
+  // Inner pull, stitched armrest and switch caps travel with the door.
+  box(door,black,-.167,.725,-.91,.069,.062,.578);
+  box(door,trim,-.189,.761,-.91,.065,.019,.56);
+  for(let j=0;j<3;j++)box(door,chrome,-.18,.775,-.79-j*.049,.027,.009,.03);
+  rod(door,chrome,[-.153,.828,-.59],[-.21,.766,-.75],.014);
   box(door,chrome,-.143,.846,-.796,.009,.009,.972);
   rod(door,trim,[-.056,.991,-.296],[.081,1.067,-.342],.023);
   orb(door,paint,.122,1.079,-.331,.121,.054,.079);
@@ -411,10 +416,10 @@ function cockpit(g,d){
     });
     instruments=new T.MeshBasicMaterial({map:tex});
   }
-  box(g,black,.385,1.052,.799,.554,.181,.137);
-  const face=put(g,new T.PlaneGeometry(.536,.156),instruments,.385,1.052,.728);
+  box(g,black,.385,1.092,.799,.554,.181,.137);
+  const face=put(g,new T.PlaneGeometry(.536,.156),instruments,.385,1.092,.728);
   face.rotation.y=pi;face.castShadow=false;
-  const needle=group(g.parent,.385,1.05,.726);
+  const needle=group(g.parent,.385,1.09,.726);
   needle.name='speedPointer';
   rod(needle,tail,[0,0,0],[0,.061,0],.0022);orb(needle,chrome,0,0,0,.006,.006,.002);
   needle.rotation.z=-2.42;
@@ -422,6 +427,29 @@ function cockpit(g,d){
     const w=x>.7?.114:.241;
     box(g,black,x,.962,.681,w,.071,.023);
     for(let i=-1;i<=1;i++)box(g,0x677787,x,.962+i*.014,.664,w-.013,.004,.012);
+  }
+  // Recessed console, cup wells, rotary selector and padded centre rest.
+  box(g,black,-.028,1.039,.644,.344,.185,.038).rotation.x=.12;
+  box(g,trim,0,.548,.133,.202,.248,.905);
+  box(g,black,0,.681,.177,.191,.023,.681);
+  box(g,trim,0,.695,-.18,.193,.078,.28);
+  for(const z of [.05,.19]){
+    cyl(g,chrome,0,.697,z,.059,.009,20);
+    cyl(g,black,0,.703,z,.052,.009,20);
+  }
+  cyl(g,chrome,0,.724,.391,.051,.061,24);
+  cyl(g,black,0,.757,.391,.047,.009,24);
+  box(g,led,0,.763,.42,.006,.003,.019);
+  for(const side of [-1,1]){
+    const accent=d.wedge?0xe39724:d.ev?0x4ecdc8:0xae3031;
+    box(g,black,side*.388,.703,-.002,.412,.035,.474);
+    for(const x of [-.175,.175]){
+      const u=side*.388+x;
+      rod(g,accent,[u,.724,-.202],[u,.724,.21],.0035);
+    }
+    for(let j=0;j<6;j++)box(g,trim,side*.388,.721,-.153+j*.062,.313,.005,.008);
+    box(g,black,side*.126,.703,-.117,.042,.094,.069);
+    box(g,0xc62f22,side*.126,.752,-.117,.028,.008,.051);
   }
   box(g,trim,0,.838,.685,.244,.122,.032);
   for(const x of [-.07,.07]){
@@ -434,4 +462,29 @@ export function coachwork(g,door,id,color,len,top,base,r,suv){
   const d={paint:clearcoat(color),id,half:len*.5,top,base,r,suv,
     round:id.startsWith('保时捷'),wedge:id.startsWith('兰'),ev:id.startsWith('小米')};
   panels(g,door,d);canopy(g,door,d);lights(g,d);cockpit(g,d);
+}
+
+// One live display follows the occupied car. Parked templates keep dark glass.
+let display;
+export function updateConsole(v,mini,speed,night){
+  if(!v?.pointer||v.wrecked){display?.removeFromParent();return;}
+  if(!display){
+    const map=canvas(512,256,()=>{});
+    map.generateMipmaps=false;map.minFilter=T.LinearFilter;
+    display=new T.Mesh(new T.PlaneGeometry(.314,.157),new T.MeshBasicMaterial({map,toneMapped:false}));
+    display.name='车载地图';display.position.set(-.028,1.039,.612);
+    display.rotation.set(-.12,Math.PI,0,'YXZ');
+  }
+  if(display.parent!==v.root)v.root.add(display);
+  const map=display.material.map,c=map.image.getContext('2d');
+  c.save();c.scale(map.image.width/512,map.image.height/256);
+  c.fillStyle='#081420';c.fillRect(0,0,512,256);
+  if(mini.width)c.drawImage(mini,8,8,240,240);
+  c.fillStyle=night?'#ffb985':'#85f9ec';c.font='bold 98px sans-serif';
+  c.textAlign='center';c.fillText(String(Math.round(Math.abs(speed)*3.6)),380,138);
+  c.fillStyle='#c1d7e8';c.font='bold 29px sans-serif';c.fillText('km/h',380,179);
+  c.font='bold 24px sans-serif';c.fillText(new Date().toTimeString().slice(0,5),380,36);
+  c.fillStyle='#344857';c.fillRect(275,210,212,10);
+  c.fillStyle=night?'#ff9951':'#3acbb9';c.fillRect(275,210,212*Math.min(1,Math.abs(speed)*3.6/240),10);
+  c.restore();map.needsUpdate=true;display.material.color.setScalar(night?.55:1);
 }
