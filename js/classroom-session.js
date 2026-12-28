@@ -25,6 +25,30 @@ function browserSpeech(text,volume,done,unavailable){
   }catch{return null;}
 }
 
+const guides={
+  '洛阳地方文献':['地方志','比较同一条街在两版地图上的名字，先看绘制年代。','地名索引','试着沿河流找一座桥，再查桥名的不同写法。'],
+  '馆藏入门':['索书号','先按分类号找书架，再核对书脊上的完整编号。','版本','同名书可能有不同版次，查找引文时要核对出版年份。'],
+  '高等数学':['平均变化率','路程从两米增加到八米，用了三秒，平均速度为每秒两米。','瞬时变化率','把观测时间逐步缩短，观察割线怎样靠近曲线的切线。'],
+  '农业概论':['播种记录','把播种时间、品种和每组种子数量记在同一张表里。','发芽率','一百粒种子里有八十七粒发芽，发芽率就是百分之八十七。'],
+  '基础医学':['人体结构','形态相近、功能相关的细胞与细胞间质共同构成组织。','器官','心脏由多种组织构成。试着描述心肌和瓣膜各自的作用。'],
+  '大学英语':['校园问路','Where is the library? 请问图书馆在哪里？','阅读习惯','I read by the window. 我在窗边读书。'],
+  '中国文学史':['诗与地名','读写洛阳的古诗时，先圈出地点和季节，再找人物的行踪。','意象','同样是明月，写团聚与写离别时，前后景物有什么不同？'],
+  '社会学导论':['观察','记录自习室在不同时间的座位使用情况，区分事实与推测。','样本','只在考试周观察，能代表平常的使用情况吗？'],
+  '科技英语':['图表','Figure 指插图，table 指表格。先读标题，再读坐标和单位。','摘要','Abstract 是摘要。试着找出研究问题、方法和结果。'],
+  '馆藏期刊索引':['卷期','查找一篇论文时，同时记录刊名、年份、卷号和期号。','页码','在目录里找到文章的起始页，再翻到正文核对作者。'],
+  '开元漫读':['清晨','玻璃映着一排树。第一辆自行车经过，影子从书脊上划过去。','午后','窗边的同学用一张旧车票夹住书页。风把它吹到了桌角。','闭馆前','他把车票翻过来，背面是去年写下的愿望。那一行字，他今天终于可以划掉了。','留给明天','他另起一行，写下一个日期，把车票夹回书里。']
+};
+const shelf=new Map();
+function readingBook(title='开元漫读'){
+  if(!guides[title])title='开元漫读';
+  if(!shelf.has(title)){
+    const a=guides[title],pages=[];
+    for(let i=0;i<a.length;i+=2)pages.push(a.slice(i,i+2));
+    if(pages.length===2)pages.push(['读书札记','合上书后，试着用一句话复述刚读到的内容。'],['延伸阅读','回到书架，找一本同主题的书，比较两本书的例子。']);
+    shelf.set(title,{title,pages,reading:true});
+  }
+  return shelf.get(title);
+}
 export function classroomSession(w,P,hud){
   const book=classroomBook(w.scene), doc=hud.ownerDocument;
   const mobile=doc.body.classList.contains('mobile');
@@ -74,9 +98,10 @@ export function classroomSession(w,P,hud){
   function setSeat(seat){
     if(seat===activeSeat)return;
     stopBook();
-    if(seat){activeSeat=seat;book.init(seat,roomLesson(seat.room));P.classBook=book;}
+    if(seat){activeSeat=seat;book.init(seat,seat.room.reading?readingBook(seat.readingTitle):roomLesson(seat.room));P.classBook=book;}
   }
   function titleFor(r){
+    if(r.reading)return '图书馆 · '+r.floor+'F · '+r.reading;
     return r.site+(r.floor?' · '+r.floor+'F':'')+(r.code?' · '+r.code+' 教室':' · 教室');
   }
   function setRoom(r){
@@ -84,6 +109,7 @@ export function classroomSession(w,P,hud){
     stopRoom();
     if(!r)return;
     room=r;
+    if(r.reading)return;
     if(!r.smart&&r.seed%3===1)return; // self-study classrooms intentionally stay quiet.
     topic=roomLesson(r);r.slide?.(topic);lead=true;delay=.38;
   }
@@ -140,7 +166,7 @@ export function classroomSession(w,P,hud){
     previous.textContent='← 上一页';next.textContent='下一页 →';
     previous.disabled=phase!=='read'||page<2;
     next.disabled=phase!=='read'||page+2>=total;
-    status.textContent=phase==='closed'?'课本在桌上':(page+1)+'–'+(page+2)+' / '+total;
+    status.textContent=phase==='closed'?(book.course?.reading?'《'+book.course.title+'》':'课本在桌上'):(page+1)+'–'+(page+2)+' / '+total;
     lectureName.textContent=topic?'老师 · '+topic.title:'';
     words.textContent=caption;
     mute.textContent=audible?'静音':'开启讲课音';
@@ -149,7 +175,7 @@ export function classroomSession(w,P,hud){
   function command(code){
     if(!playing||!inSeat()||!keys.has(code))return false;
     const changed=code==='KeyB'?book.takeOrPut():book.flip(code==='ArrowLeft'?-1:1);
-    if(changed){bookPaper(book.phase);updateUI(true);}
+    if(changed){if(book.phase==='take')activeSeat?.onRead?.();bookPaper(book.phase);updateUI(true);}
     return true;
   }
   toggle.onclick=()=>command('KeyB');

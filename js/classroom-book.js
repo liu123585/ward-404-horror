@@ -7,12 +7,12 @@ const material=new T.MeshLambertMaterial({color:0xffffff,side:T.DoubleSide});
 const fonts='"Microsoft YaHei","Noto Sans CJK SC",sans-serif';
 const v=()=>new T.Vector3();
 const fixedPlane=new T.PlaneGeometry(W-.017,D-.016), turnPlane=new T.PlaneGeometry(W-.017,D-.016);
-function label(text){
+function label(text,reading){
   return canvas(384,280,(g,w,h)=>{
     g.fillStyle='#3c6866';g.fillRect(0,0,w,h);
     g.strokeStyle='#b5b591';g.lineWidth=w*.004;g.strokeRect(w*.07,h*.079,w*.86,h*.842);
     g.fillStyle='#f5ecd1';g.textAlign='center';g.font='700 '+Math.round(w*.098)+'px '+fonts;
-    g.fillText('课堂笔记',w*.50,h*.42);
+    g.fillText(reading?'开元读本':'课堂笔记',w*.50,h*.42);
     g.font='500 '+Math.round(w*.045)+'px '+fonts;g.fillText(text,w*.50,h*.62,w*.80);
   });
 }
@@ -35,7 +35,7 @@ function sheets(course){
     g.fillText(line,w*.10,y);
     g.fillStyle='#66776e';g.textAlign='center';g.fillText(String(i+1),w*.50,h*.90);
   }));
-  const result={pages,cover:label(course.title)};
+  const result={pages,cover:label(course.title,course.reading)};
   textures.set(course,result);return result;
 }
 function mesh(o,geometry=fixedPlane,y=.022){

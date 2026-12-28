@@ -121,6 +121,8 @@ export function dormFront(w,q,g) {
 
 // lib.haust.edu.cn/fw/rgzn/gzfb.htm (zones), info/1055/1146.htm (204).
 // Within each zone desk layout is authored for gameplay.
+// Shared by furniture, collisions, seats and service targets. Clear central aisle.
+export const readingDesks=[-1.8,1.3].flatMap(z=>[-6.45,-2.35,2.35,6.45].map(x=>[x,z]));
 export const readingRooms=[
   [[-100,113,'基藏书库'],[-145,125,'特藏书库']],
   [[-184,82,'工学图书借阅书库'],[-146,154,'医学 · 农学图书借阅书库'],[-108,150,'204 · 红色书屋｜中外报刊阅览室']],
@@ -163,6 +165,8 @@ export function libraryFeatures(w,lift) {
       const wall=(a,b,width,depth)=>{
         box(g,cream,x+a,1.94,z+b,width,3.88,depth);
         box(g,paint,x+a,.56,z+b,width+.03,1.12,depth+.03);
+        box(g,0x594839,x+a,.084,z+b,width+.048,.168,depth+.048);
+        box(g,0xbda580,x+a,1.14,z+b,width+.054,.04,depth+.054);
         w.block(u+a,v+b,width,depth,y+3.94,y-.15);
       };
       for(const side of [-1,1]){
@@ -170,21 +174,56 @@ export function libraryFeatures(w,lift) {
         wall(side*5.66,-6.5,7.44,.18);
       }
       wall(0,6.5,18.6,.18);
+      // Finish the room below the roof openings, without covering the exterior courtyard.
+      box(g,0xf2efe5,x,3.81,z,18.54,.13,12.98);
+      for(const a of [-6,-3,0,3,6]){
+        box(g,0xccc9c0,x+a,3.737,z,.026,.019,12.83);
+      }
+      for(const a of [-5,0,5])for(const h of [-1,1])
+        box(g,iron,x+a+h,3.65,z,.022,.185,.022);
+      for(const b of [-3.55,2.6])for(const a of [-6.45,-2.35,2.35,6.45]){
+        box(g,iron,x+a,3.70,z+b,2.12,.09,.29);
+        box(g,labLamp,x+a,3.647,z+b,2,.023,.22);
+      }
       sign(g,name,x,3.12,z-6.62,10.1,.86,'#fff0ca',red?'#902229':'#174b53');
       if(red){
         box(g,paint,x,2.13,z+6.34,16,3.8,.11);
         sign(g,'红  色  书  屋',x,3.14,z+6.23,7.6,1.06,'#ffe0a2','#902229');
       }
-      if(name==='电子阅览室')for(let k=-2;k<=2;k++)for(const dz of [0,-3]){
-        box(g,iron,x+k*3.25,1.18,z+dz+.49,1.04,.65,.1);
-        box(g,glass,x+k*3.25,1.18,z+dz+.42,.97,.58,.04);
+      const pc=name==='电子阅览室';
+      const room={site:'图书馆',reading:name,floor:i+1,x:u,y,z:v};
+      let number=0;
+      for(const [a,b] of readingDesks){
+        const X=x+a,Z=z+b;
+        if(!pc){
+          box(g,iron,X,.851,Z+.31,.32,.052,.205);
+          box(g,iron,X,1.14,Z+.31,.037,.57,.046);
+          box(g,red?0x902229:0x305656,X,1.445,Z+.245,1.77,.09,.22);
+          box(g,labLamp,X,1.395,Z+.218,1.69,.018,.155);
+          box(g,0xb99569,X,.87,Z-.095,.18,.086,.23);
+          box(g,0xfff5dc,X,.922,Z-.095,.19,.024,.238);
+        }
+        for(const side of [-1,1]){
+          const px=X+side*.62,id=String(++number).padStart(2,'0');
+          if(pc){
+            box(g,iron,px,.847,Z+.2,.34,.04,.21);
+            box(g,iron,px,.955,Z+.2,.068,.21,.084);
+            box(g,0x1b2531,px,1.202,Z+.2,.775,.45,.077);
+            labMonitor(g,px,Z+.156);
+            box(g,iron,px,.845,Z-.14,.499,.04,.176);
+            box(g,0x292f32,px-.36,.849,Z-.14,.067,.048,.113);
+          }
+          station(w,u+a+side*.62,y,v+b-1.56,name+' · '+id+(pc?' 号机 · 使用电脑':' 号座 · 坐下阅读'),
+            pc?'auditoriumSeat':'classSeat',{site:'图书馆',floor:i+1,chairX:u+a+side*.62,
+              chairZ:v+b-.87,yaw:0,radius:.66,...(pc?{computer:'图书馆 5F-'+id}:{room,desk:{front:.87,top:.825}})});
+        }
       }
       w.routes.push({name:'图书馆 '+(i+1)+'F · '+name,x:u,y,z:v-8,yaw:0});
     }
     const board=station(w,-154,y,71.35,(i+1)+'F · 楼层导览','libraryguide',
       {site:'图书馆',floor:i+1,radius:1.58});
     g.userData.floor=board.y;g.userData.range=3.9;
-    w.chunks.push([bake(g),-161,91,103]);
+    w.chunks.push([litInterior(g),-161,91,103]);
   }
 }
 
