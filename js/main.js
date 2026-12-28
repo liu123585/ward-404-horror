@@ -1404,6 +1404,19 @@ function follow(ground, blend, v) {
   camera.rotation.set(pitch, Math.PI + view, 0, 'YXZ');
   if(duet){const p=companion.active.actor.root.position;camera.lookAt((P.x+p.x)/2,ground+.96,(P.z+p.z)/2)}
 }
+let district;
+function nearbyDistrict(){
+  // Keep map shortcuts out of the location HUD. A small margin prevents
+  // two adjacent place names swapping every time the player crosses a seam.
+  let best=district,limit=best?distance(best)-6:Infinity;
+  for(const spot of spots){
+    if(/^(试驾|跑车)\s*·/.test(spot.name))continue;
+    const d=distance(spot);
+    if(d<limit){limit=d;best=spot;}
+  }
+  district=best;
+  return best?.name??'开元校区';
+}
 function teachingLocation(){
   if(P.flying||P.ride)return;
   const level=(base,max)=>Math.min(max,Math.max(1,1+Math.floor((P.y-base+.85)/4)));
@@ -1491,7 +1504,12 @@ function ui(castNow) {
   }
   else if (near?.role === 'president' && !P.ride && near.actor.owner.photoUntil > time)
     $('prompt').textContent = (mobile ? '' : '[E] ') + '与校长合影';
-  $('location').textContent = (companion?.inMatch ? companion.active.court.n : null) ?? classroom?.location ?? teachingLocation() ?? (world.below(P) ? '乾园地下商业街 B1' : [...spots].sort((a,b)=>distance(a)-distance(b))[0].name);
+  const placeName = (companion?.inMatch ? companion.active.court.n : null) ?? classroom?.location ?? teachingLocation() ?? (world.below(P) ? '乾园地下商业街 B1' : nearbyDistrict());
+  const label=$('location');
+  if(label.textContent!==placeName){
+    label.textContent=placeName;
+    if(!stillHome.matches)label.animate([{opacity:.3,transform:'translateY(5px)'},{opacity:1,transform:'none'}],{duration:420});
+  }
   const L=nearbyLift(world,P);
   if (L) {
     const floor=L.index(L.y)+1;
@@ -1616,6 +1634,15 @@ function frame(now) {
       self.root.position.x+=carry.x;self.root.position.y+=carry.y;self.root.position.z+=carry.z;
       camera.position.x+=carry.x;camera.position.y+=carry.y;camera.position.z+=carry.z;
       if(viewHands.root.visible)viewHands.paint(P,self,traffic.active,step,time);
+    }
+    // Widen the centered chase lens gradually. Keep scoped and first-person
+    // framing exact and respect reduced-motion preferences.
+    const dynamic=mode==='play'&&!firstPerson&&!stillHome.matches&&!sightActive()&&!P.seat&&!P.flying;
+    const burst=P.ride?8*T.MathUtils.smoothstep(Math.abs(P.speed),5,42):
+      3*T.MathUtils.smoothstep(P.gait||0,4,11.6);
+    const nextFov=dynamic?T.MathUtils.damp(camera.fov,59+burst,4,dt):59;
+    if(Math.abs(nextFov-camera.fov)>.002||(!dynamic&&camera.fov!==59)){
+      camera.fov=nextFov;camera.updateProjectionMatrix();
     }
     const shake = game.tick(castNow, dt, time, traffic);
     if (!P.flying && Number.isFinite(shake)) camera.position.y += shake;
