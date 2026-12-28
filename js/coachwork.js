@@ -416,10 +416,10 @@ function cockpit(g,d){
     });
     instruments=new T.MeshBasicMaterial({map:tex});
   }
-  box(g,black,.385,1.052,.799,.554,.181,.137);
-  const face=put(g,new T.PlaneGeometry(.536,.156),instruments,.385,1.052,.728);
+  box(g,black,.385,1.092,.799,.554,.181,.137);
+  const face=put(g,new T.PlaneGeometry(.536,.156),instruments,.385,1.092,.728);
   face.rotation.y=pi;face.castShadow=false;
-  const needle=group(g.parent,.385,1.05,.726);
+  const needle=group(g.parent,.385,1.09,.726);
   needle.name='speedPointer';
   rod(needle,tail,[0,0,0],[0,.061,0],.0022);orb(needle,chrome,0,0,0,.006,.006,.002);
   needle.rotation.z=-2.42;

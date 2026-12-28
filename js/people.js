@@ -309,7 +309,7 @@ export function person(parent, model, height = 1.76, look = model.userData.stude
         l.pedal(l.thigh,l.knee,s*.227,.361,.143,body.position.y-bindY);
       } else if (vehicle && !vehicle.open) {
         if(act.passenger||b?.passenger) l.reach(l.arm,l.elbow,s*.16,.78,.35,body.position.y-bindY);
-        else l.reach(l.arm, l.elbow, s * 0.21, 1.18 + s * vehicle.steer * 0.19, 0.46, body.position.y - bindY);
+        else l.reach(l.arm, l.elbow, s * (vehicle.pointer?.17:.21), (vehicle.pointer?1.122:1.18) + s * vehicle.steer * 0.19, 0.46, body.position.y - bindY);
         l.pedal(l.thigh, l.knee, s * 0.14, 0.39, 0.46, body.position.y - bindY);
       } else if (vehicle) {
         const a = vehicle.steer,
