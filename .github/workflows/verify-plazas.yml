@@ -28,7 +28,7 @@ jobs:
           await p.evaluate(()=>{qa.renderer.setPixelRatio(.6);qa.renderer.setSize(440,300,false);document.querySelector('#start').click()});
           await p.keyboard.down('w');await p.keyboard.up('w');
           const result=await p.evaluate(()=>{
-            const w=qa.world, rows=w.buildings.map((b,i)=>{
+            const w=qa.world;w.visitPass=true;const rows=w.buildings.map((b,i)=>{
               const q=w.zones.find(q=>q.n===b.name),a=b.pts,area=Math.abs(a.reduce((v,[x,z],j)=>{const [u,t]=a[(j+1)%a.length];return v+x*t-u*z},0)/2);
               const flags=[];
               if(!Number.isFinite(area)||area<1||!b.c.every(Number.isFinite))flags.push('geometry');
@@ -37,7 +37,7 @@ jobs:
               if(!b.name)flags.push('unnamed');
               if(b.name&&!q)flags.push('no-zone');
               const doors=(q?.entries||[]).map(d=>{
-                const Y=(d.name==='北主门'?q.farmNorthStair?.doorY:null)??q.y;
+                const Y=d.y??(d.name==='北主门'?q.farmNorthStair?.doorY:null)??q.y;
                 if(![d.x,d.z,d.dx,d.dz,Y,d.half].every(Number.isFinite))return [d.name,'custom'];
                 const clear=[0,-.45,.45].some(t=>[-.58,0,.58,1.23].every(v=>!w.solid(d.x+d.dx*v+d.dz*t*d.half,d.z+d.dz*v-d.dx*t*d.half,.31,true,Y+.16)));
                 return [d.name,clear?'clear':'inspect'];
@@ -49,11 +49,26 @@ jobs:
           });
           for(const r of result.rows)console.log('ROW',JSON.stringify(r));
           console.log('EXTRA',JSON.stringify(result.extra));console.log('TOTAL',JSON.stringify(result.totals));
+          for(const name of ['农医教学楼','博园','公教2号楼']){
+            console.log('WALK',name,await p.evaluate(name=>{
+              const {world:w,P}=qa,q=w.zones.find(q=>q.n===name),d=q.entries[0],y=d.y??q.y;
+              const clear=[];
+              for(const t of [0,-.45,.45]){
+                const blocked=[];
+                for(let k=-10;k<=10;k++){
+                  const v=k*.15,x=d.x+d.dx*v+d.dz*t*d.half,z=d.z+d.dz*v-d.dx*t*d.half;
+                  if(w.solid(x,z,.31,true,y+.16))blocked.push(k);
+                }
+                clear.push(blocked.length);
+              }
+              return [y,clear];
+            },name));
+          }
           for(const name of ['公教2号楼','致远楼','嘉园2号楼','农医教学楼']){
             console.log('VIEW',name,await p.evaluate(name=>{
               const {world:w,renderer,scene,camera}=qa,q=w.zones.find(q=>q.n===name),d=q?.entries?.[0];
               if(!d||!Number.isFinite(d.dx))return 'custom';
-              const cam=camera.clone(),x=d.x+d.dx*10,z=d.z+d.dz*10,y=q.farmNorthStair?.doorY??q.y;
+              const cam=camera.clone(),x=d.x+d.dx*10,z=d.z+d.dz*10,y=d.y??q.farmNorthStair?.doorY??q.y;
               w.eye=y+1.6;w.update(x,z,8);cam.position.set(x,y+1.6,z);cam.lookAt(d.x,y+2,d.z);renderer.render(scene,cam);
               return renderer.info.render.triangles;
             },name));
