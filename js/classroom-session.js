@@ -3,7 +3,7 @@ import { classroomBook } from './classroom-book.js';
 import { roomLesson } from './classroom-text.js';
 import { bookPaper, classroomVoice } from './sound.js';
 
-const keys=new Set(['KeyE','ArrowLeft','ArrowRight']);
+const keys=new Set(['KeyE','KeyQ','ArrowLeft','ArrowRight']);
 const intro='坐前排吧，黑板上这一步最关键。';
 const introAudio='./assets/audio/npc/sup06.wav';
 const trim=(value,low,high)=>Math.max(low,Math.min(high,value));
@@ -160,7 +160,7 @@ export function classroomSession(w,P,hud){
     const key=[playing,phase,page,total,caption,audible,topic?.id,source].join('|');
     if(key===lastKeys&&!force)return;
     lastKeys=key;
-    toggle.textContent=(mobile?'':'左键 ')+(phase==='closed'?'拿书':'放回');
+    toggle.textContent=phase==='closed'?'拿书':'放回';
     toggle.setAttribute('aria-label',phase==='closed'?'拿起课本':'把课本放回桌上');
     toggle.disabled=phase!=='closed'&&phase!=='read';
     previous.textContent='← 上一页';next.textContent='下一页 →';
@@ -175,7 +175,8 @@ export function classroomSession(w,P,hud){
   function command(code){
     if(!playing||!inSeat()||!keys.has(code))return false;
     if(activeSeat!==P.seat)setSeat(P.seat);
-    const changed=code==='KeyE'?book.takeOrPut():book.flip(code==='ArrowLeft'?-1:1);
+    if(code==='KeyQ'&&book.phase!=='read')return true;
+    const changed=(code==='KeyE'||code==='KeyQ')?book.takeOrPut():book.flip(code==='ArrowLeft'?-1:1);
     if(changed){if(book.phase==='take')activeSeat?.onRead?.();bookPaper(book.phase);updateUI(true);}
     return true;
   }
@@ -191,6 +192,22 @@ export function classroomSession(w,P,hud){
     pause,
     reset(){pause();stopRoom();stopBook();},
     command,
+    pointer(button){
+      if(button===2)return command('ArrowLeft');
+      return command(book.phase==='closed'?'KeyE':'ArrowRight');
+    },
+    controls(){
+      switch(book.phase){
+        case 'closed':return '左键 / E 拿书';
+        case 'take':return '正在拿书';
+        case 'turn':return '正在翻页';
+        case 'put':return '正在放回';
+        default:{
+          const next=book.page+2<book.course.pages.length,prev=book.page>0;
+          return (next?'左键 下一页　':'')+(prev?'右键 上一页　':'')+'滚轮 翻页　Q 放回';
+        }
+      }
+    },
     scroll(delta){if(book.phase==='read')command(delta<0?'ArrowLeft':'ArrowRight');},
     intercept(code){return playing&&!!inSeat()&&keys.has(code);},
     get location(){return room?titleFor(room):null;},
