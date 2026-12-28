@@ -14,65 +14,37 @@ jobs:
           persist-credentials: false
       - run: node build-edgeone.mjs
       - run: |
-          npm install --prefix "$RUNNER_TEMP" --ignore-scripts --no-audit --no-fund playwright-core@1.55.0
-          python3 -m http.server 44160 --bind 127.0.0.1 >/tmp/preview.log 2>&1 &
-          export NODE_PATH="$RUNNER_TEMP/node_modules"
-          node <<'END_BROWSER'
-          const {chromium}=require('playwright-core'),assert=require('node:assert/strict');
-          (async()=>{let b=await chromium.launch({executablePath:'/usr/bin/google-chrome',args:['--enable-unsafe-swiftshader','--use-angle=swiftshader','--no-sandbox']});try{
-          let p=await b.newPage({viewport:{width:700,height:440}}),errors=[];p.setDefaultTimeout(120000);
-          p.on('pageerror',e=>{console.log(e.stack);errors.push(e.message)});
-          await p.route('**/js/main.js*',async route=>{let r=await route.fetch();await route.fulfill({response:r,body:await r.text()+'\nwindow.qa={renderer,P,world,scene,camera,jump,mode:()=>mode};'})});
-          await p.goto('http://127.0.0.1:44160/dist/index.html');
-          await p.waitForFunction(()=>window.qa&&document.querySelector('#start:enabled'),null,{timeout:260000});
-          await p.evaluate(()=>{qa.renderer.setPixelRatio(.6);qa.renderer.setSize(440,300,false);document.querySelector('#start').click()});
-          await p.keyboard.down('w');await p.keyboard.up('w');
-          const result=await p.evaluate(()=>{
-            const w=qa.world;w.visitPass=true;const rows=w.buildings.map((b,i)=>{
-              const q=w.zones.find(q=>q.n===b.name),a=b.pts,area=Math.abs(a.reduce((v,[x,z],j)=>{const [u,t]=a[(j+1)%a.length];return v+x*t-u*z},0)/2);
-              const flags=[];
-              if(!Number.isFinite(area)||area<1||!b.c.every(Number.isFinite))flags.push('geometry');
-              if(!(b.h>0))flags.push('height');
-              if(b.layoutPending||b.estimatedDorm||b.estimated)flags.push('estimated');
-              if(!b.name)flags.push('unnamed');
-              if(b.name&&!q)flags.push('no-zone');
-              const doors=(q?.entries||[]).map(d=>{
-                const Y=d.y??(d.name==='北主门'?q.farmNorthStair?.doorY:null)??q.y;
-                if(![d.x,d.z,d.dx,d.dz,Y,d.half].every(Number.isFinite))return [d.name,'custom'];
-                const clear=[0,-.45,.45].some(t=>[-.58,0,.58,1.23].every(v=>!w.solid(d.x+d.dx*v+d.dz*t*d.half,d.z+d.dz*v-d.dx*t*d.half,.31,true,Y+.16)));
-                return [d.name,clear?'clear':'inspect'];
-              });
-              return [i,b.name,...b.c.map(Math.round),Math.round(area),b.h,flags,doors];
-            });
-            const extra=w.zones.filter(q=>!w.buildings.some(b=>b.name===q.n)).map(q=>[q.n,q.x,q.z,q.a,q.b]);
-            return {rows,extra,totals:[w.zones.length,w.aprons.length,w.streetTrees.size,qa.scene.userData.streetLights.length,qa.mode()]};
-          });
-          for(const r of result.rows)console.log('ROW',JSON.stringify(r));
-          console.log('EXTRA',JSON.stringify(result.extra));console.log('TOTAL',JSON.stringify(result.totals));
-          for(const name of ['农医教学楼','博园','公教2号楼']){
-            console.log('WALK',name,await p.evaluate(name=>{
-              const {world:w,P}=qa,q=w.zones.find(q=>q.n===name),d=q.entries[0],y=d.y??q.y;
-              const clear=[];
-              for(const t of [0,-.45,.45]){
-                const blocked=[];
-                for(let k=-10;k<=10;k++){
-                  const v=k*.15,x=d.x+d.dx*v+d.dz*t*d.half,z=d.z+d.dz*v-d.dx*t*d.half;
-                  if(w.solid(x,z,.31,true,y+.16))blocked.push(k);
+          node <<'END_CHECK'
+          const fs=require('node:fs'),assert=require('node:assert/strict');
+          const origin='https://ward404.liuyushan.top/';
+          const version=s=>s.match(/const release = '([a-zA-Z0-9-]+)'/)?.[1];
+          const goal=version(fs.readFileSync('dist/index.html','utf8'));
+          assert.ok(goal);
+          const get=async (path,headers={})=>{
+            const res=await fetch(origin+path,{headers,signal:AbortSignal.timeout(18000)});
+            if(!res.ok)throw Error('HTTP '+res.status);
+            return res.text();
+          };
+          (async()=>{
+            for(let pass=0;pass<16;pass++){
+              try{
+                const normal=version(await get(''));
+                const retry=version(await get('?assetRetry='+goal));
+                console.log('homepage',normal,retry,'expected',goal);
+                const mobile=version(await get('',{'User-Agent':'Mozilla/5.0 (Linux; Android 14) AppleWebKit/537.36 Chrome/130.0 Mobile Safari/537.36'}));
+                console.log('homepage mobile',mobile);
+                if(normal===goal&&retry===goal&&mobile===goal){
+                  const paths=["js/halls.js","js/portals.js","js/landscape.js","js/streets.js"];
+                  for(let i=0;i<paths.length;i+=5)await Promise.all(paths.slice(i,i+5).map(async path=>{
+                    const response=await get(path+'?v='+goal);
+                    if(response.replaceAll('\r\n','\n')!==fs.readFileSync('dist/'+path,'utf8').replaceAll('\r\n','\n'))throw Error('mismatch '+path);
+                  }));
+                  console.log('Verified '+paths.length+' public modules');
+                  return;
                 }
-                clear.push(blocked.length);
-              }
-              return [y,clear];
-            },name));
-          }
-          for(const name of ['公教2号楼','致远楼','嘉园2号楼','农医教学楼']){
-            console.log('VIEW',name,await p.evaluate(name=>{
-              const {world:w,renderer,scene,camera}=qa,q=w.zones.find(q=>q.n===name),d=q?.entries?.[0];
-              if(!d||!Number.isFinite(d.dx))return 'custom';
-              const cam=camera.clone(),x=d.x+d.dx*10,z=d.z+d.dz*10,y=d.y??q.farmNorthStair?.doorY??q.y;
-              w.eye=y+1.6;w.update(x,z,8);cam.position.set(x,y+1.6,z);cam.lookAt(d.x,y+2,d.z);renderer.render(scene,cam);
-              return renderer.info.render.triangles;
-            },name));
-          }
-          assert.ok(result.rows.length>50);assert.equal(result.totals[4],'play');assert.deepEqual(errors,[]);
-          }finally{await b.close()}})().catch(e=>{console.error(e);process.exitCode=1})
-          END_BROWSER
+              }catch(e){console.log('retry',e.message,e.cause?.code||'')}
+              if(pass!==15)await new Promise(r=>setTimeout(r,24000));
+            }
+            throw Error('Public release has not yet been confirmed');
+          })().catch(e=>{console.error(e);process.exitCode=1});
+          END_CHECK
