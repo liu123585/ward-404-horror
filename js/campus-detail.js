@@ -1,3 +1,4 @@
+import {labMonitor} from './lab-desktop.js';
 import { T, group, box, cyl, sign, bake, glaze } from './kit.js';
 import { station } from './venues.js';
 
@@ -251,16 +252,15 @@ export function upperLearning(w,q) {
           const X=a+1.13*j;
           box(g,iron,X,.934,t+.2,.068,.29,.084);
           box(g,0x1b2531,X,1.202,t+.2,.775,.45,.077);
-          box(g,0x153956,X,1.202,t+.155,.731,.399,.02);
-          for(let k=0;k<4;k++)box(g,k===1?0x78c7b8:0x87a4be,X+.08,1.33-k*.065,t+.141,.45-.083*k,.017,.011);
+          labMonitor(g,X,t+.156);
           box(g,iron,X,.825,t-.14,.499,.04,.176);
           box(g,0x292f32,X-.36,.834,t-.14,.067,.048,.113);
           box(g,iron,X,.239,t-.82,.086,.478,.086);
           box(g,0x35556a,X,.457,t-.82,.51,.092,.46);
           box(g,0x35556a,X,.727,t-1.045,.51,.56,.077);
           w.block(q.x+X,q.z+t-.82,.51,.52,y+1,y-.1);
-          station(w,q.x+X,y,q.z+t-1.414,code+' · 机位 '+(row*6+(side<0?2:5)+j)+' · 坐下','auditoriumSeat',
-            {site:q.n,chairX:q.x+X,chairZ:q.z+t-.82,yaw:0,radius:.54});
+          station(w,q.x+X,y,q.z+t-1.414,code+' · 机位 '+(row*6+(side<0?2:5)+j)+' · 坐下使用电脑','auditoriumSeat',
+            {site:q.n,computer:code+'-'+String(row*6+(side<0?2:5)+j).padStart(2,'0'),chairX:q.x+X,chairZ:q.z+t-.82,yaw:0,radius:.54});
         }
       }
       box(g,warm,u,.55,v+3.7,2.51,1.1,1);

@@ -1,3 +1,4 @@
+import {labDesktop} from './lab-desktop.js';
 import {roadFeedback} from './road-feedback.js';
 let roadFx;
 import {campusLight} from './campus-light.js';
@@ -553,7 +554,18 @@ function companionMenu(event) {
   else socialWheel.open('key');
   return true;
 }
+let leaveLab;
+function useComputer(){
+  openPanel('computer','机房电脑');
+  panel.hidden=true;
+  leaveLab=labDesktop(P.seat,[...spots,...(world.classDestinations??[])],()=>{
+    leaveLab=null;
+    closePanel();
+    if(P.seat?.computer)notify('已退出电脑 · E 重新使用 · F 起身');
+  });
+}
 function interact(event) {
+  if(P.seat?.computer)return useComputer();
   if(P.board||P.chargeUse||P.washUse||P.braking||P.escalator) return;
   if(P.seat) return facilities.nearby()?.enter();
   if(companion?.inMatch){companion.action();return;}
@@ -594,7 +606,7 @@ function interact(event) {
   const record=progress.near();
   if(record) {progress.collect(record);sound.bell();latest=0;return;}
   const service = facilities.nearby();
-  if (service) { service.enter(); latest = 0; return; }
+  if (service) { service.enter(); latest = 0; if(P.seat?.computer)useComputer(); return; }
   if (near?.facility || near?.actor?.owner?.reaction) return;
   if (!near) {
     notify('走近同学或店铺再互动');
@@ -955,6 +967,10 @@ function leaveControls(){
 }
 $('keySettings').onclick=showControls;
 window.addEventListener('keydown', (e) => {
+  if(mode==='computer'){
+    if(e.code==='Escape'&&!e.isComposing&&!e.repeat){e.preventDefault();leaveLab?.()}
+    return;
+  }
   if(mobile)return;
   if(mode==='play'&&P.ride&&!actWheel.visible&&!socialWheel&&!e.altKey&&!e.metaKey&&!e.shiftKey&&/^(Digit|Numpad)[1-5]$/.test(e.code)){
     e.preventDefault();if(!e.repeat)traffic.switchSeat(+e.code.at(-1),companion?.active?.seated===traffic.active);return;
@@ -991,6 +1007,7 @@ window.addEventListener('keydown', (e) => {
   }
 });
 window.addEventListener('keyup', e => {
+  if(mode==='computer')return;
   const code=mappedKey(e.code);
   if(code==='Tab')hud.classList.remove('details');
   keys.delete(code);
@@ -1544,7 +1561,7 @@ function ui(castNow) {
   if(P.passenger)controlText=(['','','副驾驶','后排左窗','后排右窗','后排中间'][traffic.active?.seatIndex]||'副驾驶')+'　鼠标环顾　F 下车';
   if(P.ride&&car&&!car.open)controlText=(car.kind==='truck'?'1–2 换座':'1–5 换座')+'　'+controlText;
   if(P.ride&&car&&!car.open&&Math.abs(P.speed)<1)controlText+=car.kind==='truck'?'　1 驾驶　2 副驾':'　1 驾驶　2 副驾　3 后左　4 后右　5 后中';
-  if(P.seat) controlText=P.seat.kind==='monitor'?'游戏内画面　E 切换镜头　F 起身':
+  if(P.seat) controlText=P.seat.computer?'E 使用电脑　F 起身':P.seat.kind==='monitor'?'游戏内画面　E 切换镜头　F 起身':
     P.seat.kind==='grandstand'?'看台观赛　E / F 起身':P.seat.kind==='classSeat'?'教室就座　B 拿书／放回　←／→ 翻页　V 视角　F 起身':'E 互动　F 起身';
   if(P.escalator) $('prompt').textContent=P.escalator.s.title+' · 自动上行';
   if(near?.dialog&&!near.role&&!near.actor.owner?.guard&&!near.facility) $('prompt').textContent=near.name+(mobile?' · 按住互动并拖动':' · 按住 E 移动鼠标选择');
