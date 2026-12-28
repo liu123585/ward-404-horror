@@ -1,4 +1,4 @@
-import {T, clamp, group, orb, put} from './kit.js';
+import {T, clamp, group, orb, put, shadow} from './kit.js';
 
 const dims={cycle:[.35,1.11,.80],ev:[.41,1.16,.87],moto:[.49,1.21,.68],
   skate:[.17,.48,.13],parcel:[.65,1.42,.85],sedan:[.91,2.24,1.1],suv:[.91,2.31,1.1],truck:[1.08,2.85,1.7]};
@@ -110,6 +110,43 @@ function redraw(v,[half,len,bodyHeight]) {
   }
 }
 
+// Material overrides belong to this wreck only. Vehicle templates are shared.
+export function ageWreck(v,dt,occupied){
+  if(!v.wrecked)return false;
+  if(!v.charred){
+    const parts=[],materials=new Map();
+    v.root.traverse(m=>{
+      if(!m.isMesh||m.parent===v.wear?.smoke||m.parent===v.fire||m.name==='车载地图')return;
+      const original=m.material;
+      const coat=src=>{
+        const key=src===shadow?'shadow':src.vertexColors?'dented':'trim';
+        if(!materials.has(key)){
+          const mat=key==='shadow'?shadow.clone():new T.MeshStandardMaterial({
+            color:key==='trim'?0x191a1c:0xaca9a7,vertexColors:key==='dented',roughness:.94,
+            metalness:.09,side:T.DoubleSide});
+          materials.set(key,mat);
+        }
+        return materials.get(key);
+      };
+      parts.push([m,original]);m.material=Array.isArray(original)?original.map(coat):coat(original);
+    });
+    v.charred={parts,materials,age:0,opacity:1};
+  }
+  const c=v.charred;
+  c.age=occupied?0:c.age+dt;
+  const opacity=1-T.MathUtils.smoothstep(c.age,16,18);
+  if(c.opacity!==opacity){
+    c.opacity=opacity;
+    for(const [key,m] of c.materials){
+      const blend=opacity<1||key==='shadow';
+      if(m.transparent!==blend){m.transparent=blend;m.depthWrite=!blend;m.needsUpdate=true;}
+      m.opacity=opacity*(key==='shadow'?shadow.opacity:1);
+    }
+    if(v.wear?.smoke)for(const m of v.wear.smoke.children)m.material.opacity*=opacity;
+  }
+  return c.age>=18;
+}
+
 export function stepWear(v,dt) {
   const s=v.wear?.smoke;
   if(s){
@@ -129,6 +166,11 @@ export function stepWear(v,dt) {
 }
 
 export function clearWear(v) {
+  if(v.charred){
+    for(const [mesh,material] of v.charred.parts)mesh.material=material;
+    for(const m of v.charred.materials.values())m.dispose();
+    delete v.charred;
+  }
   const w=v.wear;
   if(w) {
     for(const {mesh,orig} of w.originals??[]){mesh.geometry.dispose();mesh.geometry=orig;}

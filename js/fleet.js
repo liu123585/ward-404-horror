@@ -11,7 +11,7 @@ import { tone, speak, bell, nearEngine, vehicleCrash, brakeSound, hornSound, cue
 import { followLimit, districtRoadLanes, roadsideParking, localStreetNetwork, trafficOffsetPose, jamTiming } from './traffic-flow.js';
 import { findFootCar, separateFoot, carBlockedByFoot, steerPedestrian, rolledBody, carTopAt, carryCarTop, carRoofJump, vehicleHulls as hulls, vehiclePose, footprintGap, planterContact, planterImpact, vehicleContactNormal, vehicleRebound } from './vehicle-shape.js';
 import { gauge } from './dial.js';
-import { applyWear, clearWear, stepWear, crashBurst } from './vehicle-wear.js';
+import { applyWear, clearWear, ageWreck, stepWear, crashBurst } from './vehicle-wear.js';
 // Some cached or game-supplied vehicle records predate the steering/energy fields.
 function driveDefaults(v) {
   const [, radius, wheelbase, normal, top] = specs[v.kind] || specs.cycle;
@@ -395,7 +395,7 @@ export function fleet(w, P, models, notify) {
     if(!r.vehicles.length)trafficLanes.push(r);
     r.vehicles.push(v);
   };
-  function recycle(v){
+  function recycle(v,retire=false){
     const state=v.traffic??v.recoverTip?.route??v.wreckRoute;
     if(state)unlink(v,state.route);
     flowing.delete(v);v.traffic=null;v.recoverTip=null;v.localState=null;
@@ -407,6 +407,12 @@ export function fleet(w, P, models, notify) {
       v.owner.root.visible=false;v.owner.root.removeFromParent();
     }
     list.splice(list.indexOf(v),1);
+    if(retire){
+      v.lead?.removeFromParent();
+      w.vehicleHits.forget(v);
+      w.mapChanged?.();
+      return;
+    }
     if(!pool.has(v.kind))pool.set(v.kind,[]);
     // Each template is shared by vehicles.js; cap the number of detached rigs.
     if(pool.get(v.kind).length<4)pool.get(v.kind).push(v);
@@ -1531,6 +1537,7 @@ export function fleet(w, P, models, notify) {
     animate(v,traveled);
     return traveled;
   }
+  const expired=[];
   function update(dt, t, cast, contact, camera, allow=true) {
     const support=allow&&!P.ride&&!P.board&&!P.seat&&!P.flying&&!P.air&&!P.swim&&!P.climb&&!P.escalator
       ?P.carTop:null;
@@ -1547,6 +1554,9 @@ export function fleet(w, P, models, notify) {
       if(v.wear&&stepWear(v,dt)&&Math.hypot(P.x-q.x,P.z-q.z)<85){
         burst.fire(v);
         vehicleCrash(1,false,Math.hypot(P.x-q.x,P.z-q.z));
+      }
+      if(v.wrecked&&ageWreck(v,dt,v===current||P.board?.v===v||P.carTop?.v===v)){
+        expired.push(v);continue;
       }
       if (v.traffic && v !== current && P.board?.v !== v) advanceTraffic(v, dt, t, contact);
       const dist = Math.hypot(P.x - q.x, P.z - q.z);
@@ -1572,6 +1582,9 @@ export function fleet(w, P, models, notify) {
         else if (v.owner) v.owner.root.visible = false;
       }
     }
+    // Remove from the same live array used by traffic, weapons and walking collision.
+    for(const v of expired)recycle(v,true);
+    expired.length=0;
     for(const d of departedDrivers)stepDepartedDriver(d,dt,t);
     // The walking substeps run before traffic. Carry the exact panel contact
     // in vehicle-local coordinates once after its final traffic transform.

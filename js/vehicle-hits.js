@@ -217,5 +217,8 @@ export function hitSystem(w,scene,list,notify,stopDriver,destroy){
       }
     }
   }
-  return {snapshot,restore,tick,reset,strike,trace:(source,limit)=>traceVehicle(list,source,limit)};
+  function forget(v){
+    for(const [key,parkedCar] of parked)if(parkedCar===v){parked.delete(key);break;}
+  }
+  return {snapshot,restore,tick,reset,forget,strike,trace:(source,limit)=>traceVehicle(list,source,limit)};
 }
