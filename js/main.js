@@ -1,3 +1,4 @@
+import {updateConsole} from './coachwork.js';
 import {labDesktop} from './lab-desktop.js';
 import {roadFeedback} from './road-feedback.js';
 let roadFx;
@@ -1605,6 +1606,7 @@ function ui(castNow) {
   if(rebound!==prompt.textContent)prompt.textContent=rebound;
   paintControls(keyLabels(controlText));
   drawMap($('mini'), P);
+  updateConsole(P.ride?traffic.active:null,$('mini'),P.passenger?traffic.active?.cruise||0:P.speed,night);
 }
 let prev = 0,
   acc = 0;
