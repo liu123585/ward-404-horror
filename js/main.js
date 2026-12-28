@@ -1316,7 +1316,7 @@ function move(dt, draw = true) {
     const side=contactSide(previousStep,step);
     if(side){
       const {x,y,z}=P;
-      const inside=P.carTop||world.zones.some(q=>q.contains?q.contains(x,z):
+      const inside=P.carTop||world.zones.some(q=>q.courts?.some(c=>Math.abs(x-c.x)<c.a&&Math.abs(z-c.z)<c.depth)?false:q.contains?q.contains(x,z):
         Math.abs(x-q.x)<q.a&&Math.abs(z-q.z)<q.b);
       const surface=(P.carTop||P.propTop?.key?.car)?'metal':(P.propTop||inside)?'tile':world.surfaceAt(x,z,y);
       const gait=gaitStyle(P.gait);

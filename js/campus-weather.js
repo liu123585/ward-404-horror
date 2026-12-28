@@ -132,6 +132,10 @@ export function campusWeather(scene, world, { mobile=false }={}) {
     map:new T.CanvasTexture(stamp),side:T.DoubleSide,transparent:true,opacity:.46,depthWrite:false,
     polygonOffset:true,polygonOffsetFactor:-1,polygonOffsetUnits:-2}),mobile?22:42);
   prints.count=0;prints.name='雪地脚印';prints.frustumCulled=false;root.add(prints);
+  // Foot impacts are separate from ambient rain rings, including on busy streets.
+  const drops=new T.InstancedMesh(new T.SphereGeometry(1,5,3),
+    new T.MeshBasicMaterial({color:0xd5edfc,transparent:true,opacity:.78,depthWrite:false}),56);
+  drops.name='落脚水花';drops.frustumCulled=false;drops.count=0;root.add(drops);
   const contacts=[];
   function footfall(p,side,kind,lead){
     const cold=world.frozen;
@@ -140,20 +144,32 @@ export function campusWeather(scene, world, { mobile=false }={}) {
     const x=p.x+c*side*.116+s*lead,z=p.z-s*side*.116+c*lead;
     const y=land(x,z);
     if(world.lake?.(x,z)!=null||Math.abs(p.y-y)>.085||world.deck?.(x,z,p.y)!=null)return kind;
+    if(roofed(x,y,z))return kind;
+    kind=world.surfaceAt?.(x,z,y)??kind;
     if(!cold&&kind==='grass')return kind;
     if(contacts.length>=prints.instanceMatrix.count)contacts.shift();
-    contacts.push({x,y:y+(kind==='grass'?.014:.055),z,side,yaw:p.yaw,born:elapsed});
+    contacts.push({x,y:y+(kind==='grass'?.014:.055),z,side,yaw:p.yaw,born:elapsed,speed:Math.min(1,(p.gait||0)/7)});
     return cold?'snow':'wet';
   }
   function traces(cold){
     const life=cold?13:.31;
-    prints.count=0;
+    prints.count=drops.count=0;
     while(contacts.length&&elapsed-contacts[0].born>life)contacts.shift();
     for(const m of contacts){
       const age=(elapsed-m.born)/life;
       if(!cold){
         if(rings.count<maxRings&&imprint(m.x,m.z,m.y+.032,.065+.21*age,.1+.23*age,
           0,0,rings,rings.count,.14*(1-age)**3))rings.count++;
+        for(let i=0;i<7&&drops.count<drops.instanceMatrix.count;i++){
+          const a=m.yaw+m.side*(.34+i*.41),t=age*(1+(i%3)*.14);
+          if(t>=1)continue;
+          const d=.046+t*(.15+.25*m.speed+.07*(i%2));
+          const h=4*t*(1-t)*(.062+.067*m.speed+.02*(i%3));
+          transform.position.set(m.x+Math.sin(a)*d,m.y+.026+h,m.z+Math.cos(a)*d);
+          transform.rotation.set(0,a,0);
+          transform.scale.set(.014,.016+.019*Math.abs(1-2*t),.019);
+          transform.updateMatrix();drops.setMatrixAt(drops.count++,transform.matrix);
+        }
         continue;
       }
       transform.position.set(m.x,m.y,m.z);
@@ -164,6 +180,7 @@ export function campusWeather(scene, world, { mobile=false }={}) {
       prints.setMatrixAt(prints.count,transform.matrix);
       prints.setColorAt(prints.count++,shade.setHex(0x425471).lerp(white,age**3));
     }
+    if(drops.count)drops.instanceMatrix.needsUpdate=true;
     if(prints.count){prints.instanceMatrix.needsUpdate=true;prints.instanceColor.needsUpdate=true;}
   }
   const white=new T.Color(0xffffff);
@@ -182,6 +199,8 @@ export function campusWeather(scene, world, { mobile=false }={}) {
     return world.solid?.(x,z,.25,true,y+.65);
   }
   function roofed(x,y,z){
+    const yard=world.artsYard;
+    if(yard&&Math.abs(x-yard.x)<yard.a&&Math.abs(z-yard.z)<yard.depth)return false;
     if(world.farmTeaching?.courts?.some(c=>Math.abs(x-c.x)<c.a&&Math.abs(z-c.z)<c.depth))return false;
     // Generic hollows and access corridors still stop flakes below their roofs.
     return world.buildings?.some(b=>b.rect&&x>b.rect[0]&&x<b.rect[2]&&z>b.rect[1]&&z<b.rect[3]&&
@@ -224,7 +243,7 @@ export function campusWeather(scene, world, { mobile=false }={}) {
   function clearFx() {
     exposure='off';
     root.visible=false; before && restore();
-    contacts.length=prints.count=0;cellX=cellZ=Infinity;
+    contacts.length=prints.count=drops.count=rings.count=0;cellX=cellZ=Infinity;
     muted=-1;
   }
   function restore() {
@@ -280,7 +299,7 @@ export function campusWeather(scene, world, { mobile=false }={}) {
       paved(p.x,p.z)?'street':'open';
     rain.obj.visible=wet&&!indoor&&h<24;
     snow.obj.visible=cold&&!indoor&&h<24;
-    rings.visible=puddle.visible=wet&&!indoor&&h<19;
+    drops.visible=rings.visible=puddle.visible=wet&&!indoor&&h<19;
     if(!rain.obj.visible&&!snow.obj.visible) return;
     const cx=Math.floor(p.x/cellSize),cz=Math.floor(p.z/cellSize);
     if(cx!==cellX||cz!==cellZ||dentCount!==(world.soil?.dents.length??0)) rebuild(cx,cz);
