@@ -33,11 +33,16 @@ export function traversal(w,p,notify,camera,gear){
    if(shot.age<.25)shot.oneShot=true;
    else release();
  }
+ function launcher(out){
+   gear.hookOrigin(out);
+   // Input may arrive before the first pose after equipping or map travel.
+   if(Math.hypot(out.x-p.x,out.y-p.y-1.35,out.z-p.z)>3)out.set(p.x,p.y+1.35,p.z);
+ }
  function hook(){
    if(shot||p.tether||p.flying||p.board||p.ride||p.seat||p.climb||p.swim||p.escalator)return false;
    camera.updateMatrixWorld();
    ray.setFromCamera({x:0,y:0},camera);
-   gear.hookOrigin(home);
+   launcher(home);
    const r=ray.ray;
    // Ignore the third-person camera boom. Clip the view ray to the cable sphere.
    const offset=probe.subVectors(home,r.origin).dot(r.direction);
@@ -74,7 +79,7 @@ export function traversal(w,p,notify,camera,gear){
  }
  function animateHook(dt){
    const q=shot;
-   gear.hookOrigin(startPoint);
+   launcher(startPoint);
    if(gear.slot!==7||p.ride||p.swim||p.flying||p.board){
      release();wire.visible=tip.visible=false;
    }else wire.visible=tip.visible=true;
@@ -105,7 +110,7 @@ export function traversal(w,p,notify,camera,gear){
    const q=p.tether;
    const dx=q.x-p.x,dy=q.y-p.y-1.25,dz=q.z-p.z;
    const len=Math.max(.01,Math.hypot(dx,dy,dz));
-   if(len<1.65||q.age-q.delay>(q.oneShot?.91:3.4)){release();return;}
+   if(len<1.65||q.age-q.delay>(q.oneShot ? .91 : 3.4)){release();return;}
    const along=(dx*p.vx+dy*p.vy+dz*p.vz)/len;
    q.rest=Math.max(1.4,q.rest-dt*(29+f*8));
    const force=T.MathUtils.clamp(13*(len-q.rest)+4*(29+f*8-along),0,84)*dt/len;
