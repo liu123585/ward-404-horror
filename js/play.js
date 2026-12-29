@@ -260,7 +260,7 @@ export function activity(w, P, models, notify) {
     gates(w, P, dt, notify, fleet.active);
     let ground = floor(w, P, P.x, P.z),
       water = !w.frozen && w.deck(P.x, P.z, P.y) == null ? w.lake(P.x, P.z) : null;
-    const car=P.ride&&!P.passenger&&fleet.active;
+    const car=P.ride&&(!P.passenger||fleet.active?.afloat)&&fleet.active;
     if(car && car.kind!=='skate'){
       const afloat=water!=null;
       if(afloat&&!car.afloat)cue('splash',.68,1,.24);

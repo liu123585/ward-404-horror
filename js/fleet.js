@@ -592,7 +592,7 @@ export function fleet(w, P, models, notify, keyLabels=s=>s) {
   }
   function toggle() {
     if (P.board || P.chargeUse || P.braking || P.air || P.swim || P.windup > 0) return false;
-    if(current?.afloat&&!P.passenger){notify('水上行驶中 · 靠岸后再下车');return false;}
+    if(current?.afloat){notify('水上行驶中 · 靠岸后再下车');return false;}
     if (current && !P.passenger && Math.abs(P.speed) > 0.05) {
       P.braking = true;
       return true;
@@ -1622,12 +1622,21 @@ export function fleet(w, P, models, notify, keyLabels=s=>s) {
     }
     if(msg)msg=keyLabels(msg);
     if (el.textContent !== msg) el.textContent = msg;
-    const displayedSpeed=P.passenger && current?.traffic && !P.board ? current.cruise || 0 : P.speed;
+    const displayedSpeed=instrumentSpeed();
     if(current?.pointer)current.pointer.rotation.z=4.84*(Math.min(1,Math.abs(displayedSpeed)*3.6/240)-.5);
     gauge(current, displayedSpeed, t);
     return carried;
   }
+  function instrumentSpeed(){
+    if(P.passenger&&current?.traffic&&!P.board)return current.cruise||0;
+    const kick=current?.recoil;
+    if(!kick)return P.speed;
+    const s=Math.sin(P.yaw),c=Math.cos(P.yaw);
+    const x=P.speed*s+kick.x,z=P.speed*c+kick.z;
+    return Math.hypot(x,z)*(x*s+z*c<0?-1:1);
+  }
   return {
+    instrumentSpeed,
     switchSeat(n,occupied){
       const v=current;
       if(!v||v.open||v.wrecked||P.board||n<1||n>5)return false;

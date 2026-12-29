@@ -1618,6 +1618,7 @@ function ui(castNow) {
   if(P.board)controlText=P.board.exit?'正在下车':'正在上车';
   if(P.escalator)controlText='自动上行　鼠标 环视';
   if(P.washUse)controlText='正在洗手　请等待动作完成';
+  if(P.ride&&traffic.active?.afloat)controlText=P.passenger?'水上停泊　Ctrl + 1 返回驾驶位':'水上行驶　W/S 加减速　A/D 转向　靠岸后可下车';
   if(P.flying&&flight.landing)controlText='自动降落中　鼠标 环视';
   if (orbit) controlText = 'Alt 自由视角　鼠标环视　P 拍照　松开 Alt 回正';
   if(companion?.inMatch){
@@ -1644,7 +1645,7 @@ function ui(castNow) {
   if(rebound!==prompt.textContent)prompt.textContent=rebound;
   paintControls(keyLabels(controlText));
   drawMap($('mini'), P);
-  updateConsole(P.ride?traffic.active:null,$('mini'),P.passenger?traffic.active?.cruise||0:P.speed,night);
+  updateConsole(P.ride?traffic.active:null,$('mini'),traffic.instrumentSpeed(),night);
 }
 let prev = 0,
   acc = 0;
