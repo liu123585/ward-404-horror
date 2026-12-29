@@ -9,8 +9,8 @@
     <link rel="icon" href="assets/haust_crest.png" />
     <link rel="manifest" href="manifest.json" />
     <script>
-      // Single release ID for the entry point, relative imports, CSS and runtime assets.
-      const release = '20261229-rivercraft';
+      // Code has a single release. Unchanged startup assets keep their content hashes.
+      const release = '20261229-fast-campus';
       const page = new URL(location.href);
       const retry = page.searchParams.get('assetRetry');
       const suffix = '?v=' + release + (retry ? '&retry=' + encodeURIComponent(retry) : '');
@@ -33,6 +33,30 @@
       map.type = 'importmap';
       map.textContent = JSON.stringify({ imports });
       document.head.append(map);
+      const startupHashes = {};
+      const startupFiles = [
+        'data/haust_real_map.json','data/relief.bin','data/amap_pois.json',
+        ...['li','zhang','zhao','chen'].map(key=>'models/npc/npc_'+key+'.glb'),
+        ...['plane-bark','Diffuse','Alpha'].map(name=>'textures/'+name+'.jpg')
+      ];
+      const startupURLs=Object.create(null);
+      function early(href,as){
+        const link=document.createElement('link');
+        link.rel=as?'preload':'modulepreload';
+        if(as)link.as=as;
+        if(as!=='image')link.crossOrigin='anonymous';
+        link.href=href;
+        document.head.append(link);
+      }
+      for(const f of ['vendor/three.module.min','js/main','js/kit','js/world','js/people','js/fleet','js/landscape','vendor/GLTFLoader']){
+        early('./'+f+'.js'+suffix);
+      }
+      for(const f of startupFiles){
+        const key='./assets/'+f;
+        startupURLs[key]=key+(startupHashes[f]&&!retry?'?v='+startupHashes[f]:suffix);
+        early(startupURLs[key],f.endsWith('.jpg')?'image':'fetch');
+      }
+      window.campusStartupURLs=Object.freeze(startupURLs);
     </script>
     <meta property="og:title" content="开元风云" />
     <title>开元风云</title>
