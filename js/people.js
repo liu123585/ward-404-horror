@@ -761,6 +761,30 @@ export function walkers(w, models, low, vehicles = [], stations = []) {
     const look = studentLook(i), { female } = look;
     pool.push(person(w.scene, models[female ? 1 : 0], (female ? 1.65 : 1.74) + (i % 3) * .027, look));
   }
+  // The player already checks walkers before moving. Also keep a moving or
+  // newly pooled walker from stepping into a stationary player on the same floor.
+  function yieldToPlayer(player,a,p,x,z,y,dt){
+    if(player.ride||player.board||player.flying||Math.abs(player.y-y)>1.52)return;
+    const dx=x-player.x,dz=z-player.z,r=.65;
+    if(dx*dx+dz*dz>=r*r)return;
+    const at=a.root.position;
+    const mapped=!a.gaitNew&&Math.hypot(at.x-player.x,at.z-player.z)<1.5;
+    const angle=Math.atan2(dx,dz),side=p.k%2?1:-1;
+    for(const turn of [0,.55,-.55,1.1,-1.1,1.68,-1.68,2.25,-2.25,Math.PI]){
+      let u=player.x+r*Math.sin(angle+side*turn),v=player.z+r*Math.cos(angle+side*turn);
+      if(mapped){
+        const step=Math.min(1,2.35*dt/Math.max(.001,Math.hypot(u-at.x,v-at.z)));
+        u=at.x+(u-at.x)*step;v=at.z+(v-at.z)*step;
+        if(Math.hypot(u-player.x,v-player.z)<r-.008)continue;
+      }
+      if(w.solid(u,v,.28,false,y)||atPost(u,v,y)||Math.abs(w.bridgeHeight(u,v,y)-y)>.32||
+         (w.lake(u,v)!=null&&w.deck(u,v,y)==null)||w.footTraffic?.(u,v,y,.3)||
+         pool.some(b=>b!==a&&b.owner&&b.root.visible&&Math.abs(b.root.position.y-y)<1.48&&
+           Math.hypot(b.root.position.x-u,b.root.position.z-v)<.57))continue;
+      return [u,v];
+    }
+    if(mapped)return [at.x,at.z];
+  }
   let next = 0,
     nearby = [];
   return (player, t, dt) => {
@@ -838,6 +862,8 @@ export function walkers(w, models, low, vehicles = [], stations = []) {
       const ox=a.root.position.x,oz=a.root.position.z;
       const step=!p.hop&&w.walkByTraffic?.(a,p,x,z,w.bridgeHeight(x,z),dt);
       if(step){x=step.x;z=step.z;}
+      const aside=yieldToPlayer(player,a,p,x,z,w.bridgeHeight(x,z),dt);
+      if(aside)[x,z]=aside;
       a.root.position.set(x,.051+hopLift+w.bridgeHeight(x,z),z);
       const followYaw=step?.moved&&Math.hypot(x-ox,z-oz)>.006?Math.atan2(x-ox,z-oz):null;
       const yaw = p.customer&&!(p.talk>t)&&!(p.flee>t)?p.shopYaw:
