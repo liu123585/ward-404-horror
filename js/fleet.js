@@ -441,7 +441,7 @@ export function fleet(w, P, models, notify, keyLabels=s=>s) {
     if(v.owner){
       v.owner.root.visible=false;
     }
-    if(kind==='ev'||kind==='moto'||kind==='cycle'){
+    if(kind==='ev'||kind==='moto'||kind==='cycle'||kind==='parcel'){
       const a=driver(v);
       a.riding=v;
       a.owner={name:kind==='moto'?'摩托车骑手':'骑车同学',k:spawnSerial};
@@ -602,10 +602,6 @@ export function fleet(w, P, models, notify, keyLabels=s=>s) {
     if (!current&&v.wrecked){notify('车辆已报废，请换一辆车');return false;}
     if(v.tip){notify('等车辆停稳，再按 F 扶正');return false;}
     if (!current && (v.kind === 'ev' || v.kind==='moto')) {
-      if (v.traffic) {
-        notify('车上还有骑手，不能直接上车');
-        return false;
-      }
       if (v.charging) {
         notify('请先靠近按 E 拔下电动车充电器');
         return false;
@@ -675,7 +671,7 @@ export function fleet(w, P, models, notify, keyLabels=s=>s) {
       if(ok){end={x:x+dx,y:footY,z:z+dz};break;}
     }
     a.root.visible=true;
-    departedDrivers.add({a,age:0,entry,end,from:a.root.position.clone(),yaw:b.yaw+b.side*Math.PI/2});
+    departedDrivers.add({a,thrown:v.open,side:b.side,age:0,entry,end,from:a.root.position.clone(),yaw:b.yaw+b.side*Math.PI/2});
   }
   function stepDepartedDriver(d,dt,t) {
     const {a,entry,end,from,yaw}=d,p=a.root.position;
@@ -704,7 +700,15 @@ export function fleet(w, P, models, notify, keyLabels=s=>s) {
         p.set(entry.x,entry.y+.055,entry.z);
       }
       d.grounded=true;
-      d.settled=k===1;
+      d.settled=k===1&&(!d.thrown||d.age>=1.32);
+    }
+    if(d.thrown&&d.age<1.32){
+      const fall=T.MathUtils.smoothstep(d.age,.08,.53),up=T.MathUtils.smoothstep(d.age,.77,1.32);
+      const lean=fall-up;
+      p.y+=.21*Math.sin(Math.PI*u)+.12*lean;
+      a.root.rotation.set(-.21*lean,yaw,-d.side*lean*1.37,'YXZ');
+      a.pose(0,false,false,{talk:t+.4},t);
+      return;
     }
     const walking=d.age<1.03;
     a.root.rotation.set(0,walking?yaw:yaw+Math.PI,Math.sin(Math.PI*u)*.23,'YXZ');
@@ -717,7 +721,7 @@ export function fleet(w, P, models, notify, keyLabels=s=>s) {
       done = advanceBoarding(P, b, dt);
     if (b.takeover && !b.released && b.age > b.approach + (v.open ? 0.03 : 0.17)) {
       releaseDriver(b);
-      const line = pick(['同学，那是我的车！', '我刚停好，你就开走啦？', '哎，给我留个座儿！']);
+      const line = v.open?'哎！我的车！':pick(['同学，那是我的车！', '我刚停好，你就开走啦？', '哎，给我留个座儿！']);
       notify(line, 2.6);
       speak(line);
     }
@@ -1602,7 +1606,7 @@ export function fleet(w, P, models, notify, keyLabels=s=>s) {
       }
       if (v.owner?.owner?.reaction && !reactionPose(w,v.owner,P,t,dt)) v.owner.root.visible = false;
       if (v.traffic) {
-        if (dist < 52) seated(driver(v), v, t);
+        if (dist < (v.open?110:52)) seated(driver(v), v, t);
         else if (v.owner) v.owner.root.visible = false;
       }
     }
@@ -1634,7 +1638,7 @@ export function fleet(w, P, models, notify, keyLabels=s=>s) {
       if(n.wrecked)msg='车辆已报废 · '+n.name;
       else if(n.tip)msg='车辆停止侧倒后可扶正';
       else if(n.fallen)msg='按 F 扶正并骑行 · '+n.name;
-      else if (n.traffic && (n.kind==='ev'||n.kind==='moto')) msg = '骑手在车上 · 请选停放车辆';
+      else if(n.traffic&&n.open)msg='F 拉下骑手并骑行 · '+n.name;
       else if (n.kind === 'ev' && n.charging) msg = '靠近并按 E 拔下充电器';
       else msg = '按 F ' + (n.passengerDoor ? passengerSide(P,n) ? '坐副驾驶' : '坐主驾驶' : '骑行') + ' · ' + n.name;
     }

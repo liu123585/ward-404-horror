@@ -20,6 +20,10 @@ function riderLimbs(actor,origin,accept){
         if(from&&to)limbs.push({from,to,r});
       }
     }
+    for(const [a,b,r] of [['Hips','Spine2',.205],['Spine2','Neck',.184],['Neck','Head',.155]]){
+      const from=actor.body.getObjectByName(a),to=actor.body.getObjectByName(b);
+      if(from&&to)limbs.push({from,to,r});
+    }
     mountedBones.set(actor.body,limbs);
   }
   for(const {from,to,r} of limbs){
@@ -58,7 +62,7 @@ export function traceVehicle(list,source,limit){
       const trike=v.kind==='parcel',bike=v.kind==='cycle';
       if(!v.wrecked){
         for(let i=0;i<v.wheels.length;i++){
-          const q=v.wheels[i].parent.position,r=v.r+.025,half=bike?.055:.105;
+          const q=v.wheels[i].parent.position,r=v.r+.044,half=bike?.09:.136;
           // Clip ray against axle thickness and the circular tread independently.
           const y=o.y-q.y,z=o.z-q.z,A=d.y*d.y+d.z*d.z,B=y*d.y+z*d.z,C=y*y+z*z-r*r;
           let enter=0,exit=limit;
@@ -78,10 +82,10 @@ export function traceVehicle(list,source,limit){
             accept(v.flat?.has(i)?'body':q.z>0?'front':'rear',i);
           }
         }
-        if(v.traffic&&v.owner?.root.visible){
+        if(v.traffic&&v.owner){
           const z=trike?.01:-.215;
-          if(slab(-.235,.78,z-.18,.235,1.39,z+.31))accept('rider');
-          if(slab(-.16,1.39,z-.09,.16,1.73,z+.31))accept('rider');
+          if(slab(-.25,.68,z-.22,.25,1.38,z+.36))accept('rider');
+          if(slab(-.166,1.38,z-.12,.166,1.76,z+.38))accept('rider');
           riderLimbs(v.owner,v.root.position,accept);
         }
       }
@@ -158,6 +162,7 @@ export function hitSystem(w,scene,list,notify,stopDriver,destroy){
       react(w,a,t,Math.cos(angle),-Math.sin(angle),2,true,notify);
       Object.assign(a.owner,{dead:true,diedAt:t,down:Infinity,recover:Infinity});
       fallen.add(a);
+      if(v.open)notify('骑手已倒地 · '+v.name,1.3);
       if(spec.radius){destroy(v);shotSound(0);}
       return;
     }
