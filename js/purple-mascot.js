@@ -177,6 +177,11 @@ export function purpleMascot(body,height,look,badge){
       point(foot,c);c.x+=s*.079*scale;
       local(s*.178,.521,-.01,a);
       if(!ride&&!act.seat)c.y=Math.max(.053*scale,c.y);
+      if(act.seat?.kind==='parkBench'&&!extra){
+        // Keep the short legs in front of the seat lip.
+        a.z=Math.max(.31,a.z);
+        c.set(s*.191*scale,.38,.56);
+      }
       leg(a,c);
       toe.position.copy(c);toe.position.z+=.037*scale;
       const free=!ride&&!act.seat&&!act.swim&&!act.climb&&!act.drinkPose?.show&&!act.punch&&
@@ -217,5 +222,16 @@ export function purpleMascot(body,height,look,badge){
       palm.position.copy(c);palm.position.z+=.04*scale;
     };
   });
-  return (root,ride,act,moving,phase)=>{express(act.expression,phase,moving&&!ride&&!act.air);for(const draw of limbs)draw(ride,act,moving);};
+  const seatContact=new T.Vector3();
+  return (root,ride,act,moving,phase)=>{
+    if(act.seat?.kind==='parkBench'&&!extra){
+      // The plush shell bottoms out at .303. Align that point to the slats
+      // after the human sitting pose, without moving the camera or exit point.
+      const top=act.seat.site==='校园木长椅'?.4965:.5075;
+      body.position.y+=top-local(0,.303,0,seatContact).y;
+      body.position.z+=.14;
+    }
+    express(act.expression,phase,moving&&!ride&&!act.air);
+    for(const draw of limbs)draw(ride,act,moving);
+  };
 }
