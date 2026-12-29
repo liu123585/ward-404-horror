@@ -123,7 +123,7 @@ canvas.addEventListener('wheel',e=>{
 },{passive:false});
 function releaseAction(e){
   if(e.type==='pointerup'&&e.button!==0&&P.tether?.hook)return;
-  if(P.tether?.hook)powers.release();
+  if(P.tether?.hook)e.type==='pointerup'?powers.letGo():powers.release();
   gear.release();
 }
 window.addEventListener('pointerup',releaseAction);
@@ -872,7 +872,7 @@ function action(k,event) {
   }
   if(gear.slot){
     if(k==='KeyR')return gear.refill(time);
-    if(k==='Punch')return gear.press(world,time);
+    if(k==='Punch'){if(gear.slot===7){powers.hook(view,pitch);powers.letGo();return;}return gear.press(world,time);}
     if(['KeyF','KeyE','KeyG','KeyP','KeyU'].includes(k))equipment(0);
   }
   if(companion?.active&&(companion.inMatch?k==='Backspace':k==='KeyE'&&(keys.has('ShiftLeft')||keys.has('ShiftRight'))))
@@ -921,7 +921,7 @@ const bindings = [
   ['移动与视角','W前进','S后退','A向左','D向右','V切换视角','P拍照','!Shift|加速','!空格|跳跃 / 刹车 / 上升','!Alt|自由观察'],
   ['校园互动','E互动 / 拿放书 / 长按社交','F上下车 / 起身','G喝水','Q阅读时放回书','X按住打开动作轮盘','!左键|拿书 / 下一页','!右键|上一页','!滚轮 / ← →|翻页','!空格|起身 / 停止动作'],
   ['导航与环境','M地图','L暂停环游','J成就','!Esc|暂停 / 返回','!Tab|按住查看更多操作','!Enter|打开作弊码 / 确认指令','!Ctrl + 1–5|车内换座（也可单按数字）'],
-  ['格斗与装备','!鼠标左键|出拳 / 射击','!鼠标右键|空手踢腿 / 配镜武器单击开关镜','!滚轮|循环切换装备及空手','R换弹','!左键|棒球棍挥击 / 按住钩锁牵引，松开脱钩','!空格|钩锁弹离'],
+  ['格斗与装备','!鼠标左键|出拳 / 射击','!鼠标右键|空手踢腿 / 配镜武器单击开关镜','!滚轮|循环切换装备及空手','R换弹','!左键|棒球棍挥击 / 钩锁点按短拉，长按持续牵引','!空格|钩锁弹离'],
   ['驾驶与飞行','H鸣笛 / 按铃','O停车收放硬顶','U直升机起降','C飞行下降','!1–5|主驾、副驾、后左、后右、后中（货车仅 1–2）','!鼠标左 / 右|直升机导弹 / 机炮'],
   ['球赛与动作','!鼠标左键|投篮 / 抢断 / 挥拍，也可用互动键','!鼠标右键|篮球变向 / 封盖','!Shift + 左键|近筐扣篮 / 高球扣杀','T篮球变向或封盖 / 滑板 / 装扮技能','!Backspace|退出球赛','!Shift + 互动|取消同行'],
   ['大地图','!滚轮 / 拖动|缩放 / 移动地图','!方向键|移动地图（聚焦地图时）','!+ / − / 0|放大 / 缩小 / 复位']
@@ -1610,7 +1610,7 @@ function ui(castNow) {
   if(gear.slot&&!mobile)controlText='滚轮 切换装备　V 切视角　左键 射击　R 换弹'+opticHint()+
     (gear.slot===9?'　按住左键预转':'');
   if(gear.slot===3)controlText='左键 挥棍　滚轮 切换装备　V 视角';
-  if(gear.slot===7)controlText='按住左键 牵引　松开 脱钩　WASD 调向　空格 弹离　滚轮 切换';
+  if(gear.slot===7)controlText='左键 短拉　按住左键 持续牵引　松开 脱钩　WASD 调向　空格 弹离　滚轮 切换';
   if(stunts.active) $('prompt').textContent = stunts.active.title+(mobile?' · 移动取消':' · WASD 移动取消');
   if(P.ride&&traffic.active?.roof&&!P.passenger)controlText+='　O 停车收放硬顶';
   if(P.passenger)controlText=(['','','副驾驶','后排左窗','后排右窗','后排中间'][traffic.active?.seatIndex]||'副驾驶')+'　鼠标环顾　F 下车';

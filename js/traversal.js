@@ -16,7 +16,14 @@ export function traversal(w,p,notify){
    }
    p.tether=null;wire.visible=tip.visible=false;
  }
+ function letGo(){
+   const q=p.tether;
+   if(!q?.hook)return;
+   if(q.age<.25)q.oneShot=true;
+   else release();
+ }
  function hook(a,pitch,chain=false){
+   if(!chain&&p.tether?.hook){release();return;}
    if(p.flying||p.board||p.ride||p.seat||p.climb||p.swim||p.escalator)return;
    const dx=Math.sin(a),dz=Math.cos(a),slope=Math.tan(T.MathUtils.clamp(pitch,-.92,1.18));
    let distance=43,rise=Math.max(10,43*slope),fixed=false;
@@ -43,6 +50,7 @@ export function traversal(w,p,notify){
    if(q.age-dt<q.delay)tone(255,130,0,.08,.065);
    const dx=q.x-p.x,dy=q.y-p.y-1.25,dz=q.z-p.z;
    const len=Math.max(.01,Math.hypot(dx,dy,dz));
+   if(q.oneShot&&(len<3||q.age>.91)){release();return;}
    if(len<2.25||q.age>2.15){
      if(q.fixed)p.vy=Math.max(p.vy,7);
      hook(a,pitch,true);return;
@@ -102,5 +110,5 @@ export function traversal(w,p,notify){
    points.setXYZ(0,hand?.x??p.x,hand?.y??p.y+1.6,hand?.z??p.z);
    points.setXYZ(1,x,y,z);points.needsUpdate=true;
  }
- return {start,hook,pull,release,paint};
+ return {start,hook,pull,release,letGo,paint};
 }
