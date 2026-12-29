@@ -585,7 +585,7 @@ export function person(parent, model, height = 1.76, look = model.userData.stude
   pose();
   return { root, pose, body, look };
 }
-export function walkers(w, models, low, vehicles = []) {
+export function walkers(w, models, low, vehicles = [], stations = []) {
   const people = [],
     pool = [],
     names = [
@@ -662,6 +662,20 @@ export function walkers(w, models, low, vehicles = []) {
     const t = clamp((u * e.dx + v * e.dz) / e.len2, 0, 1);
     return (u - e.dx * t) ** 2 + (v - e.dz * t) ** 2 < e.pad2;
   });
+  // Only ground-level stations can obstruct a pavement on the same layer.
+  const posts=new Map();
+  const cell=(x,z)=>Math.floor(x/16)+Math.floor(z/16)*256;
+  for(const post of stations)for(const u of [-.72,.72])for(const v of [-.72,.72]){
+    const key=cell(post.x+u,post.z+v);
+    if(!posts.has(key))posts.set(key,new Set());
+    posts.get(key).add(post);
+  }
+  function atPost(x,z,y){
+    const near=posts.get(cell(x,z));
+    if(near)for(const p of near)
+      if(Math.abs(p.y-y)<1.45&&Math.hypot(x-p.x,z-p.z)<.72)return true;
+    return false;
+  }
   const seeds = people.splice(0);
   let nextKey = seeds.length;
   function path(x, z, dx, dz, seed) {
@@ -681,7 +695,7 @@ export function walkers(w, models, low, vehicles = []) {
       if ((!seed && onLane(u, v)) || lanes.some(lane =>
         Math.abs(Math.hypot(u, v - clamp(v, lane.north, lane.south)) - lane.radius) < 1.28)) return;
       const y = w.bridgeHeight(u, v);
-      if ((prev !== undefined && Math.abs(y - prev) > .32) || w.solid(u, v, .59, false, y) ||
+      if (atPost(u,v,y) || (prev !== undefined && Math.abs(y - prev) > .32) || w.solid(u, v, .59, false, y) ||
           (w.lake(u, v) != null && w.deck(u, v) == null)) return;
       prev = y;
     }
@@ -732,8 +746,9 @@ export function walkers(w, models, low, vehicles = []) {
     const dir=d.dir||-d.s,dx=dir*d.si,dz=dir*d.co;
     let from=0,to=0;
     const fits=u=>{const x=d.cx+dx*u,z=d.cz+dz*u;
-      return !w.solid(x,z,.32,false,w.bridgeHeight(x,z))&&!parked.some(v=>
-        Math.abs(v.root.position.x-x)<1.12&&Math.abs(v.root.position.z-z)<1.9);};
+      const y=w.bridgeHeight(x,z);
+      return !w.solid(x,z,.32,false,y)&&!atPost(x,z,y)&&!w.footTraffic?.(x,z,y,.42);
+    };
     while(from>-32&&fits(from-.4))from-=.4;
     while(to<39&&fits(to+.4))to+=.4;
     if(from>-5||to<5)continue;

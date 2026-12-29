@@ -1877,7 +1877,7 @@ async function init() {
   self.root.position.set(P.x, 0.06, P.z);
   self.pose();
 
-  crowd = walkers(world, models, mobile, traffic.list);
+  crowd = walkers(world, models, mobile, traffic.list, staff.stations);
   classroomPeople=classroomLife(world,models,mobile);
   classroom=classroomSession(world,P,hud);
   await stage(93, '正在绘制校园导览图…');
