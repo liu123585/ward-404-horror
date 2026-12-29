@@ -334,7 +334,7 @@ export function campusAction(scene,camera,hud,notify){
   const charges=slots.map(q=>q.size);
   let slot=0, spin=0, last=-10, reload=0, wheelAt=-Infinity, held=false, shoulder=null, hitUntil=0;
   let swingPending=false;
-  const label=()=>{if(slot===3||slot===7){tag.textContent=slots[slot].name+'  ∞';return;}tag.textContent=slots[slot].name+'   '+(reload?'换弹中':charges[slot]+' / ∞');};
+  const label=()=>{if(slot===7){tag.textContent='钩锁 · 72 米';return;}if(slot===3){tag.textContent=slots[slot].name+'  ∞';return;}tag.textContent=slots[slot].name+'   '+(reload?'换弹中':charges[slot]+' / ∞');};
   function select(n,first){
     if(!slots[n]||n===slot)return first;
     swingPending=false;
