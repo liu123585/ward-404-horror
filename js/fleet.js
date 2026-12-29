@@ -1,3 +1,4 @@
+import {registerPlate} from './vehicles.js';
 import {hitSystem} from './vehicle-hits.js';
 import { garageChargeBay } from './parking.js';
 import { passengerSide, startBoarding, advanceBoarding } from './boarding.js';
@@ -1609,6 +1610,7 @@ export function fleet(w, P, models, notify, keyLabels=s=>s) {
       if (v.traffic && v !== current && P.board?.v !== v) advanceTraffic(v, dt, t, contact);
       const dist = Math.hypot(P.x - q.x, P.z - q.z);
       v.root.visible = v === current || dist < 145;
+      if(dist<28&&!v.plate)registerPlate(v);
       if(v.kind==='moto'&&v.traffic&&Math.abs(P.y-q.y)<3&&dist<motorDistance){motorDistance=dist;motorSpeed=v.traffic.now;}
       if (v.charging) {
         // A mission may reset its electric scooter to a starting point.

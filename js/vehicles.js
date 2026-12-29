@@ -17,6 +17,26 @@ export const specs = {
   parcel: ['快递三轮', 0.284, 1.68, 36 / 3.6, 46 / 3.6],
 };
 const templates = new Map();
+let registration=0;
+// Instance numbers must never be baked into shared model geometry.
+export function registerPlate(v){
+  if(v.plate||v.kind==='skate'||v.wrecked)return;
+  const small=v.open,truck=v.kind==='truck',cargo=v.kind==='parcel';
+  const mark=v.shared||({cycle:'开元单车',ev:'开元电动',moto:'K-MOTO',parcel:'开元速递',truck:'开元环卫'})[v.kind]||v.name.split(' ')[0];
+  const id=v.plate=(v.kind==='cycle'?'KY':'豫C')+String(++registration).padStart(5,'0');
+  const z=truck?2.85:v.kind==='suv'?2.31:2.24;
+  const rear=cargo?1.29:v.kind==='cycle'?1.003:v.kind==='moto'?1.13:1.025;
+  const y=small?(cargo?.77:v.kind==='cycle'?.745:.629):truck?.63:.59;
+  const color=truck||cargo||v.kind==='moto'?'#efb94a':v.electricCar||v.kind==='ev'?'#8de7ae':'#1654a7';
+  const ink=color==='#1654a7'?'white':'#102631';
+  const rack=group(v.root,0,y,small?-rear:-z-.055);
+  const a=small?.31:.482,b=small?.093:.138;
+  box(rack,dark,0,0,0,a+.025,b+.022,.022);
+  sign(rack,id,0,0,-.013,a,b,ink,color);
+  if(small||truck)sign(rack,mark,0,b*.86,0,a*.88,b*.51,'#f2f4fa','#1c2837');
+  if(!small)sign(rack,id,0,truck?-.2:-.17,2*z+.132,a,b,ink,color,0);
+  bake(rack);
+}
 const windowGlass = new T.MeshPhongMaterial({
   color: 0x355b70,
   shininess: 95,
@@ -474,7 +494,7 @@ function build(kind, col, style, edition) {
     }
     box(body, dark, 0, 0.62, len / 2 + 0.01, a * 0.95, 0.26, 0.05);
     for (let i = 0; i < 4; i++) box(body, steel, 0, 0.54 + i * 0.054, len / 2 + 0.05, a * 0.87, 0.013, 0.022);
-    sign(body, '豫 C · 2630', 0, 0.64, -len / 2 - 0.03, 0.65, 0.16, 'white', '#1e5689');
+
     }
     if (truck) {
       box(body, col, 0, 2.55, 1.91, 2.12, 0.18, 1.79);
