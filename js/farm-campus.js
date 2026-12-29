@@ -26,17 +26,17 @@ export function medicalCourt(w,b,toilets){
       ctx.fillStyle='#261d1b1a';ctx.fillRect(x+62,z,2,64);
     }
     // Fine aggregate and a narrow shadow beneath each panel joint.
-    const pixels=ctx.getImageData(0,0,W,H);
+    const pixels=ctx.getImageData(0,0,W,H),rgb=pixels.data;
     let state=617;
     for(let y=0;y<H;y++)for(let x=0;x<W;x++){
       state=(Math.imul(state,1664525)+1013904223)>>>0;
       const grain=(state/4294967296-.5)*13-9*Math.exp(-((y+63)%64)/3);
-      for(let k=0;k<3;k++)pixels.data[4*(x+y*W)+k]+=grain;
+      for(let k=0;k<3;k++)rgb[4*(x+y*W)+k]+=grain;
     }
     ctx.putImageData(pixels,0,0);
     ctx.strokeStyle='#adaea9';ctx.lineWidth=1.28;
     for(let i=0;i<=256;i+=64){ctx.beginPath();ctx.moveTo(0,i);ctx.lineTo(256,i);ctx.moveTo(i,0);ctx.lineTo(i,256);ctx.stroke()}
-  });
+  },true);
   surface.wrapS=surface.wrapT=T.RepeatWrapping;
   const facade=new T.MeshStandardMaterial({map:surface,roughness:.82,bumpMap:surface,bumpScale:.024});
   const dormer=roomGlass(0x566f86);
