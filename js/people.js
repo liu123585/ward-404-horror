@@ -114,7 +114,8 @@ export function person(parent, model, height = 1.76, look = model.userData.stude
     hip:body.getObjectByName(s+'UpLeg'),
     legReach:restPoint(s+'UpLeg').distanceTo(restPoint(s+'Leg'))+restPoint(s+'Leg').distanceTo(restPoint(s+'Foot')),
   }));
-  const carry = look && fitLook(body, height, look);
+  const updateLook = look && fitLook(body, height, look);
+  const carrying = look?.role==='cook'||look?.prop==='book'||look?.prop==='cup'||look?.prop==='ladle';
   const lids=body.getObjectByName('portraitLids')?.morphTargetInfluences;
   const blinkOffset=(root.id*.61803398875%1)*4.1;
   const shade = tile(root, shadow, 0, 0.025, 0, 1.06, 0.78, 1);
@@ -192,7 +193,7 @@ export function person(parent, model, height = 1.76, look = model.userData.stude
       body.rotation.y=.083*Math.cos(t-.43)*q*(1+.47*gait.run);
       body.position.x=.031*Math.sin(t-.19)*q*(1-.38*gait.run);
       body.position.y=bindY+.88*(1-Math.cos(lean))-
-        (.049+.043*gait.run)*q+(.008-.004*gait.run)*q*Math.sin(phase-1.05);
+        (.049+.043*gait.run)*q+(.006-.003*gait.run)*q*Math.sin(phase-1.05);
       // Limit fore-aft reach at heel strike instead of dragging the pelvis down.
       for(const l of limbs){
         const f=footfall(t,l.side,gait,l.fall);
@@ -339,10 +340,10 @@ export function person(parent, model, height = 1.76, look = model.userData.stude
           );
         else l.pedal(l.thigh, l.knee, 0.147 * s, 0.36, 0.33, body.position.y - bindY);
       } else if(gait) {
-        const q=l.fall, sway=Math.cos(t-.32)*s*gait.stride;
+        const q=l.fall, sway=Math.cos(t-.27)*s*gait.stride;
         // Counter-swing from the shoulder with a relaxed, flexed elbow.
         const drive=gait.run, arm=-.09-.16*drive-sway*(.27+.34*drive+.12*gait.sprint);
-        const fore=arm+.32-.105*sway+drive*(.98-.14*sway+.15*Math.sin(t-.55)*s);
+        const fore=arm+.31-.095*Math.cos(t-.61)*s*gait.stride+drive*(.91-.13*sway+.12*Math.sin(t-.55)*s);
         l.arm(s*(.095+.09*drive),-Math.cos(arm),Math.sin(arm));
         l.elbow(-s*(.09+(.24-.10*sway)*drive),-Math.cos(fore),Math.sin(fore));
         l.pedal(l.thigh,l.knee,q.tx,q.ty,q.tz,0,true);
@@ -495,7 +496,7 @@ export function person(parent, model, height = 1.76, look = model.userData.stude
         } else if (act.mealPose) {
           l.reach(l.arm, l.elbow, s * 0.26, 0.965, 0.43, offset);
         }
-      } else if (carry && s < 0 && !down && !(act.recover > now)) {
+      } else if (carrying && s < 0 && !down && !(act.recover > now)) {
         const book = look.prop === 'book';
         l.reach(l.arm, l.elbow, book ? -.075 : -.215, book ? 1.18 : 1.12 + .035 * Math.sin(beat),
           book ? .18 : .245, body.position.y - bindY);
@@ -578,7 +579,7 @@ export function person(parent, model, height = 1.76, look = model.userData.stude
     const propPose=service??studyProp;
     if(propPose?.prop) serviceProps??=actorServiceProps(root,...wrists);
     serviceProps?.(propPose);
-    carry?.(root,ride,act,moving);
+    updateLook?.(root,ride,act,moving,t);
     shade.visible = !ride && !act.swim && !act.air && !act.fallPose;
   }
   pose();
