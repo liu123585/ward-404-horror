@@ -204,11 +204,11 @@ export class Campus {
     // Rejoin the existing road graph around the new teaching footprints.
     // Retain road IDs for traffic and keep the classroom entrances clear.
     const paths=this.roads, elbow=[-234,688],westWalk=[-373,741];
-    paths[291].pts=[...paths[291].pts.slice(0,2),[-53,741],[-174,741],[-234,741],westWalk,[-375,794],[-369,821],...paths[291].pts.slice(-3)];
+    paths[291].pts=[...paths[291].pts.slice(0,2),[-53,741],[-54,715],[-164,715],[-174,741],[-234,741],westWalk,[-375,794],[-369,821],...paths[291].pts.slice(-3)];
     paths[294].pts[0]=[-369,821];
     paths[295].pts=[elbow,[-234,634],paths[295].pts.at(-1)];
     paths[297].pts=[elbow,[-234,741]];
-    paths[298].pts=[elbow,[-174,688],[-56,689],[-53,741]];
+    paths[298].pts=[elbow,[-174,688],[-56,689],[-54,715]];
     paths[396].pts=[paths[396].pts[0],[-375,723],westWalk];
     paths[398].pts=[...paths[398].pts.slice(0,5),[-270,686],elbow];
     paths[433].pts=[];
@@ -662,7 +662,7 @@ export class Campus {
       [-286, 708, '公教2号楼', 6],
       [-181, teachingOneZ, '公教1号楼', 6],
       [-320, 770, '公教4号楼', 5, 43, -18],
-      [-115, 716, '公教3号楼', 5],
+      [-115, 741, '公教3号楼', 5],
       [-201, 770, '公教5号楼', 6, 63],
     ];
     for(const [x,z,name,floors,a=43,classroomOffset=18] of sites){
