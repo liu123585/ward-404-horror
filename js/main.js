@@ -86,7 +86,7 @@ let world,
 let firstPerson=false;
 const gear=campusAction(scene,camera,hud,notify);
 const canEquip=()=>mode==='play'&&!P.ride&&!P.board&&!P.seat&&!P.chargeUse&&!P.washUse&&
-  !P.tether&&!P.swim&&!P.heli&&!flight?.landing&&!P.escalator&&!P.drinkPose?.show&&!P.mealPose&&!companion?.inMatch&&
+  (!P.tether||P.tether.hook)&&!P.swim&&!P.heli&&!flight?.landing&&!P.escalator&&!P.drinkPose?.show&&!P.mealPose&&!companion?.inMatch&&
   !actWheel.visible&&!stunts.active;
 function endExpression(){
   P.expression?.stop();P.expression=null;
@@ -107,6 +107,7 @@ function equipment(n,delta=0){
   P.weaponPose=null;
   const previousSlot=gear.slot;
   firstPerson=delta?gear.wheel(delta,firstPerson,performance.now()):gear.select(n,firstPerson);
+  if(previousSlot===7&&gear.slot!==7&&P.tether?.hook)powers.release();
   if(previousSlot!==gear.slot||!gear.optic)aiming=false;
 
 }
@@ -120,8 +121,13 @@ canvas.addEventListener('wheel',e=>{
   e.preventDefault();equipment(null,e.deltaY);
 },{passive:false});
 gear.swap.remove();
-window.addEventListener('pointerup',()=>gear.release());
-window.addEventListener('pointercancel',()=>gear.release());
+function releaseAction(e){
+  if(e.type==='pointerup'&&e.button!==0&&P.tether?.hook)return;
+  if(P.tether?.hook)powers.release();
+  gear.release();
+}
+window.addEventListener('pointerup',releaseAction);
+window.addEventListener('pointercancel',releaseAction);
 let view = 0.138,
   pitch = -0.071,
   near,
@@ -658,11 +664,10 @@ function interact(event) {
   near = null;
 }
 // The real-time clock never changes when previewing either lighting preset.
-let lightOverride = null, night = false, nightSeen = false, nextLighting = 0;
+let lightOverride = false, night = false, nightSeen = false;
 function lighting() {
-  const h = new Date().getHours();
-  night = weather?.mode==='sunset' ? false : (lightOverride ?? (h < 6 || h >= 19));
-  const label = (night ? '夜景' : '白昼') + (lightOverride == null ? ' · 随本机时间' : ' · 手动');
+  night = lightOverride && weather?.mode!=='sunset';
+  const label = night ? '夜景' : '白昼';
   $('wallClock').title = label + '，点按进入环境设置';
   $('wallClock').dataset.light = night ? 'night' : 'day';
   $('wallClock').setAttribute('aria-label', label + '，环境设置');
@@ -774,7 +779,7 @@ function environmentMenu(){
     weather.set(v);
     if(v==='sunset')lightOverride=false;
   });
-  row('时间',[[false,'白天'],[true,'夜晚'],[null,'跟随本机时间']],lightOverride,v=>{
+  row('时间',[[false,'白天'],[true,'夜晚']],lightOverride,v=>{
     lightOverride=v;
     if(weather.mode==='sunset')weather.set('clear');
   });
@@ -843,6 +848,7 @@ function action(k,event) {
   }
   if (mode !== 'play') return;
   if(classroom?.command(k))return;
+  if(k==='Space'&&P.tether?.hook)return powers.release(true);
   if(companion?.inMatch){
     if(k==='KeyT')return companion.special();
     if(k==='KeyE'||k==='Punch')return companion.action();
@@ -917,7 +923,7 @@ const bindings = [
   ['移动与视角','W前进','S后退','A向左','D向右','V切换视角','P拍照','!Shift|加速','!空格|跳跃 / 刹车 / 上升','!Alt|自由观察'],
   ['校园互动','E互动 / 拿放书 / 长按社交','F上下车 / 起身','G喝水','X按住打开动作轮盘','!左键|拿书 / 下一页','!右键|上一页','!滚轮 / ← →|翻页','!空格|起身 / 停止动作'],
   ['导航与环境','M地图','L暂停环游','N输入作弊码','J成就','!Esc|暂停 / 返回','!Tab|按住查看更多操作','!Enter|确认指令','!Ctrl + 1–5|车内换座（也可单按数字）'],
-  ['格斗与装备','!鼠标左键|出拳 / 射击','!鼠标右键|空手踢腿 / 配镜武器单击开关镜','!滚轮|前后切换装备','Q下一件装备 / 阅读时放回书','R换弹','!0|收起装备','!1–9|选择装备'],
+  ['格斗与装备','!鼠标左键|出拳 / 射击','!鼠标右键|空手踢腿 / 配镜武器单击开关镜','!滚轮|前后切换装备','Q下一件装备 / 阅读时放回书','R换弹','!0|收起装备','!1–9|选择装备','!3|棒球棍 · 左键挥击','!7|钩锁 · 按住左键牵引，松开脱钩，空格弹离'],
   ['驾驶与飞行','H鸣笛 / 按铃','O停车收放硬顶','U直升机起降','C飞行下降','!1–5|主驾、副驾、后左、后右、后中（货车仅 1–2）','!鼠标左 / 右|直升机导弹 / 机炮'],
   ['球赛与动作','!鼠标左键|投篮 / 抢断 / 挥拍，也可用互动键','!鼠标右键|篮球变向 / 封盖','!Shift + 左键|近筐扣篮 / 高球扣杀','T篮球变向或封盖 / 滑板 / 装扮技能','!Backspace|退出球赛','!Shift + 互动|取消同行'],
   ['大地图','!滚轮 / 拖动|缩放 / 移动地图','!方向键|移动地图（聚焦地图时）','!+ / − / 0|放大 / 缩小 / 复位']
@@ -1020,7 +1026,7 @@ window.addEventListener('keyup', e => {
   const code=mappedKey(e.code);
   if(code==='Tab')hud.classList.remove('details');
   keys.delete(code);
-  if(code==='KeyT')powers?.release();
+  if(code==='KeyT'&&!P.tether?.hook)powers?.release();
   if(code==='KeyE'&&socialWheel){socialWheel.close(true,'key');return;}
   if(code==='KeyX'){actWheel.close(mode==='play','key');return;}
   if (code !== 'AltLeft' && code !== 'AltRight') return;
@@ -1110,7 +1116,7 @@ document.querySelectorAll('[data-map]').forEach((el) => (el.onclick = showMap));
 function look(x, y, m) {
   if(sightActive())m/=gear.optic;
   view -= x * m;
-  pitch = clamp(pitch - y * m, P.flying ? -1.56 : -0.91, P.flying ? .18 : .57);
+  pitch = clamp(pitch - y * m, P.flying ? -1.56 : -0.91, P.flying ? .18 : gear.slot===7?1.18:.57);
   lastView = time;
 }
 document.addEventListener('mousemove', (e) => {
@@ -1144,7 +1150,10 @@ canvas.onpointerdown = (e) => {
       gear.airPress(world,time,P,e.button===0);lock();return;
     }
     if(gear.slot){
-      if(e.button===0&&canEquip())gear.press(world,time);
+      if(e.button===0&&canEquip()){
+        if(gear.slot===7)powers.hook(view,pitch);
+        else gear.press(world,time);
+      }
       else if(e.button===2&&gear.optic&&canEquip()){e.preventDefault();aiming=!aiming;}
       lock();return;
     }
@@ -1282,10 +1291,11 @@ function move(dt, draw = true) {
     // No stamina timer or cap: Shift works for the full duration of a run.
     const heading = orbit?.view ?? view;
     const speed = (P.swim ? (fast ? 3.9 : 2.2) : fast ? 11.6 : 3.12) / Math.max(1, Math.hypot(forward, turn));
-    const rate = P.tether?0:P.swim ? 6 : P.air ? 6 : forward || turn ? 13 : 17;
+    P.coast=P.air&&!P.swim&&!P.climb?Math.max(0,(P.coast||0)-dt):0;
+    const rate = P.tether?0:P.coast>0?(forward||turn?1.65:.52):P.swim ? 6 : P.air ? 6 : forward || turn ? 13 : 17;
     P.vx = T.MathUtils.damp(P.vx || 0, (Math.sin(heading) * forward - Math.cos(heading) * turn) * speed, rate, dt);
     P.vz = T.MathUtils.damp(P.vz || 0, (Math.cos(heading) * forward + Math.sin(heading) * turn) * speed, rate, dt);
-    if(P.tether)powers.pull(dt,forward,turn,heading);
+    if(P.tether)powers.pull(dt,forward,turn,heading,pitch);
     dx = Math.abs(P.vx) < 0.012 ? 0 : P.vx * dt;
     dz = Math.abs(P.vz) < 0.012 ? 0 : P.vz * dt;
     if (P.shove?.until > time) {
@@ -1580,7 +1590,7 @@ function ui(castNow) {
   $('toast').hidden = time >= until;
   const car=traffic.active;
   const driveKeys='WASD 驾驶　Shift 加速　空格 刹车　F 下车　H 鸣笛　V 视角　M 地图';
-  let controlText=P.ride?driveKeys:'WASD 移动　Shift 跑　空格 跳跃　E 互动　F 上车　X 动作　M 地图　V 视角　Esc 设置　N 输入作弊码　Tab 更多';
+  let controlText=P.ride?driveKeys:'WASD 移动　Shift 跑　空格 跳跃　E 互动　F 上车　X 动作　M 地图　V 视角　Esc 设置　N 输入作弊码　3 棒球棍　7 钩锁　Tab 更多';
   if(!P.ride){
     if(self.look?.outfit===20)controlText+='　按住 T 攀爬或摆荡';
     if(self.look?.outfit===21)controlText+='　T 装甲飞行';
@@ -1590,6 +1600,8 @@ function ui(castNow) {
   else if(car?.kind==='ev'||car?.kind==='moto')controlText=driveKeys.replace('驾驶','骑行');
   if(gear.slot&&!mobile)controlText='滚轮 / Q 全部武器　1–9 快选　V 切视角　左键 射击　R 换弹　0 收起'+opticHint()+
     (gear.slot===9?'　按住左键预转':'');
+  if(gear.slot===3)controlText='左键 挥棍　滚轮 / Q 切换　V 视角　0 收起';
+  if(gear.slot===7)controlText='按住左键 牵引　松开 脱钩　WASD 调向　空格 弹离　滚轮 切换　0 收起';
   if(stunts.active) $('prompt').textContent = stunts.active.title+(mobile?' · 移动取消':' · WASD 移动取消');
   if(P.ride&&traffic.active?.roof&&Math.abs(P.speed)<=1)controlText+='　O 收放硬顶';
   if(P.passenger)controlText=(['','','副驾驶','后排左窗','后排右窗','后排中间'][traffic.active?.seatIndex]||'副驾驶')+'　鼠标环顾　F 下车';
@@ -1607,6 +1619,8 @@ function ui(castNow) {
     flight.display();
     controlText = 'WASD 巡航　空格 上升　C 下降　Shift 加速　鼠标 转向　Alt 环视　左键 空中连拳　M 地图';
     if(gear.slot)controlText='飞行中　左键 射击　滚轮 / Q 切换　0 收起　空格 上升　C 下降'+opticHint();
+    if(gear.slot===7)controlText='飞行中 · 落地后可用钩锁　空格 上升　C 下降　0 收起';
+    if(gear.slot===3)controlText='左键 挥棍　空格 上升　C 下降　0 收起';
     if(P.heli) controlText='WASD 平移　空格 上升　C 下降　U 自动降落　V 视角　左键 导弹　右键 机炮　Shift 加速';
     $('prompt').textContent = '';
     $('nameplate').hidden = true;
@@ -1681,7 +1695,7 @@ function frame(now) {
     const focus = mode === 'home' ? originView : P;
     world.eye = mode === 'home' ? camera.position.y : P.y;
     world.update(focus.x, focus.z, time);
-    if (now >= nextLighting) { lighting(); nextLighting = now + 1000; }
+    if(!$('wallClock').dataset.light)lighting();
     sun(camera.position, night);
     weather?.tick(dt,P,night,camera.position);
     sound.rainfall(mode==='play' ? weather?.exposure??'off' : 'off');
@@ -1729,9 +1743,9 @@ function frame(now) {
       latest = time + 0.078;
     }
     if(gear.slot&&!canEquip())equipment(0);
-    if(mode==='play')powers.paint(self);
     world.greenImpacts?.tick(time);
     gear.tick(world,dt,time,mode==='play',sightActive(),firstPerson||sightActive(),self,P,pitch,flight.landing);
+    if(mode==='play')powers.paint(self,gear);
     relight(camera,night,weather.mode,mode==='play'&&P.ride?traffic.active:null);
     renderer.render(scene, camera);
     if (mode === 'play' && night && !nightSeen && typeof progress !== 'undefined' && progress) {

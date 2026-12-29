@@ -101,7 +101,7 @@ export function firstPersonHands(scene,camera){
         root.userData.context='equipment';
         for(const [i,s] of [-1,1].entries()){
           const right=s===1;
-          const heavy=slot>=7;
+          const heavy=slot>=8;
           pos.set(right ? .154 : heavy ? .066 : .024,heavy ? -.246 : right ? -.207 : -.203,
             right ? -.283 : slot===1 ? -.35 : heavy ? -.539 : -.464);
           const h=p.weaponPose;
@@ -109,6 +109,9 @@ export function firstPersonHands(scene,camera){
             pos.y-=.08*h.dip+(right?0:.19*h.draw);
             pos.z+=.033*h.kick+(right?0:.104*h.draw);
             pos.x+=(right?-.022:.056)*h.dip;
+          }
+          if(slot===3&&h){
+            pos.set(.15+.054*h.lift-.31*h.swing,-.243+.056*h.lift-.035*h.swing,right?-.326:-.405);
           }
           elbow.set(s*.287,-.376,-.092);
           fx.set(right?-.32:.56,.24,-1);up.set(0,1,0);

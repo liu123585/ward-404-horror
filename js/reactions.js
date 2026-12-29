@@ -245,36 +245,42 @@ function greenImpacts(scene){
     if(!m&&pool.length>=limit){m=pool.shift();pool.push(m);}
     if(!m){
       m=new T.Mesh(bead,new T.MeshLambertMaterial({color,transparent:true,depthWrite:false}));
-      m.velocity=new T.Vector3();pool.push(m);scene.add(m);
+      m.material.emissive.setHex(pool===drops?0x187a26:0x073919);m.velocity=new T.Vector3();pool.push(m);scene.add(m);
     }
     m.visible=true;m.material.opacity=.96;return m;
   }
   function splash(q,t,sx,sz,crash){
     const ground=q.y+.018;
-    for(let i=0;i<(crash?24:15);i++){
-      const d=take(drops,96,0x57ef70);
-      d.position.set(q.x,q.y+(crash?.73:1.22),q.z);
-      d.velocity.set(.8*sx+Math.random()*2-1,.25+Math.random()*1.55,.8*sz+Math.random()*2-1);
-      (d.origin??=new T.Vector3()).copy(d.position);d.base=ground;d.start=t;d.radius=.038+Math.random()*.036;
+    for(let i=0;i<(crash?34:21);i++){
+      const d=take(drops,132,0x68ff57);
+      d.position.set(q.x,q.y+(crash?.9:1.22),q.z);
+      const angle=i*2.4+t,spread=.48+Math.random()*1.74;
+      d.velocity.set(.65*sx+Math.cos(angle)*spread,.6+Math.random()*2.2,.65*sz+Math.sin(angle)*spread);
+      (d.origin??=new T.Vector3()).copy(d.position);d.base=ground;d.start=t;d.radius=.03+Math.random()*.056;
     }
-    const m=take(patches,16,0x238e44);
+    const m=take(patches,40,0x2fc950);
     m.position.set(q.x+.21*sx,ground,q.z+.21*sz);
-    m.rotation.y=Math.atan2(sx,sz);m.start=t+.19;m.radius=crash?.53:.3;
+    m.rotation.y=Math.atan2(sx,sz);m.start=t+.19;m.radius=crash?.61:.4;
+    for(let i=0;i<5;i++){
+      const spot=take(patches,40,0x2fc950),a=i*2.4+t,r=.38+Math.random()*.44;
+      spot.position.set(q.x+r*Math.sin(a),ground+.003,q.z+r*Math.cos(a));
+      spot.rotation.y=a;spot.start=t+.28+i*.037;spot.radius=.055+Math.random()*.106;
+    }
   }
   function tick(t){
     for(const d of drops)if(d.visible){
       const a=t-d.start,v=d.velocity;
-      if(a>.84||d.position.y<=d.base){d.visible=false;continue;}
+      if(a>1.03||d.position.y<=d.base){d.visible=false;continue;}
       const r=d.radius*(1-.48*a);
-      d.scale.set(r,r*1.46,r);d.material.opacity=Math.min(1,3*(.84-a));
+      d.scale.set(r,r,r*1.8);d.lookAt(d.position.x+v.x,d.position.y+v.y-9.8*a,d.position.z+v.z);d.material.opacity=Math.min(1,3*(1.03-a));
       d.position.copy(d.origin).addScaledVector(v,a);d.position.y-=4.9*a*a;
     }
     for(const m of patches)if(m.visible){
       const a=t-m.start;
-      if(a>=5){m.visible=false;continue;}
+      if(a>=7){m.visible=false;continue;}
       const r=m.radius*T.MathUtils.smoothstep(a,0,.62);
       m.scale.set(r*.69,.005,r*1.22);
-      m.material.opacity=.84*(1-T.MathUtils.smoothstep(a,2,5));
+      m.material.opacity=.84*(1-T.MathUtils.smoothstep(a,3,7));
     }
   }
   return {splash,tick};
