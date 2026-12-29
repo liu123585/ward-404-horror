@@ -204,6 +204,32 @@ export function sign(
 }
 // Bake meshes in a local coordinate frame. Keep small movable groups independent.
 const paint = snowOnRoofs(new T.MeshLambertMaterial({ vertexColors: true }));
+// Static painted parts dominate the hall meshes. Write their triangles once
+// into the final buffers, preserving traversal order and independent normals.
+function paintedGeometry(parts,inverse){
+  let count=0;
+  for(const {geometry:g} of parts)count+=g.index?.count??g.attributes.position.count;
+  const xyz=new Float32Array(count*3), normals=new Float32Array(count*3), rgb=new Float32Array(count*3);
+  const v=new T.Vector3(),local=new T.Matrix4(),normal=new T.Matrix3();
+  let i=0;
+  for(const m of parts){
+    const {index,attributes:{position,normal:n}}=m.geometry;
+    local.multiplyMatrices(inverse,m.matrixWorld);
+    normal.getNormalMatrix(local);
+    const color=m.material.color,end=index?.count??position.count;
+    for(let j=0;j<end;j++,i+=3){
+      const k=index?index.getX(j):j;
+      v.fromBufferAttribute(position,k).applyMatrix4(local).toArray(xyz,i);
+      v.fromBufferAttribute(n,k).applyNormalMatrix(normal).toArray(normals,i);
+      color.toArray(rgb,i);
+    }
+  }
+  const out=new T.BufferGeometry();
+  out.setAttribute('position',new T.BufferAttribute(xyz,3));
+  out.setAttribute('normal',new T.BufferAttribute(normals,3));
+  out.setAttribute('color',new T.BufferAttribute(rgb,3));
+  return out;
+}
 export function bake(root) {
   root.updateWorldMatrix(true, true);
   const inverse = root.matrixWorld.clone().invert(),
@@ -217,26 +243,32 @@ export function bake(root) {
       !m.material.vertexColors;
     const key = (solid ? paint : m.material).uuid + Number(m.castShadow);
     if (!batches.has(key)) batches.set(key, { m, solid, geos: [] });
-    let geo = m.geometry.index ? m.geometry.toNonIndexed() : m.geometry.clone();
-    roomBatch(geo,m);
-    if (solid) {
-      let rgb = new Float32Array(geo.attributes.position.count * 3);
-      for (let j = 0; j < rgb.length; j += 3) m.material.color.toArray(rgb, j);
-      geo.setAttribute('color', new T.BufferAttribute(rgb, 3));
-      geo.deleteAttribute('uv');
-    }
-    geo.applyMatrix4(new T.Matrix4().multiplyMatrices(inverse, m.matrixWorld));
-    batches.get(key).geos.push(geo);
+    batches.get(key).geos.push(m);
   });
-  root.clear();
-  for (const { m, solid, geos } of batches.values()) {
-    const geo = mergeGeometries(geos, false);
+  const outputs=[];
+  for (const { m, solid, geos:parts } of batches.values()) {
+    const direct=solid&&parts.every(({geometry:g})=>g.attributes.normal&&
+      !g.morphAttributes.position&&Object.keys(g.attributes).every(k=>k==='position'||k==='normal'||k==='uv'));
+    const geos=direct?[]:parts.map(part=>{
+      const geo=part.geometry.index?part.geometry.toNonIndexed():part.geometry.clone();
+      roomBatch(geo,part);
+      if(solid){
+        const rgb=new Float32Array(geo.attributes.position.count*3);
+        for(let j=0;j<rgb.length;j+=3)part.material.color.toArray(rgb,j);
+        geo.setAttribute('color',new T.BufferAttribute(rgb,3));
+        geo.deleteAttribute('uv');
+      }
+      return geo.applyMatrix4(new T.Matrix4().multiplyMatrices(inverse,part.matrixWorld));
+    });
+    const geo=direct?paintedGeometry(parts,inverse):mergeGeometries(geos,false);
     const out = new T.Mesh(geo, solid ? paint : m.material);
     out.castShadow = m.castShadow;
     out.receiveShadow = m.receiveShadow;
-    root.add(out);
+    outputs.push(out);
     for (const item of geos) item.dispose();
   }
+  root.clear();
+  for(const out of outputs)root.add(out);
   return root;
 }
 export function instances(parent, proto, locations) {
