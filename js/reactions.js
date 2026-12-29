@@ -52,6 +52,18 @@ function canStand(w,p,x,z,fromY,fromX=x,fromZ=z) {
   return p.role || Math.abs(w.bridgeHeight(x,z)-fromY)<.65;
 }
 
+// Share health across weapon types, including follow-ups while prone.
+export function damageActor(p,t,power) {
+  if(p.dead||!p.reaction)return;
+  p.health=Math.max(0,(p.health??5)-power);
+  if(p.health>0)return;
+  if(p.role||p.guard){
+    p.down=t+5;p.recover=p.down+1.22;p.health=5;
+    return;
+  }
+  p.dead=true;p.diedAt=t;p.down=p.recover=Infinity;
+}
+
 export function react(w,a,t,sx,sz,speed,crash,notify,distance=0) {
   const p=a.owner, q=a.root.position, wasDown=p.down>t;
   if(p.dead || p.reaction?.crash || (crash && (wasDown || p.recover>t))) return false;
@@ -129,15 +141,15 @@ export function reactionPose(w,a,P,t,dt) {
   const p=a.owner,r=p.reaction;
   if(!r) return false;
   const root=a.root, age=t-r.age;
+  if(p.dead&&!p.role&&!p.guard){
+    p.diedAt??=t;
+    const fade=clamp((t-p.diedAt-2.6)/2.1,0,1);
+    if(fade>0)fadeOut(a,fade);
+    if(fade>=1){p.reaction=null;root.visible=false;return true;}
+  }
   if(r.crash){
     // A prone character should stay on the ground, even if a vehicle stops
     // above them. Never use the standing pedestrian separation impulse here.
-    if(p.dead&&!p.role&&!p.guard){
-      p.diedAt??=t;
-      const fade=clamp((t-p.diedAt-2.6)/2.1,0,1);
-      if(fade>0)fadeOut(a,fade);
-      if(fade>=1){p.reaction=null;root.visible=false;return true;}
-    }
     if(!p.dead&&w.footTraffic?.(r.x,r.z,r.y,.24,null,r.x,r.z,false)){
       p.down=Math.max(p.down,t+.5);
       p.recover=p.down+1.22;
@@ -229,7 +241,7 @@ export function reactionPose(w,a,P,t,dt) {
   }
   p.gait=moving?(r.run?3.9:3.6):0;
   root.visible=true;
-  const clear=!(r.crash&&t<=p.recover)&&w.separateFoot?.(x,z,r.y,.29,(u,v)=>canStand(w,p,u,v,r.y,x,z));
+  const clear=!p.dead&&!(r.crash&&t<=p.recover)&&w.separateFoot?.(x,z,r.y,.29,(u,v)=>canStand(w,p,u,v,r.y,x,z));
   if(clear){x=clear[0];z=clear[1];r.x=x;r.z=z;}
   root.position.set(x,r.y+lift,z);
   root.rotation.set(pitch,yaw,down && !r.crash ? Math.min(1.43,(p.down-t)*5.5,(t-p.impact)*7) : 0,'YXZ');

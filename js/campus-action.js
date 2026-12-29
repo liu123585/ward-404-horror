@@ -20,7 +20,7 @@ export function panel(mesh,type){
 }
 
 import { masonry } from './breach.js';
-import { react } from './reactions.js';
+import { react, damageActor } from './reactions.js';
 const slots=[
   {name:'空手'},
   {name:'手枪',size:10,rate:.28,power:2,tint:0xe8953c,len:.21},
@@ -484,11 +484,7 @@ export function campusAction(scene,camera,hud,notify){
       if(!p.reaction?.crash)react(w,a,t,dir.x,dir.z,2,true,notify);
       if(!p.reaction)return;
       if(p.health!=null)w.greenImpacts?.splash(a.root.position,t,dir.x,dir.z,true);
-      p.health=(p.health??5)-spec.power;
-      if(p.health<=0&&(p.role||p.guard)){
-        // Keep staffed services available after the knockdown.
-        p.down=t+5;p.recover=p.down+1.22;p.health=5;
-      }else if(p.health<=0){p.dead=true;p.diedAt=t;p.down=p.recover=Infinity;}
+      damageActor(p,t,spec.power);
       hitUntil=t+.16;
       return;
     }
