@@ -95,7 +95,7 @@ function laugh(){
   if(!canEquip()||P.flying||P.air||P.climb||P.punch)return;
   endExpression();
   if(gear.slot)equipment(0);
-  P.expression=sound.expression();
+  P.expression=sound.expression(self.look.outfit);
 }
 let aiming=false;
 function sightActive(){return aiming && !!gear.optic && !orbit && !P.heli;}
