@@ -5,7 +5,6 @@ import { purpleMascot } from './purple-mascot.js';
 
 // Stable outfit IDs are independent of picker order and of student NPC slots.
 const designs = Object.freeze([
-  { id:27, label:'蓝色大肥鱼', swatch:'#1479ec', pack:false },
   { id:28, label:'橘核 · 编程伙伴', swatch:'#ef7536', pack:false },
   { id:29, label:'薄荷', swatch:'#20b89d', pack:false },
   { id:23, label:'紫色奶娃 · 绿瞳', swatch:'#974cef', pack:false },
@@ -23,7 +22,7 @@ const designs = Object.freeze([
   { id:21, label:'凌空 · 飞甲', swatch:'#54dec8', cut:'aviator', pack:false },
   { id:22, label:'赤焰赛车服', swatch:'#d53020', cut:'race', pack:false },
 ].map(Object.freeze));
-export const playerOutfits=Object.freeze([27,29,23,28,25,26,22,21,20].map(id=>designs.find(o=>o.id===id)));
+export const playerOutfits=Object.freeze([29,23,28,25,26,22,21,20].map(id=>designs.find(o=>o.id===id)));
 const playerOutfit = id => designs.find(o=>o.id===id);
 // Indexed by outfit ID and body variant. Manual dye selection is stored separately from the outfit.
 const outfitHair = {22:[1,2],21:[4,3],20:[0,3]};
@@ -37,6 +36,7 @@ export function readPlayerLook(storage) {
   try {
     let saved;
     try { saved=JSON.parse(storage.getItem(playerLookKey)); } catch {}
+    if(saved?.outfit===27)return playerLook(saved.female,22);
     if (saved?.outfit===24) return playerLook(saved.female,23);
     if (saved && typeof saved.female==='boolean' && playerOutfit(saved.outfit)) return playerLook(saved.female,saved.outfit,saved.dye);
     const prev=storage.getItem('kaiyuan.look.v2');
@@ -116,7 +116,7 @@ function complexion(female,outfit,role){
   return tones[(outfit+(role?.length||0))%tones.length];
 }
 export function playerHandPalette({role,hero=false,outfit=0,female=false}={}) {
-  if(outfit>=27&&outfit<=29)return {skin:0x16314a,sleeve:[0x1479ec,0xef7536,0x20b89d][outfit-27],accent:0xe5ffff};
+  if(outfit>=28&&outfit<=29)return {skin:0x16314a,sleeve:[0xef7536,0x20b89d][outfit-28],accent:0xe5ffff};
   if(outfit===25)return {skin:0x402722,sleeve:0xffb735,accent:0xcc7223};
   if(outfit===26)return {skin:0x162d48,sleeve:0x2589b2,accent:0x3cf4d3};
   if(outfit===23)return {skin:0x362247,sleeve:0x8c45d1,accent:0x8642c9};
@@ -824,7 +824,7 @@ export function fitLook(body, height, look) {
   // Keep the skinned source untouched for unstyled actors; animation still solves its bone chains.
   body.traverse(o => { if (o.isSkinnedMesh) o.visible = false; });
   const {role, outfit = 0, female = false} = look;
-  if(look.hero&&[23,25,26,27,28,29].includes(outfit))return purpleMascot(body,height,look,crestPatch);
+  if(look.hero&&[23,25,26,28,29].includes(outfit))return purpleMascot(body,height,look,crestPatch);
   const tailored=!look.role&&playerOutfit(outfit)?.cut;
   const palette = uniforms[role] ?? styles[outfit] ?? styles[0];
   const [,sleeve,bottom,accent] = palette;
