@@ -51,10 +51,51 @@
       for(const f of ['vendor/three.module.min','js/main','js/kit','js/world','js/people','js/fleet','js/landscape','vendor/GLTFLoader']){
         early('./'+f+'.js'+suffix);
       }
+      // Only content-addressed, same-origin startup files are eligible.
+      const pendingAssets=new Map();
+      const localAssets=(async()=>{
+        try{if(!retry&&window.isSecureContext)return await caches.open('kaiyuan-startup-v1')}catch{}
+      })();
+      async function readStartup(url,hash){
+        const cache=await localAssets;
+        if(cache){
+          try{
+            const hit=await cache.match(url);
+            if(hit?.ok)return hit;
+          }catch{}
+        }
+        const response=await fetch(url);
+        if(!response.ok)throw Error('启动资源不可用 '+url);
+        if(cache){
+          const copy=response.clone();
+          (async()=>{
+            const bytes=await copy.arrayBuffer();
+            const digest=new Uint8Array(await crypto.subtle.digest('SHA-256',bytes));
+            if(Array.from(digest.slice(0,8),n=>n.toString(16).padStart(2,'0')).join('')!==hash)return;
+            await cache.put(url,new Response(bytes,{headers:{'Content-Type':copy.headers.get('Content-Type')||'application/octet-stream'}}));
+            const current=new URL(url,document.baseURI);
+            for(const entry of await cache.keys()){
+              const old=new URL(entry.url);
+              if(old.pathname===current.pathname&&old.href!==current.href)await cache.delete(entry);
+            }
+          })().catch(()=>{});
+        }
+        return response;
+      }
+      window.takeStartup=url=>{
+        const request=pendingAssets.get(url);
+        pendingAssets.delete(url);
+        return request||fetch(url);
+      };
       for(const f of startupFiles){
         const key='./assets/'+f;
         startupURLs[key]=key+(startupHashes[f]&&!retry?'?v='+startupHashes[f]:suffix);
-        early(startupURLs[key],f.endsWith('.jpg')?'image':'fetch');
+        const url=startupURLs[key];
+        if(startupHashes[f]&&!retry){
+          const request=readStartup(url,startupHashes[f]);
+          request.catch(()=>{});
+          pendingAssets.set(url,request);
+        }else early(url,'fetch');
       }
       window.campusStartupURLs=Object.freeze(startupURLs);
     </script>

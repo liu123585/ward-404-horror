@@ -1762,7 +1762,7 @@ async function init() {
   let done = 0;
   const loaded=()=>loadBar(++done*5, '正在读取地形与人物资源…');
   const resource = async (file, format) => {
-    let r = await fetch(asset('./assets/data/' + file));
+    let r = await (window.takeStartup||fetch)(asset('./assets/data/' + file));
     if (!r.ok) throw Error(file);
     let result = await r[format]();
     loaded();
