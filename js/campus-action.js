@@ -327,15 +327,14 @@ export function campusAction(scene,camera,hud,notify){
   const models=slots.map((s,i)=>i?model(rack,i):null);
   const flash=muzzleEffect(scene,rack,()=>models[9].userData.rotor.rotation.z);
   pivot.visible=false;
-  const aim=document.createElement('i'), tag=document.createElement('div'),swap=document.createElement('button');
-  aim.className='action-aim';tag.className='action-load';swap.className='action-swap';
-  swap.textContent='切换';swap.type='button';swap.setAttribute('aria-label','切换装备');
-  hud.append(aim,tag,swap);tag.hidden=aim.hidden=true;
+  const aim=document.createElement('i'), tag=document.createElement('div');
+  aim.className='action-aim';tag.className='action-load';
+  hud.append(aim,tag);tag.hidden=aim.hidden=true;
   const ray=new T.Raycaster(),center=new T.Vector2(), debris=[];
   const charges=slots.map(q=>q.size);
   let slot=0, spin=0, last=-10, reload=0, wheelAt=-Infinity, held=false, shoulder=null, hitUntil=0;
   let swingPending=false;
-  const label=()=>{if(slot===3||slot===7){tag.textContent=slot+'  '+slots[slot].name+'  ∞';return;}tag.textContent=slot+'  '+slots[slot].name+'   '+(reload?'换弹中':charges[slot]+' / ∞');};
+  const label=()=>{if(slot===3||slot===7){tag.textContent=slots[slot].name+'  ∞';return;}tag.textContent=slots[slot].name+'   '+(reload?'换弹中':charges[slot]+' / ∞');};
   function select(n,first){
     if(!slots[n]||n===slot)return first;
     swingPending=false;
@@ -347,9 +346,16 @@ export function campusAction(scene,camera,hud,notify){
     if(slot)label();
     return first;
   }
-  function wheel(d,first,now){
-    if(!d||now-wheelAt<100)return first;
+  let scroll=0;
+  function wheel(d,first){
+    if(!d)return first;
+    const now=performance.now();
+    if(now-wheelAt>170||scroll*d<0)scroll=0;
     wheelAt=now;
+    // Preserve rapid wheel notches, coalesce tiny high-resolution trackpad deltas.
+    scroll+=d;
+    if(Math.abs(scroll)<24)return first;
+    scroll=0;
     return select((slot+(d>0?1:-1)+slots.length)%slots.length,first);
   }
   function refill(t){
@@ -898,6 +904,6 @@ export function campusAction(scene,camera,hud,notify){
   }
   return {groundMarks:()=>scars.map(m=>[m.position.x,m.position.y-.028,m.position.z,m.scale.x]),
     restoreMarks(rows){for(const [x,h,z,sizeOnGround] of rows)scar({x,z},h,{sizeOnGround});},
-    hookOrigin(out){return models[7].localToWorld(out.set(0,0,-.327));},get optic(){return optics[slot]||0;},count:slots.length,get slot(){return slot;},select,wheel,refill,tick,pose,swap,
+    hookOrigin(out){return models[7].localToWorld(out.set(0,0,-.327));},get optic(){return optics[slot]||0;},count:slots.length,get slot(){return slot;},select,wheel,refill,tick,pose,
     press(w,t){held=true;trigger(w,t);},airPress,release(){held=airHeld=false;}};
 }
