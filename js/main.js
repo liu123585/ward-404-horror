@@ -1357,7 +1357,7 @@ function move(dt, draw = true) {
   }
   const walked = Math.hypot(P.x - startX, P.z - startZ);
   const footing=!P.air&&!P.swim;
-  if (!P.air && !P.swim) sound.travel(true,P.ride,walked,traffic.active?.kind === 'cycle' ? 0 : P.speed,P.ride?traffic.active?.kind:fast?'run':'walk');
+  if (!P.air && !P.swim) sound.travel(true,P.ride,walked,traffic.active?.kind === 'cycle' ? 0 : P.speed,P.ride?traffic.active?.kind:fast?'run':'walk',traffic.active);
   else if (draw) sound.travel(false, false, 0, 0);
   if (P.swim && walked>.006) sound.cue('swim',fast ? .49 : .34,fast ? 1.16 : .96,fast ? .33 : .46);
   if(P.windup>0&&!P.air)P.jumpLead=Math.cos(step)>=0?1:-1;

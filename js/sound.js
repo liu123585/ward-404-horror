@@ -164,15 +164,34 @@ export function nearEngine(distance,speed) {
   passingGain.gain.setTargetAtTime(falloff*(.017+.023*Math.min(1,speed/7)),ctx.currentTime,.22);
   passing.frequency.setTargetAtTime(40+Math.max(0,speed)*6.7,ctx.currentTime,.16);
 }
-export function travel(active, ride, _distance, speed, kind) {
+let exhaustWave;
+export function travel(active, ride, _distance, speed, kind, vehicle) {
   if (!ctx) return;
-  const v = active && ride ? Math.min(1, Math.abs(speed) / 15) : 0, motorcycle=kind==='moto'&&active&&ride;
-  if(motor.type!==(motorcycle?'sawtooth':'sine')) motor.type=motorcycle?'sawtooth':'sine';
-  windGain.gain.setTargetAtTime(v * .14, ctx.currentTime, .16);
-  motorFilter.frequency.setTargetAtTime(motorcycle ? 155+v*380 : 1400,ctx.currentTime,.15);
-  motorGain.gain.setTargetAtTime(motorcycle ? .039+v*.063 : kind==='skate'?v*.012:v*.042,ctx.currentTime,.14);
-  motor.frequency.setTargetAtTime(motorcycle ? 40+Math.abs(speed)*6.8 : kind==='skate'?92+v*95:110+v*235,ctx.currentTime,.11);
-
+  const rolling=active&&ride,velocity=rolling?Math.abs(speed):0;
+  const v=Math.min(1,velocity/15),now=ctx.currentTime;
+  windGain.gain.setTargetAtTime(v*.14,now,.16);
+  if(rolling&&vehicle?.root.userData.outlets&&!vehicle.wrecked&&!vehicle.afloat){
+    // One fundamental plus uneven firing harmonics through the existing low pass.
+    if(!exhaustWave)exhaustWave=ctx.createPeriodicWave(new Float32Array(10),
+      new Float32Array([0,.69,.21,.44,.17,.26,.085,.14,.055,.032]));
+    if(motor.type!=='custom')motor.setPeriodicWave(exhaustWave);
+    const bike=kind==='moto',heavy=kind==='truck',sport=vehicle.name.startsWith('兰');
+    const idle=bike?46:heavy?32:sport?53:41;
+    const load=bike?v:Math.min(1,vehicle.thrust||0);
+    const span=bike?8:heavy?7:sport?13:10;
+    const gear=Math.min(5,Math.floor(velocity/span));
+    const rev=Math.min(1.16,velocity/(span*(1+gear*.73)));
+    const pulse=Math.sin(now*10.7)+.34*Math.sin(now*21.9);
+    const frequency=idle+(bike?208:heavy?64:sport?173:119)*rev+load*11+pulse*1.1;
+    motor.frequency.setTargetAtTime(frequency,now,.084);
+    motorFilter.frequency.setTargetAtTime(frequency*(2.4+load*2.7),now,.085);
+    motorGain.gain.setTargetAtTime(.035+.034*v+.034*load,now,.068);
+    return;
+  }
+  if(motor.type!=='sine')motor.type='sine';
+  motorFilter.frequency.setTargetAtTime(1400,now,.15);
+  motorGain.gain.setTargetAtTime(vehicle?.wrecked||vehicle?.afloat?0:kind==='skate'?v*.012:v*.042,now,.14);
+  motor.frequency.setTargetAtTime(kind==='skate'?92+v*95:110+v*235,now,.11);
 }
 
 // Separate sole transients and sole roll. There is no continuous foot-noise
