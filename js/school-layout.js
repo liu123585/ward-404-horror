@@ -228,13 +228,21 @@ function roomDoors(w,g,r,wallColor){
   // The room uses the building's structural outer façade, including its glass.
   const assembly=group(w.scene,r.x,r.y,r.z,r.yaw);
   const leaves=[-1,1].map(side=>{
+    const panels=w.doorPanels??=new Map(),key=side*halfOpen;
+    if(panels.has(key)){
+      const leaf=panels.get(key).clone();
+      leaf.position.z=z+.045;
+      assembly.add(leaf);
+      return leaf;
+    }
     const leaf=group(assembly,side*halfOpen,0,z+.045);
     box(leaf,0x986f57,-side*halfOpen/2,.55,0,halfOpen-.039,1.10,.084);
     box(leaf,stepGlass,-side*halfOpen/2,1.86,0,halfOpen-.143,1.48,.042);
     for(const s of [-1,1])box(leaf,iron,-side*halfOpen/2+s*(halfOpen/2-.04),1.9,0,.064,1.67,.075);
     box(leaf,iron,-side*halfOpen/2,2.68,0,halfOpen,.067,.067);
     box(leaf,iron,-side*(halfOpen-.15),1.01,-.072,.091,.24,.086);
-    return bake(leaf);
+    panels.set(key,bake(leaf));
+    return leaf;
   });
   r.door={x:r.x,z:r.z+transZ,y:r.y,half:halfOpen,angle:0,open:false,visible:false};
   const d=r.door;
