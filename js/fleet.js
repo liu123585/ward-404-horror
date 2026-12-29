@@ -800,7 +800,7 @@ export function fleet(w, P, models, notify, keyLabels=s=>s) {
     v.wrecked=true;v.recoil=null;v.tip=null;v.wreckFxDelay=0;
     if(v.owner)v.owner.root.visible=false;
     if(v.open){v.root.rotation.z=1.37;v.root.position.y+=.12;}
-    if(!silent){if(!v.open)burst.fire(v);vehicleCrash(1,false,0);w.mapChanged?.();}
+    if(!silent){burst.fire(v);vehicleCrash(1,false,0);w.mapChanged?.();}
     if(v===current)notify('车辆已报废 · 按 F 下车');
   });
   function damage(v,x,z,weight,yaw) {

@@ -459,7 +459,7 @@ export function campusAction(scene,camera,hud,notify){
     const stop=ray.intersectObjects(front.children.filter(child=>child.isMesh),false)[0];
     return stop&&stop.distance<d-.07?{point:stop.point}:hit;
   }
-  function impact(w,hit,spec,t){
+  function impact(w,hit,spec,t,localBlast=false){
     if(hit?.prop){
       w.streetDamage.hit(hit.prop,spec.radius?100:spec.power);
       chips(hit.point,false,t,hit.prop.hp<=0?23:6);hitUntil=t+.17;return;
@@ -504,7 +504,7 @@ export function campusAction(scene,camera,hud,notify){
     else if(hit?.point){
       const q=hit.point,h=w.bridgeHeight(q.x,q.z,q.y);
       if(Math.abs(q.y-h)<.24){
-        if(spec.radius&&w.soil?.apply([[q.x,q.z]])){
+        if(!localBlast&&spec.radius&&w.soil?.apply([[q.x,q.z]])){
           for(const m of scars)if(Math.hypot(m.position.x-q.x,m.position.z-q.z)<3)
             m.position.y=w.bridgeHeight(m.position.x,m.position.z,m.position.y)+.028;
           chips(q,false,t,16);
@@ -645,7 +645,7 @@ export function campusAction(scene,camera,hud,notify){
     g.name='爆燃';return g;
   }
   let latestBurst;
-  function burst(w,hit,spec,t){
+  function burst(w,hit,spec,t,player){
     const {point,object}=hit;
     dust(point,t,spec.radius);
     let b=bursts.find(b=>!b.mesh.visible);
@@ -656,7 +656,9 @@ export function campusAction(scene,camera,hud,notify){
     trail.position.copy(point);trail.position.y+=.12;
     trail.rotation.y=Math.random()*Math.PI;trail.visible=true;
     if(!hit.car)shotSound(0);
-    impact(w,hit,spec,t);
+    // Keep the player's support triangle intact during a point-blank blast.
+    const underfoot=Math.hypot(player.x-point.x,player.z-point.z)<2.25&&Math.abs(player.y-point.y)<1.5;
+    impact(w,hit,spec,t,underfoot);
     w.streetDamage?.blast(point,spec.radius,hit.prop);
     for(const tree of w.streetTrees?.values()||[]){
       if(!tree.visible||Math.hypot(tree.x-point.x,tree.z-point.z,Math.max(0,Math.abs(point.y-tree.y-3)-3))>spec.radius)continue;
@@ -675,7 +677,7 @@ export function campusAction(scene,camera,hud,notify){
       if(!blocker||blocker.distance>=dist-.08)damage(w,other,scratch,spec.power-1,t);
     }
   }
-  function simulate(w,dt,t){
+  function simulate(w,dt,t,player){
     if(flights.some(f=>f.mesh.visible))gather(w);
     for(const f of flights){
       if(!f.mesh.visible)continue;
@@ -687,7 +689,7 @@ export function campusAction(scene,camera,hud,notify){
       const next=hit?.point??endPoint.copy(p).addScaledVector(f.v,dt);
       streak(p,next,t,0xbfb8aa,.043,.31,true);
       if(hit||f.life<=0){
-        if(hit)burst(w,hit,f.spec,t);
+        if(hit)burst(w,hit,f.spec,t,player);
         f.mesh.visible=false;
       }else{
         p.addScaledVector(f.v,dt);
@@ -825,7 +827,7 @@ export function campusAction(scene,camera,hud,notify){
       paintStreak(e,enabled?(e.firstFrame?Math.min(.44,age):age):1);
       e.firstFrame=false;
     }
-    if(enabled)simulate(w,dt,t);
+    if(enabled)simulate(w,dt,t,P);
     for(const p of plumes)if(p.m.visible){
       const a=(t-p.start)/p.life;
       if(a>=1){p.m.visible=false;continue}
