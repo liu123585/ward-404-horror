@@ -183,7 +183,10 @@ export function classroomAt(w,p){
 
 // The same small actor pool is reassigned as the player approaches different
 // rooms. Pose only the current floor, never five floors through the ceiling.
-export function classroomLife(w,models,low){
+export function classroomLife(w,models,low,stations=[]){
+  // Reserve staffed posts on the same floor before filling each room.
+  const atPost=(x,y,z)=>stations.some(p=>Math.abs(p.x-x)<.61&&Math.abs(p.y-y)<1.45&&
+    (p.x-x)**2+(p.z-z)**2<.61**2);
   const root=group(w.scene);
   root.name='classroom-life';
   let current=[], nextAt=-1;
@@ -234,7 +237,8 @@ export function classroomLife(w,models,low){
       const offset=r.design?side*Math.min(1.52,r.width*.28):0;
       const [tx,tz]=roomPoint(r,offset,boardZ);
       plan=r.peoplePlan={
-        teacher,tz,tx,side,order:order.map(j=>r.seats[j]),count
+        teacher:teacher&&!atPost(tx,r.y,tz),tz,tx,side,
+        order:order.map(j=>r.seats[j]).filter(s=>!atPost(s.chairX,s.y,s.chairZ)),count
       };
     }
     return plan;
@@ -264,10 +268,22 @@ export function classroomLife(w,models,low){
     nextAt=now+.053;
     actors.length=0;
     let tc=0,sc=0;
-    const painted=new Set();
+    const painted=new Set(),reserved=[];
+    const reserve=(x,y,z)=>{
+      if(reserved.some(q=>Math.abs(y-q.y)<1.4&&(x-q.x)**2+(z-q.z)**2<.57**2))return false;
+      reserved.push({x,y,z});
+      return true;
+    };
+    if(p.seat?.kind==='classSeat')reserve(p.seat.chairX,p.seat.y,p.seat.chairZ);
+    // Reserve both lecterns first so a neighbouring room cannot fill the same space.
+    const lectures=new Set();
+    for(const room of rooms){
+      const plan=available(room);
+      if(plan.teacher&&reserve(plan.tx,room.y,plan.tz))lectures.add(room);
+    }
     for(const r of rooms){
       const plan=available(r), {side}=plan, seed=(r.seed%137)*.036;
-      if(plan.teacher){
+      if(lectures.has(r)){
         const a=actor('teacher',tc++), clock=now+seed, phase=clock%12;
         const turn=phase<1?(1-phase)**2:phase>9?Math.min(1,((phase-9)/.92)**2):0;
         const face=r.yaw+Math.PI*(r.format==='tiered'?turn:1-turn);
@@ -281,7 +297,11 @@ export function classroomLife(w,models,low){
       }
       r.occupied??=new Set();
       r.occupied.clear();
-      const picks=plan.order.filter(s=>s!==p.seat).slice(0,plan.count);
+      const picks=[];
+      for(const s of plan.order){
+        if(picks.length>=plan.count)break;
+        if(s!==p.seat&&reserve(s.chairX,s.y,s.chairZ))picks.push(s);
+      }
       for(let i=0;i<picks.length;i++){
         const s=picks[i], clock=now+seed+i*.617;
         const kind=(plan.teacher?['listen','note','read']:['read','note','read'])[i%3];

@@ -1878,7 +1878,7 @@ async function init() {
   self.pose();
 
   crowd = walkers(world, models, mobile, traffic.list, staff.stations);
-  classroomPeople=classroomLife(world,models,mobile);
+  classroomPeople=classroomLife(world,models,mobile,staff.stations);
   classroom=classroomSession(world,P,hud);
   await stage(93, '正在绘制校园导览图…');
   for(const v of traffic.list.filter(v=>v.roof&&v.showCar&&!v.traffic)){
