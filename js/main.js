@@ -1311,7 +1311,6 @@ function move(dt, draw = true) {
           view += fromYaw - P.yaw;
           P.yaw = fromYaw;
         }
-        P.speed = 0;
         break;
       }
       // Resolve pedestrian contact at each <=18 cm step, including reverse.
@@ -1337,7 +1336,7 @@ function move(dt, draw = true) {
   game.integrate(dt, time, traffic);
   const ground = P.y;
   if (P.ride) {
-    if (walked < len * 0.4) P.speed *= Math.exp(-dt * 30);
+    if (!traffic.active.recoil && walked < len * 0.4) P.speed *= Math.exp(-dt * 30);
     traffic.sync(walked * Math.sign(P.speed), draw);
   }
   const walking=footing&&!P.air&&!P.ride&&!P.swim&&!P.climb&&!P.flying;

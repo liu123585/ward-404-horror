@@ -1022,11 +1022,14 @@ export function fleet(w, P, models, notify, keyLabels=s=>s) {
     const recoil=vehicleRebound(normal,speed,yaw,hit.traffic?.now??0,ay);
     if(Math.abs(speed)>.8)hitVehicles(v,hit,px,pz,speed,yaw);
     if(ours) {
-      P.speed=0;
-      if(!v.wrecked&&!v.tip&&!v.fallen&&recoil&&(v.recoilAt??-Infinity)+.14<lastTick){
+      if(!v.wrecked&&!v.tip&&!v.fallen&&recoil){
+        // Project retained tangential motion onto the drive axis. The rest
+        // slides sideways and recoils independently of throttle.
+        const sx=Math.sin(yaw),sz=Math.cos(yaw),n=normal.nx*sx+normal.nz*sz;
+        P.speed=speed*.88*Math.max(0,1-n*n);
         v.recoilAt=lastTick;
-        v.recoil={x:recoil.x,z:recoil.z,time:.27};
-      }else v.recoil=null;
+        v.recoil={x:recoil.x-P.speed*sx,z:recoil.z-P.speed*sz,time:.74};
+      }else if(!v.recoil){P.speed=0;}
     }
     // Parked props may yield a small amount along the opposite contact normal,
     // but never move into a road edge, stone planter, different layer or car.
@@ -1210,8 +1213,8 @@ export function fleet(w, P, models, notify, keyLabels=s=>s) {
     let dx=P.speed*Math.sin(P.yaw)*dt,dz=P.speed*Math.cos(P.yaw)*dt;
     const bump=!P.passenger&&!current?.wrecked&&current?.recoil;
     if(bump){
-      const elapsed=Math.min(dt,bump.time), fade=Math.exp(-5.6*elapsed);
-      const integral=(1-fade)/5.6;
+      const elapsed=Math.min(dt,bump.time), fade=Math.exp(-3.15*elapsed);
+      const integral=(1-fade)/3.15;
       dx+=bump.x*integral; dz+=bump.z*integral;
       bump.x*=fade; bump.z*=fade; bump.time-=elapsed;
       if(bump.time<=0) current.recoil=null;
@@ -1507,7 +1510,7 @@ export function fleet(w, P, models, notify, keyLabels=s=>s) {
           const recoil=vehicleRebound(n,state.now,a.yaw,other===current&&!P.passenger?P.speed:other.traffic?.now??0,ay);
           const rear=recoil&&-(recoil.x*Math.sin(a.yaw)+recoil.z*Math.cos(a.yaw));
           if(rear>.11){
-            state.recoil={speed:rear,time:.25};
+            state.recoil={speed:rear,time:.44};
             if(!v.tip&&!v.fallen)v.bodyBounce=Math.sign(n.nx*Math.cos(a.yaw)-n.nz*Math.sin(a.yaw)||1)*Math.min(.033,rear*.025);
           }
         }
