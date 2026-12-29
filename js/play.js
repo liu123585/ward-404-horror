@@ -366,7 +366,7 @@ export function activity(w, P, models, notify) {
   function bounce(a,t,sx,sz,speed,crash) {
     const q=a.root.position,distance=Math.hypot(P.x-q.x,P.z-q.z,3*(P.y-q.y));
     if (!react(w,a,t,sx,sz,speed,crash,notify,distance)) return false;
-    shake=.055+Math.min(.1,speed*.01);
+    if(!crash)shake=.055+Math.min(.1,speed*.01);
     if(!crash){P.hitStop=.046;w.reportDamage?.(10);}
     return true;
   }
@@ -382,10 +382,15 @@ export function activity(w, P, models, notify) {
         // Only a second, deep overlap with the car footprint counts. Brushing
         // the bumper, coasting, bicycles and ambient traffic cannot remove NPCs.
         const r=p.reaction,hull=vehicleHulls[v.kind];
-        if(hull&&hull[2]>=10&&!v.traffic&&!p.role&&!p.guard&&t<p.down&&
+        if(!r.pressureChecked&&hull&&hull[2]>=10&&!v.traffic&&!p.role&&!p.guard&&t<p.down&&
           Math.abs(height-r.y)<.7&&Math.abs(speed)>1.2){
           const dx=r.x-x,dz=r.z-z;
           if(Math.abs(dx*c-dz*s)<hull[0]-.1&&Math.abs(dx*s+dz*c)<hull[1]*.66){
+            // One severity roll per knockdown, never one per physics substep.
+            r.pressureChecked=true;
+            const severity=clamp((Math.abs(speed)-6)/22,0,1);
+            const offset=Math.abs(dx*c-dz*s)/hull[0];
+            if(Math.random()>=severity*.72*(1-offset*.72))continue;
             w.reportDamage?.(22);
             p.dead=true;p.diedAt=t;p.down=p.recover=Infinity;
             notify((p.name||'行人')+' 已死亡',2);

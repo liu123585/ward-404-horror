@@ -141,6 +141,8 @@ const tube=new T.MeshBasicMaterial({color:0xfffcef});
 function fittings(w,g,r){
   const tier=r.format==='tiered',dir=tier?-1:1,depth=r.depth;
   let desk;
+  const fixtures=w.fixtureTemplates??=new Map();
+  const key=[r.width,depth,tier,!!r.design].join(':');
   const rail=group(g,0,0,dir*(depth/2-.15),tier?Math.PI:0);
   const margin=r.design?.banks?(r.width/2+r.design.banks[0].x):0;
   const flat=r.format==='flat';
@@ -154,10 +156,16 @@ function fittings(w,g,r){
     desk.position.set(-a,0,.15-setback);
     w.block(r.x+(r.yaw?1:-1)*dir*a,r.z+(r.yaw?-1:1)*dir*(depth/2-setback),1.44*scale,.66,r.y+1.17,r.y-.1);
     if(!r.design){
-      box(rail,0x783e39,a,.37,-.43,1.42,.74,.43);
-      box(rail,0xd9d6cb,a,.766,-.43,1.49,.088,.485);
+      if(!fixtures.has(key))box(rail,0x783e39,a,.37,-.43,1.42,.74,.43);
+      if(!fixtures.has(key))box(rail,0xd9d6cb,a,.766,-.43,1.49,.088,.485);
       w.block(r.x+(r.yaw?-1:1)*a,r.z+(r.yaw?-1:1)*(depth/2-.58),1.49,.49,r.y+.81,r.y-.1);
     }
+  }
+  if(fixtures.has(key)){
+    const shared=fixtures.get(key).clone();
+    rail.add(shared);
+    if(desk)rail.add(desk);
+    return;
   }
   const z=-Math.min(3.5,depth*.40);
   if(!tier){
@@ -193,6 +201,9 @@ function fittings(w,g,r){
     box(rail,tube,x,3.221,-1.33-i,.102,.026,1.135);
   }
   bake(rail);
+  const shared=rail.clone();
+  shared.position.set(0,0,0);shared.rotation.set(0,0,0);
+  fixtures.set(key,shared);
   if(desk)rail.add(desk);
 }
 function roomDoors(w,g,r,wallColor){
@@ -309,7 +320,6 @@ function classroom(w,q,short,roomU,roomV,width,depth,face,floor,order,format){
     if(r.smart)smartDisplay(board,r,boardWidth);
     else chalkLesson(board,boardWidth,lesson,false);
   }
-  buildClassSeats(w,g,r);
   const turn=q.n==='农医教学楼' ? 1 : .9;
   const innerZ=z+(yaw?-1:1)*(-depth/2+turn);
   const outerZ=z+(yaw?-1:1)*(-depth/2-1.02);
@@ -321,6 +331,7 @@ function classroom(w,q,short,roomU,roomV,width,depth,face,floor,order,format){
   (w.classDestinations??=[]).push({name:q.n+' '+r.code+(r.smart?' 智慧教室':'')+' · '+lesson[0],...r.entry});
   g.userData.floor=y;g.userData.range=3.88;
   bake(g);
+  buildClassSeats(w,g,r);
   fittings(w,g,r);
   w.chunks.push([g,x,z,66]);
 }

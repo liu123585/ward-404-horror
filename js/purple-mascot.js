@@ -93,7 +93,7 @@ function companionShell(g,k,badge,coat){
   const porcelain=new T.MeshStandardMaterial({color:white,roughness:.48});
   const strip=(parent,col,points,r)=>put(parent,new T.TubeGeometry(new T.CatmullRomCurve3(points.map(a=>new T.Vector3(...a))),22,r,8),col,0,0,0);
   const pod=(parent,col,x,y,z,a,b,c)=>put(parent,new T.SphereGeometry(1,42,28),col,x,y,z,a,b,c);
-  const tail=group(g,0,.87,-.31);
+  const tail=group(g,0,.86,-.31),fins=[];
   const crown=group(g,0,1.53,-.01);
   pod(g,shell,0,.88,0,.474,.58,.388);
   pod(g,porcelain,0,.795,.123,.407,.45,.296);
@@ -104,8 +104,9 @@ function companionShell(g,k,badge,coat){
     for(const s of [-1,1]){
       const fin=group(tail,s*.173,.107,-.396);
       fin.rotation.z=s*.62;
-      pod(fin,shell,0,0,0,.251,.119,.083);
-      pod(fin,0x64d7ff,0,-.061,-.009,.206,.062,.079);
+      pod(fin,shell,s*.04,0,0,.289,.132,.087);
+      pod(fin,0x64d7ff,s*.036,-.056,-.012,.244,.071,.081);
+      strip(fin,0xa4ebff,[[0,-.079,-.081],[s*.108,-.055,-.084],[s*.205,-.012,-.068]],.009);
       for(let i=0;i<3;i++)pod(g,0x54cafa,s*(.195+i*.071),1.45-.042*i,-.332+.021*i,.037-i*.005,.023,.017);
     }
     strip(g,0x50dafa,[[-.335,1.48,-.27],[0,1.41,-.383],[.335,1.48,-.27]],.021);
@@ -124,19 +125,28 @@ function companionShell(g,k,badge,coat){
       for(const s of [-1,1])strip(g,light,[[.098*s,1.35,-.431],[.172*s,1.27,-.424],[.098*s,1.19,-.431]],.021);
       strip(g,0xff9455,[[.033,1.361,-.433],[-.033,1.179,-.433]],.016);
     }else{
+      const rim=new T.MeshStandardMaterial({color:0xa6ffdf,emissive:0x14634d,roughness:.32});
+      for(const s of [-1,1]){
+        const leaf=group(crown,s*.054,.126,0);leaf.rotation.z=-s*.89;
+        pod(leaf,0x087a53,0,.114,-.01,.094,.188,.052);
+        pod(leaf,rim,0,.108,.019,.081,.163,.045);
+        strip(leaf,0x258360,[[0,.002,.054],[0,.123,.067],[0,.246,.041]],.007);
+        for(const k of [-1,1])strip(leaf,0x258360,[[0,.099,.068],[k*.032,.131,.064],[k*.06,.156,.053]],.004);
+      }
       for(let i=0;i<3;i++){
         const arc=put(g,new T.TorusGeometry(.152,.033,10,42),i===1?white:light,(i-1)*.09,1.225,-.365);
         arc.rotation.z=i*.84;arc.scale.x=.64;
       }
-      for(const s of [-1,1]){
-        pod(crown,0x077967,s*.095,.169,0,.071,.153,.041).rotation.z=-s*.81;
-        pod(crown,0x83ffd4,s*.095,.167,.024,.047,.122,.022).rotation.z=-s*.81;
-      }
+
     }
   }
   for(const s of [-1,1]){
     if(fish){
-      pod(g,0x3cacff,s*.473,1.108,-.109,.202,.077,.155).rotation.z=s*.5;
+      const fin=group(g,s*.421,1.114,-.094);
+      fins.push({fin,s});
+      pod(fin,0x2394ed,s*.12,0,0,.226,.064,.137);
+      pod(fin,0x83e4ff,s*.19,.005,-.038,.163,.046,.114);
+      for(let j=0;j<3;j++)pod(g,0x0856a6,s*(.451-.014*j),1.31-.049*j,.19,.019,.01,.052).rotation.z=s*.23;
       orb(g,white,s*.168,1.39,.344,.097,.118,.055);
       orb(g,white,s*.146,1.421,.45,.016,.016,.009);
     }else{
@@ -150,12 +160,16 @@ function companionShell(g,k,badge,coat){
   const geo=new T.PlaneGeometry(.285,.285,16,16),p=geo.attributes.position;
   for(let i=0;i<p.count;i++)p.setZ(i,.123+.296*Math.sqrt(1-(p.getX(i)/.407)**2-(p.getY(i)/.45)**2)+.004);
   geo.computeVertexNormals();put(g,geo,badge,0,.795,0);
-  return pose=>{
+  return (pose,phase=0,moving=false)=>{
     const laugh=pose?.kind==='laugh',puff=pose?.kind==='puff';
     const time=performance.now()*.001;
-    tail.rotation.y=.18*Math.sin(time*3.4)+(laugh?.22*(pose.beat||0):0);
+    for(const {fin,s} of fins){
+      fin.rotation.z=s*(.36+.14*Math.sin(time*3.1))+(moving?.23*Math.cos(phase):0);
+      fin.rotation.x=.16*Math.sin(time*3.1);
+    }
+    tail.rotation.y=(moving?.47*Math.sin(phase):.18*Math.sin(time*3.4))+(laugh?.22*(pose.beat||0):0);
     tail.rotation.x=.14+.095*Math.sin(time*2.7);
-    crown.rotation.z=.065*Math.sin(time*2.5);
+    crown.rotation.z=moving?.126*Math.cos(phase-.48):.065*Math.sin(time*2.5);
     for(const eye of eyes)eye.scale.y=laugh?.012:.063;
     for(const cheek of cheeks)cheek.scale.y=puff?.071:.022;
     mouth.scale.y=laugh?.045+.046*(pose.beat||0):.015;mouth.scale.x=puff?.019:.085;
@@ -235,5 +249,5 @@ export function purpleMascot(body,height,look,badge){
       palm.position.copy(c);palm.position.z+=.04*scale;
     };
   });
-  return (root,ride,act,moving)=>{express(act.expression);for(const draw of limbs)draw(ride,act,moving);};
+  return (root,ride,act,moving,phase)=>{express(act.expression,phase,moving&&!ride&&!act.air);for(const draw of limbs)draw(ride,act,moving);};
 }

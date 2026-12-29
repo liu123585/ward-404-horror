@@ -1,13 +1,13 @@
 // Clothes are built in the neutral bind pose, then attached to the existing IK rig.
 // All geometry is authored in metres at 1.76 m; shared outfits reuse the same batches.
 import { T, TAU, box, orb, cyl, rod, put, group, bake } from './kit.js';
-import { purpleMascot } from './purple-mascot.js?v=20261223-52';
+import { purpleMascot } from './purple-mascot.js?v=20261229-fins';
 
 // Stable outfit IDs are independent of picker order and of student NPC slots.
 const designs = Object.freeze([
-  { id:27, label:'蓝色大肥鱼 · 琴湖', swatch:'#1479ec', pack:false },
+  { id:27, label:'蓝色大肥鱼', swatch:'#1479ec', pack:false },
   { id:28, label:'橘核 · 编程伙伴', swatch:'#ef7536', pack:false },
-  { id:29, label:'薄荷 · 对话伙伴', swatch:'#20b89d', pack:false },
+  { id:29, label:'薄荷', swatch:'#20b89d', pack:false },
   { id:23, label:'紫色奶娃 · 绿瞳', swatch:'#974cef', pack:false },
   { id:25, label:'黄色奶龙 · 校徽', swatch:'#ffb736', pack:false },
   { id:26, label:'声波獭 · 湖蓝', swatch:'#2589b2', pack:false },
@@ -23,12 +23,12 @@ const designs = Object.freeze([
   { id:21, label:'凌空 · 飞甲', swatch:'#54dec8', cut:'aviator', pack:false },
   { id:22, label:'赤焰赛车服', swatch:'#d53020', cut:'race', pack:false },
 ].map(Object.freeze));
-export const playerOutfits=Object.freeze([22,21,20,23,25,26,27,28,29].map(id=>designs.find(o=>o.id===id)));
+export const playerOutfits=Object.freeze([27,29,23,28,25,26,22,21,20].map(id=>designs.find(o=>o.id===id)));
 const playerOutfit = id => designs.find(o=>o.id===id);
 // Indexed by outfit ID and body variant. Manual dye selection is stored separately from the outfit.
 const outfitHair = {22:[1,2],21:[4,3],20:[0,3]};
 export const playerLook=(female,id,dye)=>{
-  const outfit=playerOutfits.find(o=>o.id===id)??playerOutfits[0];
+  const outfit=playerOutfits.find(o=>o.id===id)??playerOutfits.find(o=>o.id===22);
   const selected=Number.isInteger(dye)&&dye>=0&&dye<5?dye:outfitHair[outfit.id]?.[Number(!!female)]??0;
   return {female:!!female,outfit:outfit.id,hero:true,dye:selected,...(outfit.skirt&&female?{skirt:true}:{})};
 };

@@ -1,5 +1,5 @@
 import {desktop} from './interior-finish.js';
-import { box, sign, group } from './kit.js';
+import { box, sign, group, bake, T } from './kit.js';
 import { reactionPose } from './reactions.js';
 import { person } from './people.js';
 import { studentLook } from './wardrobe.js';
@@ -45,13 +45,34 @@ export function blockModelProp(w,x,y,z,yaw,u,v,width,depth,top,bottom=0){
   w.block(x+a,z+b,hw,hd,y+top,y+bottom-.2);
 }
 
-export function buildClassSeats(w,g,r) {
+// Cache only the local furniture meshes. World-space seats and collision
+// records must remain independent for each classroom and storey.
+export function buildClassSeats(w,parent,r) {
+  const cache=w.seatTemplates??=new Map();
+  const key=[r.site==='农医教学楼'?'blue':r.site.startsWith('公教')?'yellow':'other',
+    r.format||'standard',r.width,r.depth].join(':');
+  let layout=cache.get(key);
+  if(!layout){
+    const seats=[],blocks=[],g=new T.Group();
+    const seat=(u,v,aisle,anchor)=>seats.push([u,v,aisle,anchor]);
+    const block=(...args)=>blocks.push(args);
+    makeFurniture(g,r,seat,block,seats);
+    layout={model:bake(g),seats,blocks};
+    cache.set(key,layout);
+  }
+  r.seats=[];
+  for(const [u,v,aisle,anchor] of layout.seats)
+    addClassSeat(w,r,u,v,aisle,anchor?{...anchor,desk:{...anchor.desk}}:undefined);
+  for(const args of layout.blocks)blockModelProp(w,r.x,r.y,r.z,r.yaw,...args);
+  parent.add(layout.model.clone());
+}
+function makeFurniture(g,r,seat,block,seats) {
   if(r.design){
-    r.seats=[];
+    
     renderClassroomFormat(g,r,(u,v,x,z,h,yaw,desk)=>
-      addClassSeat(w,r,u,v,0,{u:x,v:z,h,yaw,radius:.56,desk}),
-      (u,v,a,b,top,bottom)=>blockModelProp(w,r.x,r.y,r.z,r.yaw,u,v,a,b,top,bottom));
-    sign(g,r.design.f.title+' · '+r.seats.length+' 个座位',0,3.18,-r.depth/2-.097,2.58,.222,'#f9f5e0','#30545b');
+      seat(u,v,0,{u:x,v:z,h,yaw,radius:.56,desk}),
+      (u,v,a,b,top,bottom)=>block(u,v,a,b,top,bottom));
+    sign(g,r.design.f.title+' · '+seats.length+' 个座位',0,3.18,-r.depth/2-.097,2.58,.222,'#f9f5e0','#30545b');
     return;
   }
   if(r.site==='农医教学楼'||r.site.startsWith('公教')){
@@ -60,7 +81,7 @@ export function buildClassSeats(w,g,r) {
     const pairs=r.width>=9.65?2:1,span=(r.width/2-.78)/pairs;
     const n=Math.max(1,Math.min(4,Math.floor((span-.88)/.59)));
     const length=n*.59;
-    r.seats=[];
+    
     // Preserve capacity while leaving space in front of the lectern.
     const rows=Math.max(0,1+Math.floor((r.depth-2.84)/1.055));
     for(let row=0;row<rows;row++){
@@ -80,13 +101,13 @@ export function buildClassSeats(w,g,r) {
         }
         box(g,metal,u,.41,v,length-.05,.058,.17);
         box(g,metal,u,.668,v-.244,length-.05,.052,.045);
-        blockModelProp(w,r.x,r.y,r.z,r.yaw,u,v+.20,length,.95,.94);
+        block(u,v+.20,length,.95,.94);
         for(let j=0;j<n;j++){
           const x=u+side*((j+.5)*.59-length/2);
           box(g,color,x,.465,v,.536,.057,.394);
           chairBack(g,color,x,.773,v-.265,.529);
           const outer=j>=n/2;
-          addClassSeat(w,r,x,v,0,{u:u+side*(outer?1:-1)*(length/2+.415),
+          seat(x,v,0,{u:u+side*(outer?1:-1)*(length/2+.415),
             v:v+.16+(j%2-.5)*.36,radius:.62,desk:{front:.485,top:.8055}});
         }
       }
@@ -98,7 +119,7 @@ export function buildClassSeats(w,g,r) {
   const wide=r.width>=7.8, row0=-r.depth*.265;
   const banks=[[-1.12,.80],[1.12,-.80]];
   if(wide) banks.push([-r.width/2+1.28,-.78],[r.width/2-1.28,.78]);
-  r.seats=[];
+  
   for(let row=0;row<2;row++){
     const v=row0+row*1.46;
     for(const [u,aisle] of banks){
@@ -120,14 +141,12 @@ export function buildClassSeats(w,g,r) {
         box(g,metal,u+x,.421,v-.384,.043,.842,.045);
         box(g,metal,u+x,.192,v-.043,.045,.041,.615);
       }
-      const [deskX,deskZ]=roomPoint(r,u,desk);
-      const [backX,backZ]=roomPoint(r,u,v-.068);
-      w.block(deskX,deskZ,.90,.465,r.y+.825,r.y-.21);
-      w.block(backX,backZ,.53,.735,r.y+.95,r.y-.21);
-      addClassSeat(w,r,u,v,aisle);
+      block(u,desk,.90,.465,.825,-.01);
+      block(u,v-.068,.53,.735,.95,-.01);
+      seat(u,v,aisle);
     }
   }
-  sign(g,r.seats.length+' 个座位 · 空位可就座',0,2.84,r.depth/2-.335,2.85,.27,'#f9f5e0','#30545b');
+  sign(g,seats.length+' 个座位 · 空位可就座',0,2.84,r.depth/2-.335,2.85,.27,'#f9f5e0','#30545b');
 }
 
 export function closestClassSeat(w,p,limit=Infinity){
