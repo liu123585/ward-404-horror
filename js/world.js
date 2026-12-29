@@ -397,23 +397,29 @@ export class Campus {
     this.structureRoots=this.scene.children.slice(structureStart);
     prepareRoadClearance(this);
     await stage(72, '正在铺设道路与林荫绿带…');
+    // Roadside placement tests thousands of candidate points. Reuse the same
+    // 24 m collision buckets as gameplay, appending each new obstacle in order.
+    this.cells=new Map();
+    this.indexBlock=b=>{
+      for(let x=Math.floor((b[0]-1)/24);x<=Math.floor((b[2]+1)/24);x++)
+        for(let z=Math.floor((b[1]-1)/24);z<=Math.floor((b[3]+1)/24);z++){
+          const k=x+128*z;
+          if(!this.cells.has(k))this.cells.set(k,[]);
+          this.cells.get(k).push(b);
+        }
+    };
+    for(const b of this.blocks)this.indexBlock(b);
     streets(this);
     await stage(79, '正在布置绿化与路标…');
     wayfinding(this);
     roads(this);
-    this.cells = new Map();
-    for (let b of this.blocks)
-      for (let x = Math.floor((b[0] - 1) / 24); x <= Math.floor((b[2] + 1) / 24); x++)
-        for (let z = Math.floor((b[1] - 1) / 24); z <= Math.floor((b[3] + 1) / 24); z++) {
-          let k = x + z * 128;
-          if (!this.cells.has(k)) this.cells.set(k, []);
-          this.cells.get(k).push(b);
-        }
+    this.indexBlock=null;
     restBenches(this);
     qinWaterfowl(this);
   }
   block(x, z, w, d, top, bottom) {
     this.blocks.push([x - w / 2, z - d / 2, x + w / 2, z + d / 2, null, top, bottom]);
+    this.indexBlock?.(this.blocks.at(-1));
   }
   // Keep thin angled rails and curved facades precise: the bounding
   // rectangle is only a spatial index, never the final collision shape.
@@ -422,6 +428,7 @@ export class Campus {
     const pts = [[-1,-1],[-1,1],[1,1],[1,-1]].map(([i,j]) =>
       [x + (c*i*width + s*j*depth)/2, z + (c*j*depth - s*i*width)/2]);
     this.blocks.push([...bounds(pts), pts, top, bottom, {x,z,c,s,a:width/2,b:depth/2}]);
+    this.indexBlock?.(this.blocks.at(-1));
   }
   surfaceAt(x,z,y){
     if(this.parkingAt?.(x,z,y))return 'asphalt';
