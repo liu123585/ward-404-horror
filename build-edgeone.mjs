@@ -42,11 +42,18 @@ for(const subdir of ['data','models/npc','textures']){
   }
 }
 hash.update(JSON.stringify(startupHashes));
+const worker=readFileSync(join(root,'campus-worker.js'),'utf8');
+hash.update(worker);
 const release=hash.digest('hex').slice(0,12);
 const stamped=html.replace(/(const release\s*=\s*['"])([^'"]+)(['"])/,(_,prefix,id,quote)=>prefix+id+'-'+release+quote);
 if(stamped===html)throw Error('Missing client release marker');
 const versioned=stamped.replace('const startupHashes = {};','const startupHashes = '+JSON.stringify(startupHashes)+';');
 if(versioned===stamped)throw Error('Missing startup asset manifest');
 writeFileSync(entry,versioned);
+const config={release:versioned.match(/const release = '([^']+)'/)[1]};
+const cachedWorker=worker.replace('const build = null;', 'const build = '+JSON.stringify(config)+';');
+if(cachedWorker===worker)throw Error('Worker version missing');
+writeFileSync(join(out,'campus-worker.js'),cachedWorker);
+count++;
 console.log('Client revision: '+release);
 console.log('Static bundle ready: '+count+' public files');

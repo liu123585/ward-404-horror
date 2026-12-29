@@ -1,7 +1,7 @@
 // Clothes are built in the neutral bind pose, then attached to the existing IK rig.
 // All geometry is authored in metres at 1.76 m; shared outfits reuse the same batches.
 import { T, TAU, box, orb, cyl, rod, put, group, bake } from './kit.js';
-import { purpleMascot } from './purple-mascot.js?v=20261229-fins';
+import { purpleMascot } from './purple-mascot.js';
 
 // Stable outfit IDs are independent of picker order and of student NPC slots.
 const designs = Object.freeze([
