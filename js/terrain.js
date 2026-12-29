@@ -219,7 +219,7 @@ export function terrain(w, raw) {
     if(blend<1&&z>228&&z<1050){
       const d=bank(x,z);
       if(d<12){
-        const limit=waterLevel(x,z)+.12;
+        const limit=waterLevel(x,z)+.34;
         const fade=smooth(clamp((d-.8)/11.2,0,1));
         h=T.MathUtils.lerp(limit,h,1-(1-fade)*(1-smooth(blend)));
       }

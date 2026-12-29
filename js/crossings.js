@@ -532,6 +532,7 @@ export function crossings(w) {
     return null;
   };
   w.bridgeClearance = (x,z) => taixue.area(x,z,2.8) || built.some(b=>b.within(x,z,2.8)) || old(x,z) != null;
+  artsFord(w);stoneBanks(w);
   qinSquare(w);
   qinWaterJets(w);
   westWeir(w);
@@ -637,4 +638,77 @@ function qinSquare(w) {
   mesh.castShadow=false;
   w.chunks.push([g,x,z,345]);
   w.routes.push({name:'琴湖音乐广场 · 南岸',x,z:z-3});
+}
+
+// Scene fit between roads 24 and 280 NW of Arts 1. The route is from a
+// campus walker, not a survey of the individual blocks or their dimensions.
+function artsFord(w){
+  const x=-330,north=230,south=263,level=w.lake(x,249);
+  if(level==null)return;
+  const path=(a,b,pad=0)=>Math.abs(a-x)<1.02+pad&&b>=north-pad&&b<=south+pad;
+  const deck=w.deck,clear=w.bridgeClearance;
+  const height=z=>Math.max(level+.4,w.land(x,z)+.065);
+  w.deck=(a,b,y)=>path(a,b)?height(b):deck(a,b,y);
+  w.bridgeClearance=(a,b)=>path(a,b,2)||clear(a,b);
+  const g=group(w.scene,x,0,249);
+  g.name='文科一号楼 · 北岸汀步';
+  for(let j=north;j<south;j++){
+    const z=j+.5,h=height(z),river=z>=243&&z<=255;
+    const slab=group(g,.025*Math.sin(j),h,z-249);
+    slab.rotation.x=Math.atan(height(j)-height(j+1));
+    const depth=river?.87:.978;
+    box(slab,[0xaeaa99,0xbeb7a6,0xa4a497,0xb6b4aa][j%4],0,-.089,0,2.13,.178,depth);
+    box(slab,0x7f8075,0,-.206,0,2.06,.074,depth-.04);
+    if(river){
+      for(const side of [-1,1]){
+        box(slab,0x686b5f,side*.63,-.513,0,.52,.56,.57);
+        box(slab,0x485549,side*.63,-.421,0,.54,.104,.6);
+      }
+    }
+    for(const side of [-1,1]){
+      box(slab,0xc9c4b4,0,-.008,side*(depth/2-.009),2.115,.017,.023).rotation.x=side*.48;
+    }
+  }
+  bake(g);
+}
+
+// Split long shorelines into cullable batches. Keep bridge mouths open.
+function stoneBanks(w){
+  const tiles=new Map(),pose=new T.Object3D(),tint=new T.Color();
+  let seed=907;
+  const rand=()=>((seed=1664525*seed+1013904223>>>0)/4294967296);
+  for(const {pts,holes=[]} of w.waters)for(const line of [pts,...(holes||[])]){
+    for(let i=0;i<line.length;i++){
+      const [x,z]=line[i],[u,v]=line[(i+1)%line.length],dx=u-x,dz=v-z;
+      const len=Math.hypot(dx,dz),n=Math.ceil(len/1.22);
+      for(let j=0;j<n;j++){
+        const f=(j+.5)/n,a=x+dx*f,b=z+dz*f;
+        if(w.bridgeClearance(a,b))continue;
+        const nx=dz/len,nz=-dx/len,l=w.lake(a+nx,b+nz),r=w.lake(a-nx,b-nz);
+        if((l==null)===(r==null))continue;
+        const key=Math.floor(a/96)+64*Math.floor(b/96);
+        if(!tiles.has(key))tiles.set(key,[]);
+        tiles.get(key).push([a,b,l??r,len/n,-Math.atan2(dz,dx)]);
+      }
+    }
+  }
+  const geo=new T.DodecahedronGeometry(1,0);
+  const mat=new T.MeshLambertMaterial();
+  for(const stones of tiles.values()){
+    const mesh=new T.InstancedMesh(geo,mat,stones.length*2);
+    mesh.name='驳岸 · 水线石与压顶石';
+    mesh.receiveShadow=true;
+    let i=0;
+    for(const [a,b,y,width,yaw] of stones){
+      const tilt=rand()*.23-.115;
+      for(const top of [false,true]){
+        pose.position.set(a,y+(top?.18:-.11),b);
+        pose.rotation.set(tilt,yaw,tilt*.45,'YXZ');
+        pose.scale.set(width*(.69+rand()*.12),top?.13+rand()*.068:.379,top?.41:.49);
+        pose.updateMatrix();mesh.setMatrixAt(i,pose.matrix);
+        mesh.setColorAt(i++,tint.setHex(top?0xb1ab99:0x65695e).multiplyScalar(.69+.37*rand()));
+      }
+    }
+    w.scene.add(mesh);
+  }
 }
