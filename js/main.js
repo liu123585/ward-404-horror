@@ -852,7 +852,7 @@ function action(k,event) {
   if(companion?.inMatch){
     if(k==='KeyT')return companion.special();
     if(k==='KeyE'||k==='Punch')return companion.action();
-    if(['KeyF','KeyG','KeyU','KeyN'].includes(k))return;
+    if(['KeyF','KeyG','KeyU','Enter','NumpadEnter'].includes(k))return;
   }
   if(k==='KeyT'&&!P.ride&&!P.board&&!P.seat&&!P.swim&&!P.escalator&&!P.climb&&!P.washUse&&!P.chargeUse&&!companion?.active&&!stunts.active){
     if(self.look.outfit===21&&!P.heli){
@@ -905,7 +905,7 @@ function action(k,event) {
     else if(k==='KeyM') showMap();
     return;
   }
-  if (k==='KeyN') {event?.preventDefault();return commandPanel();}
+  if (k==='Enter'||k==='NumpadEnter') {event?.preventDefault();return commandPanel();}
   if (P.flying && (P.heli ? k!=='KeyM' : !['KeyM','Punch'].includes(k))) return;
   if(P.ride&&traffic.active?.kind==='skate'&&(k==='KeyT'||(mobile&&k==='KeyE'))){
     traffic.trick(keys.has('ShiftLeft')||keys.has('ShiftRight'));return;
@@ -920,7 +920,7 @@ function action(k,event) {
 const bindings = [
   ['移动与视角','W前进','S后退','A向左','D向右','V切换视角','P拍照','!Shift|加速','!空格|跳跃 / 刹车 / 上升','!Alt|自由观察'],
   ['校园互动','E互动 / 拿放书 / 长按社交','F上下车 / 起身','G喝水','Q阅读时放回书','X按住打开动作轮盘','!左键|拿书 / 下一页','!右键|上一页','!滚轮 / ← →|翻页','!空格|起身 / 停止动作'],
-  ['导航与环境','M地图','L暂停环游','N输入作弊码','J成就','!Esc|暂停 / 返回','!Tab|按住查看更多操作','!Enter|确认指令','!Ctrl + 1–5|车内换座（也可单按数字）'],
+  ['导航与环境','M地图','L暂停环游','J成就','!Esc|暂停 / 返回','!Tab|按住查看更多操作','!Enter|打开作弊码 / 确认指令','!Ctrl + 1–5|车内换座（也可单按数字）'],
   ['格斗与装备','!鼠标左键|出拳 / 射击','!鼠标右键|空手踢腿 / 配镜武器单击开关镜','!滚轮|循环切换装备及空手','R换弹','!左键|棒球棍挥击 / 按住钩锁牵引，松开脱钩','!空格|钩锁弹离'],
   ['驾驶与飞行','H鸣笛 / 按铃','O停车收放硬顶','U直升机起降','C飞行下降','!1–5|主驾、副驾、后左、后右、后中（货车仅 1–2）','!鼠标左 / 右|直升机导弹 / 机炮'],
   ['球赛与动作','!鼠标左键|投篮 / 抢断 / 挥拍，也可用互动键','!鼠标右键|篮球变向 / 封盖','!Shift + 左键|近筐扣篮 / 高球扣杀','T篮球变向或封盖 / 滑板 / 装扮技能','!Backspace|退出球赛','!Shift + 互动|取消同行'],
@@ -931,7 +931,6 @@ const storageKey='kaiyuan.controls.1';
 let mapping=Object.fromEntries(letters.map(k=>[k,k])), waiting=null;
 try{
   const prev=JSON.parse(localStorage.getItem(storageKey));
-  if(prev&&!prev.N)prev.N='N';
   if(prev&&letters.every(k=>/^[A-Z]$/.test(prev[k]))&&new Set(letters.map(k=>prev[k])).size===letters.length)
     mapping=Object.fromEntries(letters.map(k=>[k,prev[k]]));
 }catch{}
@@ -1600,11 +1599,11 @@ function ui(castNow) {
   $('toast').hidden = time >= until;
   const car=traffic.active;
   const driveKeys='WASD 驾驶　Shift 加速　空格 刹车　F 下车　H 鸣笛　V 视角　M 地图';
-  let controlText=P.ride?driveKeys:'WASD 移动　Shift 跑　空格 跳跃　E 互动　F 上车　X 动作　M 地图　V 视角　Esc 设置　N 输入作弊码　滚轮 切换装备　Tab 更多';
+  let controlText=P.ride?driveKeys:'WASD 移动　Shift 跑　空格 跳跃　E 互动　F 上车　X 动作　M 地图　V 视角　Esc 设置　Enter 作弊码　滚轮 切换装备　Tab 详情';
   if(!P.ride){
     if(self.look?.outfit===20)controlText+='　按住 T 攀爬或摆荡';
     if(self.look?.outfit===21)controlText+='　T 装甲飞行';
-    if(hud.classList.contains('details'))controlText+='　左键 出拳　右键 踢腿　Alt 环视　P 拍照　J 打卡册　Enter 确认';
+    controlText+='　左键 出拳　右键 踢腿　Alt 环视　P 拍照　J 打卡册';
   }else if(car?.kind==='skate')controlText='WASD 滑行　T 小跳　Shift + T 翻板　空格 刹车　F 下板　V 视角';
   else if(car?.kind==='cycle')controlText='WASD 骑行　H 按铃　空格 刹车　F 下车　V 视角　M 地图';
   else if(car?.kind==='ev'||car?.kind==='moto')controlText=driveKeys.replace('驾驶','骑行');
@@ -1613,10 +1612,10 @@ function ui(castNow) {
   if(gear.slot===3)controlText='左键 挥棍　滚轮 切换装备　V 视角';
   if(gear.slot===7)controlText='按住左键 牵引　松开 脱钩　WASD 调向　空格 弹离　滚轮 切换';
   if(stunts.active) $('prompt').textContent = stunts.active.title+(mobile?' · 移动取消':' · WASD 移动取消');
-  if(P.ride&&traffic.active?.roof&&Math.abs(P.speed)<=1)controlText+='　O 收放硬顶';
+  if(P.ride&&traffic.active?.roof&&!P.passenger)controlText+='　O 停车收放硬顶';
   if(P.passenger)controlText=(['','','副驾驶','后排左窗','后排右窗','后排中间'][traffic.active?.seatIndex]||'副驾驶')+'　鼠标环顾　F 下车';
   if(P.ride&&car&&!car.open)controlText=(car.kind==='truck'?'Ctrl+1–2 换座':'Ctrl+1–5 换座')+'　'+controlText;
-  if(P.ride&&car&&!car.open&&hud.classList.contains('details'))controlText+=car.kind==='truck'?'　1 驾驶　2 副驾':'　1 驾驶　2 副驾　3 后左　4 后右　5 后中';
+  if(P.ride&&car&&!car.open)controlText+=car.kind==='truck'?'　1 驾驶　2 副驾':'　1 驾驶　2 副驾　3 后左　4 后右　5 后中';
   if(P.seat) controlText=P.seat.computer?'E 使用电脑　F 起身':P.seat.kind==='monitor'?'游戏内画面　E 切换镜头　F 起身':
     P.seat.kind==='grandstand'?'看台观赛　E / F 起身':'E 互动　F 起身';
   if(P.escalator) $('prompt').textContent=P.escalator.s.title+' · 自动上行';
@@ -1667,6 +1666,16 @@ function ui(castNow) {
   }
   const rebound=prompt.textContent.replace(/\[([A-Z])\]|按住 E/g,(raw,key)=>key?'['+(mapping[key]??key)+']':keyLabels(raw));
   if(rebound!==prompt.textContent)prompt.textContent=rebound;
+  if(!mobile&&!P.seat&&!P.board&&!P.chargeUse&&!P.washUse&&!P.escalator&&!companion?.inMatch){
+    if(!controlText.includes('Esc'))controlText+='　Esc 设置';
+    if(!controlText.includes('Enter'))controlText+='　Enter 作弊码';
+    if(gear.slot&&!P.flying)controlText+='　Shift 跑　F 上车　E 互动　M 地图';
+  }
+  if(!near&&!P.ride&&!P.air&&!P.flying&&!P.seat&&!$('prompt').textContent){
+    const route=world.routes.find(q=>Math.abs(q.x-P.x)<10&&Math.abs(q.z-P.z)<10&&
+      Math.hypot(q.x-P.x,q.z-P.z)<10&&Math.abs((q.y??world.bridgeHeight(q.x,q.z))-P.y)<2);
+    if(route)$('prompt').textContent=route.name+' · '+Math.ceil(distance(route))+' 米';
+  }
   paintControls(keyLabels(controlText));
   drawMap($('mini'), P);
   updateConsole(P.ride?traffic.active:null,$('mini'),traffic.instrumentSpeed(),night);
