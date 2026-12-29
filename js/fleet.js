@@ -1327,14 +1327,14 @@ export function fleet(w, P, models, notify, keyLabels=s=>s) {
   }
   function chooseBypass(v,state,sides,pedestrians,block){
     const {route,s}=state, shape=hulls[v.kind];
-    if(!route.local||state.plan)return;
+    if(route.door||state.plan)return;
     const threat=block.object?.root?.position;
     const origin=route.sample(s,{});
     const ahead=threat?(threat.x-origin.x)*Math.sin(origin.yaw)+(threat.z-origin.z)*Math.cos(origin.yaw):0;
     const obstacle=hulls[block.object?.kind];
     const ramp=Math.max(4.2,shape[1]*1.78);
     const length=Math.max(ramp*2+2.5,ahead+shape[1]+(obstacle?.[1]??.36)+ramp+1.1);
-    if(length>22||s+length>route.length-.9)return;
+    if(length>26||s+length>route.length-.9)return;
     for(const side of sides)for(const spare of [.32,.62]){
       const pass={start:s,side:side*(shape[0]+(obstacle?.[0]??.36)+spare),length,ramp};
       let ok=true;
@@ -1403,7 +1403,7 @@ export function fleet(w, P, models, notify, keyLabels=s=>s) {
       lastNpcHorn=t;
       jam.hornAt=t+b.repeat;
     }
-    if(jam.age<b.act||t<jam.attempt||nearGate||state.bypass)return;
+    if(jam.age<(block.kind==='vehicle'?1.05:b.act)||t<jam.attempt||nearGate||state.bypass)return;
     jam.attempt=t+3.4+(state.variant??0)*.19;
     const request=()=>{
       if(block.kind==='foot')return urgeYield(v,block.object,t);
@@ -1488,6 +1488,26 @@ export function fleet(w, P, models, notify, keyLabels=s=>s) {
     const playerInLane=v!==current&&P.carTop?.v!==v&&!P.ride&&!P.flying&&Math.abs(P.y-q.y)<1.45&&ahead>0&&side<shape[0]+.42;
     if(state.yieldKind==='player'&&!playerInLane){state.yieldUntil=0;state.yieldKind=null;}
     if(state.yieldUntil>t)desired=Math.min(desired,.78);
+    // Leave room for a lateral transition before touching a stopped vehicle.
+    if(!pass&&!turn&&!state.plan&&!door){
+      for(const other of list){
+        if(other===v||other.flying||other.traffic?.now>.6)continue;
+        const p=other.root.position,ox=p.x-q.x,oz=p.z-q.z;
+        if(Math.abs(ox)>16||Math.abs(oz)>16||Math.abs(p.y-q.y)>1.5)continue;
+        const along=ox*si+oz*co,across=Math.abs(ox*co-oz*si);
+        if(along<=0||along>15)continue;
+        const [half,len]=hulls[other.kind],delta=other.root.rotation.y-v.root.rotation.y;
+        const wide=Math.abs(Math.sin(delta)),straight=Math.abs(Math.cos(delta));
+        if(across>shape[0]+half*straight+len*wide+.16)continue;
+        const gap=along-shape[1]-len*straight-half*wide;
+        if(gap<0)continue;
+        const room=Math.max(0,gap-4.7);
+        if(room<=cap){
+          cap=room;desired=Math.min(desired,Math.sqrt(8*room));
+          if(room<.2)queued={kind:'vehicle',object:other};
+        }
+      }
+    }
     if(!pass&&playerInLane){
       if(ahead-shape[1]-1<=4.35)queued={kind:'player'};
       const gateAhead=!!door||w.gates.some(([x,z])=>Math.hypot(q.x-x,q.z-z)<22);
