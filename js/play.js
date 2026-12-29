@@ -208,6 +208,8 @@ export function activity(w, P, models, notify) {
     )
       return false;
     let h = floor(w, P, x, z);
+    if(vehicle && vehicle.kind!=='skate' && !P.passenger && !w.frozen &&
+       w.lake(x,z)!=null && w.deck(x,z,P.y)==null) return true;
     const elevated=!P.ride&&!P.swim&&P.y>h+.54;
     const top=elevated?w.carTopAt?.(x,z,P.y,P.carTop?.v):null;
     const overHood=P.air&&elevated&&!w.parkingAt?.(x,z,h);
@@ -258,6 +260,22 @@ export function activity(w, P, models, notify) {
     gates(w, P, dt, notify, fleet.active);
     let ground = floor(w, P, P.x, P.z),
       water = !w.frozen && w.deck(P.x, P.z, P.y) == null ? w.lake(P.x, P.z) : null;
+    const car=P.ride&&!P.passenger&&fleet.active;
+    if(car && car.kind!=='skate'){
+      const afloat=water!=null;
+      if(afloat&&!car.afloat)cue('splash',.68,1,.24);
+      car.afloat=afloat;
+      car.fold=T.MathUtils.damp(car.fold||0,afloat?1:0,9,dt);
+      if(afloat){
+        // Keep the hub at the surface, with the outer rim above it.
+        ground=water-car.r*.47+.032*Math.sin(3.2*t);
+        water=null;
+        P.y=T.MathUtils.damp(P.y,ground,11,dt);
+        ground=P.y;
+        P.air=P.swim=false;
+        P.vy=0;
+      }
+    }
     const leftProp=P.propTop;
     const onFoot=!P.ride&&!P.board&&!P.swim&&!P.climb&&!P.flying;
     const descending=!P.air||P.vy<=0;

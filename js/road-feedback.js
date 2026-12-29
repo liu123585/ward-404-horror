@@ -72,7 +72,20 @@ export function roadFeedback(scene,low){
     // Include the segment leading into the first brake frame, even when
     // a slow render spans several fixed physics steps.
     const initial=last?.v===v?Math.max(speed,last.speed):speed;
-    if(v&&!v.open&&!v.wrecked&&initial>5){
+    if(v?.afloat&&speed>.4){
+      const level=world.lake(p.x,p.z),strength=Math.min(1,speed/11);
+      for(const side of [-1,1])for(let i=0;i<12;i++){
+        const u=(i+time*10)%12/12;
+        pose.position.set(side*((v.narrow?.24:1.12)+u*1.8),0,Math.sign(p.speed)*(v.base*.42-u*(4+strength*5)))
+          .applyAxisAngle(up,p.yaw).add(v.root.position);
+        if(world.lake(pose.position.x,pose.position.z)==null)continue;
+        pose.position.y=level+.065+.19*strength*(1-u)*Math.abs(Math.sin(i*7+time*8));
+        pose.quaternion.copy(camera.quaternion);
+        pose.scale.set(1.3+u,.32+strength*.63,1);
+        put(mist,tint.setHex(0xceefff).multiplyScalar((1-u)*strength));
+      }
+    }
+    if(v&&!v.afloat&&!v.open&&!v.wrecked&&initial>5){
       const hard=v.brakingLights&&initial>7;
       const road=world.surfaceAt(p.x,p.z,p.y)!=='grass';
       const current={v,speed,ends:[]};

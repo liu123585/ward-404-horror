@@ -600,7 +600,16 @@ export function animate(v, d) {
   v.angle += d / v.r;
   for (let m of v.turn) m.rotation.y = v.steer;
   if(v.steeringWheel)v.steeringWheel.children[0].rotation.z=-v.steer*1.12;
-  for (let m of v.wheels) m.rotation.x = v.angle;
+  for (const m of v.wheels) {
+    m.rotation.x=v.angle;
+    const axle=m.parent;
+    if(!v.fold&&!axle.rotation.z)continue;
+    axle.userData.track ??= axle.position.x;
+    const track=axle.userData.track,side=Math.sign(track)||1;
+    const u=v.fold>.997?1:v.fold<.003?0:v.fold;
+    axle.position.x=track+(track?side*v.r*.81*u:0);
+    axle.rotation.z=side*u*Math.PI/2;
+  }
   if (v.crank) v.crank.rotation.x = v.angle * 0.405;
 }
 export function seated(a, v, t) {
