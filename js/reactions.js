@@ -15,6 +15,7 @@ const lines = {
   owner: ['住手！我这儿还做生意呢！', '再动手我就喊人了！'],
   passer: ['哎！你干什么？', '别打了！', '谁能来帮个忙？'],
 };
+const recentLines=new Map();
 const roleOf = p => p.guard ? 'guard' : p.role === 'professor' ? 'teacher' : p.role || 'passer';
 const distance = (a,b) => Math.hypot(a.x-b.x,a.z-b.z);
 const counterMoves=[
@@ -77,8 +78,11 @@ export function react(w,a,t,sx,sz,speed,crash,notify,distance=0) {
   p.recover=p.down+(crash?1.22:.36);
   p.fallPose=null;
   p.talk=p.dodge=p.flee=p.photoUntil=p.punch=0;
-  const line=group[(p.reactionLine || 0)%group.length];
-  p.reactionLine=(p.reactionLine || 0)+1;
+  const choices=group===lines.passer?[...lines.passer,'同学，有话好好说！','你先冷静一下！','快帮我叫个人来！','旁边的同学，帮忙叫一下保卫处！']:group;
+  const key=crash?'impact':role;
+  const index=recentLines.get(key)??Math.floor(Math.random()*choices.length);
+  const line=choices[index%choices.length];
+  recentLines.set(key,(index+1)%choices.length);
   notify(p.name+'：'+line,1.85);
   speak(line,p.k ?? 0);
   cue(crash?'personCrash':(wasDown||speed>3)?'kickHit':'impact',
