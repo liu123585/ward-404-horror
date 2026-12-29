@@ -25,18 +25,14 @@ const slots=[
   {name:'空手'},
   {name:'手枪',size:10,rate:.28,power:2,tint:0xe8953c,len:.21},
   {name:'冲锋枪',size:24,rate:.115,power:1,tint:0x47c6bb,len:.39,auto:true},
-  {name:'重型单发',size:5,rate:.66,power:4,tint:0xb69bff,len:.49},
+  {name:'棒球棍',rate:.54,power:3},
   {name:'霰弹枪',size:6,rate:.79,power:2,tint:0xbd7544,len:.58},
   {name:'突击步枪',size:30,rate:.14,power:2,tint:0x93a36b,len:.55,auto:true},
   {name:'狙击步枪',size:4,rate:1.15,power:5,tint:0x79b5db,len:.74},
-  {name:'短卡宾',base:5,size:25,rate:.127,power:2,tint:0x46a3b8,len:.42,auto:true},
+  {name:'钩锁',rate:0},
   {name:'火箭筒',size:1,rate:1.35,power:6,tint:0x9eae61,len:.68,speed:52,gravity:0,radius:5.6},
   {name:'加特林',size:96,rate:.067,power:1,tint:0xe75239,len:.59,auto:true},
-  {name:'银沙 · 转轮',base:1,size:6,rate:.39,power:4,tint:0xebbd79,len:.31},
-  {name:'夜航 · 紧凑冲锋枪',base:2,size:38,rate:.082,power:1,tint:0x3abdee,len:.32,auto:true},
-  {name:'赤霞 · 双管霰弹枪',base:4,size:2,rate:.32,power:3,tint:0xcf734c,len:.58},
-  {name:'北辰 · 精确步枪',base:6,size:12,rate:.46,power:4,tint:0x91c6c1,len:.69,scope:true},
-  {name:'金乌 · 轻机枪',base:5,size:72,rate:.108,power:2,tint:0xf5bf45,len:.66,auto:true},
+
 ];
 
 // One baked-in wear mask for the metalwork. Use a local seed so changing
@@ -52,7 +48,7 @@ const wear=canvas(256,256,(c,w,h)=>{
     c.beginPath();c.moveTo(x,y);c.lineTo(x+rand()*(j<230?21:9),y+(rand()-.5)*6);c.stroke();
   }
 });
-const optics={2:1.25,3:4,5:1.25,6:8,7:1.25,11:1.25,13:4,14:1.25};
+const optics={2:1.25,5:1.25,6:8};
 const finish=new T.MeshPhongMaterial({vertexColors:true,map:wear,specular:0x515961,shininess:29});
 finish.onBeforeCompile=shader=>{
   shader.fragmentShader=shader.fragmentShader
@@ -78,6 +74,32 @@ function model(parent,id){
   const i=slots[id].base??id;
   const g=group(parent), ink=0x17242d, metal=0x465260, {tint,len}=slots[id];
   const tube=(p,c,x,y,z,r,l)=>{cyl(p,c,x,y,z,r,l).rotation.x=Math.PI/2;};
+  if(id===3){
+    const bat=group(g,0,-.106,0);
+    const section=(y,h,r1,r2,color)=>put(bat,new T.CylinderGeometry(r1,r2,h,20),color,0,y,0);
+    section(.015,.026,.029,.03,0x342219);
+    section(.146,.24,.017,.018,ink);
+    for(let j=0;j<16;j++)section(.04+.014*j,.003,.0185,.0185,metal);
+    section(.415,.30,.036,.017,0xb37a45);
+    section(.698,.27,.041,.036,0xe4b877);
+    section(.836,.012,.034,.041,0xd19c61);
+    for(const y of [.276,.535,.549,.794])section(y,.009,y<.3?.019:y<.6?.037:.0415,y<.3?.019:y<.6?.037:.0415,0x872e26);
+    bake(bat);g.userData.bat=bat;g.visible=false;return g;
+  }
+  if(id===7){
+    box(g,ink,0,-.058,0,.046,.141,.057).rotation.x=-.19;
+    box(g,metal,0,0,-.083,.087,.078,.21);
+    for(const side of [-1,1]){
+      cyl(g,ink,.054*side,0,-.088,.063,.024,20).rotation.z=Math.PI/2;
+      cyl(g,0x25d9c5,.068*side,0,-.088,.044,.006,20).rotation.z=Math.PI/2;
+      cyl(g,metal,.073*side,0,-.088,.032,.008,20).rotation.z=Math.PI/2;
+      box(g,0xeeb449,.035*side,.017,-.267,.012,.024,.093).rotation.y=.46*side;
+    }
+    tube(g,ink,0,0,-.217,.032,.109);
+    tube(g,0x34d7ca,0,0,-.253,.035,.018);
+    tube(g,metal,0,0,-.29,.015,.074);
+    bake(g);g.visible=false;return g;
+  }
   box(g,ink,0,-.076,.005,.046,.124,.06).rotation.x=-.22;
   if(i<=6){
     const body=i===6 ? .36:len*.78;
@@ -86,7 +108,7 @@ function model(parent,id){
     box(g,tint,0,.011,-body*.49,.065,.009,body*.7);
     for(const x of [-.019,.019])box(g,ink,x,.054,.015,.012,.02,.018);
     tube(g,ink,0,.012,-len*.57,i===4 ? .024:.019,len*.86);
-    if(i===3||i===6){
+    if(i===6){
       const r=i===6 ? .042:.031;
       tube(g,ink,0,.078,-.095,r,.17);
       tube(g,0x31738b,0,.078,-.008,r*.81,.008);
@@ -156,7 +178,7 @@ function model(parent,id){
         box(g,new T.MeshPhongMaterial({color:0x78b8c2,transparent:true,opacity:.28,depthWrite:false}),0,.077,-.105,.045,.038,.002);
         orb(g,new T.MeshBasicMaterial({color:0xff311a}),0,.077,-.102,.002,.002,.001);
       }
-      if(i===3||i===6){
+      if(i===6){
         const r=i===6?.042:.031;
         for(let j=0;j<4;j++)tube(g,j===2?tint:ink,0,.078,-.018-j*.011,r+.004,.007);
         tube(g,0x102937,0,.078,-.002,r*.73,.007);
@@ -182,42 +204,10 @@ function model(parent,id){
       tube(g,rubber,0,0,.159,.056,.01);
     }
   }
-  // Separate silhouette details for each fictional finish.
-  if(id===10){
-    tube(g,bright,0,.004,-.12,.05,.082);
-    for(let j=0;j<6;j++)tube(g,ink,.04*Math.cos(j*1.047),.004+.04*Math.sin(j*1.047),-.12,.009,.088);
-    box(g,0x754126,0,-.106,.019,.052,.074,.061).rotation.x=-.22;
-  }
-  if(id===11){
-    tube(g,ink,0,.012,-.278,.035,.112);
-    for(let j=0;j<5;j++)tube(g,j%2?tint:metal,0,.012,-.238-j*.018,.036,.005);
-  }
-  if(id===12){
-    for(const x of [-.026,.026]){
-      tube(g,metal,x,.014,-.394,.024,.382);
-      tube(g,rubber,x,.014,-.587,.018,.005);
-      box(g,0x7f4126,x,-.028,-.323,.042,.036,.22);
-    }
-  }
-  if(id===13||id===14){
-    for(const side of [-1,1]){
-      box(g,metal,side*.034,-.041,-.432,.018,.018,.192).rotation.y=side*.078;
-      for(let j=0;j<8;j++)box(g,ink,side*.038,.012,-.267-j*.024,.009,.032,.013);
-    }
-    if(id===14){
-      box(g,0x48503e,0,-.115,-.13,.145,.131,.128);
-      for(let j=0;j<8;j++)tube(g,0xba935e,.071-j*.012,-.052,-.13,.006,.086);
-    }else for(let j=0;j<4;j++)tube(g,bright,0,.012,-.548-j*.024,.026,.007);
-  }
-  if(id===15){
-    const glow=new T.MeshBasicMaterial({color:0x95ecff});
-    for(let j=0;j<6;j++)tube(g,j%2?glow:tint,0,.012,-.331-j*.025,.048-j*.002,.012);
-    for(const side of [-1,1])box(g,glow,.039*side,.014,-.16,.007,.013,.15);
-  }
   for(const side of [-1,1])for(let j=0;j<4;j++)
     box(g,side===1?bright:metal,side*.025,-.078-j*.011,.018,.004,.003,.031);
   polish(g);
-  if(i<=6&&i!==4&&id!==10){
+  if(i<=6&&i!==4){
     const mag=group(g), height=i===1?.035:i===5?.16:.108;
     box(mag,metal,0,0,0,.046,height,.054);
     box(mag,rubber,0,-height/2,0,.052,.012,.06);
@@ -290,16 +280,15 @@ function muzzleEffect(scene,rack,modelsAngle){
   function stop(){age=1;pending=false;light.intensity=0;flare.visible=smoke.visible=false;}
   function fireAt(id,spec,remaining){
     const a=id===9?modelsAngle()+Math.PI/3*remaining:0;
-    const x=id===12?(remaining%2?-.026:.026):id===9?.052*Math.cos(a):0;
+    const x=id===9?.052*Math.cos(a):0;
     const y=id===9?.052*Math.sin(a):id===8?0:.013;
     socket.position.set(x,y,-spec.len-.011);
     socket.getWorldPosition(centre);light.position.copy(centre);
-    const wide=id===4||id===12||spec.speed;
-    const pulse=id===15;
-    const color=pulse?0xa464ff:0xffae52;
+    const wide=id===4||spec.speed;
+    const color=0xffae52;
     light.distance=2.8;light.color.setHex(color);halo.material.color.setHex(color);
-    fire.color.setHex(pulse?0xae68ff:0xffffff);
-    size=(wide?.41:id===1||id===11?.19:.29)*(.83+.34*Math.random());
+    fire.color.setHex(0xffffff);
+    size=(wide?.41:id===1?.19:.29)*(.83+.34*Math.random());
     flare.rotation.z=Math.random()*Math.PI;
     duration=wide?.084:.055;age=0;pending=true;
     draw(0);
@@ -345,8 +334,11 @@ export function campusAction(scene,camera,hud,notify){
   const ray=new T.Raycaster(),center=new T.Vector2(), debris=[];
   const charges=slots.map(q=>q.size);
   let slot=0, spin=0, last=-10, reload=0, wheelAt=-Infinity, held=false, shoulder=null, hitUntil=0;
-  const label=()=>{tag.textContent=slot+'  '+slots[slot].name+'   '+(reload?'换弹中':charges[slot]+' / ∞');};
+  let swingPending=false;
+  const label=()=>{if(slot===3||slot===7){tag.textContent=slot+'  '+slots[slot].name+'  ∞';return;}tag.textContent=slot+'  '+slots[slot].name+'   '+(reload?'换弹中':charges[slot]+' / ∞');};
   function select(n,first){
+    if(!slots[n]||n===slot)return first;
+    swingPending=false;
     if(slot!==n){last=-10;spin=0;flash.stop();}
     slot=n;held=false;reload=0;
     models.forEach((m,j)=>{if(m)m.visible=j===slot;});
@@ -361,7 +353,7 @@ export function campusAction(scene,camera,hud,notify){
     return select((slot+(d>0?1:-1)+slots.length)%slots.length,first);
   }
   function refill(t){
-    if(slot&&!reload&&charges[slot]<slots[slot].size){reload=t+1.12;label();}
+    if(slot!==3&&slot!==7&&slot&&!reload&&charges[slot]<slots[slot].size){reload=t+1.12;label();}
   }
   // Short, depth-tested streaks. Store both endpoints while the shot is
   // resolved so switching cameras or cutting a hole cannot move its impact.
@@ -735,6 +727,14 @@ export function campusAction(scene,camera,hud,notify){
   }
   function pose(t,pitch,look){
     if(!slot)return null;
+    if(slot===3){
+      const u=T.MathUtils.clamp((t-last)/.52,0,1),smooth=T.MathUtils.smoothstep;
+      const wind=smooth(u,0,.22),cut=smooth(u,.22,.62),back=smooth(u,.62,1);
+      const swing=cut-back, lift=wind-cut;
+      return {kick:0,dip:0,draw:0,angle:0,x:-.24-.105*lift+.46*swing,
+        y:1.3+.135*lift-.16*swing,z:.325+.115*Math.sin(Math.PI*u),reach:.082,swing,lift,
+        sweep:-.43-.57*lift+1.65*swing,tilt:.58+.9*(wind-back)};
+    }
     const kick=Math.max(0,1-(t-last)/.17);
     const dip=reload?Math.sin(Math.PI*T.MathUtils.clamp((reload-t)/1.12,0,1)):0;
     const wide=[23,25,26,27,28,29].includes(look?.outfit);
@@ -746,6 +746,8 @@ export function campusAction(scene,camera,hud,notify){
   function trigger(w,t){
     const spec=slots[slot];
     if(!slot||reload||t-last<spec.rate||(slot===9&&spin<.78))return;
+    if(slot===7)return;
+    if(slot===3){last=t;swingPending=true;tone(176,52,0,.18,.065);return;}
     last=t;charges[slot]--;label();
     muzzle.copy(flash.fireAt(slot,spec,charges[slot]));
     shotSound(slot);
@@ -757,17 +759,17 @@ export function campusAction(scene,camera,hud,notify){
       streak(muzzle,ray.ray.at(.85,endPoint),t,0xe6bc8d,.058,.46,true);
     }else{
       gather(w);
-      for(let i=0;i<((slot===4||slot===12)?9:1);i++){
+      for(let i=0;i<((slot===4)?9:1);i++){
         const a=i*Math.PI/4;
         center.set(i ? .069*Math.cos(a)/camera.aspect:0,i ? .069*Math.sin(a):0);
         aimRay();
-        const scatter=slot===4||slot===12;
-        const range=(slot===6||slot===13)?320:scatter?42:110;
+        const scatter=slot===4;
+        const range=(slot===6)?320:scatter?42:110;
         converge(w,muzzle,range);
         const hit=trace(w,ray.ray.origin,ray.ray.direction,range,true);
         const end=hit?.point??ray.ray.at(range,endPoint);
         if(normal.subVectors(end,muzzle).dot(ray.ray.direction)>0)
-          streak(muzzle,end,t,slot===15?0xc6a8ff:0xffda91,scatter?.012:slot===15?.038:.022,scatter?.47:.9);
+          streak(muzzle,end,t,0xffda91,scatter?.012:.022,scatter?.47:.9);
         impact(w,hit,slots[slot],t);
       }
       center.set(0,0);
@@ -870,12 +872,32 @@ export function campusAction(scene,camera,hud,notify){
       rack.position.set(grip.x,grip.y,grip.z);
       rack.rotation.set(grip.angle,Math.PI,-.29*dip,'YXZ');
     }
+    if(slot===3){
+      const bat=models[3].userData.bat;
+      bat.rotation.set(-grip.tilt,grip.sweep,0,'YXZ');
+      if(first){
+        rack.position.set(.15+.054*grip.lift-.31*grip.swing,-.185+.056*grip.lift-.035*grip.swing,-.34);
+        rack.rotation.set(0,0,0);
+      }
+      if(swingPending&&t-last>=.195){
+        swingPending=false;
+        gather(w);
+        const origin=new T.Vector3(P.x,P.y+1.08,P.z);
+        const dir=new T.Vector3();
+        for(const offset of [0,-.26,.26,-.51,.51]){
+          dir.set(Math.sin(P.yaw+offset),T.MathUtils.clamp(pitch,-.59,.3),Math.cos(P.yaw+offset)).normalize();
+          const h=trace(w,origin,dir,2.12,false);
+          if(!h)continue;
+          impact(w,h,slots[3],t);hitUntil=t+.17;tone(116,39,0,.124,.19);break;
+        }
+      }
+    }
     if(held&&slots[slot].auto)trigger(w,t);
     flash.tick(dt);flash.spill(latestBurst,t);
     aim.classList.toggle('hit',hitUntil>t);
   }
   return {groundMarks:()=>scars.map(m=>[m.position.x,m.position.y-.028,m.position.z,m.scale.x]),
     restoreMarks(rows){for(const [x,h,z,sizeOnGround] of rows)scar({x,z},h,{sizeOnGround});},
-    get optic(){return optics[slot]||0;},count:slots.length,get slot(){return slot;},select,wheel,refill,tick,pose,swap,
+    hookOrigin(out){return models[7].localToWorld(out.set(0,0,-.327));},get optic(){return optics[slot]||0;},count:slots.length,get slot(){return slot;},select,wheel,refill,tick,pose,swap,
     press(w,t){held=true;trigger(w,t);},airPress,release(){held=airHeld=false;}};
 }
