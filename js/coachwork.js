@@ -461,6 +461,40 @@ function cockpit(g,d){
 export function coachwork(g,door,id,color,len,top,base,r,suv){
   const d={paint:clearcoat(color),id,half:len*.5,top,base,r,suv,
     round:id.startsWith('保时捷'),wedge:id.startsWith('兰'),ev:id.startsWith('小米')};
+  // Follow the actual fender contour for the hood shut lines and pressed ribs.
+  for(const s of [-1,1]){
+    for(const [index,material,radius] of [[4,trim,.005],[3,d.paint,.009]]){
+      line(g,material,series(12,t=>{
+        const [x,y,z]=bodySection(d,mix(1.29,d.half-.055,t))[index];
+        return [s*x,y+.004,z];
+      }),radius);
+    }
+    const base=s*.365;
+    // Wiper linkage and rubber lip follow the bowed windshield.
+    rod(g,black,[base,1.002,1.306],[base-.177,1.046,1.269],.009);
+    line(g,trim,series(5,t=>{
+      const x=base-.331+t*.556;
+      return [x,1.052+.019*t,1.251-.092*x*x-.025*t];
+    }),.008);
+    // Rear reflectors, reversing sensors, bumper edge and diffuser end plates.
+    const z=-d.half;
+    line(g,black,[[0,.34,z-.021],[s*.57,.34,z+.008],[s*.786,.38,z+.066]],.018);
+    line(g,tail,[[s*.517,.577,z-.015],[s*.707,.581,z+.023]],.011);
+    for(const x of [.302,.719]){
+      const at=z+.096*(x/.847)**3-.009;
+      cyl(g,trim,s*x,.649,at,.019,.014,12).rotation.x=pi/2;
+      cyl(g,d.paint,s*x,.649,at-.009,.014,.012,12).rotation.x=pi/2;
+    }
+    box(g,trim,s*.706,.291,z+.101,.021,.105,.311).rotation.x=.17;
+    // Contrast welt on the seat bolsters and a recessed sill insert.
+    for(const edge of [-1,1]){
+      const x=s*.388+edge*.185;
+      line(g,trim,[[x,.729,.241],[x,.746,.185],[x,.743,-.173]],.016);
+      rod(g,d.wedge?0xffac39:d.ev?0x61cedc:0xca5346,[x,.759,.177],[x,.757,-.172],.003);
+    }
+    box(g,trim,s*.795,.327,.039,.104,.014,.967);
+    box(g,chrome,s*.795,.336,.039,.053,.006,.763);
+  }
   panels(g,door,d);canopy(g,door,d);lights(g,d);cockpit(g,d);
 }
 
