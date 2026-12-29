@@ -664,11 +664,10 @@ function interact(event) {
   near = null;
 }
 // The real-time clock never changes when previewing either lighting preset.
-let lightOverride = null, night = false, nightSeen = false, nextLighting = 0;
+let lightOverride = false, night = false, nightSeen = false;
 function lighting() {
-  const h = new Date().getHours();
-  night = weather?.mode==='sunset' ? false : (lightOverride ?? (h < 6 || h >= 19));
-  const label = (night ? '夜景' : '白昼') + (lightOverride == null ? ' · 随本机时间' : ' · 手动');
+  night = lightOverride && weather?.mode!=='sunset';
+  const label = night ? '夜景' : '白昼';
   $('wallClock').title = label + '，点按进入环境设置';
   $('wallClock').dataset.light = night ? 'night' : 'day';
   $('wallClock').setAttribute('aria-label', label + '，环境设置');
@@ -780,7 +779,7 @@ function environmentMenu(){
     weather.set(v);
     if(v==='sunset')lightOverride=false;
   });
-  row('时间',[[false,'白天'],[true,'夜晚'],[null,'跟随本机时间']],lightOverride,v=>{
+  row('时间',[[false,'白天'],[true,'夜晚']],lightOverride,v=>{
     lightOverride=v;
     if(weather.mode==='sunset')weather.set('clear');
   });
@@ -1696,7 +1695,7 @@ function frame(now) {
     const focus = mode === 'home' ? originView : P;
     world.eye = mode === 'home' ? camera.position.y : P.y;
     world.update(focus.x, focus.z, time);
-    if (now >= nextLighting) { lighting(); nextLighting = now + 1000; }
+    if(!$('wallClock').dataset.light)lighting();
     sun(camera.position, night);
     weather?.tick(dt,P,night,camera.position);
     sound.rainfall(mode==='play' ? weather?.exposure??'off' : 'off');
