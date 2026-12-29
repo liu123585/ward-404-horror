@@ -14,50 +14,46 @@ jobs:
           persist-credentials: false
       - run: node build-edgeone.mjs
       - run: |
-          npm install --prefix $RUNNER_TEMP/playwright playwright@1.55.1
-          export NODE_PATH=$RUNNER_TEMP/playwright/node_modules
-          export CHROME=$(which google-chrome)
-          PORT=44294 node server.mjs &
           node <<'END_CHECK'
-          const {chromium}=require('playwright');
-          (async()=>{const b=await chromium.launch({executablePath:process.env.CHROME,args:['--enable-unsafe-swiftshader','--use-angle=swiftshader']});try{
-          const c=await b.newContext({viewport:{width:750,height:460}});for(let i=0;i<1;i++){
-          let p=await c.newPage();p.on('pageerror',e=>console.error(e.message));p.on('console',e=>{if(e.type()==='error')console.log(e.text().slice(0,160))});p.setDefaultTimeout(250000);
-          let errors=[];await p.addInitScript(()=>{window.stats={bake:0,n:0,stages:[]};localStorage.setItem('kaiyuan.look.v3',JSON.stringify({outfit:23,female:false}))});
-          await p.route('**/js/kit.js*',async r=>{let response=await r.fetch();await r.fulfill({response,body:(await response.text()).replace('export function bake(root) {','export function bake(root){let t=performance.now();let v=bakeTest(root);stats.bake+=performance.now()-t;stats.n++;return v} function bakeTest(root){')})});p.on('pageerror',e=>errors.push(e.message));
-          await p.route('**/js/main.js*',async r=>{let response=await r.fetch();await r.fulfill({response,body:(await response.text()).replace('loadBar(n,msg);','stats.stages.push([n,Math.round(performance.now()),msg]);loadBar(n,msg);')+'\nwindow.qa={traffic,jump,chase,follow,move,get game(){return game},clock:()=>time,pause,play,P,gear,world,action,advance,canvas,renderer,keys,camera,light:()=>{lighting();return night},manual:v=>{lightOverride=v;lighting();return night},get self(){return self},get first(){return firstPerson},mode:()=>mode,aim:(a,b)=>{view=a;pitch=b},tick:()=>gear.tick(world,.016,time,true,false,firstPerson,self,P,pitch,false)};'})});
-          await p.addInitScript(()=>{Date.prototype.getHours=()=>23});await p.goto('http://127.0.0.1:44294/dist/index.html',{waitUntil:'commit'});
-          await p.waitForFunction(()=>window.qa&&document.querySelector('#start:enabled'));
-          await p.evaluate(()=>{qa.renderer.setPixelRatio(.4);qa.renderer.setSize(420,250,false);document.querySelector('#start').click()});
-          console.log(await p.evaluate(()=>{let a=qa.self,rows=[];for(let i=0;i<36;i++){a.pose(i*Math.PI/18,false,true,{gait:3.12,groundLift:.057},1);rows.push(['LeftHand','RightHand'].map(k=>{const b=a.body.getObjectByName(k);return a.root.worldToLocal(b.getWorldPosition(b.position.clone())).z}))}return [stats.bake,stats.n,stats.stages.filter(x=>x[0]<=55||x[0]>=64),performance.now(),a.look,[0,1].map(j=>Math.max(...rows.map(r=>r[j]))-Math.min(...rows.map(r=>r[j]))) ]}));
-          
-          console.log('drive',await p.evaluate(()=>{
-           const {P,traffic,world,action,keys,camera,advance,jump,follow,chase,game}=qa;
-           const car=traffic.list.find(v=>v.showCar&&Math.abs(v.root.position.x+83)<1&&Math.abs(v.root.position.z-26)<1);
-           const out=[world.seatTemplates?.size,world.classSeats?.length,traffic.list.filter(v=>Math.abs(v.root.position.x+83)<16&&Math.abs(v.root.position.z-26)<2).map(v=>[v.name,v.root.position.x])];
-           if(!car)return out;
-           const p=car.root.position;jump({x:p.x+1.39,y:p.y-.055,z:p.z,yaw:0});Object.assign(P,{x:p.x+1.39,z:p.z,y:p.y-.055,air:false,windup:0});action('KeyF');
-           for(let i=0;i<100;i++)advance(1/60);
-           out.push([traffic.active===car,P.passenger,P.x,P.z]);
-           if(traffic.active!==car)return out;
-           const z=P.z;keys.add('KeyW');for(let i=0;i<100;i++)advance(1/60);keys.clear();out.push([P.z-z,P.speed,chase.speed,chase.push,camera.position.y]);
-           for(const kind of ['ev','moto']){
-           const v=traffic.list.find(v=>v.kind===kind&&!v.traffic&&!v.charging);if(!v){out.push('missing '+kind);continue}
-           const save=v.root.position.clone();v.root.position.set(P.x,P.y+.055,P.z+3.16);v.root.rotation.set(0,0,0);P.speed=18;
-           const blocked=traffic.blockVehicleMove(car,P.x,P.z+.16,0,18,0);
-           out.push([kind,blocked,P.speed,!!v.tip,!!v.fallen]);v.root.position.copy(save);
-           }
-           const a={owner:{name:'test',k:1},root:car.root.clone(false)};a.root.visible=true;a.root.position.set(P.x,P.y,P.z+1);
-           const t=qa.clock();game.tick([a],.016,t,traffic);
-           const struck=game.contact(car,P.x,P.z,0,5,t);
-           for(let i=0;i<90;i++)game.contact(car,P.x,P.z+.9,0,5,t+i/240);
-           out.push(['walk',struck,!!a.owner.reaction?.pressureChecked,!!a.owner.dead,!!world.greenImpacts,game.tick([a],.016,t+.01,traffic)]);
-           return out
-          }));
-          await p.evaluate(()=>qa.pause());
-          for(let [id,title] of [[27,'蓝色大肥鱼'],[29,'薄荷'],[23,'紫色奶娃']]){
-          let result=await p.evaluate(([id,title])=>{let b=[...document.querySelectorAll('.player-outfit-picker button')].find(b=>b.textContent.includes(title));if(!b)throw Error('missing '+title);b.click();return [qa.self.look.outfit,qa.self.root.getObjectByName(title)?.name,JSON.parse(localStorage.getItem('kaiyuan.look.v3')).outfit,document.querySelector('.wardrobe-preview canvas').toDataURL()]},[id,title]);
-          require('fs').writeFileSync('pose'+id+'.png',Buffer.from(result.pop().split(',')[1],'base64'));console.log(result)}
-          console.log('errors',errors);if(errors.length)throw Error(errors[0])
-          }}finally{await b.close()}})().catch(e=>{console.error(e);process.exitCode=1})
+          const fs=require('node:fs'),assert=require('node:assert/strict');
+          const origin='https://ward404.liuyushan.top/';
+          const version=s=>s.match(/const release = '([a-zA-Z0-9-]+)'/)?.[1];
+          const goal=version(fs.readFileSync('dist/index.html','utf8'));
+          assert.ok(goal);
+          const get=async (path,headers={})=>{
+            const res=await fetch(origin+path,{headers,signal:AbortSignal.timeout(18000)});
+            if(!res.ok)throw Error('HTTP '+res.status);
+            return res.text();
+          };
+          (async()=>{
+            for(let pass=0;pass<16;pass++){
+              try{
+                const normal=version(await get(''));
+                const retry=version(await get('?assetRetry='+goal));
+                console.log('homepage',normal,retry,'expected',goal);
+                const mobile=version(await get('',{'User-Agent':'Mozilla/5.0 (Linux; Android 14) AppleWebKit/537.36 Chrome/130.0 Mobile Safari/537.36'}));
+                console.log('homepage mobile',mobile);
+                if(normal===goal&&retry===goal&&mobile===goal){
+                  const paths=["js/main.js","js/people.js","js/wardrobe.js","js/purple-mascot.js","js/class-seats.js","js/school-layout.js","js/fleet.js","js/play.js"];
+                  for(let i=0;i<paths.length;i+=5)await Promise.all(paths.slice(i,i+5).map(async path=>{
+                    const response=await get(path+'?v='+(path==='js/purple-mascot.js'?'20261229-fins':goal));
+                    if(response.replaceAll('\r\n','\n')!==fs.readFileSync('dist/'+path,'utf8').replaceAll('\r\n','\n'))throw Error('mismatch '+path);
+                  }));
+                  const html=await get('');
+                  assert.ok(html.includes('kaiyuan-startup-v1'));
+                  const assets=JSON.parse(html.match(/const startupHashes = (\{.*?\});/)[1]);
+                  const files=['data/haust_real_map.json','data/relief.bin','data/amap_pois.json',...['li','zhang','zhao','chen'].map(n=>'models/npc/npc_'+n+'.glb'),...['plane-bark','Diffuse','Alpha'].map(n=>'textures/'+n+'.jpg')];
+                  for(const f of files){
+                    const r=await fetch(origin+'assets/'+f+'?v='+assets[f],{signal:AbortSignal.timeout(25000)});
+                    assert.ok(r.ok);
+                    assert.equal(require('node:crypto').createHash('sha256').update(Buffer.from(await r.arrayBuffer())).digest('hex').slice(0,16),assets[f],f);
+                  }
+                  console.log('Verified '+paths.length+' public modules and '+files.length+' assets');
+                  return;
+                }
+              }catch(e){console.log('retry',e.message,e.cause?.code||'')}
+              if(pass!==15)await new Promise(r=>setTimeout(r,24000));
+            }
+            throw Error('Public release has not yet been confirmed');
+          })().catch(e=>{console.error(e);process.exitCode=1});
           END_CHECK
