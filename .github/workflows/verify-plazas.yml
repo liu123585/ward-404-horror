@@ -34,12 +34,21 @@ jobs:
                 const mobile=version(await get('',{'User-Agent':'Mozilla/5.0 (Linux; Android 14) AppleWebKit/537.36 Chrome/130.0 Mobile Safari/537.36'}));
                 console.log('homepage mobile',mobile);
                 if(normal===goal&&retry===goal&&mobile===goal){
-                  const paths=["js/main.js","js/people.js","js/fleet.js"];
+                  const paths=["js/landmarks.js","js/world.js","js/terrain.js","js/main.js","js/people.js","js/landscape.js"];
                   for(let i=0;i<paths.length;i+=5)await Promise.all(paths.slice(i,i+5).map(async path=>{
                     const response=await get(path+'?v='+goal);
                     if(response.replaceAll('\r\n','\n')!==fs.readFileSync('dist/'+path,'utf8').replaceAll('\r\n','\n'))throw Error('mismatch '+path);
                   }));
-                  console.log('Verified '+paths.length+' public modules');
+                  const html=await get('');
+                  assert.ok(html.includes('kaiyuan-startup-v1'));
+                  const assets=JSON.parse(html.match(/const startupHashes = (\{.*?\});/)[1]);
+                  const files=['data/haust_real_map.json','data/relief.bin','data/amap_pois.json',...['li','zhang','zhao','chen'].map(n=>'models/npc/npc_'+n+'.glb'),...['plane-bark','Diffuse','Alpha'].map(n=>'textures/'+n+'.jpg')];
+                  for(const f of files){
+                    const r=await fetch(origin+'assets/'+f+'?v='+assets[f],{signal:AbortSignal.timeout(25000)});
+                    assert.ok(r.ok);
+                    assert.equal(require('node:crypto').createHash('sha256').update(Buffer.from(await r.arrayBuffer())).digest('hex').slice(0,16),assets[f],f);
+                  }
+                  console.log('Verified '+paths.length+' public modules and '+files.length+' assets');
                   return;
                 }
               }catch(e){console.log('retry',e.message,e.cause?.code||'')}

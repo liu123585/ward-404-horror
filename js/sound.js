@@ -1,6 +1,21 @@
 import { asset } from './kit.js';
 import {laughClip} from './laugh-clip.js';
-let laughBuffer;
+import {mascotClip} from './mascot-chuckle.js';
+let laughBuffer,mascotBuffer;
+
+// Sample every 20 ms once at decode time, then interpolate on the audio clock.
+function measureLaugh(buffer){
+  const pcm=buffer.getChannelData(0),stride=Math.round(buffer.sampleRate*.02);
+  const levels=new Float32Array(Math.ceil(pcm.length/stride)+1);
+  for(let i=0;i<pcm.length;i+=stride){
+    let energy=0;
+    for(let j=i;j<Math.min(i+stride,pcm.length);j++)energy+=pcm[j]*pcm[j];
+    const db=10*Math.log10(energy/stride+1e-10);
+    levels[i/stride]=Math.min(1,Math.max(0,(db+32)/12));
+  }
+  for(let i=1;i<levels.length-1;i++)levels[i]=levels[i]*.6+.2*(levels[i-1]+levels[i+1]);
+  return {buffer,levels};
+}
 let ctx,
   bus,
   output,
@@ -40,6 +55,8 @@ export function enable() {
   effectsBus = ctx.createGain();
   const bytes=Uint8Array.from(atob(laughClip),ch=>ch.charCodeAt(0));
   laughBuffer=ctx.decodeAudioData(bytes.buffer).catch(()=>null);
+  const sample=Uint8Array.from(atob(mascotClip),ch=>ch.charCodeAt(0));
+  mascotBuffer=ctx.decodeAudioData(sample.buffer).then(measureLaugh).catch(()=>null);
   const softTop = ctx.createBiquadFilter(), cluster = ctx.createDynamicsCompressor();
   softTop.type = 'highshelf';
   softTop.frequency.value = 1750;
@@ -662,32 +679,47 @@ export function bookPaper(kind){
 // One envelope drives the voiced pulses and the face, even on a slow frame.
 const chuckles=[[.10,.18],[.35,.27],[.67,.21],[.92,.20],[1.16,.19],[1.37,.19]];
 // One wheel gesture. The clip has about 120 ms of quiet before the first chuckle.
-export function expression(){
+export function expression(outfit){
+  const mascot=outfit===25||outfit===23;
   const start=performance.now()*.001, lead=.18;
-  let source,stopped=false;
+  let source,recording,onset,stopped=false;
   const out=ctx?.createGain();
   if(out){
     out.gain.value=1.4;
     out.connect(effectsBus);
-    laughBuffer?.then(buffer=>{
+    (mascot?mascotBuffer:Promise.resolve(null)).then(async take=>{
+      const buffer=take?.buffer??await laughBuffer;
       if(!buffer||stopped)return;
       const elapsed=performance.now()*.001-start-lead;
-      if(elapsed>=buffer.duration)return;
+      if(elapsed>=buffer.duration){out.disconnect();return;}
+      recording=take;
+      onset=ctx.currentTime-elapsed;
       source=ctx.createBufferSource();
       source.buffer=buffer;
       source.connect(out);
       source.onended=()=>out.disconnect();
-      source.start(ctx.currentTime+Math.max(0,-elapsed),Math.max(0,elapsed));
+      source.start(Math.max(ctx.currentTime,onset),Math.max(0,elapsed));
     });
   }
   return {kind:'puff',beat:0,stop(){
-    stopped=true;source?.stop();out?.disconnect();
+    if(stopped)return;
+    stopped=true;
+    if(source){
+      out.gain.setTargetAtTime(0,ctx.currentTime,.005);
+      source.stop(ctx.currentTime+.03);
+    }else out?.disconnect();
   },update(){
-    const age=performance.now()*.001-start-lead;
+    if(stopped)return false;
+    const age=recording?ctx.currentTime-onset:performance.now()*.001-start-lead;
     if(age<.10){
       this.beat=Math.sin(Math.PI*(age+lead)/(lead+.10));
     }else{
       this.kind='laugh';
+      if(recording){
+        const x=age*50,i=Math.floor(x),a=recording.levels[i]||0;
+        this.beat=a+((recording.levels[i+1]||0)-a)*(x-i);
+        return age<recording.buffer.duration;
+      }
       this.beat=chuckles.reduce((a,[t,d])=>Math.max(a,Math.sin(Math.PI*Math.min(1,Math.max(0,(age-t)/d)))),0);
     }
     return age<2.02;

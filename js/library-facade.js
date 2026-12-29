@@ -39,14 +39,14 @@ function buildFinishes() {
         p.fillStyle = 'rgba(255,245,226,.28)';
         p.fillRect(x+W/192,y+H/192,W/2-W/192,Math.max(1,H/384));
       }
-      const img=p.getImageData(0,0,W,H);
+      const img=p.getImageData(0,0,W,H),rgb=img.data;
       for(let y=0;y<H;y++) for(let x=0;x<W;x++){
         const i=(x+y*W)*4;
         const grain=(rng()-.5)*13+1.5*Math.sin(x*55/W+y*41/H);
-        for(let j=0;j<3;j++) img.data[i+j]+=grain;
+        for(let j=0;j<3;j++) rgb[i+j]+=grain;
       }
       p.putImageData(img,0,0);
-    }),
+    },true),
   });
   const glassMap = canvas(256,256,(p,W,H)=>{
     const b=p.createLinearGradient(0,0,0,H);
@@ -74,10 +74,10 @@ function buildFinishes() {
         p.strokeStyle='#dbcfb8';p.lineWidth=1.55;p.stroke();
       }
     }
-    const img=p.getImageData(0,0,W,H);
-    for(let i=0;i<img.data.length;i+=4){const k=(rng()-.5)*12;for(let j=0;j<3;j++)img.data[i+j]+=k;}
+    const img=p.getImageData(0,0,W,H),rgb=img.data;
+    for(let i=0;i<rgb.length;i+=4){const k=(rng()-.5)*12;for(let j=0;j<3;j++)rgb[i+j]+=k;}
     p.putImageData(img,0,0);
-  });
+  },true);
   const glass = new T.MeshPhongMaterial({map:glassMap,color:0xffffff,specular:0x96b4c0,shininess:56});
   const relief = new T.MeshLambertMaterial({map:reliefMap,side:T.DoubleSide});
   return {light:stone('#ded4c1','95,78,52'),dark:stone('#b9ad98','66,53,37'),glass,relief};

@@ -95,7 +95,7 @@ function laugh(){
   if(!canEquip()||P.flying||P.air||P.climb||P.punch)return;
   endExpression();
   if(gear.slot)equipment(0);
-  P.expression=sound.expression();
+  P.expression=sound.expression(self.look.outfit);
 }
 let aiming=false;
 function sightActive(){return aiming && !!gear.optic && !orbit && !P.heli;}
@@ -1229,6 +1229,19 @@ function move(dt, draw = true) {
     game.updateSwing(time);
     if (draw) {
       P.weaponPose=gear.pose(time,pitch,self.look);
+      if(flight.exit){
+        const {u,side,y}=flight.exit,a=P.yaw,s=Math.sin(a),c=Math.cos(a);
+        const move=T.MathUtils.smoothstep(u,0,1),drop=T.MathUtils.smoothstep(u,.22,.74);
+        const x=side*(.54+1.81*move),z=.78;
+        self.root.visible=true;
+        self.root.position.set(P.x+c*x+s*z,T.MathUtils.lerp(P.y+.54,y+.057,drop),P.z-s*x+c*z);
+        self.root.rotation.set(0,a+side*Math.PI/2*T.MathUtils.smoothstep(u,0,.43),0);
+        const seat=1-T.MathUtils.smoothstep(u,0,.56);
+        self.pose(u*9,false,true,{crouch:.32*Math.sin(u*Math.PI),
+          boarding:{v:{open:false},passenger:side<0,seat,door:1-T.MathUtils.smoothstep(u,.39,.74)}},time);
+        flight.follow(view,pitch);
+        return;
+      }
       self.root.visible = !P.heli;
       self.root.position.set(P.x, P.y+.057, P.z);
       self.root.rotation.set(0,P.yaw,0,'YXZ');
@@ -1311,7 +1324,6 @@ function move(dt, draw = true) {
           view += fromYaw - P.yaw;
           P.yaw = fromYaw;
         }
-        P.speed = 0;
         break;
       }
       // Resolve pedestrian contact at each <=18 cm step, including reverse.
@@ -1337,7 +1349,7 @@ function move(dt, draw = true) {
   game.integrate(dt, time, traffic);
   const ground = P.y;
   if (P.ride) {
-    if (walked < len * 0.4) P.speed *= Math.exp(-dt * 30);
+    if (!traffic.active.recoil && walked < len * 0.4) P.speed *= Math.exp(-dt * 30);
     traffic.sync(walked * Math.sign(P.speed), draw);
   }
   const walking=footing&&!P.air&&!P.ride&&!P.swim&&!P.climb&&!P.flying;
@@ -1606,6 +1618,7 @@ function ui(castNow) {
   if(P.board)controlText=P.board.exit?'正在下车':'正在上车';
   if(P.escalator)controlText='自动上行　鼠标 环视';
   if(P.washUse)controlText='正在洗手　请等待动作完成';
+  if(P.ride&&traffic.active?.afloat)controlText=P.passenger?'水上停泊　Ctrl + 1 返回驾驶位':'水上行驶　W/S 加减速　A/D 转向　靠岸后可下车';
   if(P.flying&&flight.landing)controlText='自动降落中　鼠标 环视';
   if (orbit) controlText = 'Alt 自由视角　鼠标环视　P 拍照　松开 Alt 回正';
   if(companion?.inMatch){
@@ -1632,7 +1645,7 @@ function ui(castNow) {
   if(rebound!==prompt.textContent)prompt.textContent=rebound;
   paintControls(keyLabels(controlText));
   drawMap($('mini'), P);
-  updateConsole(P.ride?traffic.active:null,$('mini'),P.passenger?traffic.active?.cruise||0:P.speed,night);
+  updateConsole(P.ride?traffic.active:null,$('mini'),traffic.instrumentSpeed(),night);
 }
 let prev = 0,
   acc = 0;
@@ -1672,7 +1685,7 @@ function frame(now) {
     sun(camera.position, night);
     weather?.tick(dt,P,night,camera.position);
     sound.rainfall(mode==='play' ? weather?.exposure??'off' : 'off');
-    heli?.tick(dt,P,mode==='play'&&P.heli&&!firstPerson);
+    heli?.tick(dt,P,mode==='play'&&P.heli&&(!firstPerson||!!flight.exit));
     if(mode==='play')for(const v of movingRoofs){
       animateRoof(v,dt);
       if(v.roofPhase===Number(v.roofOpen))movingRoofs.delete(v);
@@ -1739,24 +1752,23 @@ async function init() {
   if(!mobile)sound.prepareStunts(STUNTS);
   function loadBar(n,msg) {
     $('phase').textContent = msg;
-    $('campusLine').textContent=n<35?'琴湖的风，先替你翻了一页书。':n<85?'从北门到琴湖，今天走条没走过的路。':n<97?'操场的灯亮了，下一支舞轮到你。':'开元的故事，从你迈出的第一步开始。';
     $('percent').textContent = n + '%';
     $('bar').style.transform = 'scaleX(' + n / 100 + ')';
   }
   async function stage(n, msg) {
     loadBar(n,msg);
-    await new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done)));
+    await new Promise((done) => requestAnimationFrame(() => setTimeout(done,0)));
   }
   let done = 0;
   const loaded=()=>loadBar(++done*5, '正在读取地形与人物资源…');
   const resource = async (file, format) => {
-    let r = await fetch(asset('./assets/data/' + file));
+    let r = await (window.takeStartup||fetch)(asset('./assets/data/' + file));
     if (!r.ok) throw Error(file);
     let result = await r[format]();
     loaded();
     return result;
   };
-  await stage(0, '正在拉取开元卫星地形…');
+  loadBar(0, '正在读取开元校区地图…');
   const [data, models, dem, locations] = await Promise.all([
     resource('haust_real_map.json', 'json'),
     cast(loaded),
@@ -1865,8 +1877,7 @@ async function init() {
   prepareHome();
   await stage(97, '正在渲染校园全景…');
   frame(performance.now());
-  await stage(100, '准备就绪');
-  await new Promise((r) => setTimeout(r, 340));
+  loadBar(100, '准备就绪');
   home.classList.remove('loading');
   if(mobile){
     home.hidden=true;

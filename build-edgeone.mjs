@@ -32,9 +32,21 @@ for(const path of ['style.css','assets/audio/npc/voices.json',...['js','vendor']
   hash.update(path).update('\0').update(readFileSync(join(out,path))).update('\0');
 }
 const entry=join(out,'index.html'), html=readFileSync(entry,'utf8');
+const startupHashes={};
+for(const subdir of ['data','models/npc','textures']){
+  const dir=join(out,'assets',subdir);
+  for(const name of readdirSync(dir)){
+    if(!/\.(?:json|bin|glb|jpg)$/.test(name))continue;
+    const file=subdir+'/'+name;
+    startupHashes[file]=createHash('sha256').update(readFileSync(join(dir,name))).digest('hex').slice(0,16);
+  }
+}
+hash.update(JSON.stringify(startupHashes));
 const release=hash.digest('hex').slice(0,12);
 const stamped=html.replace(/(const release\s*=\s*['"])([^'"]+)(['"])/,(_,prefix,id,quote)=>prefix+id+'-'+release+quote);
 if(stamped===html)throw Error('Missing client release marker');
-writeFileSync(entry,stamped);
+const versioned=stamped.replace('const startupHashes = {};','const startupHashes = '+JSON.stringify(startupHashes)+';');
+if(versioned===stamped)throw Error('Missing startup asset manifest');
+writeFileSync(entry,versioned);
 console.log('Client revision: '+release);
 console.log('Static bundle ready: '+count+' public files');

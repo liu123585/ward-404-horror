@@ -61,12 +61,13 @@ function facade(brick, dorm, coat, trim) {
       g.fillStyle = c;
       g.fillRect(x, y, w, h);
     };
-    fill(coat,0,0,W,H);
+    const color=parseInt(coat.slice(1),16);
     // Fine mineral flecks and a soft recess below the projecting floor band.
-    const pixels=g.getImageData(0,0,W,H),data=pixels.data;
+    const pixels=g.createImageData(W,H),data=pixels.data;
     for(let i=0;i<data.length;i+=4){
       const v=(grain()+grain()-1)*17;
-      for(let c=0;c<3;c++)data[i+c]+=v;
+      data[i]=(color>>16)+v;data[i+1]=((color>>8)&255)+v;
+      data[i+2]=(color&255)+v;data[i+3]=255;
     }
     g.putImageData(pixels,0,0);
     // Canvas textures are downscaled on touch devices. Keep both window bays.
@@ -378,34 +379,51 @@ export class Campus {
     this.water();
     const structureStart=this.scene.children.length;
     await stage(55, '正在构建校园建筑与连廊…');
-    this.build();
+    // Site builders append through block(), oriented() and direct polygon
+    // pushes. Index the whole new suffix before each placement query.
+    this.cells=new Map();
+    let indexed=0;
+    this.flushBlocks=()=>{
+      while(indexed<this.blocks.length){
+        const b=this.blocks[indexed++];
+        for(let x=Math.floor((b[0]-1)/24);x<=Math.floor((b[2]+1)/24);x++)
+          for(let z=Math.floor((b[1]-1)/24);z<=Math.floor((b[3]+1)/24);z++){
+            const k=x+128*z;
+            if(!this.cells.has(k))this.cells.set(k,[]);
+            this.cells.get(k).push(b);
+          }
+      }
+    };
+    await this.build(stage);
+    await stage(65, '正在连接教学区和生活区…');
     this.jingNewDorm = renderJingNewDorm(this);
     gateway(this);
+    await stage(66, '正在构建图书馆…');
     library(this);
+    await stage(66.5, '正在铺设广场石材…');
     plaza(this);
     arch(this);
+    await stage(67, '正在构建运动场…');
     courts(this);
+    await stage(68, '正在布置店铺和场馆…');
     this.shops();
     clinicWing(this);
     details(this);
+    await stage(69, '正在布置校门和街区…');
     district(this);
     perimeter(this);
     vertical(this);
+    await stage(71, '正在布置校园地标…');
     campusMonuments(this);
     this.structureRoots=this.scene.children.slice(structureStart);
     prepareRoadClearance(this);
     await stage(72, '正在铺设道路与林荫绿带…');
     streets(this);
+    await stage(79, '正在布置绿化与路标…');
     wayfinding(this);
     roads(this);
-    this.cells = new Map();
-    for (let b of this.blocks)
-      for (let x = Math.floor((b[0] - 1) / 24); x <= Math.floor((b[2] + 1) / 24); x++)
-        for (let z = Math.floor((b[1] - 1) / 24); z <= Math.floor((b[3] + 1) / 24); z++) {
-          let k = x + z * 128;
-          if (!this.cells.has(k)) this.cells.set(k, []);
-          this.cells.get(k).push(b);
-        }
+    this.flushBlocks();
+    this.flushBlocks=null;
     restBenches(this);
     qinWaterfowl(this);
   }
@@ -454,6 +472,7 @@ export class Campus {
 
     if (x < -1030 || x > 900 || z < -303 || z > 1680) return true;
     if(this.masonry?.open(x,z,y,r))return false;
+    this.flushBlocks?.();
     for (const [a, b, c, d, p, top, bottom, oriented, panels] of this.cells && r <= 1
       ? this.cells.get(Math.floor(x / 24) + 128 * Math.floor(z / 24)) || []
       : this.blocks)
@@ -574,9 +593,16 @@ export class Campus {
       lake.castShadow = false;
     }
   }
-  build() {
+  async build(stage) {
     const groups = new Map();
+    let last=performance.now(),done=0;
     for (let b of this.buildings) {
+      if(performance.now()-last>175){
+        await stage(55+Math.floor(9*done/this.buildings.length),
+          '正在构建校园建筑　'+done+' / '+this.buildings.length);
+        last=performance.now();
+      }
+      done++;
       if (b.photoDorm) continue; // bespoke east/west elevations; do not overlay generic walls
       const [x, z] = b.c,
         ix = Math.round(x / 190),
@@ -627,9 +653,9 @@ export class Campus {
       this.chunks.push([g, x * 190, z * 190, 445]);
     }
     farmPortal(this);
-    this.teaching();
+    await this.teaching(stage);
   }
-  teaching() {
+  async teaching(stage) {
     // Ender M7, projected onto the flag–Ding axis. Preserve the existing
     // playable floor plans, with a common south row for the 4–5 walkway.
     const sites = [
@@ -639,7 +665,8 @@ export class Campus {
       [-115, 716, '公教3号楼', 5],
       [-201, 770, '公教5号楼', 6, 63],
     ];
-    sites.forEach(([x, z, name, floors, a = 43, classroomOffset = 18]) => {
+    for(const [x,z,name,floors,a=43,classroomOffset=18] of sites){
+      await stage(64, '正在布置'+name+'的教室…');
       const pts = [
         [-a, -10],
         [a, -10],
@@ -654,7 +681,7 @@ export class Campus {
       b.rect = [x - a, z - 10, x + a, z + 10];
       b.level = this.land(x, z);
       buildHall(this, b);
-    });
+    }
   }
   shops() {
     // Shop pins often lie within a building. Use the closest accessible frontage.

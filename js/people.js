@@ -26,7 +26,9 @@ export function playerRacket(parent) {
 export async function cast(onLoad = () => {}) {
   return Promise.all(
     ['li', 'zhang', 'zhao', 'chen'].map(async (key, index) => {
-      const model = (await loader.loadAsync(asset('./assets/models/npc/npc_' + key + '.glb'))).scene;
+      const url=asset('./assets/models/npc/npc_' + key + '.glb');
+      const response=await (window.takeStartup||fetch)(url);
+      const model=(await loader.parseAsync(await response.arrayBuffer(),new URL('.',new URL(url,document.baseURI)).href)).scene;
       // Fleet riders also get campus dress, without changing the boarding or vehicle code.
       model.userData.student = { female: index % 2 === 1, outfit: index };
       model.traverse((o) => {

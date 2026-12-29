@@ -329,8 +329,8 @@ export function vehicleRebound(hit,speed,yaw,otherSpeed=0,otherYaw=0) {
   const rivalX=Math.sin(otherYaw)*otherSpeed,rivalZ=Math.cos(otherYaw)*otherSpeed;
   const closing=(rivalX-vx)*nx+(rivalZ-vz)*nz;
   if(!Number.isFinite(closing)||closing<.85)return null;
-  const bounce=Math.min(2.05,closing*.17);
+  const bounce=Math.min(7.5,closing*(.26+.13*Math.exp(-closing/9)));
   const vn=vx*nx+vz*nz;
-  const tx=(vx-vn*nx)*.16,tz=(vz-vn*nz)*.16;
+  const tx=(vx-vn*nx)*.88,tz=(vz-vn*nz)*.88;
   return {x:nx*bounce+tx,z:nz*bounce+tz,closing,bounce};
 }

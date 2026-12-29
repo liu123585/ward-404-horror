@@ -3,6 +3,7 @@ import { T, clamp } from './kit.js';
 // Match the playable rectangle in Campus.solid, with room for the player's radius.
 const limits = [-1029, 899, -302, 1679];
 
+const outside=(x,z)=>x<limits[0]||x>limits[1]||z<limits[2]||z>limits[3];
 function landingSpot(w, fleet, P) {
   // Look for an outdoor patch rather than a point inside a hollow building or a stairwell.
   function open(x, z) {
@@ -14,10 +15,22 @@ function landingSpot(w, fleet, P) {
     return !fleet.list.some(v => Math.hypot(v.root.position.x-x,v.root.position.z-z) <
       (v.narrow ? 1.4 : v.kind === 'truck' ? 3.4 : 2.7));
   }
+  const cx=clamp(P.x,limits[0]+5,limits[1]-5),cz=clamp(P.z,limits[2]+5,limits[3]-5);
   for (let r=0; r<=210; r+=r<12 ? 1 : 3) {
     const n = r ? Math.max(12,Math.ceil(r*1.6)) : 1;
     for (let i=0; i<n; i++) {
-      const a=i*2*Math.PI/n, x=P.x+r*Math.cos(a), z=P.z+r*Math.sin(a);
+      const a=i*2*Math.PI/n, x=cx+r*Math.cos(a), z=cz+r*Math.sin(a);
+      if(P.heli){
+        if(!open(x,z))continue;
+        const y=w.bridgeHeight(x,z);
+        for(const side of [1,-1]){
+          const u=x+side*2.35*Math.cos(P.yaw)+.78*Math.sin(P.yaw);
+          const v=z-side*2.35*Math.sin(P.yaw)+.78*Math.cos(P.yaw);
+          if(open(u,v)&&Math.abs(w.bridgeHeight(u,v)-y)<.26)
+            return {x,z,y,exit:{x:u,y:w.bridgeHeight(u,v),z:v,side}};
+        }
+        continue;
+      }
       if (open(x,z)) return { x, z, y:w.bridgeHeight(x,z) };
     }
   }
@@ -46,7 +59,7 @@ export function inspection(world, fleet, P, camera, notify) {
     if (landing) return;
     if (P.flying) {
       const target = landingSpot(world, fleet, P);
-      landing = { start:{x:P.x,y:P.y,z:P.z}, target, age:0,
+      landing = { yaw:P.yaw, start:{x:P.x,y:P.y,z:P.z}, target, age:0,
         duration:clamp(.55+Math.abs(P.y-target.y)*.003, .55, 1.85) };
       return;
     }
@@ -64,7 +77,7 @@ export function inspection(world, fleet, P, camera, notify) {
     info.hidden = false;
   }
   function step(dt, yaw, forward, strafe, rise, fast) {
-    P.yaw = yaw;
+    P.yaw = landing?.yaw??yaw;
     if (landing) {
       const {start, target, duration} = landing;
       const t = Math.min(1,(landing.age += dt)/duration);
@@ -72,14 +85,25 @@ export function inspection(world, fleet, P, camera, notify) {
       P.x = T.MathUtils.lerp(start.x,target.x,move);
       P.z = T.MathUtils.lerp(start.z,target.z,move);
       P.y = T.MathUtils.lerp(start.y,target.y,T.MathUtils.smoothstep(t,0,1));
-      if (t === 1) stop();
+      if(t===1){
+        if(target.exit){
+          const u=clamp((landing.age-duration)/1.15,0,1);
+          landing.exit={u,side:target.exit.side,y:target.exit.y};
+          if(u<1)return;
+          P.x=target.exit.x;P.z=target.exit.z;P.y=target.exit.y;
+          P.yaw+=target.exit.side*Math.PI/2;
+        }
+        stop();
+      }
       return;
     }
     const speed = (P.heli ? (fast?48:32) : fast ? 150 : 29)*dt / Math.max(1, Math.hypot(forward, strafe));
     const s = Math.sin(yaw), c = Math.cos(yaw);
-    const x=clamp(P.x+(s*forward-c*strafe)*speed,limits[0],limits[1]);
-    const z=clamp(P.z+(c*forward+s*strafe)*speed,limits[2],limits[3]);
+    const dx=P.x+(s*forward-c*strafe)*speed,dz=P.z+(c*forward+s*strafe)*speed;
+    const x=P.heli?dx:clamp(dx,limits[0],limits[1]);
+    const z=P.heli?dz:clamp(dz,limits[2],limits[3]);
     const open=(a,b,y)=>{
+      if(outside(a,b))return true;
       if(y>world.land(a,b)+4){
         return !world.buildings.some(q=>q.rect&&y<(q.level??world.land(a,b))+(q.h||12)+.6&&
           a>q.rect[0]-1.7&&a<q.rect[2]+1.7&&b>q.rect[1]-1.7&&b<q.rect[3]+1.7&&!world.masonry?.collapsed(a,b));
@@ -87,8 +111,8 @@ export function inspection(world, fleet, P, camera, notify) {
       return !world.solid(a,b,1.85,false,y)&&!world.solid(a,b,1.85,false,y+2.3);
     };
     if(!P.heli||open(x,z,P.y)){P.x=x;P.z=z;}
-    const base=Math.max(world.land(P.x,P.z),world.lake(P.x,P.z)??-Infinity);
-    const y=clamp(P.y+rise*dt*(P.heli?8:fast?160:25),base+(P.heli?.9:.6),P.heli?450:2100);
+    const base=outside(P.x,P.z)?0:Math.max(world.land(P.x,P.z),world.lake(P.x,P.z)??-Infinity);
+    const y=clamp(P.y+rise*dt*(P.heli?8:fast?160:25),base+(P.heli?.9:.6),P.heli?Infinity:2100);
     if(!P.heli||y>=P.y||open(P.x,P.z,y))P.y=y;
     if(P.heli&&rise<0&&P.y<=base+1.02)toggle();
   }
@@ -97,6 +121,15 @@ export function inspection(world, fleet, P, camera, notify) {
     // Terrain and building shells have their own draw radii; don't inflate indoor detail.
     world.surveyRange = Math.min(3200, h*2.4);
     fog.density = normalFog / (1 + h/65);
+    if(P.heli&&Math.abs(camera.far-Math.max(5000,h+3600))>100){
+      camera.far=Math.max(5000,h+3600);camera.updateProjectionMatrix();
+    }
+    if(landing?.exit){
+      const a=P.yaw,s=Math.sin(a),c=Math.cos(a),k=landing.exit.side;
+      camera.position.set(P.x+6*c*k+4*s,P.y+2.1,P.z-6*s*k+4*c);
+      camera.lookAt(P.x+1.1*c*k,P.y+1,P.z-1.1*s*k);
+      return;
+    }
     if(P.heli&&first){
       camera.position.set(P.x+Math.sin(yaw)*1.65,P.y+1.15,P.z+Math.cos(yaw)*1.65);
       camera.rotation.set(pitch,Math.PI+yaw,0,'YXZ');return;
@@ -109,8 +142,8 @@ export function inspection(world, fleet, P, camera, notify) {
   }
   function display() {
     const height = P.y-world.bridgeHeight(P.x,P.z);
-    info.textContent = (landing ? '平稳降落' : P.heli?'阿帕奇 006':'飞天巡查') + ' · 离地 ' + Math.max(0,height).toFixed(1) +
+    info.textContent = (landing?.exit?'正在离舱':landing ? '平稳降落' : P.heli?'阿帕奇 006':'飞天巡查') + ' · 离地 ' + Math.max(0,height).toFixed(1) +
       ' m　X ' + P.x.toFixed(1) + '　Y ' + P.y.toFixed(1) + '　Z ' + P.z.toFixed(1);
   }
-  return {toggle,step,follow,display,stop,get landing(){return !!landing;}};
+  return {toggle,step,follow,display,stop,get exit(){return landing?.exit;},get landing(){return !!landing;}};
 }

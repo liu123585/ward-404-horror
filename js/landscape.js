@@ -2,15 +2,21 @@ import {pavement,snowCover,windPower} from './campus-light.js';
 import { qianRoadLots } from './qian-dorm-links.js';
 import { clearJingNewPorches } from './jing-dorm-new.js';
 import { T, TAU, box, cyl, rod, tile, put, group, bake, canvas, surface, instances, rnd, asset } from './kit.js';
-const loader = new T.TextureLoader(),
-  pending = [];
+const pending = [];
 function tex(name) {
-  let texture;
-  pending.push(
-    new Promise((resolve, reject) => {
-      texture = loader.load(asset('./assets/textures/' + name + '.jpg'), resolve, undefined, reject);
-    }),
-  );
+  const texture=new T.Texture();
+  const url=asset('./assets/textures/'+name+'.jpg');
+  pending.push((async()=>{
+    const response=await (window.takeStartup||fetch)(url);
+    const src=URL.createObjectURL(await response.blob());
+    try{
+      const image=new Image();
+      image.src=src;
+      await image.decode();
+      texture.image=image;
+      texture.needsUpdate=true;
+    }finally{URL.revokeObjectURL(src)}
+  })());
   return texture;
 }
 const bark = tex('plane-bark'),

@@ -561,12 +561,13 @@ export function fleet(w, P, models, notify, keyLabels=s=>s) {
     if (!current) return;
     const v = current;
     v.passenger = false;v.seatIndex=1;
-    if (water) {
+    if (water || v.afloat) {
       disconnect(v);
       v.root.position.copy(v.bank || v.spawn);
       v.root.rotation.set(0, v.bankYaw ?? v.homeYaw, 0, 'YXZ');
     } else if (v.narrow) v.root.rotation.z = 0; // Only right the bike; P.yaw is now the pedestrian heading.
     v.lean = v.steer = 0;
+    v.afloat=false;v.fold=0;
     v.recoil=null;
     resetTrick(v);
     animate(v, 0);
@@ -591,6 +592,7 @@ export function fleet(w, P, models, notify, keyLabels=s=>s) {
   }
   function toggle() {
     if (P.board || P.chargeUse || P.braking || P.air || P.swim || P.windup > 0) return false;
+    if(current?.afloat){notify('水上行驶中 · 靠岸后再下车');return false;}
     if (current && !P.passenger && Math.abs(P.speed) > 0.05) {
       P.braking = true;
       return true;
@@ -1004,7 +1006,7 @@ export function fleet(w, P, models, notify, keyLabels=s=>s) {
   function blockPlanterMove(v,x,z,yaw,speed,previousYaw=v?.root.rotation.y) {
     if(!v) return false;
     const q=v.root.position, ours=v===current && !P.passenger;
-    const y=w.bridgeHeight(x,z,q.y)+.055;
+    const y=v.afloat?q.y:w.bridgeHeight(x,z,q.y)+.055;
     const planter=planterContact(w.planters,v,x,z,y,yaw,ours?P.x:q.x,ours?P.z:q.z,previousYaw);
     if(!planter)return false;
     hitPlanter(v,planter,speed,yaw);
@@ -1014,7 +1016,7 @@ export function fleet(w, P, models, notify, keyLabels=s=>s) {
   function blockVehicleMove(v,x,z,yaw,speed,previousYaw=v?.root.rotation.y) {
     if(!v) return false;
     const q=v.root.position, ours=v===current && !P.passenger, px=ours?P.x:q.x, pz=ours?P.z:q.z;
-    const y=w.bridgeHeight(x,z,q.y)+.055;
+    const y=v.afloat?q.y:w.bridgeHeight(x,z,q.y)+.055;
     const hit=separation(v,x,z,y,yaw,null,px,pz,previousYaw);
     if(!hit) return false;
     const ay=hit.root.rotation.y, p=hit.root.position;
@@ -1022,11 +1024,14 @@ export function fleet(w, P, models, notify, keyLabels=s=>s) {
     const recoil=vehicleRebound(normal,speed,yaw,hit.traffic?.now??0,ay);
     if(Math.abs(speed)>.8)hitVehicles(v,hit,px,pz,speed,yaw);
     if(ours) {
-      P.speed=0;
-      if(!v.wrecked&&!v.tip&&!v.fallen&&recoil&&(v.recoilAt??-Infinity)+.14<lastTick){
+      if(!v.wrecked&&!v.tip&&!v.fallen&&recoil){
+        // Project retained tangential motion onto the drive axis. The rest
+        // slides sideways and recoils independently of throttle.
+        const sx=Math.sin(yaw),sz=Math.cos(yaw),n=normal.nx*sx+normal.nz*sz;
+        P.speed=speed*.88*Math.max(0,1-n*n);
         v.recoilAt=lastTick;
-        v.recoil={x:recoil.x,z:recoil.z,time:.27};
-      }else v.recoil=null;
+        v.recoil={x:recoil.x-P.speed*sx,z:recoil.z-P.speed*sz,time:.74};
+      }else if(!v.recoil){P.speed=0;}
     }
     // Parked props may yield a small amount along the opposite contact normal,
     // but never move into a road edge, stone planter, different layer or car.
@@ -1158,6 +1163,7 @@ export function fleet(w, P, models, notify, keyLabels=s=>s) {
     const motor=!twoWheels;
     let speed = (fast || bike || skate ? v.max : v.normal)*(motor?.935:1);
     if ((ev || v.electricCar) && v.energy <= 0) speed = 1.35;
+    if(v.afloat)speed*=.71;
     if(v.flatRear)speed*=v.flatRear===1?.53:.22;
     if(v.flatFront){
       const grip=Math.min(1,Math.abs(P.speed)/8);
@@ -1210,8 +1216,8 @@ export function fleet(w, P, models, notify, keyLabels=s=>s) {
     let dx=P.speed*Math.sin(P.yaw)*dt,dz=P.speed*Math.cos(P.yaw)*dt;
     const bump=!P.passenger&&!current?.wrecked&&current?.recoil;
     if(bump){
-      const elapsed=Math.min(dt,bump.time), fade=Math.exp(-5.6*elapsed);
-      const integral=(1-fade)/5.6;
+      const elapsed=Math.min(dt,bump.time), fade=Math.exp(-3.15*elapsed);
+      const integral=(1-fade)/3.15;
       dx+=bump.x*integral; dz+=bump.z*integral;
       bump.x*=fade; bump.z*=fade; bump.time-=elapsed;
       if(bump.time<=0) current.recoil=null;
@@ -1234,7 +1240,7 @@ export function fleet(w, P, models, notify, keyLabels=s=>s) {
       const sx = Math.sin(P.yaw) * v.base * 0.5,
         sz = Math.cos(P.yaw) * v.base * 0.5;
       const h = (x, z) => w.bridgeHeight(x, z, P.y);
-      const pitch = clamp(Math.atan2(h(P.x - sx, P.z - sz) - h(P.x + sx, P.z + sz), v.base), -0.26, 0.26);
+      const pitch = v.afloat ? -.034*Math.min(1,P.speed/12) : clamp(Math.atan2(h(P.x - sx, P.z - sz) - h(P.x + sx, P.z + sz), v.base), -0.26, 0.26);
       v.root.position.set(P.x, P.y + 0.055, P.z);
       if (w.lake(P.x, P.z) == null && !w.ramp(P.x, P.z, P.y)) {
         v.bank ??= new T.Vector3();
@@ -1507,7 +1513,7 @@ export function fleet(w, P, models, notify, keyLabels=s=>s) {
           const recoil=vehicleRebound(n,state.now,a.yaw,other===current&&!P.passenger?P.speed:other.traffic?.now??0,ay);
           const rear=recoil&&-(recoil.x*Math.sin(a.yaw)+recoil.z*Math.cos(a.yaw));
           if(rear>.11){
-            state.recoil={speed:rear,time:.25};
+            state.recoil={speed:rear,time:.44};
             if(!v.tip&&!v.fallen)v.bodyBounce=Math.sign(n.nx*Math.cos(a.yaw)-n.nz*Math.sin(a.yaw)||1)*Math.min(.033,rear*.025);
           }
         }
@@ -1616,12 +1622,21 @@ export function fleet(w, P, models, notify, keyLabels=s=>s) {
     }
     if(msg)msg=keyLabels(msg);
     if (el.textContent !== msg) el.textContent = msg;
-    const displayedSpeed=P.passenger && current?.traffic && !P.board ? current.cruise || 0 : P.speed;
+    const displayedSpeed=instrumentSpeed();
     if(current?.pointer)current.pointer.rotation.z=4.84*(Math.min(1,Math.abs(displayedSpeed)*3.6/240)-.5);
     gauge(current, displayedSpeed, t);
     return carried;
   }
+  function instrumentSpeed(){
+    if(P.passenger&&current?.traffic&&!P.board)return current.cruise||0;
+    const kick=current?.recoil;
+    if(!kick)return P.speed;
+    const s=Math.sin(P.yaw),c=Math.cos(P.yaw);
+    const x=P.speed*s+kick.x,z=P.speed*c+kick.z;
+    return Math.hypot(x,z)*(x*s+z*c<0?-1:1);
+  }
   return {
+    instrumentSpeed,
     switchSeat(n,occupied){
       const v=current;
       if(!v||v.open||v.wrecked||P.board||n<1||n>5)return false;

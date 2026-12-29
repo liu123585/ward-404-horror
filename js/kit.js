@@ -3,7 +3,7 @@ import * as T from '../vendor/three.module.min.js';
 import { mergeGeometries } from '../vendor/BufferGeometryUtils.js';
 export { T };
 const release = new URL(import.meta.url).search;
-export const asset = (path) => path + release;
+export const asset = (path) => globalThis.campusStartupURLs?.[path] ?? path + release;
 export const TAU = Math.PI * 2,
   clamp = T.MathUtils.clamp;
 export const isIOS =
@@ -18,7 +18,7 @@ export function rnd() {
   seed = (Math.imul(1664525, seed) + 1013904223) >>> 0;
   return seed / 4294967296;
 }
-export function canvas(w, h, draw) {
+export function canvas(w, h, draw, readPixels=false) {
   const maxDim = isIOS ? 384 : isMobile ? 512 : 4096;
   const scale = Math.min(1, maxDim / Math.max(w, h, 1));
   const rw = Math.max(16, Math.round(w * scale)),
@@ -26,7 +26,7 @@ export function canvas(w, h, draw) {
   const c = document.createElement('canvas');
   c.width = rw;
   c.height = rh;
-  draw(c.getContext('2d'), rw, rh);
+  draw(c.getContext('2d',{willReadFrequently:readPixels}), rw, rh);
   const t = new T.CanvasTexture(c);
   t.colorSpace = T.SRGBColorSpace;
   t.anisotropy = isMobile ? 1 : 8;
@@ -61,12 +61,13 @@ export function surface(base, dx = 0, dy = 0, grain = 14, stagger = false) {
           g.strokeRect(x + 1.6, y + 1.6, dx - 2, dy - 2);
         }
     const p = g.getImageData(0, 0, w, h);
-    for (let i = 0; i < p.data.length; i += 4) {
-      let a = (rnd() - 0.5) * grain;
-      for (let j = 0; j < 3; j++) p.data[i + j] += a;
+    const rgb=p.data;
+    for(let i=0;i<rgb.length;i+=4){
+      const a=(rnd()-.5)*grain;
+      rgb[i]+=a;rgb[i+1]+=a;rgb[i+2]+=a;
     }
     g.putImageData(p, 0, 0);
-  });
+  },true);
 }
 export function group(parent, x = 0, y = 0, z = 0, angle = 0) {
   const o = new T.Group();
@@ -142,8 +143,11 @@ export function glaze(g,x,y,z,A,H,B,{frame=0x455861,bar=.062,divisions=1,room=fa
   return p;
 }
 
-export const cyl = (g, c, x, y, z, r, h, n = 16) =>
-  put(g, n === 16 ? disk : new T.CylinderGeometry(1, 1, 1, n), c, x, y, z, r, h, r);
+const drums=new Map([[16,disk]]);
+export function cyl(g,c,x,y,z,r,h,n=16){
+  if(!drums.has(n))drums.set(n,new T.CylinderGeometry(1,1,1,n));
+  return put(g,drums.get(n),c,x,y,z,r,h,r);
+}
 export const orb = (g, c, x, y, z, w, h, d) => put(g, ball, c, x, y, z, w, h, d);
 export function rod(g, c, a, b, r) {
   const v = new T.Vector3(...a),
@@ -204,6 +208,32 @@ export function sign(
 }
 // Bake meshes in a local coordinate frame. Keep small movable groups independent.
 const paint = snowOnRoofs(new T.MeshLambertMaterial({ vertexColors: true }));
+// Static painted parts dominate the hall meshes. Write their triangles once
+// into the final buffers, preserving traversal order and independent normals.
+function paintedGeometry(parts,inverse){
+  let count=0;
+  for(const {geometry:g} of parts)count+=g.index?.count??g.attributes.position.count;
+  const xyz=new Float32Array(count*3), normals=new Float32Array(count*3), rgb=new Float32Array(count*3);
+  const v=new T.Vector3(),local=new T.Matrix4(),normal=new T.Matrix3();
+  let i=0;
+  for(const m of parts){
+    const {index,attributes:{position,normal:n}}=m.geometry;
+    local.multiplyMatrices(inverse,m.matrixWorld);
+    normal.getNormalMatrix(local);
+    const color=m.material.color,end=index?.count??position.count;
+    for(let j=0;j<end;j++,i+=3){
+      const k=index?index.getX(j):j;
+      v.fromBufferAttribute(position,k).applyMatrix4(local).toArray(xyz,i);
+      v.fromBufferAttribute(n,k).applyNormalMatrix(normal).toArray(normals,i);
+      color.toArray(rgb,i);
+    }
+  }
+  const out=new T.BufferGeometry();
+  out.setAttribute('position',new T.BufferAttribute(xyz,3));
+  out.setAttribute('normal',new T.BufferAttribute(normals,3));
+  out.setAttribute('color',new T.BufferAttribute(rgb,3));
+  return out;
+}
 export function bake(root) {
   root.updateWorldMatrix(true, true);
   const inverse = root.matrixWorld.clone().invert(),
@@ -217,26 +247,32 @@ export function bake(root) {
       !m.material.vertexColors;
     const key = (solid ? paint : m.material).uuid + Number(m.castShadow);
     if (!batches.has(key)) batches.set(key, { m, solid, geos: [] });
-    let geo = m.geometry.index ? m.geometry.toNonIndexed() : m.geometry.clone();
-    roomBatch(geo,m);
-    if (solid) {
-      let rgb = new Float32Array(geo.attributes.position.count * 3);
-      for (let j = 0; j < rgb.length; j += 3) m.material.color.toArray(rgb, j);
-      geo.setAttribute('color', new T.BufferAttribute(rgb, 3));
-      geo.deleteAttribute('uv');
-    }
-    geo.applyMatrix4(new T.Matrix4().multiplyMatrices(inverse, m.matrixWorld));
-    batches.get(key).geos.push(geo);
+    batches.get(key).geos.push(m);
   });
-  root.clear();
-  for (const { m, solid, geos } of batches.values()) {
-    const geo = mergeGeometries(geos, false);
+  const outputs=[];
+  for (const { m, solid, geos:parts } of batches.values()) {
+    const direct=solid&&parts.every(({geometry:g})=>g.attributes.normal&&
+      !g.morphAttributes.position&&Object.keys(g.attributes).every(k=>k==='position'||k==='normal'||k==='uv'));
+    const geos=direct?[]:parts.map(part=>{
+      const geo=part.geometry.index?part.geometry.toNonIndexed():part.geometry.clone();
+      roomBatch(geo,part);
+      if(solid){
+        const rgb=new Float32Array(geo.attributes.position.count*3);
+        for(let j=0;j<rgb.length;j+=3)part.material.color.toArray(rgb,j);
+        geo.setAttribute('color',new T.BufferAttribute(rgb,3));
+        geo.deleteAttribute('uv');
+      }
+      return geo.applyMatrix4(new T.Matrix4().multiplyMatrices(inverse,part.matrixWorld));
+    });
+    const geo=direct?paintedGeometry(parts,inverse):mergeGeometries(geos,false);
     const out = new T.Mesh(geo, solid ? paint : m.material);
     out.castShadow = m.castShadow;
     out.receiveShadow = m.receiveShadow;
-    root.add(out);
+    outputs.push(out);
     for (const item of geos) item.dispose();
   }
+  root.clear();
+  for(const out of outputs)root.add(out);
   return root;
 }
 export function instances(parent, proto, locations) {

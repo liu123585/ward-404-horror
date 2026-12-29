@@ -34,20 +34,20 @@ let gateStone;
 function granite(g, x, y, z, w, h, d) {
   gateStone ??= new T.MeshLambertMaterial({map:canvas(256,256,(p,W,H)=>{
     const salt=(a,b)=>((Math.imul(a+17,81281)^Math.imul(b+26,112909))>>>0)%127/127;
-    for(let j=0;j<8;j++)for(let i=0;i<8;i++){
-      const u=i*W/8,v=j*H/8,K=Math.round(174+salt(i,j)*20);
-      p.fillStyle=`rgb(${K},${K+7},${K+11})`;p.fillRect(u,v,W/8,H/8);
-      p.fillStyle='rgba(45,52,61,.30)';
-      p.fillRect(u,v,W/8,Math.max(1,H/256));
-      p.fillRect(u,v,Math.max(1,W/256),H/8);
-      p.fillStyle='rgba(243,246,243,.21)';
-      p.fillRect(u+1,v+1,W/8-1,1);
+    const img=p.createImageData(W,H), rgb=img.data;
+    const tones=Array.from({length:64},(_,n)=>Math.round(174+salt(n%8,n>>3)*20));
+    for(let j=0;j<H;j++)for(let i=0;i<W;i++){
+      const x=i%(W/8),y=j%(H/8),k=(i+j*W)*4;
+      const base=tones[Math.floor(i*8/W)+8*Math.floor(j*8/H)];
+      const grain=(salt(i*13,j*31)-.5)*11;
+      const mix=(x===0?.7:1)*(y===0?.7:1),rim=y===1&&x>0?.21:0;
+      rgb[k]=(base*mix+45*(1-mix))*(1-rim)+243*rim+grain;
+      rgb[k+1]=((base+7)*mix+52*(1-mix))*(1-rim)+246*rim+grain;
+      rgb[k+2]=((base+11)*mix+61*(1-mix))*(1-rim)+243*rim+grain;
+      rgb[k+3]=255;
     }
-    const img=p.getImageData(0,0,W,H);
-    for(let j=0;j<H;j++)for(let i=0;i<W;i++)for(let k=0;k<3;k++)
-      img.data[(i+j*W)*4+k]+=(salt(i*13,j*31)-.5)*11;
     p.putImageData(img,0,0);
-  })});
+  },true)});
   const geo=new T.BoxGeometry(), uv=geo.attributes.uv, n=geo.attributes.normal, v=geo.attributes.position;
   // Keep the square-faced stone coursing the same size on beams and piers.
   for(let i=0;i<uv.count;i++){
@@ -473,11 +473,12 @@ export function plaza(w) {
   const shrubs=boxwood(g);
   // Keep the campus placement random stream unchanged.
   const stoneMap=(base,size)=>canvas(256,256,(c,w,h)=>{
-    c.fillStyle=base;c.fillRect(0,0,w,h);
-    const pixels=c.getImageData(0,0,w,h);
-    for(let i=0;i<pixels.data.length;i+=4){
+    const color=parseInt(base.slice(1),16);
+    const pixels=c.createImageData(w,h),rgb=pixels.data;
+    for(let i=0;i<rgb.length;i+=4){
       const a=Math.sin(i*.83537)*7+Math.cos(i*.0741)*5;
-      for(let j=0;j<3;j++)pixels.data[i+j]+=a;
+      rgb[i]=(color>>16)+a;rgb[i+1]=((color>>8)&255)+a;
+      rgb[i+2]=(color&255)+a;rgb[i+3]=255;
     }
     c.putImageData(pixels,0,0);
     c.strokeStyle='#38292866';c.lineWidth=1.1;
