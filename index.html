@@ -132,6 +132,64 @@
         </article>
       </section>
     </main>
+    <script>
+      // Start before the module graph is ready. Save only the rotation index.
+      (() => {
+        const notes=[
+          '从文科一号楼往西北走，找找河上的汀步。',
+          '在地图里搜「跑车」，可以直接去试驾。',
+          '停下脚步，听听琴湖边的水声。',
+          '开车驶入水面，车轮会自动翻平。',
+          '今天从太学桥出发，换条路去上课。',
+          '想看夜景？在暂停菜单里切换时间。',
+          '在公教二号楼 110 教室，试试拿起书翻一页。',
+          '靠岸后再下车，别把座驾留在水中央。',
+          '到琴湖边走走，看看白鹅游到了哪儿。',
+          '试试在同一个路口看晴天和暴雨。',
+          '想练舞？找一块四周宽敞的空地。',
+          '校园地图能拖动，也能用滚轮缩放。',
+          '夜幕落下，看看哪栋楼最先亮灯。',
+          '近距离看跑车，别错过仪表和座椅的细节。',
+          '如果电动车正在充电，记得先拔充电器。',
+          '下一站是餐厅，还是先绕湖散个步？',
+          '想换一种视角？进入校园后按 V 试试。',
+          '飞行时按 U 自动降落，给机身两侧留点空间。',
+          '大雪天去河边看看，水面会结冰。',
+          '想回顾操作？在暂停菜单里打开键位设置。',
+          '顺着林荫道骑一段，听听校园里的声音。',
+          '遇到长椅，坐下看看身边来往的同学。',
+          '沿着国旗广场走一圈，找找校训鼎。',
+          '试试从北门一路走到图书馆。'
+        ];
+        const breaks=[
+          '适度游戏，注意休息。别错过窗外的好天气。',
+          '看远处一会儿，让眼睛也下个课。',
+          '坐久了，起来活动一下肩颈。',
+          '记得喝口水，下一站慢慢逛。',
+          '游戏可以暂停，别耽误今晚的好觉。',
+          '给自己留点时间，去户外走一走。',
+          '精彩的校园生活，也在屏幕之外。'
+        ];
+        const home=document.getElementById('home');
+        const key='kaiyuan.hints.v1';
+        let i=Math.floor(Math.random()*notes.length);
+        try{const saved=Number(localStorage.getItem(key)??i);if(Number.isSafeInteger(saved)&&saved>=0)i=saved%(notes.length*breaks.length);}catch{}
+        function rotate(){
+          document.getElementById('campusLine').textContent=notes[i%notes.length];
+          home.querySelector('.restNote').textContent=breaks[i%breaks.length];
+          i=(i+1)%(notes.length*breaks.length);
+          try{localStorage.setItem(key,String(i));}catch{}
+        }
+        rotate();
+        const timer=setInterval(rotate,4200);
+        const observer=new MutationObserver(()=>{
+          if(home.classList.contains('loading'))return;
+          clearInterval(timer);
+          observer.disconnect();
+        });
+        observer.observe(home,{attributes:true,attributeFilter:['class']});
+      })();
+    </script>
     <script type="module">
       function reloadAssets() {
         page.searchParams.set('assetRetry', Date.now());
