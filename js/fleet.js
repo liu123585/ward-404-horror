@@ -9,7 +9,7 @@ import { vehicle, animate, seated, specs } from './vehicles.js';
 import { person } from './people.js';
 import { reactionPose } from './reactions.js';
 import { tone, speak, bell, nearEngine, vehicleCrash, brakeSound, hornSound, cue } from './sound.js';
-import { followLimit, districtRoadLanes, roadsideParking, localStreetNetwork, trafficOffsetPose, jamTiming } from './traffic-flow.js';
+import { clearOfTrunks, followLimit, districtRoadLanes, roadsideParking, localStreetNetwork, trafficOffsetPose, jamTiming } from './traffic-flow.js';
 import { findFootCar, separateFoot, carBlockedByFoot, steerPedestrian, rolledBody, carTopAt, carryCarTop, carRoofJump, vehicleHulls as hulls, vehiclePose, footprintGap, planterContact, planterImpact, vehicleContactNormal, vehicleRebound } from './vehicle-shape.js';
 import { gauge } from './dial.js';
 import { applyWear, clearWear, ageWreck, stepWear, crashBurst } from './vehicle-wear.js';
@@ -241,7 +241,7 @@ export function fleet(w, P, models, notify, keyLabels=s=>s) {
   for (let [x, z] of [
     [-35, -16],
     [35, -16],
-    [-71, 28],
+    [-66, 28],
     [-114, 630],
     [-331, 1275],
     [-684, 719],
@@ -252,7 +252,7 @@ export function fleet(w, P, models, notify, keyLabels=s=>s) {
     [-20, 205],
     [22, 379],
   ]) {
-    for (let j = -2; j <= 2; j++) if (dry(x + j, z)) add('cycle', x + j, z, -0.36, cycleColors[(j + 2) % 3]);
+    for (let j = -2; j <= 2; j++) if (dry(x + j, z)) add('cycle', x + j, z, x===-66?0:-0.36, cycleColors[(j + 2) % 3]);
   }
   for (const [x,z,,,,row] of w.sheds) {
     const spots=row?.spawnBays??(row ? [.14,.38,.62,.86].map(f=>row.bays[Math.floor(f*row.bays.length)]) : [{parkX:x-2.5},{parkX:x+2.5}]);
@@ -270,6 +270,17 @@ export function fleet(w, P, models, notify, keyLabels=s=>s) {
       add(j%2 ? 'suv' : 'sedan', bay.x,bay.z,bay.yaw,colors[j%4],bay.y - w.bridgeHeight(bay.x,bay.z));
     }
   }
+  function stallFree(kind,x,z,yaw=0){
+    const [a,b]=hulls[kind],y=w.bridgeHeight(x,z),car={kind};
+    if(!dry(x,z)||!clearOfTrunks(w,x,z,yaw,a,b)||planterContact(w.planters,car,x,z,y+.055,yaw))return false;
+    const pose=[[x,z,a,b,Math.cos(yaw),Math.sin(yaw)]];
+    for(const v of list){
+      const q=v.root.position;
+      if(Math.abs(q.y-y)>1.65||Math.abs(q.x-x)>8||Math.abs(q.z-z)>8)continue;
+      if(footprintGap(pose,vehiclePose(v,q.x,q.z,v.root.rotation.y))<.68)return false;
+    }
+    return true;
+  }
   const showcases=new Map([
     [-26,[['小米 SU7',0x4ed0dc],['小米 YU7',0xe75b26],['凯迪拉克 CT5',0x222938]]],
     [25,[['兰博基尼 Huracán',0xffc31b],['奔驰 GLS',0x1c2732],['奥迪 A8',0x526472]]],
@@ -285,16 +296,16 @@ export function fleet(w, P, models, notify, keyLabels=s=>s) {
     [-529, -43],
     [275, 784],
   ]) {
-    for (let j = 0; j < 3; j++)
-      if (dry(x + (x === -529 ? 0 : x===-83 ? 5 * j : 3 * j), z + (x === -529 ? 6 * j : 0)))
-        add(
-          j === 1 ? 'suv' : 'sedan',
-          x + (x === -529 ? 0 : x===-83 ? 5 * j : 3 * j),
-          z + (x === -529 ? 6 * j : 0),
-          0,
-          showcases.get(x)?.[j]?.[1] ?? colors[(list.length + j) % 4],
-          0,null,showcases.get(x)?.[j]?.[0]??'',
-        );
+    for(let j=0;j<3;j++){
+      const kind=j===1?'suv':'sedan',edition=showcases.get(x)?.[j];
+      const u=x+(x===-529?0:x===-83?5*j:3.5*j),v=z+(x===-529?6.5*j:0);
+      for(const offset of [0,-1,1,-2,2,-4,4,-6,6,-8,8]){
+        const px=u+(x===-529?offset:0),pz=v+(x===-529?0:offset);
+        if(!stallFree(kind,px,pz)||!dry(px+1.39,pz)||w.onRoad(px,pz,.3))continue;
+        add(kind,px,pz,0,edition?.[1]??colors[(list.length+j)%4],0,null,edition?.[0]??'');
+        break;
+      }
+    }
   }
   for (let [x, z] of [
     [-531, 73],
@@ -315,7 +326,7 @@ export function fleet(w, P, models, notify, keyLabels=s=>s) {
       for(let r=0;r<=10&&!ready;r+=2) for(let k=0;k<(r?12:1)&&!ready;k++){
         const a=k*Math.PI/6, u=x+r*Math.sin(a)+(kind==='skate'?2.7:0), v=z+r*Math.cos(a);
         const y=w.bridgeHeight(u,v), shape=hulls[kind];
-        if(!dry(u,v)||!dry(u+.72,v-.24)||!dry(u,v-1.15)||!dry(u,v+1.15)||
+        if(!stallFree(kind,u,v)||!dry(u+.72,v-.24)||!dry(u,v-1.15)||!dry(u,v+1.15)||
           w.onRoad(u,v,.3)||w.ramp(u,v)||w.zones.some(q=>Math.abs(u-q.x)<q.a+.7&&Math.abs(v-q.z)<q.b+.7)||
           w.solid(u,v,shape[0]+.1,false,y)||
           list.some(b=>Math.abs(b.root.position.y-y)<1.3&&Math.hypot(b.root.position.x-u,b.root.position.z-v)<2.3)) continue;

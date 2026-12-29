@@ -117,6 +117,17 @@ const curbAnchors=w=>[
   ['工科南段大路',293,850,0],['乾园大路',610,946,0],
   ['菁园北侧大路',-369,1194,Math.PI/2],['菁园南侧大路',-379,1407,0],['南段大路',-165,1354,0],
 ];
+// Check the entire rotated stall, including the spaces between corner probes.
+export function clearOfTrunks(w,x,z,yaw,width,length){
+  const c=Math.cos(yaw),s=Math.sin(yaw),y=w.bridgeHeight(x,z);
+  for(const tree of w.streetTrees?.values?.()||[]){
+    const dx=tree.x-x,dz=tree.z-z;
+    if(!tree.visible||Math.abs(dx)>5||Math.abs(dz)>5||tree.y>y+2.4||tree.y+8<y)continue;
+    if(Math.abs(dx*c-dz*s)<width+.66&&Math.abs(dx*s+dz*c)<length+.66)return false;
+  }
+  return true;
+}
+
 export function roadsideParking(w,nearCar,limit=12) {
   const out=[];
   for(const [label,x,z,yaw] of curbAnchors(w)){
@@ -131,9 +142,9 @@ export function roadsideParking(w,nearCar,limit=12) {
         w.sheds.some(([sx,sz,,,,row])=>Math.abs(u-sx)<(row?.length??12)*.5+3.7&&Math.abs(v-sz)<7.0)||
         w.chargeBays?.some(b=>Math.hypot(u-b.x,v-b.z)<5.2)||
         w.inApproach(u,v)||nearCar(u,v,6.2)||out.some(p=>Math.hypot(u-p.x,v-p.z)<13))continue;
-      if(!footprint(w,u,v,a,1.22,2.7,(x,z)=>w.lake(x,z)==null&&!w.onRoad(x,z,.25)))continue;
+      if(!clearOfTrunks(w,u,v,a,1.22,2.7)||!footprint(w,u,v,a,1.22,2.7,(x,z)=>w.lake(x,z)==null&&!w.onRoad(x,z,.25)))continue;
       const px=u+c*side*2.05,pz=v-s*side*2.05,h=w.bridgeHeight(px,pz);
-      if(w.lake(px,pz)!=null||!dryGround(w,px,pz,h)||Math.abs(h-y)>.26||w.onRoad(px,pz,.16)||nearCar(px,pz,3.2))continue;
+      if(w.treeAt?.(px,h+.5,pz)||w.lake(px,pz)!=null||!dryGround(w,px,pz,h)||Math.abs(h-y)>.26||w.onRoad(px,pz,.16)||nearCar(px,pz,3.2))continue;
       // At least one open, gradual escape from the curb to traversable road.
       let merge=false;
       for(const dir of [1,-1]){
