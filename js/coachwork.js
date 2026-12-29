@@ -311,11 +311,6 @@ function lights(g,d){
       path(tail,[[.422,.777],[.609,.796],[.769,.802],[.688,.769],[.54,.754]],.011,-z-.042);
       if(ct)path(tail,[[.77,.795],[.778,.526]],.014,-z-.038);
     }
-    if(!ev){
-      const ex=rev?.148:round?.586:.611,ey=rev?.767:.396;
-      cyl(g,chrome,s*ex,ey,-z-.012,.067,.158,20).rotation.x=pi/2;
-      cyl(g,black,s*ex,ey,-z-.038,.056,.114,20).rotation.x=pi/2;
-    }
     orb(g,trim,s*.601,.458,-z+.042,.217,.113,.051).rotation.y=-s*.169;
     for(let k=0;k<3;k++)path(black,[[.444,.496+.024*k],[.736,.485+.021*k]],.007,-z-.027);
     for(let j=0;j<3;j++)box(g,black,s*(.104+j*.139),.295,-z+.065,.019,.148,.301).rotation.x=.29;

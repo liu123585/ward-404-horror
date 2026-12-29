@@ -213,6 +213,50 @@ function camper(g,col){
   for(let i=0;i<7;i++)box(g,steel,.693,1.179+i*.253,-2.901,.411,.03,.035);
   sign(g,'开元风云 · 旅行家',-.231,1.853,-2.808,1.223,.299,'white','#23545a');
 }
+// Z points forwards. Bake the metal with the body; keep only local lip
+// coordinates on each cloned vehicle so the plume follows suspension and lean.
+const tube=new T.CylinderGeometry(1,1,1,20,1,true);
+const rim=new T.TorusGeometry(1,.083,6,20);
+const metalLip=new T.MeshPhongMaterial({color:0xb8c3ce,specular:0xe8f3ff,shininess:78});
+const innerPipe=new T.MeshPhongMaterial({color:0x29272a,side:T.DoubleSide,shininess:12});
+function installExhaust(root,body,kind,id){
+  const moto=kind==='moto',truck=kind==='truck';
+  if(!moto&&!truck&&(!id||id.startsWith('小米')))return;
+  const high=id.endsWith('Revuelto'),quad=id.startsWith('兰')&&!high;
+  const wide=/奔驰|奥迪|宝马/.test(id);
+  const rear=truck?-2.97:moto?-1.064:kind==='suv'?-2.43:-2.36;
+  const y=moto?.415:truck?.359:high?.76:quad?.632:.419;
+  const ports=root.userData.outlets=[];
+  for(const s of truck?[-1]:[-1,1]){
+    const x=s*(moto?.251:truck?.763:high?.144:quad?.533:wide?.588:.598);
+    const tilt=moto?.15:truck?-.16:0;
+    const throat=group(body,x,y,rear);
+    throat.rotation.x=tilt;
+    const r=moto?.043:truck?.059:high?.081:quad?.051:.063;
+    if(moto){
+      cyl(throat,0x343941,0,0,.327,.079,.504,16).rotation.x=Math.PI/2;
+      for(const z of [.093,.53])cyl(throat,steel,0,0,z,.082,.022,16).rotation.x=Math.PI/2;
+      rod(body,0x867666,[x,.335,-.49],[s*.182,.26,.054],.038);
+    }else{
+      box(throat,0x101318,0,0,.115,quad?.287:.235,r*2.68,.082);
+      if(!high&&!quad){
+        box(throat,0x41454a,0,-.103,.431,.256,.14,.495);
+        for(const z of [.267,.573])box(throat,0x737882,0,-.103,z,.262,.148,.022);
+      }
+    }
+    for(const delta of quad?[-.058,.058]:[0]){
+      const w=r*(wide?1.54:1);
+      put(throat,tube,metalLip,delta,0,.069,w,.138,r).rotation.x=Math.PI/2;
+      put(throat,tube,innerPipe,delta,0,.032,w*.88,.065,r*.88).rotation.x=Math.PI/2;
+      put(throat,rim,metalLip,delta,0,0,w,r,r);
+      // Recess the soot-black end behind the rolled rim.
+      const cap=cyl(throat,0x050608,delta,0,.062,r,.008,20);
+      cap.scale.x=w;
+      cap.rotation.x=Math.PI/2;
+      ports.push([x+delta,y,rear,tilt]);
+    }
+  }
+}
 function build(kind, col, style, edition) {
   const custom=edition && kind!=='truck', sport=edition.startsWith('兰');
   const root = new T.Group(),
@@ -287,7 +331,7 @@ function build(kind, col, style, edition) {
       rod(front,steel,[side*.10,r,0],[side*.14,.93,-.25],.034);
       rod(front,dark,[side*.145,.98,-.23],[side*.34,1.11,-.335],.032);
       rod(body,dark,[side*.18,.34,-.74],[side*.22,.58,-.19],.042);
-      rod(body,steel,[side*.25,.38,-.98],[side*.23,.30,-.27],.075);
+
       box(body,metalEngine,side*.175,.336,.045,.135,.30,.41);
       box(body,0xc1ced3,.20*side,.36,-.15,.13,.04,.10);
     }
@@ -512,6 +556,7 @@ function build(kind, col, style, edition) {
       cabin(body,suv,col,top,sport||edition.startsWith('保时捷'));
     }
   }
+  installExhaust(root,body,kind,edition);
   bake(body);
   let shade = tile(root, shadow, 0, 0.022, 0, narrow ? 1.24 : 2.7, narrow ? 2.38 : base + 2);
   shade.geometry.attributes.uv.copy(new T.PlaneGeometry().attributes.uv);
