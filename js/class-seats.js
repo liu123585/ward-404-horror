@@ -274,7 +274,7 @@ export function classroomLife(w,models,low,stations=[]){
       reserved.push({x,y,z});
       return true;
     };
-    if(p.seat?.kind==='classSeat')reserve(p.seat.chairX,p.seat.y,p.seat.chairZ);
+    if(p?.seat?.kind==='classSeat')reserve(p.seat.chairX,p.seat.y,p.seat.chairZ);
     // Reserve both lecterns first so a neighbouring room cannot fill the same space.
     const lectures=new Set();
     for(const room of rooms){
