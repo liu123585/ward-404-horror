@@ -182,13 +182,13 @@ function courseMaterials(key){
         }
       }
     }
-    const p=ctx.getImageData(0,0,W,H);
-    for(let i=0;i<p.data.length;i+=4){
+    const p=ctx.getImageData(0,0,W,H),rgb=p.data;
+    for(let i=0;i<rgb.length;i+=4){
       const n=(noise()-.5)*grain;
-      p.data[i]+=n;p.data[i+1]+=n;p.data[i+2]+=n;
+      rgb[i]+=n;rgb[i+1]+=n;rgb[i+2]+=n;
     }
     ctx.putImageData(p,0,0);
-  });
+  },true);
   const material=new T.MeshPhongMaterial({map,bumpMap:map,bumpScale:brick?.019:.011,
     specular:0x080807,shininess:6,name:'Campus facade · '+key});
   const m={material,w:across*jointW,h:tall*jointH};

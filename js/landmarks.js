@@ -44,10 +44,13 @@ function granite(g, x, y, z, w, h, d) {
       p.fillRect(u+1,v+1,W/8-1,1);
     }
     const img=p.getImageData(0,0,W,H);
-    for(let j=0;j<H;j++)for(let i=0;i<W;i++)for(let k=0;k<3;k++)
-      img.data[(i+j*W)*4+k]+=(salt(i*13,j*31)-.5)*11;
+    const rgb=img.data;
+    for(let j=0;j<H;j++)for(let i=0;i<W;i++){
+      const k=(i+j*W)*4,grain=(salt(i*13,j*31)-.5)*11;
+      rgb[k]+=grain;rgb[k+1]+=grain;rgb[k+2]+=grain;
+    }
     p.putImageData(img,0,0);
-  })});
+  },true)});
   const geo=new T.BoxGeometry(), uv=geo.attributes.uv, n=geo.attributes.normal, v=geo.attributes.position;
   // Keep the square-faced stone coursing the same size on beams and piers.
   for(let i=0;i<uv.count;i++){
@@ -474,10 +477,10 @@ export function plaza(w) {
   // Keep the campus placement random stream unchanged.
   const stoneMap=(base,size)=>canvas(256,256,(c,w,h)=>{
     c.fillStyle=base;c.fillRect(0,0,w,h);
-    const pixels=c.getImageData(0,0,w,h);
-    for(let i=0;i<pixels.data.length;i+=4){
+    const pixels=c.getImageData(0,0,w,h),rgb=pixels.data;
+    for(let i=0;i<rgb.length;i+=4){
       const a=Math.sin(i*.83537)*7+Math.cos(i*.0741)*5;
-      for(let j=0;j<3;j++)pixels.data[i+j]+=a;
+      for(let j=0;j<3;j++)rgb[i+j]+=a;
     }
     c.putImageData(pixels,0,0);
     c.strokeStyle='#38292866';c.lineWidth=1.1;

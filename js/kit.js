@@ -18,7 +18,7 @@ export function rnd() {
   seed = (Math.imul(1664525, seed) + 1013904223) >>> 0;
   return seed / 4294967296;
 }
-export function canvas(w, h, draw) {
+export function canvas(w, h, draw, readPixels=false) {
   const maxDim = isIOS ? 384 : isMobile ? 512 : 4096;
   const scale = Math.min(1, maxDim / Math.max(w, h, 1));
   const rw = Math.max(16, Math.round(w * scale)),
@@ -26,7 +26,7 @@ export function canvas(w, h, draw) {
   const c = document.createElement('canvas');
   c.width = rw;
   c.height = rh;
-  draw(c.getContext('2d'), rw, rh);
+  draw(c.getContext('2d',{willReadFrequently:readPixels}), rw, rh);
   const t = new T.CanvasTexture(c);
   t.colorSpace = T.SRGBColorSpace;
   t.anisotropy = isMobile ? 1 : 8;
@@ -61,12 +61,13 @@ export function surface(base, dx = 0, dy = 0, grain = 14, stagger = false) {
           g.strokeRect(x + 1.6, y + 1.6, dx - 2, dy - 2);
         }
     const p = g.getImageData(0, 0, w, h);
-    for (let i = 0; i < p.data.length; i += 4) {
-      let a = (rnd() - 0.5) * grain;
-      for (let j = 0; j < 3; j++) p.data[i + j] += a;
+    const rgb=p.data;
+    for(let i=0;i<rgb.length;i+=4){
+      const a=(rnd()-.5)*grain;
+      rgb[i]+=a;rgb[i+1]+=a;rgb[i+2]+=a;
     }
     g.putImageData(p, 0, 0);
-  });
+  },true);
 }
 export function group(parent, x = 0, y = 0, z = 0, angle = 0) {
   const o = new T.Group();
