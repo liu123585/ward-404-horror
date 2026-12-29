@@ -24,6 +24,7 @@ import { seated, animateRoof } from './vehicles.js';
 import { campusAction } from './campus-action.js';
 import { firstPersonHands } from './first-person.js';
 import { T, sky, clamp, box, bake, isIOS, asset } from './kit.js';
+import { readTerrain } from './terrain.js';
 import { Campus } from './world.js';
 import { cast, walkers } from './people.js';
 import { classroomLife } from './class-seats.js';
@@ -1792,16 +1793,18 @@ async function init() {
     return result;
   };
   loadBar(0, '正在读取开元校区地图…');
-  const [data, models, dem, locations] = await Promise.all([
+  const [data, models, dem, locations, , initialGround] = await Promise.all([
     resource('haust_real_map.json', 'json'),
     cast(loaded),
     resource('relief.bin', 'arrayBuffer').then((b) => new Int16Array(b)),
     resource('amap_pois.json', 'json'),
     treesReady,
+    Promise.race([readTerrain(),new Promise(resolve=>setTimeout(resolve,1500,null))]),
   ]);
   if (dem.length !== 93 * 91) throw Error('高程数据不完整');
-  await stage(35, '正在生成开元校区地势…');
+  await stage(35, initialGround?'正在恢复本机地形与河岸…':'正在生成开元校区地势…');
   world = new Campus(scene, data, locations.pois);
+  world.initialGround=initialGround;
   world.noteDoor=(x,y,z,opening)=>sound.doorSound(Math.hypot(P.x-x,P.z-z,2*(P.y-y)),opening);
   world.message = notify;
   await world.assemble(data, dem, stage);

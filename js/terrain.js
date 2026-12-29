@@ -13,6 +13,61 @@ import { jingTennisCompounds } from './jing-tennis.js';
 import { marketLayout } from './market.js';
 import { taixue,qinTailLevel } from './crossings.js';
 
+// Keep only the current clean campus terrain. Never cache player edits, snow,
+// vehicles or destructive changes. Read concurrently with the model downloads.
+const version=new URL(import.meta.url).search;
+const terrainKey=new URL('../.kaiyuan-terrain',import.meta.url).href;
+const terrainCache='kaiyuan-ground-v1';
+const maskSize=2304*2100;
+export async function readTerrain(){
+  if(!/^[?]v=[a-zA-Z0-9_-]+-[a-f0-9]{12}$/.test(version)||!globalThis.caches)return null;
+  try{
+    const store=await caches.open(terrainCache);
+    const response=await store.match(terrainKey);
+    if(response?.headers.get('x-campus')!==version)return null;
+    const data=await response.arrayBuffer();
+    if(data.byteLength<=maskSize||data.byteLength%4)return null;
+    return {shore:new Uint8Array(data.slice(0,maskSize)),levels:new Float32Array(data,maskSize)};
+  }catch{return null;}
+}
+async function saveTerrain(shore,tiles){
+  if(!/^[?]v=[a-zA-Z0-9_-]+-[a-f0-9]{12}$/.test(version)||!globalThis.caches)return;
+  try{
+    const levels=new Float32Array([...tiles.values()].reduce((n,{a})=>n+a.count,0));
+    let offset=0;
+    for(const {a} of tiles.values())for(let i=0;i<a.count;i++)levels[offset++]=a.getY(i);
+    const snapshot=new Blob([shore,levels]);
+    const store=await caches.open(terrainCache);
+    await store.put(terrainKey,new Response(snapshot,{headers:{'x-campus':version}}));
+  }catch{} // Storage quotas and private contexts fall back to recomputing.
+}
+function shoreField(w,W,H){
+  const mask = document.createElement('canvas');
+  mask.width = 2304;
+  mask.height = 2100;
+  const ctx = mask.getContext('2d',{willReadFrequently:true});
+  ctx.translate(1152, 320);
+  for (const {pts,holes} of w.waters) {
+    ctx.beginPath();
+    for(const [[a,b],...ring] of [pts,...(holes??[])]) {
+      ctx.moveTo(a,b);
+      for(const [x,z] of ring)ctx.lineTo(x,z);
+      ctx.closePath();
+    }
+    ctx.fill('evenodd');
+  }
+  const pixels = ctx.getImageData(0, 0, 2304, 2100).data;
+  // Signed bank profile from the same water outline that drives swimming.
+  // A two-pass chamfer field also handles diagonal shorelines and islands.
+  const shore=new Uint8Array(W*H);
+  for(let i=0;i<shore.length;i++)shore[i]=pixels[i*4+3]>127?0:48;
+  for(let z=1;z<H-1;z++)for(let x=1,i=z*W+1;x<W-1;x++,i++)
+    if(shore[i])shore[i]=Math.min(shore[i],shore[i-1]+4,shore[i-W]+4,shore[i-W-1]+6,shore[i-W+1]+6);
+  for(let z=H-2;z>0;z--)for(let x=W-2,i=z*W+W-2;x>0;x--,i--)
+    if(shore[i])shore[i]=Math.min(shore[i],shore[i+1]+4,shore[i+W]+4,shore[i+W-1]+6,shore[i+W+1]+6);
+  return shore;
+}
+
 export function terrain(w, raw) {
   const grid = new Float32Array(raw.length);
   for (let i = 0; i < grid.length; i++) {
@@ -142,30 +197,12 @@ export function terrain(w, raw) {
         if (!buckets.has(k)) buckets.set(k, []);
         buckets.get(k).push(p);
       }
-  const mask = document.createElement('canvas');
-  mask.width = 2304;
-  mask.height = 2100;
-  const ctx = mask.getContext('2d',{willReadFrequently:true});
-  ctx.translate(1152, 320);
-  for (const {pts,holes} of w.waters) {
-    ctx.beginPath();
-    for(const [[a,b],...ring] of [pts,...(holes??[])]) {
-      ctx.moveTo(a,b);
-      for(const [x,z] of ring)ctx.lineTo(x,z);
-      ctx.closePath();
-    }
-    ctx.fill('evenodd');
-  }
-  let pixels = ctx.getImageData(0, 0, 2304, 2100).data;
-  const wet = (x, z) => pixels[(Math.floor(x + 1152) + Math.floor(z + 320) * 2304) * 4 + 3] > 127;
-  // Signed bank profile from the same water outline that drives swimming.
-  // A two-pass chamfer field also handles diagonal shorelines and islands.
-  const W=mask.width,H=mask.height,shore=new Uint8Array(W*H);
-  for(let i=0;i<shore.length;i++)shore[i]=pixels[i*4+3]>127?0:48;
-  for(let z=1;z<H-1;z++)for(let x=1,i=z*W+1;x<W-1;x++,i++)
-    if(shore[i])shore[i]=Math.min(shore[i],shore[i-1]+4,shore[i-W]+4,shore[i-W-1]+6,shore[i-W+1]+6);
-  for(let z=H-2;z>0;z--)for(let x=W-2,i=z*W+W-2;x>0;x--,i--)
-    if(shore[i])shore[i]=Math.min(shore[i],shore[i+1]+4,shore[i+W]+4,shore[i+W-1]+6,shore[i+W+1]+6);
+  const W=2304,H=2100;
+  const snapshot=w.initialGround;
+  w.initialGround=null;
+  const shore=snapshot?.shore??shoreField(w,W,H);
+  const wet=(x,z)=>x>=-1152&&x<1152&&z>=-320&&z<1780&&
+    shore[Math.floor(x+1152)+Math.floor(z+320)*W]===0;
   function bank(x,z){
     const u=x+1151.5,v=z+319.5,i=Math.floor(u),j=Math.floor(v);
     if(i<0||j<0||i>=W-1||j>=H-1)return 12;
@@ -288,6 +325,7 @@ export function terrain(w, raw) {
     });
   };
   const grass = pavement(new T.MeshLambertMaterial({map:surface('#83a45b',0,0,47)}),'grass');
+  let offset=0;
   const tiles = new Map(), tileKey = (i, j) => i + 32 * j;
   for (let x = -1152; x < 1152; x += 128)
     for (let z = -384; z < 1792; z += 128) {
@@ -312,7 +350,8 @@ export function terrain(w, raw) {
       for (let i = 0; i < a.count; i++) {
         let u = x + 64 + a.getX(i),
           v = z + 64 + a.getZ(i);
-        a.setY(i, w.land(u, v) - 0.09);
+        const saved=snapshot?.levels[offset++];
+        a.setY(i, Number.isFinite(saved)?saved:w.land(u,v)-.09);
         uv.setXY(i, u / 6, v / 6);
       }
       if (garage || libraryCut || civic || lower) {
@@ -333,6 +372,7 @@ export function terrain(w, raw) {
       m.castShadow = false;
       w.chunks.push([m, x + 64, z + 64, 530]);
     }
+  if(!snapshot)void saveTerrain(shore,tiles);
   // Match fine border vertices to the visible coarse edge at each LOD change.
   for (const [id, { n, a, geo }] of tiles) {
     for (const [side, start, stride] of [
