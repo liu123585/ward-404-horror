@@ -1752,13 +1752,12 @@ async function init() {
   if(!mobile)sound.prepareStunts(STUNTS);
   function loadBar(n,msg) {
     $('phase').textContent = msg;
-    $('campusLine').textContent=n<35?'琴湖的风，先替你翻了一页书。':n<85?'从北门到琴湖，今天走条没走过的路。':n<97?'操场的灯亮了，下一支舞轮到你。':'开元的故事，从你迈出的第一步开始。';
     $('percent').textContent = n + '%';
     $('bar').style.transform = 'scaleX(' + n / 100 + ')';
   }
   async function stage(n, msg) {
     loadBar(n,msg);
-    await new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done)));
+    await new Promise((done) => requestAnimationFrame(() => setTimeout(done,0)));
   }
   let done = 0;
   const loaded=()=>loadBar(++done*5, '正在读取地形与人物资源…');
@@ -1769,7 +1768,7 @@ async function init() {
     loaded();
     return result;
   };
-  await stage(0, '正在拉取开元卫星地形…');
+  loadBar(0, '正在读取开元校区地图…');
   const [data, models, dem, locations] = await Promise.all([
     resource('haust_real_map.json', 'json'),
     cast(loaded),
@@ -1878,8 +1877,7 @@ async function init() {
   prepareHome();
   await stage(97, '正在渲染校园全景…');
   frame(performance.now());
-  await stage(100, '准备就绪');
-  await new Promise((r) => setTimeout(r, 340));
+  loadBar(100, '准备就绪');
   home.classList.remove('loading');
   if(mobile){
     home.hidden=true;

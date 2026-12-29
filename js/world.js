@@ -378,13 +378,15 @@ export class Campus {
     this.water();
     const structureStart=this.scene.children.length;
     await stage(55, '正在构建校园建筑与连廊…');
-    this.build();
+    await this.build(stage);
+    await stage(65, '正在连接教学区和生活区…');
     this.jingNewDorm = renderJingNewDorm(this);
     gateway(this);
     library(this);
     plaza(this);
     arch(this);
     courts(this);
+    await stage(68, '正在布置店铺和场馆…');
     this.shops();
     clinicWing(this);
     details(this);
@@ -396,6 +398,7 @@ export class Campus {
     prepareRoadClearance(this);
     await stage(72, '正在铺设道路与林荫绿带…');
     streets(this);
+    await stage(79, '正在布置绿化与路标…');
     wayfinding(this);
     roads(this);
     this.cells = new Map();
@@ -574,9 +577,16 @@ export class Campus {
       lake.castShadow = false;
     }
   }
-  build() {
+  async build(stage) {
     const groups = new Map();
+    let last=performance.now(),done=0;
     for (let b of this.buildings) {
+      if(performance.now()-last>175){
+        await stage(55+Math.floor(9*done/this.buildings.length),
+          '正在构建校园建筑　'+done+' / '+this.buildings.length);
+        last=performance.now();
+      }
+      done++;
       if (b.photoDorm) continue; // bespoke east/west elevations; do not overlay generic walls
       const [x, z] = b.c,
         ix = Math.round(x / 190),
