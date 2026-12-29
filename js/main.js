@@ -1175,6 +1175,7 @@ function finiteView() {
   good.view = view;
   good.pitch = pitch;
 }
+const chase={speed:0,push:0,lag:0};
 function move(dt, draw = true) {
   if(P.washUse){
     facilities.wash.tick(dt,time);
@@ -1271,9 +1272,15 @@ function move(dt, draw = true) {
   let dx = 0,
     dz = 0;
   if (P.ride) {
+    const before=Math.abs(P.speed);
     const angle = traffic.drive(dt, forward, turn, fast, keys.has('Space'));
     if (P.board) return; // Braking may have started the exit animation in drive().
     const a = Number.isFinite(angle) ? angle : 0;
+    const auto=!firstPerson&&!orbit&&!stillHome.matches&&!P.passenger&&!traffic.active?.open;
+    const speed=Math.abs(P.speed);
+    chase.speed=auto?T.MathUtils.damp(chase.speed,T.MathUtils.smoothstep(speed,1,31),3.8,dt):0;
+    chase.push=auto?T.MathUtils.damp(chase.push,clamp((speed-before)/dt/9,-1,1),5,dt):0;
+    chase.lag=auto&&time-lastView>.85?T.MathUtils.damp(chase.lag,clamp(a/dt*.14,-.21,.21)*chase.speed,6,dt):0;
     P.yaw += a;
     view += a;
     if (orbit) orbit.view += a;
@@ -1281,13 +1288,14 @@ function move(dt, draw = true) {
       view += Math.atan2(Math.sin(P.yaw - view), Math.cos(P.yaw - view)) * Math.min(1, dt * 3.3);
     [dx,dz]=traffic.rideMotion(dt);
   } else {
+    chase.speed=chase.lag=chase.push=0;
     if(!P.air&&!P.swim&&!P.climb&&!P.carTop&&!P.propTop){
       const clear=world.separateFoot?.(P.x,P.z,P.y,.3,(x,z)=>game.allowed(x,z,.3));
       if(clear){P.x=clear[0];P.z=clear[1];}
     }
     // No stamina timer or cap: Shift works for the full duration of a run.
     const heading = orbit?.view ?? view;
-    const speed = (P.swim ? (fast ? 3.9 : 2.2) : fast ? 11.6 : 3.12) / Math.max(1, Math.hypot(forward, turn));
+    const speed = (P.swim ? (fast ? 3.9 : 2.2) : fast ? 8 : 3.12) / Math.max(1, Math.hypot(forward, turn));
     P.coast=P.air&&!P.swim&&!P.climb?Math.max(0,(P.coast||0)-dt):0;
     const rate = P.tether?0:P.coast>0?(forward||turn?1.65:.52):P.swim ? 6 : P.air ? 6 : forward || turn ? 13 : 17;
     P.vx = T.MathUtils.damp(P.vx || 0, (Math.sin(heading) * forward - Math.cos(heading) * turn) * speed, rate, dt);
@@ -1335,7 +1343,7 @@ function move(dt, draw = true) {
       }
       // Resolve pedestrian contact at each <=18 cm step, including reverse.
       if (len && !P.passenger && game.contact(traffic.active,x,z,P.yaw,P.speed,time,companion)) {
-        P.speed *= traffic.active.narrow ? .66 : .84;
+        P.speed *= traffic.active.narrow ? .88 : .98;
         traffic.clearRecoil();
       } else if (traffic.blockRecoilFoot(x,z,P.yaw)) {
         traffic.clearRecoil(); P.speed=0; break;
@@ -1425,9 +1433,12 @@ function follow(ground, blend, v) {
   viewHands.hide();
   if (P.flying) return flight.follow(view,pitch,firstPerson);
   blend = Number.isFinite(blend) ? clamp(blend,0,1) : 0;
+  const chaseOn=P.ride&&!orbit&&!v?.open&&!P.passenger&&!stillHome.matches;
+  const heading=chaseOn?view-chase.lag:view;
+  const lift=chaseOn?.59*chase.speed-.13*chase.push:0;
   const lenCam = nearbyLift(world,P)?.inside(P)
     ? 1.15
-    : duet?5.8:T.MathUtils.lerp(3.92, v?.narrow ? 5.05 : v?.kind === 'truck' ? 9 : 7.4, blend)+(P.ride&&!P.passenger&&!v?.narrow?(v?.surge||0)*.47:0);
+    : duet?5.8:T.MathUtils.lerp(3.92, v?.narrow ? 5.05 : v?.kind === 'truck' ? 9 : 7.4, blend)+(chaseOn?1.76*chase.speed+.64*chase.push:0);
   const inGarage = world.ramp(P.x, P.z, P.y) < -3.7;
   // In seated third-person, test behind the player at lens height,
   // not avatar feet, so chair backs and desks cannot force a close-up.
@@ -1437,21 +1448,22 @@ function follow(ground, blend, v) {
   while (
     back < lenCam &&
     // Garage entrances are open only along the ramp. Stop before the solid wall behind parked cars.
-    (!inGarage || world.ramp(P.x - Math.sin(view) * (back + 0.4), P.z - Math.cos(view) * (back + 0.4), P.y) < -3.4) &&
+    (!inGarage || world.ramp(P.x - Math.sin(heading) * (back + 0.4), P.z - Math.cos(heading) * (back + 0.4), P.y) < -3.4) &&
     (!world.below(P) ||
-      world.entry(P.x - Math.sin(view) * back, P.z - Math.cos(view) * back) ||
-      world.arcade(P.x - Math.sin(view) * back, P.z - Math.cos(view) * back, 0.12)) &&
-    !world.solid(P.x - Math.sin(view) * back, P.z - Math.cos(view) * back, 0.12, true, cameraProbeY(back))
+      world.entry(P.x - Math.sin(heading) * back, P.z - Math.cos(heading) * back) ||
+      world.arcade(P.x - Math.sin(heading) * back, P.z - Math.cos(heading) * back, 0.12)) &&
+    !world.solid(P.x - Math.sin(heading) * back, P.z - Math.cos(heading) * back, 0.12, true, cameraProbeY(back))
   )
     back += 0.18;
+  back=Math.min(back,lenCam);
   camera.position.set(
-    P.x - Math.sin(view) * back,
+    P.x - Math.sin(heading) * back,
     Math.max(
       0.45,
-      T.MathUtils.lerp(eye, v?.narrow ? 1.34 : v?.kind === 'truck' ? 2.8 : 1.92, blend) -
+      T.MathUtils.lerp(eye, v?.narrow ? 1.34 : v?.kind === 'truck' ? 2.8 : 1.92, blend) + lift -
         back * Math.sin(pitch),
     ) + ground,
-    P.z - Math.cos(view) * back,
+    P.z - Math.cos(heading) * back,
   );
   // Avoid looking through the next slab when aiming down in tight interiors.
   const room = world.zones.find((q) => q.contains ? q.contains(P.x, P.z) : Math.abs(P.x - q.x) < q.a && Math.abs(P.z - q.z) < q.b);
@@ -1461,7 +1473,7 @@ function follow(ground, blend, v) {
     camera.position.y = Math.min(camera.position.y, base + height - 0.45);
   } else if(world.below(P)&&!world.entry(P.x,P.z)) camera.position.y=Math.min(camera.position.y,world.marketY-.48);
   else if (inGarage) camera.position.y = Math.min(camera.position.y, ground + 2.76);
-  camera.rotation.set(pitch, Math.PI + view, 0, 'YXZ');
+  camera.rotation.set(pitch, Math.PI + heading, 0, 'YXZ');
   if(duet){const p=companion.active.actor.root.position;camera.lookAt((P.x+p.x)/2,ground+.96,(P.z+p.z)/2)}
 }
 let district;
@@ -1717,8 +1729,8 @@ function frame(now) {
     // Widen the centered chase lens gradually. Keep scoped and first-person
     // framing exact and respect reduced-motion preferences.
     const dynamic=mode==='play'&&!firstPerson&&!stillHome.matches&&!sightActive()&&!P.seat&&!P.flying;
-    const burst=P.ride?8*T.MathUtils.smoothstep(Math.abs(P.speed),5,42):
-      3*T.MathUtils.smoothstep(P.gait||0,4,11.6);
+    const burst=P.ride?(!traffic.active?.open&&!P.passenger&&!orbit?10*chase.speed+2*chase.push:8*T.MathUtils.smoothstep(Math.abs(P.speed),5,42)):
+      3*T.MathUtils.smoothstep(P.gait||0,4,8);
     const nextFov=dynamic?T.MathUtils.damp(camera.fov,59+burst,4,dt):59;
     if(Math.abs(nextFov-camera.fov)>.002||(!dynamic&&camera.fov!==59)){
       camera.fov=nextFov;camera.updateProjectionMatrix();

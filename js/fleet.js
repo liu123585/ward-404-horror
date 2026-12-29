@@ -285,10 +285,10 @@ export function fleet(w, P, models, notify, keyLabels=s=>s) {
     [275, 784],
   ]) {
     for (let j = 0; j < 3; j++)
-      if (dry(x + (x === -529 ? 0 : 3 * j), z + (x === -529 ? 6 * j : 0)))
+      if (dry(x + (x === -529 ? 0 : x===-83 ? 5 * j : 3 * j), z + (x === -529 ? 6 * j : 0)))
         add(
           j === 1 ? 'suv' : 'sedan',
-          x + (x === -529 ? 0 : 3 * j),
+          x + (x === -529 ? 0 : x===-83 ? 5 * j : 3 * j),
           z + (x === -529 ? 6 * j : 0),
           0,
           showcases.get(x)?.[j]?.[1] ?? colors[(list.length + j) % 4],
@@ -745,7 +745,7 @@ export function fleet(w, P, models, notify, keyLabels=s=>s) {
     const shift=body?.shift||0;
     let candidate, previous;
     for (const other of list) {
-      if(other===v || other===skip || other.flying) continue;
+      if(other===v || other===skip || other.flying || v.overBikes?.has(other)) continue;
       const q=other.root.position, dy=Math.abs(q.y-y);
       if(dy>(other.kind==='truck'||v.kind==='truck'?1.75:1.3) || Math.abs(q.x-x)>6.5 || Math.abs(q.z-z)>6.5) continue;
       const angle=other.root.rotation.y, k=Math.cos(angle), t=Math.sin(angle), target=hulls[other.kind]||hulls.cycle;
@@ -832,7 +832,7 @@ export function fleet(w, P, models, notify, keyLabels=s=>s) {
     v.barrierWearAt=lastTick;
     damage(v,dx/d,dz/d,Math.abs(speed),P.yaw);
   }
-  function trafficFooting(v,roll,dir) {
+  function trafficFooting(v,roll,dir,striker) {
     const q=v.root.position,yaw=v.root.rotation.y,c=Math.cos(yaw),s=Math.sin(yaw);
     const {width,shift}=rolledBody(v,roll),depth=hulls[v.kind][1];
     const y=w.bridgeHeight(q.x,q.z,q.y);
@@ -846,7 +846,7 @@ export function fleet(w, P, models, notify, keyLabels=s=>s) {
       const x=q.x+u*c+b*s,z=q.z-u*s+b*c;
       if(!inside(x,z,.065))return;
     }
-    if(separation(v,q.x,q.z,q.y,yaw,null,null,null,null,roll))return;
+    if(separation(v,q.x,q.z,q.y,yaw,striker,null,null,null,roll))return;
     if(v!==current&&!v.traffic)return {x:q.x,y,z:q.z};
     for(const [u,b] of [[dir*(width+Math.abs(shift)+.56),0],[dir*(width+Math.abs(shift)+.62),-.9],
       [0,-(depth+.8)],[0,depth+.8],[-dir*(width+Math.abs(shift)+.62),0]]){
@@ -862,10 +862,10 @@ export function fleet(w, P, models, notify, keyLabels=s=>s) {
     v.root.rotation.z=0;
     v.lean=0;v.steer=0;
   }
-  function beginTip(v,side) {
+  function beginTip(v,side,striker) {
     if(!tippingKinds.has(v.kind)||v.wrecked||v.tip||v.fallen||v===P.board?.v)return false;
     const roll=side*(v.kind==='skate'?1.2:1.40);
-    const safe=trafficFooting(v,roll,side);
+    const safe=trafficFooting(v,roll,side,striker);
     if(!safe)return false;
     if(v===current){
       if(P.passenger||P.board)return false;
@@ -985,7 +985,7 @@ export function fleet(w, P, models, notify, keyLabels=s=>s) {
     damage(b,-dx,-dz,closing*Math.min(1,Math.sqrt(attacker/defender)),ay);
     if(!b.fallen&&!b.tip)b.bodyBounce=-direction*force*.042;
     if(!v.fallen&&!v.tip)v.bodyBounce=side*force*.035;
-    const tipOther=closing>=4.15&&closing*Math.sqrt(attacker/defender)>=7.8&&beginTip(b,direction);
+    const tipOther=closing>=4.15&&closing*Math.sqrt(attacker/defender)>=7.8&&beginTip(b,direction,overrun(v,b,speed)?v:null);
     const tipSelf=!tipOther&&closing>=6.3&&closing*Math.sqrt(defender/attacker)>=9&&beginTip(v,side);
     if(tipOther&&v===current)notify(b.name+'侧倒了 · 停稳后下车，靠近按 F 扶正',1.8);
     if(tipSelf&&!v.traffic&&distance<3.5)notify(v.name+'已侧倒 · 靠近按 F 扶正',1.8);
@@ -1013,16 +1013,32 @@ export function fleet(w, P, models, notify, keyLabels=s=>s) {
     return true;
   }
 
+  function overrun(v,b,speed){
+    return v===current&&!P.passenger&&!v.wrecked&&['sedan','suv','truck'].includes(v.kind)&&
+      tippingKinds.has(b.kind)&&!b.charging&&b!==P.board?.v&&Math.abs(speed)>=8;
+  }
   function blockVehicleMove(v,x,z,yaw,speed,previousYaw=v?.root.rotation.y) {
     if(!v) return false;
     const q=v.root.position, ours=v===current && !P.passenger, px=ours?P.x:q.x, pz=ours?P.z:q.z;
     const y=v.afloat?q.y:w.bridgeHeight(x,z,q.y)+.055;
+    // Ignore only a scooter already under this car until it clears the back axle.
+    if(v.overBikes)for(const bike of v.overBikes){
+      const b=bike.root.position;
+      if(!bike.tip&&!bike.fallen||Math.hypot(b.x-px,b.z-pz)>4.9)v.overBikes.delete(bike);
+    }
     const hit=separation(v,x,z,y,yaw,null,px,pz,previousYaw);
     if(!hit) return false;
     const ay=hit.root.rotation.y, p=hit.root.position;
     const normal=vehicleContactNormal(x,z,yaw,hulls[v.kind]||hulls.cycle,p.x,p.z,ay,hulls[hit.kind]||hulls.cycle);
     const recoil=vehicleRebound(normal,speed,yaw,hit.traffic?.now??0,ay);
+    const lightContact=overrun(v,hit,speed);
     if(Math.abs(speed)>.8)hitVehicles(v,hit,px,pz,speed,yaw);
+    if(lightContact&&!v.wrecked&&(hit.tip||hit.fallen)){
+      (v.overBikes??=new Set()).add(hit);
+      P.speed*=hulls[v.kind][2]/(hulls[v.kind][2]+hulls[hit.kind][2]*.75);
+      v.crossedAt=lastTick;
+      return blockVehicleMove(v,x,z,yaw,P.speed,previousYaw);
+    }
     if(ours) {
       if(!v.wrecked&&!v.tip&&!v.fallen&&recoil){
         // Project retained tangential motion onto the drive axis. The rest
@@ -1241,7 +1257,9 @@ export function fleet(w, P, models, notify, keyLabels=s=>s) {
         sz = Math.cos(P.yaw) * v.base * 0.5;
       const h = (x, z) => w.bridgeHeight(x, z, P.y);
       const pitch = v.afloat ? -.034*Math.min(1,P.speed/12) : clamp(Math.atan2(h(P.x - sx, P.z - sz) - h(P.x + sx, P.z + sz), v.base), -0.26, 0.26);
-      v.root.position.set(P.x, P.y + 0.055, P.z);
+      const crossed=lastTick-(v.crossedAt??-Infinity);
+      const bump=crossed<.38?.076*Math.sin(Math.PI*crossed/.38)**2:0;
+      v.root.position.set(P.x, P.y + 0.055+bump, P.z);
       if (w.lake(P.x, P.z) == null && !w.ramp(P.x, P.z, P.y)) {
         v.bank ??= new T.Vector3();
         v.bank.copy(v.root.position);
