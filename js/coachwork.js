@@ -241,12 +241,18 @@ function canopy(g,door,d){
     for(const i of [0,16])line(parent,paint,rows.map(row=>row[i]),.021);
     if(!local&&!open)skin(parent,clearcoat(0x182630),rows.map(row=>row.slice(2,-2).map(([x,y,z])=>[x,y+.004,mix(z,(start+end)/2,.151)])));
   };
-  roof(g,back,open?-.31:forward);
+  if(!open)roof(g,back,forward);
   if(open){
     const retract=group(g.parent,0,top+.03,-.31);retract.name='retractableTop';
     for(let j=0;j<2;j++){
       const panel=group(retract,0,0,.205+.41*j);
       roof(panel,-.205,.205,true);bake(panel);
+    }
+    const hatch=group(retract,0,0,(back-.31)/2+.31);
+    const span=(-.31-back)/2;
+    roof(hatch,-span,span,true);
+    for(const s of [-1,1]){
+      rod(hatch,chrome,[s*.69,-.02,-span],[s*.69,-.02,span],.011);
     }
   }
 }
@@ -355,7 +361,7 @@ function lights(g,d){
     }
   }
   sign(g,audi?'A U D I':benz?'Mercedes-Benz':bmw?'B M W':round?'P O R S C H E':ct?'CADILLAC':wedge?'Lamborghini':'X I A O M I',0,.849,-z-.024,.549,.054,'#fafafa','#202932');
-  sign(g,'KY · '+(rev?'V12':wedge?'V10':id.split(' ')[1]),0,rev?.555:.614,-z-.034,.436,.116,'white',ev?'#23765d':'#215489');
+
 }
 
 // Build each axle-side wheel once. The fixed caliper stays on the steering

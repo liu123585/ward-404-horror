@@ -588,13 +588,22 @@ export function animateRoof(v,dt){
   const u=v.roofPhase=T.MathUtils.clamp(v.roofPhase+Math.sign(goal-v.roofPhase)*dt/3,0,1);
   const ease=(a,b)=>T.MathUtils.smoothstep(u,a,b);
   const lift=ease(0,.18),stack=ease(.16,.41),slide=ease(.38,.78),lower=ease(.73,1);
-  const [rear,front]=v.roof.children;
+  const [rear,front,hatch]=v.roof.children;
+  if(hatch){
+    const tuck=ease(.08,.47);
+    hatch.position.z=-.185-.33*tuck-.97*slide;
+    hatch.position.y=-.21*tuck-.46*lower;
+    hatch.rotation.x=-.53*Math.sin(Math.PI*tuck);
+  }
+  rear.rotation.x=.12*Math.sin(Math.PI*slide);
+  front.rotation.x=-.145*Math.sin(Math.PI*stack);
   rear.position.y=.095*lift+.105*Math.sin(slide*Math.PI)-.76*lower;
   rear.position.z=.205-1.745*slide;
   front.position.y=rear.position.y+.102*lift;
   front.position.z=rear.position.z+.41*(1-stack);
   v.roof.rotation.x=-.09*Math.sin(slide*Math.PI);
   v.roof.visible=u<1;
+  if(u===goal)v.roofPhase=goal;
 }
 export function animate(v, d) {
   v.angle += d / v.r;

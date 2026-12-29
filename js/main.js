@@ -864,7 +864,7 @@ function action(k,event) {
   if(k==='KeyO'&&P.ride&&!P.board&&traffic.active?.roof){
     const v=traffic.active;
     if(v.wrecked||P.passenger)return notify('请在可用跑车的驾驶位操作');
-    if(Math.abs(P.speed)>1)return notify('停车后按 O 操作顶棚');
+    if(!movingRoofs.has(v)&&Math.abs(P.speed)>1)return notify('停车后按 O 操作顶棚');
     v.roofOpen=!v.roofOpen;
     movingRoofs.add(v);
     notify(v.roofOpen?'正在收起硬顶':'正在关闭硬顶');
@@ -1612,7 +1612,7 @@ function ui(castNow) {
   if(gear.slot===3)controlText='左键 挥棍　滚轮 切换装备　V 视角';
   if(gear.slot===7)controlText='左键 短拉　按住左键 持续牵引　松开 脱钩　WASD 调向　空格 弹离　滚轮 切换';
   if(stunts.active) $('prompt').textContent = stunts.active.title+(mobile?' · 移动取消':' · WASD 移动取消');
-  if(P.ride&&traffic.active?.roof&&!P.passenger)controlText+='　O 停车收放硬顶';
+  if(P.ride&&traffic.active?.roof&&!P.passenger)controlText+=movingRoofs.has(car)?'　O 反向 · '+Math.round(100*(car.roofOpen?car.roofPhase:1-car.roofPhase))+'%':'　O 停车收放硬顶';
   if(P.passenger)controlText=(['','','副驾驶','后排左窗','后排右窗','后排中间'][traffic.active?.seatIndex]||'副驾驶')+'　鼠标环顾　F 下车';
   if(P.ride&&car&&!car.open)controlText=(car.kind==='truck'?'Ctrl+1–2 换座':'Ctrl+1–5 换座')+'　'+controlText;
   if(P.ride&&car&&!car.open)controlText+=car.kind==='truck'?'　1 驾驶　2 副驾':'　1 驾驶　2 副驾　3 后左　4 后右　5 后中';
@@ -1721,7 +1721,10 @@ function frame(now) {
     heli?.tick(dt,P,mode==='play'&&P.heli&&(!firstPerson||!!flight.exit));
     if(mode==='play')for(const v of movingRoofs){
       animateRoof(v,dt);
-      if(v.roofPhase===Number(v.roofOpen))movingRoofs.delete(v);
+      if(v.roofPhase===Number(v.roofOpen)){
+        movingRoofs.delete(v);
+        if(v===traffic.active)notify(v.roofOpen?'硬顶已完全收起':'硬顶已锁定',1);
+      }
     }
     let castNow = crowd(mode === 'home' ? originView.spot : P, time, dt);
     if (mode === 'play') {
