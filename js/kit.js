@@ -210,10 +210,11 @@ export function sign(
 const paint = snowOnRoofs(new T.MeshLambertMaterial({ vertexColors: true }));
 // Static painted parts dominate the hall meshes. Write their triangles once
 // into the final buffers, preserving traversal order and independent normals.
-function paintedGeometry(parts,inverse){
+function staticGeometry(parts,inverse,solid){
   let count=0;
   for(const {geometry:g} of parts)count+=g.index?.count??g.attributes.position.count;
-  const xyz=new Float32Array(count*3), normals=new Float32Array(count*3), rgb=new Float32Array(count*3);
+  const xyz=new Float32Array(count*3), normals=new Float32Array(count*3), rgb=solid?new Float32Array(count*3):null;
+  const tex=!solid&&parts[0].geometry.attributes.uv?new Float32Array(count*2):null;
   const v=new T.Vector3(),local=new T.Matrix4(),normal=new T.Matrix3();
   let i=0;
   for(const m of parts){
@@ -225,13 +226,18 @@ function paintedGeometry(parts,inverse){
       const k=index?index.getX(j):j;
       v.fromBufferAttribute(position,k).applyMatrix4(local).toArray(xyz,i);
       v.fromBufferAttribute(n,k).applyNormalMatrix(normal).toArray(normals,i);
-      color.toArray(rgb,i);
+      if(solid)color.toArray(rgb,i);
+      if(tex){
+        const uv=m.geometry.attributes.uv,t=i/3*2;
+        tex[t]=uv.getX(k);tex[t+1]=uv.getY(k);
+      }
     }
   }
   const out=new T.BufferGeometry();
   out.setAttribute('position',new T.BufferAttribute(xyz,3));
   out.setAttribute('normal',new T.BufferAttribute(normals,3));
-  out.setAttribute('color',new T.BufferAttribute(rgb,3));
+  if(solid)out.setAttribute('color',new T.BufferAttribute(rgb,3));
+  if(tex)out.setAttribute('uv',new T.BufferAttribute(tex,2));
   return out;
 }
 export function bake(root) {
@@ -251,7 +257,10 @@ export function bake(root) {
   });
   const outputs=[];
   for (const { m, solid, geos:parts } of batches.values()) {
-    const direct=solid&&parts.every(({geometry:g})=>g.attributes.normal&&
+    // Textured static panels can also stream directly into the merged buffers.
+    // Keep the general path for seeded glass, colors and special attributes.
+    const direct=!m.material.userData.roomGlass&&parts.every(({geometry:g})=>g.attributes.normal&&
+      (solid||!!g.attributes.uv===!!m.geometry.attributes.uv)&&
       !g.morphAttributes.position&&Object.keys(g.attributes).every(k=>k==='position'||k==='normal'||k==='uv'));
     const geos=direct?[]:parts.map(part=>{
       const geo=part.geometry.index?part.geometry.toNonIndexed():part.geometry.clone();
@@ -264,7 +273,7 @@ export function bake(root) {
       }
       return geo.applyMatrix4(new T.Matrix4().multiplyMatrices(inverse,part.matrixWorld));
     });
-    const geo=direct?paintedGeometry(parts,inverse):mergeGeometries(geos,false);
+    const geo=direct?staticGeometry(parts,inverse,solid):mergeGeometries(geos,false);
     const out = new T.Mesh(geo, solid ? paint : m.material);
     out.castShadow = m.castShadow;
     out.receiveShadow = m.receiveShadow;
