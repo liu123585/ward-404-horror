@@ -190,6 +190,17 @@ export function activity(w, P, models, notify) {
   }
   function allowed(x,z,r,vehicle) {
     if (!gatePassage(w,P,x,z,vehicle)) return false;
+    if(!P.ride&&!vehicle&&!P.flying&&!P.board){
+      const blocked=a=>{
+        if(!a.root.visible||a.riding||a.owner?.dead||a.owner?.reaction?.crash)return false;
+        const q=a.root.position;
+        if(q.y-P.y>1.55||P.y-q.y>1.62)return false;
+        const d=(x-q.x)**2+(z-q.z)**2;
+        // Allow separating steps if a moving actor has stepped into the player.
+        return d<(r+.28)**2&&d<(P.x-q.x)**2+(P.z-q.z)**2;
+      };
+      if(w.passers?.some(blocked)||w.classActors?.some(blocked))return false;
+    }
     if(P.ride && (librarySouthFootOnly(x,z)||libraryNorthFootOnly(x,z)))return false;
     if(P.ride && farmPortalFootOnly(w,x,z,r))return false;
     if(P.ride&&w.market.flights.some(({rect:[l,f,a,b]})=>x+r>l&&x-r<a&&z+r>f&&z-r<b)) return false;

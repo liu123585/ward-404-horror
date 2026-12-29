@@ -622,10 +622,11 @@ export function walkers(w, models, low, vehicles = []) {
     Object.assign(people.at(-1), { guard: true, name: '校园保安' });
   }
   for (let q of w.routes) add(q.x + 4, q.z, 2, 0);
-  for (let spot of w.stops.filter(
-    (q, i) => q.poi?.zone !== 'underground' && (q.poi?.zone !== 'street' || i % 9 === 0),
-  ))
-    add(spot.x - 3, spot.z - 2, 0, 0);
+  const shops=[];
+  for(const spot of w.stops){
+    if(spot.poi?.zone==='street'){shops.push(spot);continue;}
+    if(spot.poi?.zone!=='underground')add(spot.x-3,spot.z-2,0,0);
+  }
   for (const [x, z] of [
     [0, w.dingZ - 22],
     [-181, 643],
@@ -690,6 +691,16 @@ export function walkers(w, models, low, vehicles = []) {
   // Several map entries point at the same door. Keep their destination in the
   // map, but only render walkers whose entire path fits without overlapping.
   for (const p of seeds) path(p.x, p.z, p.dx, p.dz, p);
+  // Uneven queues on the street side of the counter, keeping the entrance free.
+  const shift=Math.floor(Date.now()/900000);
+  shops.forEach(({x,z,yaw,name},i)=>{
+    const count=[0,1,0,2,1,3,0,1][(i*5+shift)%8];
+    for(let j=0;j<count;j++){
+      const d=1.35+j*.97,side=j%2?.75:-.75,n=people.length;
+      path(x-Math.sin(yaw)*d+Math.cos(yaw)*side,z-Math.cos(yaw)*d-Math.sin(yaw)*side,0,0);
+      if(people.length>n)Object.assign(people.at(-1),{shopYaw:yaw,customer:name});
+    }
+  });
   for (const s of [-1, 1]) {
     path(s * 24, -15, s * 5, 0);
     path(s * 42, -17, 0, s * 3.5);
@@ -814,7 +825,7 @@ export function walkers(w, models, low, vehicles = []) {
       if(step){x=step.x;z=step.z;}
       a.root.position.set(x,.051+hopLift+w.bridgeHeight(x,z),z);
       const followYaw=step?.moved&&Math.hypot(x-ox,z-oz)>.006?Math.atan2(x-ox,z-oz):null;
-      const yaw =
+      const yaw = p.customer&&!(p.talk>t)&&!(p.flee>t)?p.shopYaw:
         p.door&&!(p.talk>t)?Math.atan2(p.dx,p.dz):l && !(p.talk > t)
           ? (followYaw??Math.atan2(f * p.dx, f * p.dz))
           : Math.atan2(player.x - x, player.z - z) + (p.flee > t ? Math.PI : 0);
