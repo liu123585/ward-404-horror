@@ -142,8 +142,11 @@ export function glaze(g,x,y,z,A,H,B,{frame=0x455861,bar=.062,divisions=1,room=fa
   return p;
 }
 
-export const cyl = (g, c, x, y, z, r, h, n = 16) =>
-  put(g, n === 16 ? disk : new T.CylinderGeometry(1, 1, 1, n), c, x, y, z, r, h, r);
+const drums=new Map([[16,disk]]);
+export function cyl(g,c,x,y,z,r,h,n=16){
+  if(!drums.has(n))drums.set(n,new T.CylinderGeometry(1,1,1,n));
+  return put(g,drums.get(n),c,x,y,z,r,h,r);
+}
 export const orb = (g, c, x, y, z, w, h, d) => put(g, ball, c, x, y, z, w, h, d);
 export function rod(g, c, a, b, r) {
   const v = new T.Vector3(...a),

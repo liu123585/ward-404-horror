@@ -378,48 +378,55 @@ export class Campus {
     this.water();
     const structureStart=this.scene.children.length;
     await stage(55, '正在构建校园建筑与连廊…');
+    // Site builders append through block(), oriented() and direct polygon
+    // pushes. Index the whole new suffix before each placement query.
+    this.cells=new Map();
+    let indexed=0;
+    this.flushBlocks=()=>{
+      while(indexed<this.blocks.length){
+        const b=this.blocks[indexed++];
+        for(let x=Math.floor((b[0]-1)/24);x<=Math.floor((b[2]+1)/24);x++)
+          for(let z=Math.floor((b[1]-1)/24);z<=Math.floor((b[3]+1)/24);z++){
+            const k=x+128*z;
+            if(!this.cells.has(k))this.cells.set(k,[]);
+            this.cells.get(k).push(b);
+          }
+      }
+    };
     await this.build(stage);
     await stage(65, '正在连接教学区和生活区…');
     this.jingNewDorm = renderJingNewDorm(this);
     gateway(this);
+    await stage(66, '正在构建图书馆…');
     library(this);
     plaza(this);
     arch(this);
+    await stage(67, '正在构建运动场…');
     courts(this);
     await stage(68, '正在布置店铺和场馆…');
     this.shops();
     clinicWing(this);
     details(this);
+    await stage(69, '正在布置校门和街区…');
     district(this);
     perimeter(this);
     vertical(this);
+    await stage(71, '正在布置校园地标…');
     campusMonuments(this);
     this.structureRoots=this.scene.children.slice(structureStart);
     prepareRoadClearance(this);
     await stage(72, '正在铺设道路与林荫绿带…');
-    // Roadside placement tests thousands of candidate points. Reuse the same
-    // 24 m collision buckets as gameplay, appending each new obstacle in order.
-    this.cells=new Map();
-    this.indexBlock=b=>{
-      for(let x=Math.floor((b[0]-1)/24);x<=Math.floor((b[2]+1)/24);x++)
-        for(let z=Math.floor((b[1]-1)/24);z<=Math.floor((b[3]+1)/24);z++){
-          const k=x+128*z;
-          if(!this.cells.has(k))this.cells.set(k,[]);
-          this.cells.get(k).push(b);
-        }
-    };
-    for(const b of this.blocks)this.indexBlock(b);
     streets(this);
     await stage(79, '正在布置绿化与路标…');
     wayfinding(this);
     roads(this);
-    this.indexBlock=null;
+    this.flushBlocks();
+    this.flushBlocks=null;
     restBenches(this);
     qinWaterfowl(this);
   }
   block(x, z, w, d, top, bottom) {
     this.blocks.push([x - w / 2, z - d / 2, x + w / 2, z + d / 2, null, top, bottom]);
-    this.indexBlock?.(this.blocks.at(-1));
   }
   // Keep thin angled rails and curved facades precise: the bounding
   // rectangle is only a spatial index, never the final collision shape.
@@ -428,7 +435,6 @@ export class Campus {
     const pts = [[-1,-1],[-1,1],[1,1],[1,-1]].map(([i,j]) =>
       [x + (c*i*width + s*j*depth)/2, z + (c*j*depth - s*i*width)/2]);
     this.blocks.push([...bounds(pts), pts, top, bottom, {x,z,c,s,a:width/2,b:depth/2}]);
-    this.indexBlock?.(this.blocks.at(-1));
   }
   surfaceAt(x,z,y){
     if(this.parkingAt?.(x,z,y))return 'asphalt';
@@ -464,6 +470,7 @@ export class Campus {
 
     if (x < -1030 || x > 900 || z < -303 || z > 1680) return true;
     if(this.masonry?.open(x,z,y,r))return false;
+    this.flushBlocks?.();
     for (const [a, b, c, d, p, top, bottom, oriented, panels] of this.cells && r <= 1
       ? this.cells.get(Math.floor(x / 24) + 128 * Math.floor(z / 24)) || []
       : this.blocks)
@@ -644,9 +651,9 @@ export class Campus {
       this.chunks.push([g, x * 190, z * 190, 445]);
     }
     farmPortal(this);
-    this.teaching();
+    await this.teaching(stage);
   }
-  teaching() {
+  async teaching(stage) {
     // Ender M7, projected onto the flag–Ding axis. Preserve the existing
     // playable floor plans, with a common south row for the 4–5 walkway.
     const sites = [
@@ -656,7 +663,8 @@ export class Campus {
       [-115, 716, '公教3号楼', 5],
       [-201, 770, '公教5号楼', 6, 63],
     ];
-    sites.forEach(([x, z, name, floors, a = 43, classroomOffset = 18]) => {
+    for(const [x,z,name,floors,a=43,classroomOffset=18] of sites){
+      await stage(64, '正在布置'+name+'的教室…');
       const pts = [
         [-a, -10],
         [a, -10],
@@ -671,7 +679,7 @@ export class Campus {
       b.rect = [x - a, z - 10, x + a, z + 10];
       b.level = this.land(x, z);
       buildHall(this, b);
-    });
+    }
   }
   shops() {
     // Shop pins often lie within a building. Use the closest accessible frontage.
