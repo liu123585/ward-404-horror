@@ -283,7 +283,7 @@ function cycleCanopy(w,q) {
     box(g,0x83edb4,u,1.11,1.11,.11,.045,.03);
     return {x:x+u,y:y+1,z:z+1.1,parkX:x+u,parkZ:z,parkYaw:Math.PI};
   });
-  const row={bays,length:9,depth:3.6,pitch:.9,spawnBays:bays.filter((_,i)=>i!==2&&i!==7)};
+  const row={bays,length:9,depth:3.6,pitch:.9,spawnBays:bays.filter((_,i)=>i%2===0)};
   w.officeScooters=[x,z,0,1,y,row];
   w.routes.push({name:'致远楼 · 西北角电动车棚',x:x+.45,y,z:z-2,yaw:0});
   w.chunks.push([bake(g),x,z,128]);
