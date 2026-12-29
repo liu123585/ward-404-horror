@@ -145,7 +145,7 @@ export function terrain(w, raw) {
   const mask = document.createElement('canvas');
   mask.width = 2304;
   mask.height = 2100;
-  const ctx = mask.getContext('2d');
+  const ctx = mask.getContext('2d',{willReadFrequently:true});
   ctx.translate(1152, 320);
   for (const {pts,holes} of w.waters) {
     ctx.beginPath();

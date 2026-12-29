@@ -61,12 +61,13 @@ function facade(brick, dorm, coat, trim) {
       g.fillStyle = c;
       g.fillRect(x, y, w, h);
     };
-    fill(coat,0,0,W,H);
+    const color=parseInt(coat.slice(1),16);
     // Fine mineral flecks and a soft recess below the projecting floor band.
-    const pixels=g.getImageData(0,0,W,H),data=pixels.data;
+    const pixels=g.createImageData(W,H),data=pixels.data;
     for(let i=0;i<data.length;i+=4){
       const v=(grain()+grain()-1)*17;
-      for(let c=0;c<3;c++)data[i+c]+=v;
+      data[i]=(color>>16)+v;data[i+1]=((color>>8)&255)+v;
+      data[i+2]=(color&255)+v;data[i+3]=255;
     }
     g.putImageData(pixels,0,0);
     // Canvas textures are downscaled on touch devices. Keep both window bays.
@@ -399,6 +400,7 @@ export class Campus {
     gateway(this);
     await stage(66, '正在构建图书馆…');
     library(this);
+    await stage(66.5, '正在铺设广场石材…');
     plaza(this);
     arch(this);
     await stage(67, '正在构建运动场…');
