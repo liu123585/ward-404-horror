@@ -768,7 +768,8 @@ export function walkers(w, models, low, vehicles = [], stations = []) {
     const dx=x-player.x,dz=z-player.z,r=.65;
     if(dx*dx+dz*dz>=r*r)return;
     const at=a.root.position;
-    const mapped=!a.gaitNew&&Math.hypot(at.x-player.x,at.z-player.z)<1.5;
+    const prior=Math.hypot(at.x-player.x,at.z-player.z);
+    const mapped=!a.gaitNew&&prior>=r-.008&&prior<1.5;
     const angle=Math.atan2(dx,dz),side=p.k%2?1:-1;
     for(const turn of [0,.55,-.55,1.1,-1.1,1.68,-1.68,2.25,-2.25,Math.PI]){
       let u=player.x+r*Math.sin(angle+side*turn),v=player.z+r*Math.cos(angle+side*turn);
