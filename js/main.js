@@ -1229,6 +1229,19 @@ function move(dt, draw = true) {
     game.updateSwing(time);
     if (draw) {
       P.weaponPose=gear.pose(time,pitch,self.look);
+      if(flight.exit){
+        const {u,side,y}=flight.exit,a=P.yaw,s=Math.sin(a),c=Math.cos(a);
+        const move=T.MathUtils.smoothstep(u,0,1),drop=T.MathUtils.smoothstep(u,.22,.74);
+        const x=side*(.54+1.81*move),z=.78;
+        self.root.visible=true;
+        self.root.position.set(P.x+c*x+s*z,T.MathUtils.lerp(P.y+.54,y+.057,drop),P.z-s*x+c*z);
+        self.root.rotation.set(0,a+side*Math.PI/2*T.MathUtils.smoothstep(u,0,.43),0);
+        const seat=1-T.MathUtils.smoothstep(u,0,.56);
+        self.pose(u*9,false,true,{crouch:.32*Math.sin(u*Math.PI),
+          boarding:{v:{open:false},passenger:side<0,seat,door:1-T.MathUtils.smoothstep(u,.39,.74)}},time);
+        flight.follow(view,pitch);
+        return;
+      }
       self.root.visible = !P.heli;
       self.root.position.set(P.x, P.y+.057, P.z);
       self.root.rotation.set(0,P.yaw,0,'YXZ');
@@ -1671,7 +1684,7 @@ function frame(now) {
     sun(camera.position, night);
     weather?.tick(dt,P,night,camera.position);
     sound.rainfall(mode==='play' ? weather?.exposure??'off' : 'off');
-    heli?.tick(dt,P,mode==='play'&&P.heli&&!firstPerson);
+    heli?.tick(dt,P,mode==='play'&&P.heli&&(!firstPerson||!!flight.exit));
     if(mode==='play')for(const v of movingRoofs){
       animateRoof(v,dt);
       if(v.roofPhase===Number(v.roofOpen))movingRoofs.delete(v);
