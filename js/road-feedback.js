@@ -25,6 +25,24 @@ export function roadFeedback(scene,low){
     return mesh;
   }
   const lights=batch('行车灯晕',128,true),mist=batch('车轮扬尘与水雾',low?32:80,true),rubber=batch('急刹胎印',low?64:160,false,true);
+  // Tapered blue plume with a short hot core, in exhaust-local space.
+  const jets=batch('加速尾焰',64,true);
+  const jetPoint=new T.Vector3();
+  function boost(v,ports,gain,time,camera){
+    const bike=v.kind==='moto'?.62:1;
+    for(const [x,y,z,tilt] of ports){
+      const length=bike*(.33+.69*gain)*(.94+.07*Math.sin(time*53+x*31));
+      for(let i=0;i<12;i++){
+        const u=i/11,f=length*u;
+        jetPoint.set(x,y+tilt*f,z-.045-f).applyQuaternion(v.root.quaternion).add(v.root.position);
+        pose.position.copy(jetPoint);
+        pose.quaternion.copy(camera.quaternion);
+        pose.scale.setScalar(bike*(.43-.24*u)*(.7+.3*gain));
+        tint.setRGB(.035+.73*(1-u)**7,.08+.82*(1-u)**3,1.2).multiplyScalar(gain*(1-u*u));
+        put(jets,tint);
+      }
+    }
+  }
   // One pooled billboard batch for the whole street. Exhaust is translucent
   // rather than luminous. Decouple old vapor from the moving tailpipe.
   const budget=low?36:104,vapor=batch('排气冷凝雾',budget,false);
@@ -90,7 +108,7 @@ export function roadFeedback(scene,low){
       .applyQuaternion(v.root.quaternion).add(v.root.position);
   }
   return (dt,time,p,traffic,world,camera,night)=>{
-    lights.count=mist.count=rubber.count=0;
+    lights.count=mist.count=rubber.count=jets.count=0;
     const wet=!!world.climate?.rain,snow=world.frozen,dim=night||wet||world.climate?.label==='浓雾';
     let loud=0,pan=0,rate=0;
     for(const v of traffic.list){
@@ -104,6 +122,8 @@ export function roadFeedback(scene,low){
         const load=ours?Math.min(1,(v.thrust||0)+(v.kind==='moto'&&p.speed>0?.28:0)):
           T.MathUtils.clamp((speed-(prev??speed))/Math.max(.005,dt)*.22,0,1);
         const cold=snow?1:wet?.43:world.climate?.label==='浓雾'?.59:night?.24:0;
+        if(ours&&speed>.35&&!v.brakingLights&&v.surge>.08)
+          boost(v,ports,Math.min(1,v.surge*1.65),time,camera);
         exhaust(v,ports,dt,time,speed,load,cold,1-T.MathUtils.smoothstep(d,13,low?21:38));
       }
       if(v.open)continue;
@@ -185,7 +205,7 @@ export function roadFeedback(scene,low){
       pose.scale.set(.194,point.length()+.01,1);
       put(rubber,tint.setHex(0x111214));
     }
-    for(const m of [lights,mist,rubber,vapor])if(m.count){m.instanceMatrix.needsUpdate=true;m.instanceColor.needsUpdate=true;}
+    for(const m of [lights,mist,rubber,vapor,jets])if(m.count){m.instanceMatrix.needsUpdate=true;m.instanceColor.needsUpdate=true;}
   };
 }
 const up=new T.Vector3(0,1,0);
