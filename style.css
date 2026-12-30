@@ -1526,3 +1526,12 @@ body:not(.mobile) #hud #tips{bottom:12px;left:50%;max-width:calc(100vw - 2 * cla
   #kyPhone .appBar button[aria-pressed]{display:none}
   #kyPhone .academics{padding:12px}
 }
+
+/* Phone navigation stays visible outside the scrollable app viewport. */
+#kyPhone[open],#kyPhone.reading[open]{grid-template-rows:27px minmax(0,1fr) auto}
+#kyPhone footer{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:2px;padding:0}
+#kyPhone footer .phoneHints{grid-column:1/-1;text-align:center;color:#e4f6ff;font:550 12px/1.45 system-ui;padding:4px 2px;overflow-wrap:anywhere;background:#09192d88;border-radius:12px}
+#kyPhone footer button,#kyPhone footer button:nth-child(2){width:100%;padding:3px 0;gap:4px;font-size:13px;min-height:36px}
+#kyPhone footer kbd{font:600 11px system-ui;color:#d4f9ff;padding:2px 4px;border:1px solid #b2e3ff55;border-radius:5px;background:#07192b99}
+@media(pointer:coarse){#kyPhone footer button{min-height:44px}}
+@media(max-height:490px){#kyPhone[open],#kyPhone.reading[open]{grid-template-rows:0 minmax(0,1fr) auto}#kyPhone[open] header{display:none}#kyPhone[open] section{grid-row:2}#kyPhone[open] footer{grid-row:3}}

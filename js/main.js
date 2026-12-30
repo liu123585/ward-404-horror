@@ -530,7 +530,7 @@ function shopDirectory() {
 }
 function showMap() {
   if (!drawMap) return;
-  openPanel('map', tasks.timed ? '开元校区 · 传送将退出限时任务' : '开元校区 · 选择地点前往');
+  openPanel('map', tasks.timed ? '开元校区 · 传送将退出限时任务' : '地图 · 滚轮缩放 · 拖动查看 · 点击前往 · Esc 返回');
   $('placeSearch').value = '';
   $('placeSearch').oninput();
 }
@@ -922,7 +922,7 @@ function action(k,event) {
 const bindings = [
   ['移动与视角','W前进','S后退','A向左','D向右','V切换视角','P拍照','!Shift|加速','!空格|跳跃 / 刹车 / 上升','!Alt|自由观察'],
   ['校园互动','E互动 / 拿放书 / 长按社交','F上下车 / 起身','G喝水','Q阅读时放回书','X按住打开动作轮盘','!左键|拿书 / 下一页','!右键|上一页','!滚轮 / ← →|翻页','!空格|起身 / 停止动作'],
-  ['校园手机','!↑ / 鼠标中键|打开手机','!方向键 / 滚轮|选择应用','!Enter / 左键|确认','!退格 / 右键|返回或收起'],
+  ['校园手机','!↑ / 鼠标中键|打开手机','!方向键 / Tab|选择应用或按钮','!Enter / 左键|确认','!Esc / 退格 / 右键|返回一级','!Home / End|手机主页 / 收起','!0–9 / Delete|分机输入 / 删除','!Enter|拨打已输入的分机','!滚轮|滚动长页或切换选项'],
   ['导航与环境','M地图','L暂停环游','J成就','!Esc|暂停 / 返回','!Tab|按住查看更多操作','!Enter|打开作弊码 / 确认指令','!Ctrl + 1–5|车内换座（也可单按数字）'],
   ['格斗与装备','!鼠标左键|出拳 / 射击','!鼠标右键|空手踢腿 / 配镜武器单击开关镜','!滚轮|循环切换装备及空手','R换弹','!左键|棒球棍挥击 / 钩锁射程 72 米，收回后可重发，点按短拉，长按持续牵引','!空格|钩锁弹离'],
   ['驾驶与飞行','H鸣笛 / 按铃','O停车收放硬顶','U直升机起降','C飞行下降','!1–5|主驾、副驾、后左、后右、后中（货车仅 1–2）','!鼠标左 / 右|直升机导弹 / 机炮'],
@@ -985,7 +985,7 @@ $('keySettings').onclick=showControls;
 const phone=campusPhone({mobile,spots,tone:sound.tone,position:()=>mobile?spots[0]:P,
   leave(to){
     if(mobile){mode='home';return;}
-    if(to){mode='play';if(to==='map')showMap();else progress.show();return;}
+    if(to){mode='play';if(to==='map')showMap();else progress.show('awards');return;}
     if(fromPause){mode='pause';panel.hidden=false;return;}
     play();
   }
@@ -1730,7 +1730,7 @@ function ui(castNow) {
       Math.hypot(q.x-P.x,q.z-P.z)<10&&Math.abs((q.y??world.bridgeHeight(q.x,q.z))-P.y)<2);
     if(route)$('prompt').textContent=route.name+' · '+Math.ceil(distance(route))+' 米';
   }
-  paintControls('↑ 手机　'+keyLabels(controlText));
+  paintControls('↑ / 中键 手机　'+keyLabels(controlText));
   drawMap($('mini'), P);
   updateConsole(P.ride?traffic.active:null,$('mini'),traffic.instrumentSpeed(),night);
 }

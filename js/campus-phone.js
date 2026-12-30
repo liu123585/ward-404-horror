@@ -15,7 +15,7 @@ const apps=[
   ['电话','☎','#13ae72'],
   ['通讯录','人','#68799b'],
   ['微信','•••','#0aad60','wx.qq.com/','微信网页版 · 账号需支持网页登录',414478124],
-  ['QQ','QQ','#138ad6','im.qq.com/','QQ 官网 · 聊天请使用官方客户端']
+  ['QQ','QQ','#138ad6','im.qq.com/','QQ 官网 · 聊天请使用官方客户端',444934666]
 ];
 // Simple, local pictograms. No third-party scripts or requests on the home screen.
 const glyphs={
@@ -47,7 +47,7 @@ export function campusPhone({mobile,leave,position,spots,tone}){
     ['信息服务','i','#e79724','metic.haust.edu.cn/','学校信息化服务']);
   const shell=document.createElement('dialog');
   shell.id='kyPhone';shell.setAttribute('aria-label','开元手机');
-  shell.innerHTML='<header><time></time><i></i><span>▂▄▆ ▰</span></header><section></section><footer><button>返回</button><button aria-label="手机主页">━</button><button>收起</button></footer>';
+  shell.innerHTML='<header><time></time><i></i><span>▂▄▆ ▰</span></header><section></section><footer><div class="phoneHints"></div><button><kbd></kbd>返回</button><button aria-label="手机主页"><kbd></kbd>主页</button><button><kbd></kbd>收起</button></footer>';
   document.body.append(shell);
   const screen=shell.querySelector('section'),clock=shell.querySelector('time');
   let homeIndex=0,history=[],timer,items=[],columns=4;
@@ -72,7 +72,7 @@ export function campusPhone({mobile,leave,position,spots,tone}){
   function enter(render){
     const focus=items.indexOf(document.activeElement);
     history.push({render:current,focus});current=render;render();
-    items[0]?.focus({preventScroll:true});screen.scrollTop=0;
+    (items.find(el=>el.getClientRects().length)||items[0])?.focus({preventScroll:true});screen.scrollTop=0;guide();
   }
   function icon(parent,[name,mark,color]){
     const tile=node('b',mark,parent);tile.style.setProperty('--tile',color);
@@ -230,12 +230,12 @@ export function campusPhone({mobile,leave,position,spots,tone}){
     const [name,,,url,description,alt]=app;
     page(name);icon(screen,app);node('p',description);
     node('small','网页受限时，可在浏览器或官方客户端继续。');
-    button('在浏览器打开 ↗',null,url);
+    button(name==='QQ'||name==='运动世界'?'产品官网 ↗':'在浏览器打开 ↗',null,url);
     node('small',new URL('https://'+url).hostname);
     if(alt)button(typeof alt==='number'?'App Store ↗':'产品官网 ↗',null,
       typeof alt==='number'?'apps.apple.com/cn/app/id'+alt:alt);
     if(name==='DeepSeek')button('在手机内试开对话',()=>enter(()=>web(app,url)));
-    if(name==='微信'||name==='运动世界')button('在手机内试开网页版',()=>enter(()=>web(app,url)));
+    if(name==='微信')button('在手机内试开网页版',()=>enter(()=>web(app,url)));
   }
   // Only the selected site loads. Its document owns all inputs and its own session.
   // Never inspect the child, relay credentials or assume that a load event means login.
@@ -262,6 +262,7 @@ export function campusPhone({mobile,leave,position,spots,tone}){
     });
     wide.setAttribute('aria-pressed','false');
     const load=path=>{
+      fallback.href='https://'+path;
       note.textContent='入口 · '+new URL('https://'+path).hostname;
       frame.src='https://'+path;
     };
@@ -278,7 +279,7 @@ export function campusPhone({mobile,leave,position,spots,tone}){
   function openApp(app){
     const [name,,,url]=app;
     if(name==='我i科大')return university();
-    if(['校网','信息服务','微信','运动世界','DeepSeek'].includes(name))return external(app);
+    if(['校网','信息服务','微信','运动世界','DeepSeek','QQ'].includes(name))return external(app);
     const entry={'学习通':'passport2.chaoxing.com/mlogin','哔哩哔哩':'m.bilibili.com/'}[name];
     web(app,entry||url);
   }
@@ -339,10 +340,36 @@ export function campusPhone({mobile,leave,position,spots,tone}){
     }
   }
   let current=home;
+  const hints=shell.querySelector('.phoneHints');
+  const touch=matchMedia('(pointer:coarse)');
+  function guide(){
+    const focus=document.activeElement;
+    const link=focus?.matches('a');
+    const action=link?'打开官网':focus?.classList.contains('endCall')?'挂断':
+      current===book?'呼叫':focus?.dataset?.date?'选日期':current===home?'打开':'确认';
+    const webPage=shell.classList.contains('reading');
+    const general=current===home?'方向键 选择 · Enter 打开 · 滚轮切换':
+      focus?.dataset?.date?'← → 选日期 · Enter 确认 · Tab 切换':
+      '方向键 选择 · Enter '+action+' · Tab 切换';
+    const keys=current===dialer?'0–9 输入 · Delete 删除 · Enter 拨号':
+      webPage?'Tab 切换 · Enter 确认 · 网页内按页面提示':general;
+    const taps=current===dialer?'点数字输入 · ← 删除 · ☎ 拨打分机':
+      webPage?'轻点网页操作 · 白屏或登录受限时点「官网」':
+      current===home?'轻点打开应用 · 上下滑动查看更多':
+      current===book?'点联系人拨打校园分机':screen.querySelector('.schoolWeek')?'轻点日期 · 上下滑动查看详情':'轻点选择 · 上下滑动查看更多';
+    hints.textContent=touch.matches?taps:keys;
+    for(const [i,k] of ['Esc','Home','End'].entries()){
+      const keycap=shell.querySelectorAll('footer kbd')[i];
+      keycap.hidden=touch.matches;
+      keycap.textContent=touch.matches?'':k;
+    }
+  }
+  shell.addEventListener('focusin',guide);
+
   function desktop(){history=[];current=home;home();items[homeIndex].focus();}
   function back(){
     const prev=history.pop();if(!prev)return close();
-    current=prev.render;current();(items[prev.focus]||items[0]).focus();
+    current=prev.render;current();(items[prev.focus]||items[0])?.focus();guide();
   }
   function close(to){
     if(!shell.open)return;
@@ -359,19 +386,29 @@ export function campusPhone({mobile,leave,position,spots,tone}){
     if(e.clientX<r.left||e.clientX>r.right||e.clientY<r.top||e.clientY>r.bottom)close();
   }};
   function select(step){
-    const i=items.indexOf(document.activeElement);
-    items[((i<0?0:i)+step+items.length)%items.length]?.focus();
+    const visible=items.filter(el=>el.getClientRects().length);
+    const i=visible.indexOf(document.activeElement);
+    visible[((i<0?0:i)+step+visible.length)%visible.length]?.focus();
   }
   let lastWheel=-Infinity;
   shell.onwheel=e=>{
-    if(!e.deltaY||e.ctrlKey||shell.classList.contains('reading'))return;
+    if(!e.deltaY||e.ctrlKey||shell.classList.contains('reading')||screen.scrollHeight>screen.clientHeight+1)return;
     e.preventDefault();
     if(performance.now()-lastWheel>95){select(Math.sign(e.deltaY));lastWheel=performance.now();}
   };
   function key(e){
     if(e.ctrlKey||e.metaKey||e.altKey)return;
     if(e.isComposing)return;
+    if(e.code==='Home'||e.code==='End'){
+      e.preventDefault();
+      if(!e.repeat){if(e.code==='Home')desktop();else close();}
+      return;
+    }
     if(current===dialer){
+      if(e.code==='Delete'){e.preventDefault();items[9].click();return;}
+      if(['Enter','NumpadEnter'].includes(e.code)&&screen.contains(document.activeElement)){
+        e.preventDefault();if(!e.repeat)items[11].click();return;
+      }
       const digit=e.code.match(/^(?:Digit|Numpad)([0-9])$/);
       if(digit){e.preventDefault();items[digit[1]==='0'?10:Number(digit[1])-1].click();return;}
     }
