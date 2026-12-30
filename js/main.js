@@ -1175,7 +1175,33 @@ function finiteView() {
   good.view = view;
   good.pitch = pitch;
 }
-const chase={speed:0,push:0,lag:0};
+const chase={speed:0,push:0};
+function roadChase(v){
+  return P.ride && v && !v.flying && !P.heli && !P.board && !P.passenger &&
+    !firstPerson && !orbit && !stillHome.matches && !sightActive() &&
+    (!v.open || v.kind==='moto' || v.kind==='parcel');
+}
+function trackDrive(v,before,dt){
+  if(!roadChase(v)){chase.speed=chase.push=0;return;}
+  // Relative speed keeps heavy vehicles responsive without maxing out a sports car early.
+  const speed=Math.max(0,P.speed), limit=Math.max(12,v.driveLimit||v.max);
+  const ratio=clamp((speed-.7)/(limit-.7),0,1);
+  const pace=ratio*(1.38-.38*ratio);
+  const acceleration=(speed-before)/Math.max(dt,.001);
+  const surge=clamp(acceleration/Math.max(3,v.accel*.48),-.48,1)*T.MathUtils.smoothstep(speed,0,3);
+  chase.speed=T.MathUtils.damp(chase.speed,pace,pace>chase.speed?6:3.8,dt);
+  chase.push=T.MathUtils.damp(chase.push,surge,surge>chase.push?8:4.6,dt);
+}
+function updateLens(dt){
+  const dynamic=mode==='play'&&!firstPerson&&!stillHome.matches&&!sightActive()&&!P.seat&&!P.flying&&!P.heli;
+  let burst=3*T.MathUtils.smoothstep(P.gait||0,4,8);
+  if(P.ride)burst=roadChase(traffic.active)?clamp(15*chase.speed+4*chase.push,0,17):
+    8*T.MathUtils.smoothstep(Math.abs(P.speed),5,42);
+  const target=59+burst;
+  const fov=dynamic?T.MathUtils.damp(camera.fov,target,target>camera.fov?7:4,dt):59;
+  const next=dynamic&&Math.abs(fov-target)<.01?target:fov;
+  if(next!==camera.fov){camera.fov=next;camera.updateProjectionMatrix();}
+}
 function move(dt, draw = true) {
   if(P.washUse){
     facilities.wash.tick(dt,time);
@@ -1272,15 +1298,11 @@ function move(dt, draw = true) {
   let dx = 0,
     dz = 0;
   if (P.ride) {
-    const before=Math.abs(P.speed);
+    const before=Math.max(0,P.speed);
     const angle = traffic.drive(dt, forward, turn, fast, keys.has('Space'));
     if (P.board) return; // Braking may have started the exit animation in drive().
     const a = Number.isFinite(angle) ? angle : 0;
-    const auto=!firstPerson&&!orbit&&!stillHome.matches&&!P.passenger&&!traffic.active?.open;
-    const speed=Math.abs(P.speed);
-    chase.speed=auto?T.MathUtils.damp(chase.speed,T.MathUtils.smoothstep(speed,1,31),3.8,dt):0;
-    chase.push=auto?T.MathUtils.damp(chase.push,clamp((speed-before)/dt/9,-1,1),5,dt):0;
-    chase.lag=auto&&time-lastView>.85?T.MathUtils.damp(chase.lag,clamp(a/dt*.14,-.21,.21)*chase.speed,6,dt):0;
+    trackDrive(traffic.active,before,dt);
     P.yaw += a;
     view += a;
     if (orbit) orbit.view += a;
@@ -1288,7 +1310,7 @@ function move(dt, draw = true) {
       view += Math.atan2(Math.sin(P.yaw - view), Math.cos(P.yaw - view)) * Math.min(1, dt * 3.3);
     [dx,dz]=traffic.rideMotion(dt);
   } else {
-    chase.speed=chase.lag=chase.push=0;
+    chase.speed=chase.push=0;
     if(!P.air&&!P.swim&&!P.climb&&!P.carTop&&!P.propTop){
       const clear=world.separateFoot?.(P.x,P.z,P.y,.3,(x,z)=>game.allowed(x,z,.3));
       if(clear){P.x=clear[0];P.z=clear[1];}
@@ -1437,12 +1459,13 @@ function follow(ground, blend, v) {
   viewHands.hide();
   if (P.flying) return flight.follow(view,pitch,firstPerson);
   blend = Number.isFinite(blend) ? clamp(blend,0,1) : 0;
-  const chaseOn=P.ride&&!orbit&&!v?.open&&!P.passenger&&!stillHome.matches;
-  const heading=chaseOn?view-chase.lag:view;
-  const lift=chaseOn?.59*chase.speed-.13*chase.push:0;
+  const chaseOn=roadChase(v), heading=view;
+  // Drop toward the road under power, keeping the car centered through turns.
+  const lift=chaseOn?-(v.narrow ? .08 : .19)*chase.speed-.105*chase.push:0;
+  const pull=chaseOn?(v.narrow ? .68 : 1)*(1.15*chase.speed+.89*chase.push):0;
   const lenCam = nearbyLift(world,P)?.inside(P)
     ? 1.15
-    : duet?5.8:T.MathUtils.lerp(3.92, v?.narrow ? 5.05 : v?.kind === 'truck' ? 9 : 7.4, blend)+(chaseOn?1.76*chase.speed+.64*chase.push:0);
+    : duet?5.8:T.MathUtils.lerp(3.92, v?.narrow ? 5.05 : v?.kind === 'truck' ? 9 : 7.4, blend)+pull;
   const inGarage = world.ramp(P.x, P.z, P.y) < -3.7;
   // In seated third-person, test behind the player at lens height,
   // not avatar feet, so chair backs and desks cannot force a close-up.
@@ -1743,15 +1766,7 @@ function frame(now) {
       camera.position.x+=carry.x;camera.position.y+=carry.y;camera.position.z+=carry.z;
       if(viewHands.root.visible)viewHands.paint(P,self,traffic.active,step,time);
     }
-    // Widen the centered chase lens gradually. Keep scoped and first-person
-    // framing exact and respect reduced-motion preferences.
-    const dynamic=mode==='play'&&!firstPerson&&!stillHome.matches&&!sightActive()&&!P.seat&&!P.flying;
-    const burst=P.ride?(!traffic.active?.open&&!P.passenger&&!orbit?10*chase.speed+2*chase.push:8*T.MathUtils.smoothstep(Math.abs(P.speed),5,42)):
-      3*T.MathUtils.smoothstep(P.gait||0,4,8);
-    const nextFov=dynamic?T.MathUtils.damp(camera.fov,59+burst,4,dt):59;
-    if(Math.abs(nextFov-camera.fov)>.002||(!dynamic&&camera.fov!==59)){
-      camera.fov=nextFov;camera.updateProjectionMatrix();
-    }
+    updateLens(dt);
     const shake = game.tick(castNow, dt, time, traffic);
     if (!P.flying && Number.isFinite(shake)) camera.position.y += shake;
     if (P.swim && mode === 'play') camera.position.y = Math.max(camera.position.y, P.y + 1.04);

@@ -1215,9 +1215,10 @@ export function fleet(w, P, models, notify, keyLabels=s=>s) {
     } else if(!brakingNow) v.brakeCue=false;
     if (v.charging && (Math.abs(P.speed) > .05 || (forward && !stop))) disconnect(v);
     const motor=!twoWheels;
-    let speed = (fast || bike || skate ? v.max : v.normal)*(motor&&v.kind!=='parcel'?.935:1);
-    // Player controls only. Keep road traffic timing and reverse limits intact.
-    if(!skate)speed*=bike||ev||v.kind==='parcel'?.91:.80;
+    // Stable reference for the lens even when Shift changes the target speed.
+    const scale=skate ? 1 : (bike||ev||v.kind==='parcel') ? .91 : motor ? .935*.80 : .80;
+    v.driveLimit=v.max*scale;
+    let speed=(fast||bike||skate)?v.driveLimit:v.normal*scale;
     if ((ev || v.electricCar) && v.energy <= 0) speed = 1.35;
     if(v.afloat)speed*=.71;
     if(v.flatRear)speed*=v.flatRear===1?.53:.22;
