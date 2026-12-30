@@ -809,11 +809,11 @@ export function campusAction(scene,camera,hud,notify){
     ray.ray.origin.addScaledVector(ray.ray.direction,Math.max(0,camera.position.distanceTo(muzzle)-2.5));
     converge(w,muzzle,126);
     if(rocket){
-      launch(slots[8]);shotSound(8);
+      launch(slots[8]);shotSound('missile');
     }else{
       const hit=trace(w,muzzle,ray.ray.direction,126,true);
       streak(muzzle,hit?.point??ray.ray.at(126,endPoint),t,0xffdb91,.029,.91);
-      impact(w,hit,slots[5],t);shotSound(9);
+      impact(w,hit,slots[5],t);shotSound('airGun');
     }
   }
   function tick(w,dt,t,enabled,zoom,first,actor,P,pitch,landing){

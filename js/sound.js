@@ -53,6 +53,7 @@ export function enable() {
   // presence band and smooth clusters of horn/brake/impact events, rather
   // than turning the whole game down.
   effectsBus = ctx.createGain();
+  warmShots();
   const bytes=Uint8Array.from(atob(laughClip),ch=>ch.charCodeAt(0));
   laughBuffer=ctx.decodeAudioData(bytes.buffer).catch(()=>null);
   const sample=Uint8Array.from(atob(mascotClip),ch=>ch.charCodeAt(0));
@@ -745,16 +746,118 @@ export function expression(outfit){
   }};
 }
 
-// Original procedural transients, low body, delayed reflection, and mechanical click.
+// Original layered Foley. Keep the direct hit centered and scatter only reflections.
 const shotBuffers=new Map();
+function renderShot(id){
+  const rate=24000;
+  const duration={1:.36,2:.18,4:.81,5:.47,6:1.23,8:.87,9:.15,airGun:.26,missile:.67}[id];
+  const b=ctx.createBuffer(2,Math.ceil(duration*rate),rate);
+  const a=b.getChannelData(0),right=b.getChannelData(1);
+  // A resonant noise band and a falling pressure pulse, both with short attack ramps.
+  function burst(start,decay,hz,amount,rise=.00065){
+    let y=0,last=0;
+    const k=1-Math.exp(-2*Math.PI*hz/rate);
+    for(let i=Math.round(start*rate),t=0;i<a.length&&t<decay*7;i++,t+=1/rate){
+      y+=k*(Math.random()*2-1-y);
+      last+=k*.23*(y-last);
+      a[i]+=(y-last)*amount/Math.sqrt(k)*Math.min(1,t/rise)*Math.exp(-t/decay);
+    }
+  }
+  function pulse(start,hz,end,decay,amount){
+    let phase=0;
+    for(let i=Math.round(start*rate),t=0;i<a.length&&t<decay*7;i++,t+=1/rate){
+      phase+=2*Math.PI*(end+(hz-end)*Math.exp(-4*t/decay))/rate;
+      a[i]+=amount*Math.sin(phase)*Math.min(1,t/.0009)*Math.exp(-t/decay);
+    }
+  }
+  function clack(t,hz,gain){
+    burst(t,.006,4600,gain);
+    pulse(t,hz,hz*.92,.012,gain*.32);
+    pulse(t,hz*1.65,hz*1.6,.007,gain*.18);
+  }
+  let taps=[];
+  switch(id){
+    case 1: // pistol slide
+      burst(0,.013,8100,1.55);pulse(.001,490,148,.031,.77);
+      burst(.006,.033,1250,.83);clack(.042,2120,.65);clack(.083,1330,.43);
+      taps=[[.091,.18],[.147,.075]];break;
+    case 2: // short, dry bolt chatter
+      burst(0,.009,4100,1.31);pulse(0,370,205,.018,.65);
+      clack(.018,960,.6);burst(.027,.021,900,.45);break;
+    case 4: // wide blast, followed by two strokes of the pump
+      burst(0,.039,5400,1.4);burst(.009,.092,410,1.68);pulse(.003,164,54,.099,.94);
+      burst(.312,.045,2600,.6,.03);clack(.389,830,.88);
+      burst(.46,.043,1480,.68,.018);clack(.531,650,1.02);
+      taps=[[.116,.22],[.193,.13]];break;
+    case 5: // sharp crack over a firm midrange body
+      burst(0,.016,9000,1.68);burst(.004,.047,960,1.27);
+      pulse(.002,298,92,.049,.92);clack(.057,1580,.52);
+      taps=[[.071,.24],[.133,.105]];break;
+    case 6: // isolated snap, long outdoor return and bolt
+      burst(0,.009,9800,2.15);burst(.012,.067,1850,1.52);
+      pulse(.008,235,65,.117,1.06);burst(.04,.19,390,.91,.028);
+      clack(.59,1240,.67);burst(.62,.046,3100,.52,.015);clack(.81,790,.85);
+      taps=[[.169,.38],[.296,.22],[.43,.125],[.536,.075]];break;
+    case 8: case 'missile': {
+      const air=id==='missile';
+      burst(0,.036,810,1.54);pulse(0,air?245:156,49,.081,.99);
+      burst(.021,.19,air?4200:2100,1.27,.077);burst(.066,.155,515,1.32,.054);
+      taps=[[.113,.16]];break;
+    }
+    case 9: // overlapping rotary pulses
+      pulse(0,188,85,.023,.94);burst(0,.014,1740,1.46);
+      burst(.004,.008,6600,.78);clack(.032,590,.53);break;
+    case 'airGun':
+      burst(0,.021,2600,1.25);pulse(0,132,48,.046,1.08);
+      burst(.021,.046,390,1.06);clack(.048,465,.53);break;
+  }
+
+  // Reverse traversal reads only dry samples. No feedback or per-shot delay nodes.
+  for(let i=a.length-1;i>=0;i--){
+    let left=a[i],r=left;
+    for(const [delay,gain] of taps){
+      const j=i-Math.round(delay*rate);
+      if(j>0)left+=gain*(a[j]+a[j-1])*.5;
+      if(j>249)r+=gain*(a[j-248]+a[j-249])*.5;
+    }
+    const fade=Math.min(1,(a.length-1-i)/(rate*.018));
+    a[i]=Math.tanh(left)*fade;right[i]=Math.tanh(r)*fade;
+  }
+  return b;
+}
+const shotLevel={1:.31,2:.245,4:.32,5:.28,6:.34,8:.29,9:.19,airGun:.21,missile:.27};
+// Fill one variant per idle slice, outside the render loop. The first shot
+// can always fall back to synchronous generation on a cold start.
+const shotSerial=new Map();
+function warmShots(){
+  if(!window.requestIdleCallback)return;
+  const todo=Object.keys(shotLevel).map(k=>Number(k)||k);
+  let index=0;
+  function next(deadline){
+    if(deadline.timeRemaining()>6){
+      const id=todo[index%todo.length],key=id+':'+Math.floor(index/todo.length);
+      if(!shotBuffers.has(key))shotBuffers.set(key,renderShot(id));
+      index++;
+    }
+    if(index<todo.length*3)window.requestIdleCallback(next);
+  }
+  window.requestIdleCallback(next);
+}
 export function shotSound(id){
   if(!ctx)return;
+  if(shotLevel[id]){
+    const variant=shotSerial.get(id)||0,key=id+':'+variant;
+    shotSerial.set(id,(variant+1)%3);
+    if(!shotBuffers.has(key))shotBuffers.set(key,renderShot(id));
+    const src=ctx.createBufferSource(),g=ctx.createGain();
+    src.buffer=shotBuffers.get(key);
+    src.playbackRate.value=.982+Math.random()*.036;
+    g.gain.value=shotLevel[id];
+    src.connect(g).connect(effectsBus);src.start();return;
+  }
+  // Impacts are separate from firing sounds.
   const [hz,length,noise,delay]=({
-    0:[69,1.36,.95,.156],1:[165,.32,.62,.066],2:[222,.19,.55,.044],3:[103,.61,.68,.118],
-    4:[92,.52,.94,.09],5:[141,.36,.74,.072],6:[109,.86,.78,.162],7:[184,.25,.58,.051],
-    8:[72,.73,.87,.092],9:[125,.22,.65,.048],10:[124,.47,.72,.08],11:[205,.17,.6,.036],
-    12:[85,.58,.93,.078],13:[130,.52,.75,.089],14:[113,.29,.75,.071],
-    '-1':[160,.21,.9,.044],'-2':[1240,.46,.95,.013]
+    0:[69,1.36,.95,.156],'-1':[160,.21,.9,.044],'-2':[1240,.46,.95,.013]
   })[id]||[133,.29,.65,.068];
   if(!shotBuffers.has(id)){
     const rate=ctx.sampleRate,b=ctx.createBuffer(1,Math.ceil(length*rate),rate),a=b.getChannelData(0);
@@ -765,7 +868,7 @@ export function shotSound(id){
       const attack=Math.min(1,t/.0013),u=t/length;
       const crack=(n-hi)*noise*Math.exp(-u*25);
       const thud=(Math.sin(6.283*hz*t*(1-.43*u))*.48+low*1.42)*Math.exp(-u*8);
-      const tail=(id===0?2.8*low:id===8?hi:hi*.57)*Math.exp(-u*4);
+      const tail=(id===0?2.8*low:hi*.57)*Math.exp(-u*4);
       const click=t>delay?.22*Math.sin(6.283*hz*6*t)*Math.exp(-(t-delay)*95):0;
       const echo=t>delay?a[i-Math.floor(delay*rate)]*.21:0;
       a[i]=Math.tanh(crack+thud+tail+click+echo)*attack*Math.min(1,(1-u)*20);
@@ -774,7 +877,7 @@ export function shotSound(id){
   }
   const src=ctx.createBufferSource(),g=ctx.createGain();
   src.buffer=shotBuffers.get(id);src.playbackRate.value=.966+Math.random()*.068;
-  g.gain.value=id===0?.47:id===9?.18:.29;src.connect(g).connect(effectsBus);src.start();
+  g.gain.value=id===0?.47:.29;src.connect(g).connect(effectsBus);src.start();
 }
 
 // Two independent stereo loops avoid allocating nodes for individual drops.
