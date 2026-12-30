@@ -1430,3 +1430,35 @@ body:not(.mobile) #hud #tips{bottom:12px;left:50%;max-width:calc(100vw - 2 * cla
 #campusLine::before{content:"";display:inline-block;width:16px;height:3px;vertical-align:middle;margin-right:9px;background:#c28e39}
 .restNote{margin:0;font-size:12px;letter-spacing:.02em;color:#526879;line-height:1.6}
 @media(max-height:490px){#home.loading .intro{bottom:4%}#home.loading h1{font-size:38px;margin:3px 0 8px}#home.loading #loader{padding:7px 14px}#campusLine{margin-top:7px;font-size:13px}#home.loading .brand{top:3%}}
+
+/* In-world phone. Native modal keeps pointer and keyboard actions out of play. */
+#phoneTouch{position:fixed;bottom:max(16px,env(safe-area-inset-bottom));right:5%;z-index:30;color:white;background:#103853e6;border:1px solid #fff6;padding:10px 16px}
+#kyPhone{--ink:#f5fbff;position:fixed;inset:auto max(3vw,16px) max(3vh,10px) auto;margin:0;width:min(332px,95vw);height:min(638px,94dvh);max-height:none;max-width:none;padding:12px 14px 8px;overflow:hidden;border:6px solid #12192a;border-radius:40px;box-shadow:0 0 0 2px #8999ab,0 26px 80px #01051aa8;color:var(--ink);background:radial-gradient(ellipse 130% 80% at 90% -15%,#ebae85,transparent 75%),radial-gradient(ellipse 85% 65% at 0 70%,#168b96,transparent),linear-gradient(158deg,#2e4675 15%,#113b61 55%,#0c152f);font:14px/1.45 system-ui,sans-serif;touch-action:pan-y;user-select:none}
+#kyPhone[open]{display:grid;grid-template-rows:30px minmax(0,1fr) 40px;gap:6px}
+#kyPhone::backdrop{background:linear-gradient(90deg,#02082115,#05112f70)}
+#kyPhone :is(header,footer){display:flex;align-items:center;justify-content:space-between;padding:0 10px;font-size:13px;font-weight:650}
+#kyPhone header i{position:absolute;left:50%;transform:translateX(-50%);width:29%;height:22px;background:#090e1b;border-radius:18px}
+#kyPhone :is(button,a){display:flex;align-items:center;justify-content:center;min-width:0;min-height:38px;color:white;font:600 13px system-ui;border:0;border-radius:15px;background:transparent;box-shadow:none;transform:none;padding:5px;outline:none}
+#kyPhone :is(button,a):is(:hover,:focus-visible),#kyPhone section :is(button,a):focus{background-color:#ffffff30;box-shadow:inset 0 0 0 2px #c1faff}
+#kyPhone section{overflow:auto;overscroll-behavior:contain;scrollbar-width:none;touch-action:pan-y}
+#kyPhone .icons{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));grid-template-rows:minmax(66px,1.25fr) repeat(4,minmax(74px,1fr));align-items:center;gap:3px}
+#kyPhone .icons>div{grid-column:1/-1;padding-left:11px;font-weight:750;font-size:26px;letter-spacing:.04em}
+#kyPhone .icons small{display:block;font-size:10px;letter-spacing:.22em;color:#c5ebf6}
+#kyPhone .icons button{flex-direction:column;gap:5px;font-size:12px;padding:8px 0;font-weight:500;text-shadow:0 1px 3px #09213f}
+#kyPhone .icons button:nth-last-child(-n+4){background-color:#ffffff15}
+#kyPhone b{display:grid;place-items:center;border-radius:27%;width:clamp(39px,7.4dvh,49px);aspect-ratio:1;background:linear-gradient(#ffffff29,transparent 78%),var(--tile);font:750 23px system-ui;box-shadow:inset 0 1px 1px #ffffff65,0 4px 9px #03153645;text-shadow:none}
+#kyPhone b:is([data-name=QQ],[data-name=哔哩哔哩]){font-size:17px}
+#kyPhone b[data-name=抖音]{text-shadow:-2px -1px #14d8dc,2px 1px #fe3967}
+#kyPhone footer button{padding:6px 12px}
+#kyPhone footer button:nth-child(2){font-size:22px;width:36%}
+#kyPhone .detail{display:flex;flex-direction:column;align-items:stretch;text-align:center;gap:12px;padding:12px;background:#08152f82;border:1px solid #ffffff24;border-radius:24px}
+#kyPhone .detail>*{flex-shrink:0;margin:0}
+#kyPhone .detail h2{font-size:21px;padding:10px 0}
+#kyPhone .detail b{width:64px;align-self:center}
+#kyPhone .detail :is(button,a){background:#ffffff1c;min-height:45px}
+#kyPhone .detail a:first-of-type{background:#147965}
+#kyPhone .detail small{font-size:13px;line-height:1.7;color:#d5e9fa;overflow-wrap:anywhere}
+#kyPhone .detail .endCall{background:#bb4157}
+@media(max-width:550px),(max-height:490px){#kyPhone{inset:0;margin:auto}}
+@media(max-height:490px){#kyPhone[open]{grid-template-rows:23px minmax(0,1fr) 34px;padding-top:5px}#kyPhone .icons{grid-template-rows:repeat(4,73px)}#kyPhone .icons>div{display:none}}
+@media(prefers-reduced-motion:no-preference){#kyPhone[open]{animation:kyRise .23s ease-out}@keyframes kyRise{from{transform:translateY(18%);opacity:0}}}

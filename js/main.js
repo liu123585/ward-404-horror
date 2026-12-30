@@ -1,3 +1,4 @@
+import {campusPhone} from './campus-phone.js';
 import {updateConsole} from './coachwork.js';
 import {labDesktop} from './lab-desktop.js';
 import {roadFeedback} from './road-feedback.js';
@@ -331,6 +332,7 @@ function pause() {
   $('options').append(links);
   const link = (label, fn) => option(label, fn, links);
   link('继续漫游', play);
+  link('校园手机',openPhone);
   link('天气、昼夜与光影', environmentMenu);
   link('键位设置',showControls);
   if(saves)link(saves.tag(),saves.menu);
@@ -920,6 +922,7 @@ function action(k,event) {
 const bindings = [
   ['移动与视角','W前进','S后退','A向左','D向右','V切换视角','P拍照','!Shift|加速','!空格|跳跃 / 刹车 / 上升','!Alt|自由观察'],
   ['校园互动','E互动 / 拿放书 / 长按社交','F上下车 / 起身','G喝水','Q阅读时放回书','X按住打开动作轮盘','!左键|拿书 / 下一页','!右键|上一页','!滚轮 / ← →|翻页','!空格|起身 / 停止动作'],
+  ['校园手机','!↑ / 鼠标中键|打开手机','!方向键 / 滚轮|选择应用','!Enter / 左键|确认','!退格 / 右键|返回或收起'],
   ['导航与环境','M地图','L暂停环游','J成就','!Esc|暂停 / 返回','!Tab|按住查看更多操作','!Enter|打开作弊码 / 确认指令','!Ctrl + 1–5|车内换座（也可单按数字）'],
   ['格斗与装备','!鼠标左键|出拳 / 射击','!鼠标右键|空手踢腿 / 配镜武器单击开关镜','!滚轮|循环切换装备及空手','R换弹','!左键|棒球棍挥击 / 钩锁射程 72 米，收回后可重发，点按短拉，长按持续牵引','!空格|钩锁弹离'],
   ['驾驶与飞行','H鸣笛 / 按铃','O停车收放硬顶','U直升机起降','C飞行下降','!1–5|主驾、副驾、后左、后右、后中（货车仅 1–2）','!鼠标左 / 右|直升机导弹 / 机炮'],
@@ -979,7 +982,30 @@ function leaveControls(){
   else {mode='play';pause();}
 }
 $('keySettings').onclick=showControls;
+const phone=campusPhone({mobile,spots,tone:sound.tone,position:()=>mobile?spots[0]:P,
+  leave(to){
+    if(mobile){mode='home';return;}
+    if(to){mode='play';if(to==='map')showMap();else progress.show();return;}
+    if(fromPause){mode='pause';panel.hidden=false;return;}
+    play();
+  }
+});
+let fromPause=false;
+function openPhone(){
+  if(mode!=='play'&&mode!=='pause'&&!(mobile&&mode==='home'))return;
+  if(actWheel.visible||socialWheel)return;
+  fromPause=mode==='pause';
+  mode='phone';panel.hidden=hud.hidden=true;
+  resetInputs();classroom?.pause();
+  sound.roadNoise();sound.travel(false,false,0,0);sound.rainfall('off');
+  document.exitPointerLock?.();
+  phone.open();
+}
 window.addEventListener('keydown', (e) => {
+  if(mode==='phone'){phone.key(e);return;}
+  if(mode==='play'&&e.code==='ArrowUp'&&!e.altKey&&!e.ctrlKey&&!e.metaKey){
+    e.preventDefault();if(!e.repeat)openPhone();return;
+  }
   if(mode==='computer'){
     if(e.code==='Escape'&&!e.isComposing&&!e.repeat){e.preventDefault();leaveLab?.()}
     return;
@@ -1130,6 +1156,7 @@ document.addEventListener('mousemove', (e) => {
 
 canvas.oncontextmenu = e => { if (mode === 'play') e.preventDefault(); };
 canvas.onpointerdown = (e) => {
+  if(mode==='play'&&e.button===1){e.preventDefault();openPhone();return;}
   if(socialWheel){e.preventDefault();socialWheel.close(e.button===0,'key');return;}
   if(actWheel.visible){e.preventDefault();return;}
   if (mode !== 'play') return;
@@ -1544,7 +1571,7 @@ function paintControls(text){
     const value=raw.trim();
     if(!value)continue;
     const cell=document.createElement('span');
-    const pair=value.match(/^(?:按住 )?(Ctrl\+1–[25]|[A-Za-z0-9–]+(?: [+/] [A-Za-z左右键]+)?|空格|鼠标|(?:左键|右键)(?: \/ [A-Z])?|滚轮(?: \/ [A-Z])?) *(.*)$/);
+    const pair=value.match(/^(?:按住 )?(Ctrl\+1–[25]|[A-Za-z0-9–]+(?: [+/] [A-Za-z左右键]+)?|↑|空格|鼠标|(?:左键|右键)(?: \/ [A-Z])?|滚轮(?: \/ [A-Z])?) *(.*)$/);
     if(pair&&pair[2]){
       const cap=document.createElement('kbd');
       cap.textContent=pair[1];
@@ -1703,7 +1730,7 @@ function ui(castNow) {
       Math.hypot(q.x-P.x,q.z-P.z)<10&&Math.abs((q.y??world.bridgeHeight(q.x,q.z))-P.y)<2);
     if(route)$('prompt').textContent=route.name+' · '+Math.ceil(distance(route))+' 米';
   }
-  paintControls(keyLabels(controlText));
+  paintControls('↑ 手机　'+keyLabels(controlText));
   drawMap($('mini'), P);
   updateConsole(P.ride?traffic.active:null,$('mini'),traffic.instrumentSpeed(),night);
 }
@@ -1941,6 +1968,7 @@ async function init() {
     home.querySelectorAll('button').forEach(b=>b.remove());
     hud.inert=panel.inert=true;
     document.body.classList.add('preview-ready');
+    option('校园手机',openPhone,document.body).id='phoneTouch';
     return;
   }
   $('start').disabled = false;
