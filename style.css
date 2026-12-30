@@ -1462,3 +1462,19 @@ body:not(.mobile) #hud #tips{bottom:12px;left:50%;max-width:calc(100vw - 2 * cla
 @media(max-width:550px),(max-height:490px){#kyPhone{inset:0;margin:auto}}
 @media(max-height:490px){#kyPhone[open]{grid-template-rows:23px minmax(0,1fr) 34px;padding-top:5px}#kyPhone .icons{grid-template-rows:repeat(4,73px)}#kyPhone .icons>div{display:none}}
 @media(prefers-reduced-motion:no-preference){#kyPhone[open]{animation:kyRise .23s ease-out}@keyframes kyRise{from{transform:translateY(18%);opacity:0}}}
+#kyPhone.reading{width:min(408px,98vw);height:min(790px,97dvh);padding:8px 5px 4px;gap:2px;grid-template-rows:27px minmax(0,1fr) 40px;background:linear-gradient(155deg,#19395b,#0d192f)}
+#kyPhone.reading.expanded{width:min(1290px,99vw);height:98dvh;inset:0;margin:auto}
+#kyPhone .webApp{display:grid;grid-template-rows:auto minmax(0,1fr) auto;overflow:hidden}
+#kyPhone .appBar,#kyPhone .webStatus{display:flex;align-items:center;gap:4px;padding:2px 7px}
+#kyPhone .appBar h2{font-size:16px;margin:0 auto 0 2px}
+#kyPhone .appBar button,#kyPhone .webStatus a{font-size:13px;min-height:34px;padding:5px 9px;border-radius:12px;background:#ffffff16}
+#kyPhone .webStatus{justify-content:space-between;color:#bfdaef;font-size:14px}
+#kyPhone .webView{overflow:auto;background:white;border-radius:14px;overscroll-behavior:contain}
+#kyPhone .webView iframe{display:block;width:100%;height:100%;border:none;background:white}
+#kyPhone .webStatus a{color:#97f0db}
+#kyPhone .detail output{font-size:19px;font-weight:600}
+#kyPhone .dialpad{display:grid;grid-template-columns:repeat(3,1fr);gap:9px}
+#kyPhone .dialpad button{border-radius:32px;font-size:20px;min-height:54px}
+#kyPhone .dialpad button:last-child{background:#008964}
+@media(max-height:490px){#kyPhone.reading{grid-template-rows:0 minmax(0,1fr) 36px}#kyPhone.reading header{display:none}#kyPhone.reading .webApp{grid-row:2}#kyPhone.reading footer{grid-row:3}}
+@media(pointer:fine){#kyPhone.expanded .wideSite iframe{min-width:1200px}#kyPhone.expanded .wideSite{touch-action:pan-x pan-y}}

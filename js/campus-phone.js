@@ -1,4 +1,4 @@
-// Only fixed HTTPS destinations. No embedded login pages or game-side account storage.
+// Only fixed HTTPS destinations. No game-side account storage.
 const apps=[
   ['我i科大','河','#2377c6','i.haust.edu.cn/main.html#/Tourist','学校智慧校园门户',1119046005],
   ['学习通','学','#ef6233','passport2.chaoxing.com/login','超星账号登录'],
@@ -62,6 +62,7 @@ export function campusPhone({mobile,leave,position,spots,tone}){
     items.push(el);return el;
   }
   function page(title){
+    shell.classList.remove('reading','expanded');
     screen.replaceChildren();items=[];columns=title?1:4;
     screen.className=title?'detail':'icons';
     if(title)node('h2',title);
@@ -78,12 +79,75 @@ export function campusPhone({mobile,leave,position,spots,tone}){
   function external(app){
     const [name,,,url,description,alt]=app;
     page(name);icon(screen,app);node('p',description);
-    node('small','在新页面打开，请在官方页面登录。游戏不读取或保存密码。');
-    button(['我i科大','学习通','U校园','微信','豆包','DeepSeek'].includes(name)?'前往官方登录 ↗':'打开官网 ↗',null,url);
+    node('small',name==='我i科大'?'学校统一认证只允许在独立页面登录。':'网页受限时，可在浏览器或官方客户端继续。');
+    button('在浏览器打开 ↗',null,url);
     node('small',new URL('https://'+url).hostname);
-    node('small','登录状态由平台管理，返回游戏后不会同步账号。');
     if(alt)button(typeof alt==='number'?'App Store ↗':'产品官网 ↗',null,
       typeof alt==='number'?'apps.apple.com/cn/app/id'+alt:alt);
+    if(name==='DeepSeek')button('在手机内试开对话',()=>enter(()=>web(app,url)));
+    if(name==='微信'||name==='运动世界')button('在手机内试开网页版',()=>enter(()=>web(app,url)));
+  }
+  // Only the selected site loads. Its document owns all inputs and its own session.
+  // Never inspect the child, relay credentials or assume that a load event means login.
+  function web(app,start){
+    const [name,,,url]=app;
+    page(name);
+    screen.className='webApp';
+    shell.classList.add('reading');
+    const top=node('div','');top.className='appBar';
+    top.append(screen.querySelector('h2'));
+    const tool=(label,fn)=>{const b=button(label,fn);top.append(b);return b;};
+    const host=node('div','');host.className='webView';
+    const frame=node('iframe','',host);
+    frame.title=name+' · 官方网页';
+    frame.referrerPolicy='no-referrer';
+    frame.sandbox='allow-scripts allow-forms allow-same-origin';
+    frame.allow='camera \'none\'; microphone \'none\'; geolocation \'none\'; payment \'none\'';
+    const status=node('div','');status.className='webStatus';
+    const note=node('small','',status);
+    const wide=tool('展开',()=>{
+      const on=shell.classList.toggle('expanded');
+      wide.textContent=on?'缩小':'展开';
+      wide.setAttribute('aria-pressed',String(on));
+    });
+    const load=path=>{
+      note.textContent='入口 · '+new URL('https://'+path).hostname;
+      frame.src='https://'+path;
+    };
+    if(name==='学习通'){
+      tool('登录',()=>load('passport2.chaoxing.com/mlogin'));
+      tool('我的课程',()=>load('i.mooc.chaoxing.com/'));
+    }else tool('重开',()=>load(start));
+    const fallback=button('官网 ↗',null,url);
+    fallback.title='登录受限或页面空白时在浏览器打开';
+    status.append(fallback);
+    host.classList.toggle('wideSite',name==='U校园'||name==='哔哩哔哩');
+    load(start);
+  }
+  function openApp(app){
+    const [name,,,url]=app;
+    if(['我i科大','校网','信息服务','微信','运动世界','DeepSeek'].includes(name))return external(app);
+    const entry={'学习通':'passport2.chaoxing.com/mlogin','哔哩哔哩':'m.bilibili.com/'}[name];
+    web(app,entry||url);
+  }
+  function dialer(){
+    page('校园拨号');columns=3;
+    const display=node('output','请输入 601–606');display.setAttribute('aria-live','polite');
+    let digits='';
+    const pad=node('div','');pad.className='dialpad';
+    for(const k of '123456789←0☎'){
+      const b=button(k,()=>{
+        if(k==='☎'){
+          const i=Number(digits)-601;
+          if(contacts[i])return call(i);
+          display.textContent='仅限 601–606';digits='';return;
+        }
+        if(k==='←')digits=digits.slice(0,-1);
+        else if(digits.length<3){digits+=k;tone(370+Number(k)*35,370+Number(k)*35,0,.08,.03);}
+        display.textContent=digits||'请输入 601–606';
+      });
+      pad.append(b);
+    }
   }
   function call(i){
     const [name,spot,reply]=contacts[i];
@@ -106,6 +170,7 @@ export function campusPhone({mobile,leave,position,spots,tone}){
   function calls(){
     page('电话');node('small','最近通话 · 仅本次游戏');
     if(!recent.length)node('p','还没有通话记录');
+    button('拨号键盘',()=>enter(dialer));
     button('打开通讯录',()=>enter(book));
     recent.forEach(i=>button('☎　'+contacts[i][0],()=>call(i)));
   }
@@ -114,7 +179,7 @@ export function campusPhone({mobile,leave,position,spots,tone}){
     for(const [i,app] of list.entries()){
       const el=button('',()=>{
         homeIndex=i;
-        if(app[3])enter(()=>external(app));
+        if(app[3])enter(()=>openApp(app));
         else if(i<12)close(i===10?'map':'progress');
         else enter(i===12?calls:book);
       });
@@ -129,7 +194,9 @@ export function campusPhone({mobile,leave,position,spots,tone}){
   }
   function close(to){
     if(!shell.open)return;
-    clearInterval(timer);shell.close();leave(to);
+    clearInterval(timer);
+    shell.close();screen.replaceChildren();history=[];items=[];
+    shell.classList.remove('reading','expanded');leave(to);
   }
   const [prev,main,exit]=shell.querySelectorAll('footer button');
   prev.onclick=back;main.onclick=desktop;exit.onclick=()=>close();
@@ -145,13 +212,17 @@ export function campusPhone({mobile,leave,position,spots,tone}){
   }
   let lastWheel=-Infinity;
   shell.onwheel=e=>{
-    if(!e.deltaY||e.ctrlKey)return;
+    if(!e.deltaY||e.ctrlKey||shell.classList.contains('reading'))return;
     e.preventDefault();
     if(performance.now()-lastWheel>95){select(Math.sign(e.deltaY));lastWheel=performance.now();}
   };
   function key(e){
     if(e.ctrlKey||e.metaKey||e.altKey)return;
     if(e.isComposing)return;
+    if(current===dialer){
+      const digit=e.code.match(/^(?:Digit|Numpad)([0-9])$/);
+      if(digit){e.preventDefault();items[digit[1]==='0'?10:Number(digit[1])-1].click();return;}
+    }
     const step={ArrowLeft:-1,ArrowRight:1,ArrowUp:-columns,ArrowDown:columns}[e.code];
     if(step){e.preventDefault();select(step);}
     if(e.code==='Backspace'||e.code==='Escape'){e.preventDefault();if(!e.repeat)back();}
