@@ -64,14 +64,15 @@ export function campusPhone({mobile,leave,position,spots,tone}){
   }
   function page(title){
     refreshDay=null;
-    shell.classList.remove('reading','expanded');
+    shell.classList.remove('reading','expanded','school');
     screen.replaceChildren();items=[];columns=title?1:4;
     screen.className=title?'detail':'icons';
     if(title)node('h2',title);
   }
   function enter(render){
     const focus=items.indexOf(document.activeElement);
-    history.push({render:current,focus});current=render;render();items[0]?.focus();
+    history.push({render:current,focus});current=render;render();
+    items[0]?.focus({preventScroll:true});screen.scrollTop=0;
   }
   function icon(parent,[name,mark,color]){
     const tile=node('b',mark,parent);tile.style.setProperty('--tile',color);
@@ -104,7 +105,7 @@ export function campusPhone({mobile,leave,position,spots,tone}){
         next>=0?'第 '+(next+1)+' 节 · '+time(starts[next])+' 开始':'今日作息已结束'};
   }
   function academicPage(title){
-    page(title);screen.className='academics';screen.scrollTop=0;
+    page(title);shell.classList.add('school');screen.className='academics';screen.scrollTop=0;
   }
   function dailyBanner(){
     const banner=node('div','');banner.className='academicToday';
@@ -147,15 +148,63 @@ export function campusPhone({mobile,leave,position,spots,tone}){
   }
   const portal='i.haust.edu.cn/main.html#/Tourist';
   const study='jwgl.haust.edu.cn/';
+  // Local date selection uses Beijing dates. Never infer lessons or vacancies.
+  function weekStrip(){
+    let day=Date.parse(schoolDay().date);
+    const unit=86400000;
+    const strip=node('div','');strip.className='schoolWeek';
+    const controls=node('div','',strip);
+    function control(label,change,parent=controls){
+      const el=button(label,change);parent.append(el);return el;
+    }
+    control('上周',()=>select(day-7*unit));
+    const today=control('今天',()=>select(Date.parse(schoolDay().date)));
+    control('下周',()=>select(day+7*unit));
+    const days=node('div','',strip);
+    const dates=Array.from('一二三四五六日',(weekday,i)=>{
+      const el=control('',()=>select(+el.dataset.date),days);
+      node('span',weekday,el);node('strong','',el);
+      return el;
+    });
+    const heading=node('strong','',strip);
+    const times=node('div','',strip);
+    function select(next){
+      day=next;
+      const start=day-((new Date(day).getUTCDay()+6)%7)*unit;
+      dates.forEach((el,i)=>{
+        const t=start+i*unit;
+        el.dataset.date=t;
+        el.setAttribute('aria-label',new Date(t).toISOString().slice(0,10));
+        el.setAttribute('aria-pressed',String(t===day));
+        el.lastChild.textContent=new Date(t).getUTCDate();
+      });
+      const d=schoolDay(day);
+      today.textContent=d.date===schoolDay().date?'今天':'回到今天';
+      heading.textContent=d.date+'　'+d.season;
+      times.replaceChildren();
+      for(const [label,start,end] of [['上午',0,4],['下午',4,9],['晚上',9,12]]){
+        const block=node('div','',times);
+        node('strong',label,block);
+        node('span',d.time(d.starts[start])+'–'+d.time(d.starts[end-1]+45),block);
+      }
+    }
+    select(day);
+  }
   function service(name,description,target){
     academicPage(name);
-    node('strong',target===portal?'我i科大 · 信息服务':'教学管理系统');
-    node('p',description);
-    node('small','请在学校页面完成认证。游戏不读取密码或个人记录。');
-    button('打开学校页面 ↗',null,target);
-    node('small',new URL('https://'+target).hostname);
+    const weekly=name==='我的课表'||name==='空闲教室';
+    if(weekly)weekStrip();
+    else dailyBanner();
+    const card=node('div','');card.className='schoolAction';
+    node('strong',target===portal?'我i科大 · 信息服务':'教学管理系统',card);
+    node('p',description,card);
+    if(weekly)node('small','上方为学校作息，所选日期仅供对照。',card);
+    const query=button(target===study?'前往教务系统 ↗':'前往我i科大 ↗',null,target);
+    query.className='schoolPrimary';
     if(target===study)button('从我i科大进入教务 ↗',null,portal);
-    if(name==='我的课表')button('查看作息时间',()=>enter(periods));
+    button('我i科大 · 手机客户端下载 ↗',null,'download.haust.edu.cn/haust/getApp/');
+    button(weekly?'全部节次':'学年校历',()=>enter(weekly?periods:calendar));
+    node('small','个人数据只在学校页面查看。');
   }
   function university(){
     academicPage('我i科大');
@@ -172,6 +221,7 @@ export function campusPhone({mobile,leave,position,spots,tone}){
     tile('作息时间','全日 12 节',periods);
     tile('学年校历','开学与假期',calendar);
     button('我i科大官网 ↗',null,portal);
+    button('我i科大 · 手机客户端下载 ↗',null,'download.haust.edu.cn/haust/getApp/');
     button('校内网络课程 ↗',null,'haust.fanya.chaoxing.com/');
     button('教务处通知 ↗',null,'jwc.haust.edu.cn/');
     button('App Store ↗',null,'apps.apple.com/cn/app/id1119046005');
@@ -190,7 +240,7 @@ export function campusPhone({mobile,leave,position,spots,tone}){
   // Only the selected site loads. Its document owns all inputs and its own session.
   // Never inspect the child, relay credentials or assume that a load event means login.
   function web(app,start){
-    const [name,,,url]=app;
+    const [name]=app;
     page(name);
     screen.className='webApp';
     shell.classList.add('reading');
@@ -205,11 +255,12 @@ export function campusPhone({mobile,leave,position,spots,tone}){
     frame.allow='camera \'none\'; microphone \'none\'; geolocation \'none\'; payment \'none\'';
     const status=node('div','');status.className='webStatus';
     const note=node('small','',status);
-    const wide=tool('展开',()=>{
+    const wide=tool('居中',()=>{
       const on=shell.classList.toggle('expanded');
-      wide.textContent=on?'缩小':'展开';
+      wide.textContent=on?'还原':'居中';
       wide.setAttribute('aria-pressed',String(on));
     });
+    wide.setAttribute('aria-pressed','false');
     const load=path=>{
       note.textContent='入口 · '+new URL('https://'+path).hostname;
       frame.src='https://'+path;
@@ -218,10 +269,10 @@ export function campusPhone({mobile,leave,position,spots,tone}){
       tool('登录',()=>load('passport2.chaoxing.com/mlogin'));
       tool('我的课程',()=>load('i.mooc.chaoxing.com/'));
     }else tool('重开',()=>load(start));
-    const fallback=button('官网 ↗',null,url);
+    const fallback=button('官网 ↗',null,start);
     fallback.title='登录受限或页面空白时在浏览器打开';
     status.append(fallback);
-    host.classList.toggle('wideSite',name==='U校园'||name==='哔哩哔哩');
+
     load(start);
   }
   function openApp(app){
@@ -297,7 +348,7 @@ export function campusPhone({mobile,leave,position,spots,tone}){
     if(!shell.open)return;
     clearInterval(timer);refreshDay=null;
     shell.close();screen.replaceChildren();history=[];items=[];
-    shell.classList.remove('reading','expanded');leave(to);
+    shell.classList.remove('reading','expanded','school');leave(to);
   }
   const [prev,main,exit]=shell.querySelectorAll('footer button');
   prev.onclick=back;main.onclick=desktop;exit.onclick=()=>close();
@@ -323,6 +374,14 @@ export function campusPhone({mobile,leave,position,spots,tone}){
     if(current===dialer){
       const digit=e.code.match(/^(?:Digit|Numpad)([0-9])$/);
       if(digit){e.preventDefault();items[digit[1]==='0'?10:Number(digit[1])-1].click();return;}
+    }
+    const dateButton=document.activeElement?.dataset?.date;
+    if(dateButton&&['ArrowLeft','ArrowRight'].includes(e.code)){
+      e.preventDefault();
+      const step=e.code==='ArrowLeft'?-1:1;
+      const cell=items[items.indexOf(document.activeElement)+step];
+      if(cell?.dataset.date)cell.focus();
+      return;
     }
     const step={ArrowLeft:-1,ArrowRight:1,ArrowUp:-columns,ArrowDown:columns}[e.code];
     if(step){e.preventDefault();select(step);}

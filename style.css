@@ -1463,7 +1463,7 @@ body:not(.mobile) #hud #tips{bottom:12px;left:50%;max-width:calc(100vw - 2 * cla
 @media(max-height:490px){#kyPhone[open]{grid-template-rows:23px minmax(0,1fr) 34px;padding-top:5px}#kyPhone .icons{grid-template-rows:repeat(4,73px)}#kyPhone .icons>div{display:none}}
 @media(prefers-reduced-motion:no-preference){#kyPhone[open]{animation:kyRise .23s ease-out}@keyframes kyRise{from{transform:translateY(18%);opacity:0}}}
 #kyPhone.reading{width:min(408px,98vw);height:min(790px,97dvh);padding:8px 5px 4px;gap:2px;grid-template-rows:27px minmax(0,1fr) 40px;background:linear-gradient(155deg,#19395b,#0d192f)}
-#kyPhone.reading.expanded{width:min(1290px,99vw);height:98dvh;inset:0;margin:auto}
+#kyPhone.reading.expanded{width:min(430px,99vw);height:min(900px,98dvh);inset:0;margin:auto}
 #kyPhone .webApp{display:grid;grid-template-rows:auto minmax(0,1fr) auto;overflow:hidden}
 #kyPhone .appBar,#kyPhone .webStatus{display:flex;align-items:center;gap:4px;padding:2px 7px}
 #kyPhone .appBar h2{font-size:16px;margin:0 auto 0 2px}
@@ -1477,7 +1477,6 @@ body:not(.mobile) #hud #tips{bottom:12px;left:50%;max-width:calc(100vw - 2 * cla
 #kyPhone .dialpad button{border-radius:32px;font-size:20px;min-height:54px}
 #kyPhone .dialpad button:last-child{background:#008964}
 @media(max-height:490px){#kyPhone.reading{grid-template-rows:0 minmax(0,1fr) 36px}#kyPhone.reading header{display:none}#kyPhone.reading .webApp{grid-row:2}#kyPhone.reading footer{grid-row:3}}
-@media(pointer:fine){#kyPhone.expanded .wideSite iframe{min-width:1200px}#kyPhone.expanded .wideSite{touch-action:pan-x pan-y}}
 
 /* Campus services in the phone */
 #kyPhone .academics{display:flex;flex-direction:column;gap:10px;padding:13px;border-radius:23px;background:#f0f5f9;color:#193249;text-align:left}
@@ -1497,3 +1496,33 @@ body:not(.mobile) #hud #tips{bottom:12px;left:50%;max-width:calc(100vw - 2 * cla
 #kyPhone .academicRows{background:white;border-radius:14px;padding:9px;font-size:13px;font-variant-numeric:tabular-nums}
 #kyPhone .academicRows div{display:flex;justify-content:space-between;padding:8px 6px;border-bottom:1px solid #eef3f6}
 #kyPhone .academicRows .current{background:#d2f5ed;color:#056359;border-radius:6px}
+#kyPhone.school{width:min(398px,98vw);height:min(794px,97dvh);padding:9px 8px 5px}
+#kyPhone .academics{overflow-x:hidden;scroll-padding:12px}
+#kyPhone .academics h2{font-size:22px;line-height:1.3}
+#kyPhone .academics :is(a,button){min-height:44px;font-size:14px}
+#kyPhone .academicGrid button{padding:14px;border-radius:17px}
+#kyPhone .academics .academicGrid strong{font-size:16px}
+#kyPhone .schoolAction,#kyPhone .schoolWeek{padding:13px;border-radius:17px;background:white}
+#kyPhone .schoolAction{display:grid;gap:6px}
+#kyPhone .schoolAction p{margin:0;color:#405871;font-size:14px}
+#kyPhone .schoolWeek{padding:10px;display:grid;gap:10px}
+#kyPhone .schoolWeek>div{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:3px;text-align:center}
+#kyPhone .schoolWeek>div:nth-child(2){grid-template-columns:repeat(7,minmax(0,1fr))}
+#kyPhone .schoolWeek button{background:#eff6f9;border:none;border-radius:11px;padding:2px;font-size:13px}
+#kyPhone .schoolWeek button[data-date]{flex-direction:column;gap:4px;min-height:54px;background:transparent}
+#kyPhone .schoolWeek button[aria-pressed=true]{background:#0c6967;color:white}
+#kyPhone .schoolWeek button[data-date] strong{font-size:16px}
+#kyPhone .schoolWeek>strong{font-size:14px;padding:8px 0 0;border-top:1px solid #dce7ee}
+#kyPhone .schoolWeek>div:last-child>div{display:grid;gap:4px;font-size:13px;color:#205865}
+#kyPhone .schoolWeek>div:last-child span{font-size:12px;letter-spacing:-.3px}
+#kyPhone .webApp,#kyPhone .webView,#kyPhone .webView iframe{min-width:0;max-width:100%}
+#kyPhone .webApp{grid-template-columns:minmax(0,1fr)}
+#kyPhone .appBar{flex-wrap:wrap}
+#kyPhone .appBar button,#kyPhone .webStatus a{min-height:42px}
+#kyPhone .webStatus small{min-width:0;overflow-wrap:anywhere}
+#kyPhone .webStatus a{flex:none}
+@media(max-width:550px){
+  #kyPhone.school,#kyPhone.reading,#kyPhone.reading.expanded{inset:0;margin:auto;width:100vw;height:100dvh;border:0;border-radius:0;padding:max(5px,env(safe-area-inset-top)) 5px max(5px,env(safe-area-inset-bottom))}
+  #kyPhone .appBar button[aria-pressed]{display:none}
+  #kyPhone .academics{padding:12px}
+}
