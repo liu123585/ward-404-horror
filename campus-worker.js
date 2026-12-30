@@ -20,6 +20,8 @@ function allowed(url){
   if(query==='v='+build.release&&/^(?:style\.css|(?:js|vendor)\/[\w.-]+\.js)$/.test(path))return codeName;
 
 }
+// Share one handle across the entire module graph, retry after transient errors.
+let codeCache;
 self.addEventListener('fetch',event=>{
   const req=event.request;
   if(req.method!=='GET'||req.mode==='navigate'||req.headers.has('Range'))return;
@@ -29,10 +31,10 @@ self.addEventListener('fetch',event=>{
   const response=(async()=>{
     let store;
     try{
-      store=await caches.open(name);
+      store=await (codeCache??=caches.open(name));
       const hit=await store.match(req);
       if(hit)return hit;
-    }catch{}
+    }catch{codeCache=null;}
     const result=await fetch(req);
     const type=result.headers.get('Content-Type')||'';
     if(store&&result.status===200&&!result.redirected&&!type.includes('text/html')&&

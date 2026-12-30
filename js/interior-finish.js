@@ -28,6 +28,7 @@ export const ceilingTiles=new T.MeshLambertMaterial({map:canvas(256,256,(c,w,h)=
   for(let i=0;i<1700;i++)c.fillRect((i*173)%256,(i*53+Math.floor(i/256)*29)%256,1,1);
 })});
 const prompts=new Map();
+let chalkDust;
 export function chalkLesson(g,width,[title,question],second){
   const key=title+'|'+question;
   if(!prompts.has(key)){
@@ -39,8 +40,15 @@ export function chalkLesson(g,width,[title,question],second){
       c.font='32px KaiTi,serif';c.fillStyle='#e7efe6';
       const lines=Array.from(question);
       for(let row=0;row<3&&lines.length;row++)c.fillText(lines.splice(0,21).join(''),34,138+row*47,698);
-      c.globalCompositeOperation='destination-out';c.fillStyle='#0007';
-      for(let i=0;i<8600;i++)c.fillRect(i*131%768,(i*37+Math.floor(i/768)*17)%260,1,1);
+      if(!chalkDust){
+        chalkDust=document.createElement('canvas');
+        chalkDust.width=w;chalkDust.height=h;
+        const dust=chalkDust.getContext('2d');
+        dust.scale(w/768,h/260);dust.fillStyle='#0007';
+        for(let i=0;i<8600;i++)dust.fillRect(i*131%768,(i*37+Math.floor(i/768)*17)%260,1,1);
+      }
+      c.globalCompositeOperation='destination-out';
+      c.drawImage(chalkDust,0,0,768,260);
     });
     prompts.set(key,new T.MeshLambertMaterial({map,transparent:true,depthWrite:false}));
   }

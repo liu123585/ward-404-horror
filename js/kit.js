@@ -215,18 +215,26 @@ function staticGeometry(parts,inverse,solid){
   for(const {geometry:g} of parts)count+=g.index?.count??g.attributes.position.count;
   const xyz=new Float32Array(count*3), normals=new Float32Array(count*3), rgb=solid?new Float32Array(count*3):null;
   const tex=!solid&&parts[0].geometry.attributes.uv?new Float32Array(count*2):null;
-  const v=new T.Vector3(),local=new T.Matrix4(),normal=new T.Matrix3();
+  const local=new T.Matrix4(),normal=new T.Matrix3();
   let i=0;
   for(const m of parts){
     const {index,attributes:{position,normal:n}}=m.geometry;
     local.multiplyMatrices(inverse,m.matrixWorld);
     normal.getNormalMatrix(local);
     const color=m.material.color,end=index?.count??position.count;
+    // Direct writes keep the hot loop monomorphic across mesh types.
+    const p=local.elements,h=normal.elements;
     for(let j=0;j<end;j++,i+=3){
       const k=index?index.getX(j):j;
-      v.fromBufferAttribute(position,k).applyMatrix4(local).toArray(xyz,i);
-      v.fromBufferAttribute(n,k).applyNormalMatrix(normal).toArray(normals,i);
-      if(solid)color.toArray(rgb,i);
+      const x=position.getX(k),y=position.getY(k),z=position.getZ(k);
+      xyz[i]=p[0]*x+p[4]*y+p[8]*z+p[12];
+      xyz[i+1]=p[1]*x+p[5]*y+p[9]*z+p[13];
+      xyz[i+2]=p[2]*x+p[6]*y+p[10]*z+p[14];
+      const a=n.getX(k),b=n.getY(k),c=n.getZ(k);
+      const u=h[0]*a+h[3]*b+h[6]*c,l=h[1]*a+h[4]*b+h[7]*c,w=h[2]*a+h[5]*b+h[8]*c;
+      const inv=1/(Math.sqrt(u*u+l*l+w*w)||1);
+      normals[i]=u*inv;normals[i+1]=l*inv;normals[i+2]=w*inv;
+      if(solid){rgb[i]=color.r;rgb[i+1]=color.g;rgb[i+2]=color.b;}
       if(tex){
         const uv=m.geometry.attributes.uv,t=i/3*2;
         tex[t]=uv.getX(k);tex[t+1]=uv.getY(k);

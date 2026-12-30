@@ -451,14 +451,31 @@ export class Campus {
   }
   onRoad(x, z, r = 0) {
     if(this.roadClearanceAt?.(x,z))return false;
-    return this.segments.some(
-      ([a, b, c, d, w]) =>
-        x > Math.min(a, c) - w - r &&
-        x < Math.max(a, c) + w + r &&
-        z > Math.min(b, d) - w - r &&
-        z < Math.max(b, d) + w + r &&
-        segmentDistance(x, z, a, b, c, d) < w + r,
-    );
+    // Broad phase for repeated building / planting queries. Farm splits and
+    // parking additions change the segment count during assembly.
+    const cell=48, segments=this.segments;
+    if(this.roadGridSize!==segments.length){
+      const grid=this.roadGrid=new Map();
+      for(const seg of segments){
+        const [a,b,c,d,w]=seg;
+        for(let i=Math.floor((Math.min(a,c)-w)/cell);i<=Math.floor((Math.max(a,c)+w)/cell);i++)
+          for(let j=Math.floor((Math.min(b,d)-w)/cell);j<=Math.floor((Math.max(b,d)+w)/cell);j++){
+            const key=i*65536+j;
+            if(!grid.has(key))grid.set(key,[]);
+            grid.get(key).push(seg);
+          }
+      }
+      this.roadGridSize=segments.length;
+    }
+    const reach=Math.max(0,r);
+    for(let i=Math.floor((x-reach)/cell);i<=Math.floor((x+reach)/cell);i++)
+      for(let j=Math.floor((z-reach)/cell);j<=Math.floor((z+reach)/cell);j++){
+        const bucket=this.roadGrid.get(i*65536+j);
+        if(!bucket)continue;
+        for(const [a,b,c,d,w] of bucket)
+          if(segmentDistance(x,z,a,b,c,d)<w+r)return true;
+      }
+    return false;
   }
   solid(x, z, r = 0.38, ignoreWater = false, y = -100) {
     const parking = this.parkingAt?.(x,z,y);
