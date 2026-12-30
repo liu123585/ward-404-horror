@@ -9,7 +9,7 @@ import { vehicle, animate, seated, specs } from './vehicles.js';
 import { person } from './people.js';
 import { reactionPose } from './reactions.js';
 import { tone, speak, bell, nearEngine, vehicleCrash, brakeSound, hornSound, cue } from './sound.js';
-import { clearOfTrunks, followLimit, districtRoadLanes, roadsideParking, localStreetNetwork, trafficOffsetPose, jamTiming } from './traffic-flow.js';
+import { clearOfBeds, clearOfTrunks, followLimit, districtRoadLanes, roadsideParking, localStreetNetwork, trafficOffsetPose, jamTiming } from './traffic-flow.js';
 import { findFootCar, separateFoot, carBlockedByFoot, steerPedestrian, rolledBody, carTopAt, carryCarTop, carRoofJump, vehicleHulls as hulls, vehiclePose, footprintGap, planterContact, planterImpact, vehicleContactNormal, vehicleRebound } from './vehicle-shape.js';
 import { gauge } from './dial.js';
 import { applyWear, clearWear, ageWreck, stepWear, crashBurst } from './vehicle-wear.js';
@@ -237,7 +237,22 @@ export function fleet(w, P, models, notify, keyLabels=s=>s) {
     list.push(v);
     return v;
   }
-  add('cycle', -9.74, -48.6, 0.22, cycleColors[1]);
+  function spaceFor(kind,x,z,yaw){
+    const [width,length]=hulls[kind],a=Math.max(.48,width)+.16,b=length+.18;
+    if(!clearOfBeds(w,x,z,yaw,a,b)||!clearOfTrunks(w,x,z,yaw,a,b))return false;
+    const dx=Math.sin(yaw)*.85,dz=Math.cos(yaw)*.85;
+    return [1,-1].some(d=>clearOfBeds(w,x+dx*d,z+dz*d,yaw,a,b+.85));
+  }
+  function parkLoose(kind,x,z,yaw,color,edition){
+    // Retain the original bay whenever possible, then try the next row.
+    for(const offset of [0,2.9,-2.9,5.8,-5.8]){
+      const u=x+Math.sin(yaw)*offset,v=z+Math.cos(yaw)*offset;
+      if(!spaceFor(kind,u,v,yaw))continue;
+      if(offset && (w.onRoad(u,v,.35)||!stallFree(kind,u,v,yaw)))continue;
+      return add(kind,u,v,yaw,color,0,null,edition);
+    }
+  }
+  parkLoose('cycle', -9.74, -48.6, 0.22, cycleColors[1]);
   for (let [x, z] of [
     [-35, -16],
     [35, -16],
@@ -252,11 +267,13 @@ export function fleet(w, P, models, notify, keyLabels=s=>s) {
     [-20, 205],
     [22, 379],
   ]) {
-    for (let j = -2; j <= 2; j++) if (dry(x + j, z)) add('cycle', x + j, z, x===-66?0:-0.36, cycleColors[(j + 2) % 3]);
+    for (let j = -2; j <= 2; j++) if (dry(x + j, z)) parkLoose('cycle', x + j, z, x===-66?0:-0.36, cycleColors[(j + 2) % 3]);
   }
   for (const [x,z,,,,row] of w.sheds) {
     const spots=row?.spawnBays??(row ? [.14,.38,.62,.86].map(f=>row.bays[Math.floor(f*row.bays.length)]) : [{parkX:x-2.5},{parkX:x+2.5}]);
     for (const spot of spots) {
+      // Preserve the charging socket alignment. A wired bike cannot be shifted.
+      if(!clearOfBeds(w,spot.parkX,spot.parkZ??z,spot.parkYaw??Math.PI,.56,1.3))continue;
       const v = add('ev',spot.parkX,spot.parkZ??z,spot.parkYaw??Math.PI);
       connect(v, socket(v));
     }
@@ -271,8 +288,8 @@ export function fleet(w, P, models, notify, keyLabels=s=>s) {
     }
   }
   function stallFree(kind,x,z,yaw=0){
-    const [a,b]=hulls[kind],y=w.bridgeHeight(x,z),car={kind};
-    if(!dry(x,z)||!clearOfTrunks(w,x,z,yaw,a,b)||planterContact(w.planters,car,x,z,y+.055,yaw))return false;
+    const [a,b]=hulls[kind],y=w.bridgeHeight(x,z);
+    if(!dry(x,z)||!spaceFor(kind,x,z,yaw))return false;
     const pose=[[x,z,a,b,Math.cos(yaw),Math.sin(yaw)]];
     for(const v of list){
       const q=v.root.position;
@@ -313,9 +330,9 @@ export function fleet(w, P, models, notify, keyLabels=s=>s) {
     [-530, 529],
     [-22, -19],
   ])
-    add('parcel', x, z, 0, 0x2375ae);
-  add('truck', 18, -35, 0, 0xf1f1e5,0,null,'开元旅行家房车');
-  for (let i = 0; i < 6; i++) add('ev', 485 + i * 1.38, 943, Math.PI);
+    parkLoose('parcel', x, z, 0, 0x2375ae);
+  parkLoose('truck', 18, -35, 0, 0xf1f1e5,'开元旅行家房车');
+  for (let i = 0; i < 6; i++) parkLoose('ev', 485 + i * 1.38, 943, Math.PI);
   const rideSpots = [
     [-17,-54], [-76,22], [-181,613], [-657,713], [350,613], [492,935], [-330,1268],
   ];
@@ -354,6 +371,7 @@ export function fleet(w, P, models, notify, keyLabels=s=>s) {
             list.some(({root:{position:q}})=>Math.abs(q.y-y)<2 &&
               (Math.hypot(q.x-u,q.z-v)<2.15 || Math.hypot(q.x-u,q.z-v+1.35)<1.8 ||
               (Math.abs(q.x-u)<1.55 && q.z>v-2.8 && q.z<v+6.5)))) continue;
+        if(!spaceFor('ev',u,v,0))continue;
         add('ev',u,v,0,brand.color,0,brand);
         w.routes.push({name:area+' · '+brand.brand+'共享电动车',x:u,z:v-1.35,y,yaw:0});
         break search;
@@ -377,7 +395,9 @@ export function fleet(w, P, models, notify, keyLabels=s=>s) {
     for(let i=0;i<7;i++){
       const z=hall.z+10+i*1.44;
       if(nearParked(x,z,1.25)||![-.91,0,.91].every(dx=>dry(x+dx,z)&&!w.onRoad(x+dx,z,.24)))continue;
-      const v=add('ev',x,z,Math.PI*.5+.09*(i%3-1));
+      const yaw=Math.PI*.5+.09*(i%3-1);
+      if(!spaceFor('ev',x,z,yaw))continue;
+      const v=add('ev',x,z,yaw);
       v.qianWest=true;
     }
   }
