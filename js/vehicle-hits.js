@@ -1,6 +1,6 @@
 import { T,orb,group } from './kit.js';
 import {shotSound} from './sound.js';
-import {react,reactionPose} from './reactions.js';
+import {react,reactionPose,shotPower,mountedImpact} from './reactions.js';
 
 // Only operate on a vehicle instance. The fleet shares geometry and materials.
 const o=new T.Vector3(),d=new T.Vector3(),p=new T.Vector3(),inv=new T.Quaternion();
@@ -20,6 +20,10 @@ function riderLimbs(actor,origin,accept){
         if(from&&to)limbs.push({from,to,r});
       }
     }
+    for(const [a,b,r] of [['Hips','Spine2',.205],['Spine2','Neck',.184],['Neck','Head',.155]]){
+      const from=actor.body.getObjectByName(a),to=actor.body.getObjectByName(b);
+      if(from&&to)limbs.push({from,to,r});
+    }
     mountedBones.set(actor.body,limbs);
   }
   for(const {from,to,r} of limbs){
@@ -32,6 +36,15 @@ function riderLimbs(actor,origin,accept){
       if(ray.intersectSphere(sphere,p))accept('rider');
     }
   }
+}
+// Keep mesh references per instance, never on a shared template or material.
+const paneRay=new T.Raycaster();
+function panes(v){
+  if(!v.glassParts){
+    v.glassParts=[];
+    v.root.traverse(m=>{if(m.isMesh&&m.material?.userData?.carPane)v.glassParts.push(m)});
+  }
+  return v.glassParts;
 }
 export function traceVehicle(list,source,limit){
   let hit;
@@ -58,7 +71,7 @@ export function traceVehicle(list,source,limit){
       const trike=v.kind==='parcel',bike=v.kind==='cycle';
       if(!v.wrecked){
         for(let i=0;i<v.wheels.length;i++){
-          const q=v.wheels[i].parent.position,r=v.r+.025,half=bike?.055:.105;
+          const q=v.wheels[i].parent.position,r=v.r+.044,half=bike?.09:.136;
           // Clip ray against axle thickness and the circular tread independently.
           const y=o.y-q.y,z=o.z-q.z,A=d.y*d.y+d.z*d.z,B=y*d.y+z*d.z,C=y*y+z*z-r*r;
           let enter=0,exit=limit;
@@ -78,10 +91,10 @@ export function traceVehicle(list,source,limit){
             accept(v.flat?.has(i)?'body':q.z>0?'front':'rear',i);
           }
         }
-        if(v.traffic&&v.owner?.root.visible){
+        if(v.traffic&&v.owner){
           const z=trike?.01:-.215;
-          if(slab(-.235,.78,z-.18,.235,1.39,z+.31))accept('rider');
-          if(slab(-.16,1.39,z-.09,.16,1.73,z+.31))accept('rider');
+          if(slab(-.25,.68,z-.22,.25,1.38,z+.36))accept('rider');
+          if(slab(-.166,1.38,z-.12,.166,1.76,z+.38))accept('rider');
           riderLimbs(v.owner,v.root.position,accept);
         }
       }
@@ -95,8 +108,20 @@ export function traceVehicle(list,source,limit){
     if(slab(-.909,.383,-len,.909,truck?1.6:.945,len))accept(p.z>len*.51?'hood':'body');
     if(!v.wrecked){
       const lo=truck?1.61:.945;
-      if(!v.windowGone&&slab(-.84,lo,truck?1.23:-1.37,.84,h,truck?2.67:1.07))accept('glass');
-      if(v.windowGone&&v.traffic&&v.owner?.root.visible&&slab(.125,lo,truck?1.61:-.32,.65,h,truck?2.36:.36))accept('driver');
+      paneRay.ray.copy(source);
+      paneRay.far=limit;
+      const windows=panes(v);
+      for(let i=0;i<windows.length;i++){
+        const mesh=windows[i];
+        if(!mesh.visible)continue;
+        mesh.updateWorldMatrix(true,false);
+        const h=paneRay.intersectObject(mesh,false)[0];
+        if(h&&h.distance<limit){
+          limit=h.distance;
+          hit={car:v,part:'glass',index:i,distance:limit,point:h.point};
+        }
+      }
+      if(v.traffic&&v.owner?.root.visible&&slab(.125,lo,truck?1.61:-.32,.65,h,truck?2.36:.36))accept('driver');
       if(!v.roofOpen&&slab(-.73,h-.02,truck?1.27:-.97,.73,h+.084,truck?2.65:.53))accept('body');
       for(let i=0;i<v.wheels.length;i++){
         const wheel=v.wheels[i],q=wheel.parent.position;
@@ -115,12 +140,12 @@ export function hitSystem(w,scene,list,notify,stopDriver,destroy){
     if(v.traffic||!v.spawn)continue;
     parked.set([v.kind,v.spawn.x.toFixed(2),v.spawn.z.toFixed(2)].join('|'),v);
   }
-  function shatter(v){
-    if(v.windowGone)return;
-    v.windowGone=true;v.glassParts=[];
-    v.root.traverse(m=>{
-      if(m.isMesh&&m.material?.userData?.carPane){m.visible=false;v.glassParts.push(m)}
-    });
+  function shatter(v,index=-1){
+    const glass=panes(v);
+    for(let i=0;i<glass.length;i++)if(index===-1||index===i){
+      glass[i].visible=false;
+      (v.brokenPanes??=new Set()).add(i);
+    }
   }
   function detonate(v){
     if(v.wrecked)return;
@@ -147,10 +172,15 @@ export function hitSystem(w,scene,list,notify,stopDriver,destroy){
       shotSound(-1);notify(part==='front'?'前轮失压 · 转向不稳':'后轮失压 · 动力下降',1);
       return;
     }
-    if(part==='glass'){shatter(v);shotSound(-2);return}
+    if(part==='glass'){shatter(v,index);shotSound(-2);return}
     if((part==='driver'||part==='rider')&&v.owner&&v.traffic){
       const a=v.owner,angle=v.root.rotation.y;
       const pos=v.root.position;
+      v.driverHealth=(v.driverHealth??5)-shotPower(spec);
+      if(v.driverHealth>0){
+        mountedImpact(w,hit.point??a.root.position,t,Math.cos(angle),-Math.sin(angle));
+        return;
+      }
       stopDriver(v);
       a.riding=null;a.owner={name:a.owner?.name||(v.open?'骑手':'司机'),k:1};a.root.visible=true;
       const x=pos.x+1.43*Math.cos(angle),z=pos.z-1.43*Math.sin(angle);
@@ -158,6 +188,7 @@ export function hitSystem(w,scene,list,notify,stopDriver,destroy){
       react(w,a,t,Math.cos(angle),-Math.sin(angle),2,true,notify);
       Object.assign(a.owner,{dead:true,diedAt:t,down:Infinity,recover:Infinity});
       fallen.add(a);
+      if(v.open)notify('骑手已倒地 · '+v.name,1.3);
       if(spec.radius){destroy(v);shotSound(0);}
       return;
     }
@@ -190,12 +221,12 @@ export function hitSystem(w,scene,list,notify,stopDriver,destroy){
     burning.delete(v);if(v.fire)v.fire.visible=false;
     for(const m of v.glassParts||[])m.visible=true;
     for(const m of v.wheels){m.scale.setScalar(1);m.position.y=0}
-    v.windowGone=false;v.flat?.clear();v.flatFront=v.flatRear=v.heat=v.burnTime=0;
+    v.driverHealth=5;v.brokenPanes?.clear();v.flat?.clear();v.flatFront=v.flatRear=v.heat=v.burnTime=0;
   }
   function snapshot(){
     const rows=[];
-    for(const [key,v] of parked)if(v.wrecked||v.windowGone||v.flat?.size||v.heat)
-      rows.push([key,!!v.wrecked,!!v.windowGone,[...(v.flat||[])],v.heat||0]);
+    for(const [key,v] of parked)if(v.wrecked||v.brokenPanes?.size||v.flat?.size||v.heat)
+      rows.push([key,!!v.wrecked,[...(v.brokenPanes||[])],[...(v.flat||[])],v.heat||0]);
     return rows;
   }
   function restore(rows){
@@ -204,7 +235,8 @@ export function hitSystem(w,scene,list,notify,stopDriver,destroy){
       if(!Array.isArray(row))continue;
       const [key,wreck,glass,flat,heat]=row,v=parked.get(key);
       if(!v)continue;
-      if(glass)shatter(v);
+      if(glass===true)shatter(v); // legacy all-glass saves
+      if(Array.isArray(glass))for(const i of glass)if(Number.isInteger(i)&&i>=0)shatter(v,i);
       if(wreck){destroy(v,true);continue;}
       if(Number.isFinite(heat))v.heat=Math.min(13,Math.max(0,heat));
       if(!Array.isArray(flat))continue;

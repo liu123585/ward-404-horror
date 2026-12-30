@@ -87,31 +87,16 @@ function faceAndBody(g,kind,badge){
 }
 // Three campus companions share the player's skeleton and expression timeline.
 function companionShell(g,k,badge,coat){
-  const fish=k===27,bot=k===28,navy=0x10263c,white=0xe8fcff,light=bot?0xffdc83:0x67ffde;
+  const bot=k===28,navy=0x10263c,white=0xe8fcff,light=bot?0xffdc83:0x67ffde;
   const eyes=[],cheeks=[];
-  const shell=new T.MeshStandardMaterial({color:coat,roughness:fish?.37:.5,metalness:fish?.02:.12});
+  const shell=new T.MeshStandardMaterial({color:coat,roughness:.5,metalness:.12});
   const porcelain=new T.MeshStandardMaterial({color:white,roughness:.48});
   const strip=(parent,col,points,r)=>put(parent,new T.TubeGeometry(new T.CatmullRomCurve3(points.map(a=>new T.Vector3(...a))),22,r,8),col,0,0,0);
   const pod=(parent,col,x,y,z,a,b,c)=>put(parent,new T.SphereGeometry(1,42,28),col,x,y,z,a,b,c);
-  const tail=group(g,0,.86,-.31),fins=[];
   const crown=group(g,0,1.53,-.01);
   pod(g,shell,0,.88,0,.474,.58,.388);
   pod(g,porcelain,0,.795,.123,.407,.45,.296);
-  pod(g,shell,0,1.334,0,fish?.546:bot?.462:.43,fish?.407:.339,.389);
-  if(fish){
-    pod(g,0x095abb,0,1.527,-.21,.068,.274,.153).rotation.x=-.65;
-    pod(tail,shell,0,.012,-.177,.161,.14,.295).rotation.x=.31;
-    for(const s of [-1,1]){
-      const fin=group(tail,s*.173,.107,-.396);
-      fin.rotation.z=s*.62;
-      pod(fin,shell,s*.04,0,0,.289,.132,.087);
-      pod(fin,0x64d7ff,s*.036,-.056,-.012,.244,.071,.081);
-      strip(fin,0xa4ebff,[[0,-.079,-.081],[s*.108,-.055,-.084],[s*.205,-.012,-.068]],.009);
-      for(let i=0;i<3;i++)pod(g,0x54cafa,s*(.195+i*.071),1.45-.042*i,-.332+.021*i,.037-i*.005,.023,.017);
-    }
-    strip(g,0x50dafa,[[-.335,1.48,-.27],[0,1.41,-.383],[.335,1.48,-.27]],.021);
-    for(const s of [-1,1])pod(g,porcelain,s*.26,1.639,.147,.078,.024,.038).rotation.z=-s*.45;
-  }else{
+  pod(g,shell,0,1.334,0,bot?.462:.43,.339,.389);
     const visor=new T.MeshPhongMaterial({color:navy,specular:0x578098,shininess:70});
     pod(g,porcelain,0,1.344,.161,.431,.285,.25);
     pod(g,visor,0,1.344,.177,.404,.257,.251);
@@ -139,36 +124,19 @@ function companionShell(g,k,badge,coat){
       }
 
     }
-  }
   for(const s of [-1,1]){
-    if(fish){
-      const fin=group(g,s*.421,1.114,-.094);
-      fins.push({fin,s});
-      pod(fin,0x2394ed,s*.12,0,0,.226,.064,.137);
-      pod(fin,0x83e4ff,s*.19,.005,-.038,.163,.046,.114);
-      for(let j=0;j<3;j++)pod(g,0x0856a6,s*(.451-.014*j),1.31-.049*j,.19,.019,.01,.052).rotation.z=s*.23;
-      orb(g,white,s*.168,1.39,.344,.097,.118,.055);
-      orb(g,white,s*.146,1.421,.45,.016,.016,.009);
-    }else{
       orb(g,navy,s*.433,1.326,0,.058,.132,.129);
       orb(g,light,s*.478,1.326,0,.023,.093,.093);
-    }
-    eyes.push(orb(g,fish?navy:light,s*.154,1.382,fish?.395:.411,fish?.05:.027,.063,.046));
-    cheeks.push(orb(g,fish?0xff9692:coat,s*.248,1.253,fish?.33:.373,.053,.022,.022));
+    eyes.push(orb(g,light,s*.154,1.382,.411,.027,.063,.046));
+    cheeks.push(orb(g,coat,s*.248,1.253,.373,.053,.022,.022));
   }
-  const mouth=orb(g,fish?navy:light,0,1.245,.412,.085,.015,.019);
+  const mouth=orb(g,light,0,1.245,.412,.085,.015,.019);
   const geo=new T.PlaneGeometry(.285,.285,16,16),p=geo.attributes.position;
   for(let i=0;i<p.count;i++)p.setZ(i,.123+.296*Math.sqrt(1-(p.getX(i)/.407)**2-(p.getY(i)/.45)**2)+.004);
   geo.computeVertexNormals();put(g,geo,badge,0,.795,0);
   return (pose,phase=0,moving=false)=>{
     const laugh=pose?.kind==='laugh',puff=pose?.kind==='puff';
     const time=performance.now()*.001;
-    for(const {fin,s} of fins){
-      fin.rotation.z=s*(.36+.14*Math.sin(time*3.1))+(moving?.23*Math.cos(phase):0);
-      fin.rotation.x=.16*Math.sin(time*3.1);
-    }
-    tail.rotation.y=(moving?.47*Math.sin(phase):.18*Math.sin(time*3.4))+(laugh?.22*(pose.beat||0):0);
-    tail.rotation.x=.14+.095*Math.sin(time*2.7);
     crown.rotation.z=moving?.126*Math.cos(phase-.48):.065*Math.sin(time*2.5);
     for(const eye of eyes)eye.scale.y=laugh?.012:.063;
     for(const cheek of cheeks)cheek.scale.y=puff?.071:.022;
@@ -178,10 +146,10 @@ function companionShell(g,k,badge,coat){
 export function purpleMascot(body,height,look,badge){
   const scale=height/1.76,kind=look.outfit;
   const root=body.parent, shell=group(root);
-  const extra=kind>=27&&kind<=29;
-  const coat=extra?[0x1479ec,0xef7536,0x20b89d][kind-27]:kind===25?0xffc32f:kind===26?0x2589b2:soft;
+  const extra=kind>=28&&kind<=29;
+  const coat=extra?[0xef7536,0x20b89d][kind-28]:kind===25?0xffc32f:kind===26?0x2589b2:soft;
   const express=extra?companionShell(shell,kind,badge,coat):faceAndBody(shell,kind,badge);
-  shell.name=extra?['蓝色大肥鱼','橘核','薄荷'][kind-27]:kind===25?'黄色奶龙':kind===26?'声波獭':'紫色奶娃';shell.scale.setScalar(scale);
+  shell.name=extra?['橘核','薄荷'][kind-28]:kind===25?'黄色奶龙':kind===26?'声波獭':'紫色奶娃';shell.scale.setScalar(scale);
   body.getObjectByName('Spine2').attach(shell);
   const parts=group(root),delta=new T.Vector3();
   const point=(o,v)=>root.worldToLocal(o.getWorldPosition(v));
@@ -209,6 +177,11 @@ export function purpleMascot(body,height,look,badge){
       point(foot,c);c.x+=s*.079*scale;
       local(s*.178,.521,-.01,a);
       if(!ride&&!act.seat)c.y=Math.max(.053*scale,c.y);
+      if(act.seat?.kind==='parkBench'&&!extra){
+        // Keep the short legs in front of the seat lip.
+        a.z=Math.max(.31,a.z);
+        c.set(s*.191*scale,.38,.56);
+      }
       leg(a,c);
       toe.position.copy(c);toe.position.z+=.037*scale;
       const free=!ride&&!act.seat&&!act.swim&&!act.climb&&!act.drinkPose?.show&&!act.punch&&
@@ -218,7 +191,7 @@ export function purpleMascot(body,height,look,badge){
       if(act.weaponPose&&!ride){
         const h=act.weaponPose,r=s>0?h.reach:0;
         b.set(s*.427*scale,1.04*scale,.24);
-        c.set(h.x+(s>0?.043:0),h.y-.06+r*Math.sin(h.angle),h.z+r*Math.cos(h.angle));
+        c.set(h.x+(s>0?.043:0),h.y+(s>0&&h.heavy?.155:-.06)+r*Math.sin(h.angle),h.z+r*Math.cos(h.angle));
         local(s*.28,1.18,.29,d);
         if(s>0){
           local(.04,1.164,.413,e);
@@ -249,5 +222,16 @@ export function purpleMascot(body,height,look,badge){
       palm.position.copy(c);palm.position.z+=.04*scale;
     };
   });
-  return (root,ride,act,moving,phase)=>{express(act.expression,phase,moving&&!ride&&!act.air);for(const draw of limbs)draw(ride,act,moving);};
+  const seatContact=new T.Vector3();
+  return (root,ride,act,moving,phase)=>{
+    if(act.seat?.kind==='parkBench'&&!extra){
+      // The plush shell bottoms out at .303. Align that point to the slats
+      // after the human sitting pose, without moving the camera or exit point.
+      const top=act.seat.site==='校园木长椅'?.4965:.5075;
+      body.position.y+=top-local(0,.303,0,seatContact).y;
+      body.position.z+=.14;
+    }
+    express(act.expression,phase,moving&&!ride&&!act.air);
+    for(const draw of limbs)draw(ride,act,moving);
+  };
 }

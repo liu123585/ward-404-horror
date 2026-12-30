@@ -20,7 +20,7 @@ export function panel(mesh,type){
 }
 
 import { masonry } from './breach.js';
-import { react } from './reactions.js';
+import { react, damageActor, shotPower } from './reactions.js';
 const slots=[
   {name:'空手'},
   {name:'手枪',size:10,rate:.28,power:2,tint:0xe8953c,len:.21},
@@ -220,6 +220,10 @@ function model(parent,id){
     g.userData.home=mag.position.clone();
   }
   if(i===9){
+    // Raised carry handle and rear grip move with the housing, not the rotor.
+    for(const z of [-.08,-.24])box(g,metal,0,.109,z,.034,.105,.032);
+    box(g,ink,0,.158,-.16,.045,.04,.205);
+    box(g,ink,0,-.074,.095,.044,.123,.051);
     const rotor=group(g);
     for(let j=0;j<6;j++){
       const a=j*Math.PI/3;
@@ -334,7 +338,7 @@ export function campusAction(scene,camera,hud,notify){
   const charges=slots.map(q=>q.size);
   let slot=0, spin=0, last=-10, reload=0, wheelAt=-Infinity, held=false, shoulder=null, hitUntil=0;
   let swingPending=false;
-  const label=()=>{if(slot===3||slot===7){tag.textContent=slots[slot].name+'  ∞';return;}tag.textContent=slots[slot].name+'   '+(reload?'换弹中':charges[slot]+' / ∞');};
+  const label=()=>{if(slot===7){tag.textContent='钩锁 · 72 米';return;}if(slot===3){tag.textContent=slots[slot].name+'  ∞';return;}tag.textContent=slots[slot].name+'   '+(reload?'换弹中':charges[slot]+' / ∞');};
   function select(n,first){
     if(!slots[n]||n===slot)return first;
     swingPending=false;
@@ -459,7 +463,7 @@ export function campusAction(scene,camera,hud,notify){
     const stop=ray.intersectObjects(front.children.filter(child=>child.isMesh),false)[0];
     return stop&&stop.distance<d-.07?{point:stop.point}:hit;
   }
-  function impact(w,hit,spec,t){
+  function impact(w,hit,spec,t,localBlast=false){
     if(hit?.prop){
       w.streetDamage.hit(hit.prop,spec.radius?100:spec.power);
       chips(hit.point,false,t,hit.prop.hp<=0?23:6);hitUntil=t+.17;return;
@@ -484,11 +488,7 @@ export function campusAction(scene,camera,hud,notify){
       if(!p.reaction?.crash)react(w,a,t,dir.x,dir.z,2,true,notify);
       if(!p.reaction)return;
       if(p.health!=null)w.greenImpacts?.splash(a.root.position,t,dir.x,dir.z,true);
-      p.health=(p.health??5)-spec.power;
-      if(p.health<=0&&(p.role||p.guard)){
-        // Keep staffed services available after the knockdown.
-        p.down=t+5;p.recover=p.down+1.22;p.health=5;
-      }else if(p.health<=0){p.dead=true;p.diedAt=t;p.down=p.recover=Infinity;}
+      damageActor(p,t,shotPower(spec));
       hitUntil=t+.16;
       return;
     }
@@ -504,7 +504,7 @@ export function campusAction(scene,camera,hud,notify){
     else if(hit?.point){
       const q=hit.point,h=w.bridgeHeight(q.x,q.z,q.y);
       if(Math.abs(q.y-h)<.24){
-        if(spec.radius&&w.soil?.apply([[q.x,q.z]])){
+        if(!localBlast&&spec.radius&&w.soil?.apply([[q.x,q.z]])){
           for(const m of scars)if(Math.hypot(m.position.x-q.x,m.position.z-q.z)<3)
             m.position.y=w.bridgeHeight(m.position.x,m.position.z,m.position.y)+.028;
           chips(q,false,t,16);
@@ -645,7 +645,7 @@ export function campusAction(scene,camera,hud,notify){
     g.name='爆燃';return g;
   }
   let latestBurst;
-  function burst(w,hit,spec,t){
+  function burst(w,hit,spec,t,player){
     const {point,object}=hit;
     dust(point,t,spec.radius);
     let b=bursts.find(b=>!b.mesh.visible);
@@ -656,7 +656,9 @@ export function campusAction(scene,camera,hud,notify){
     trail.position.copy(point);trail.position.y+=.12;
     trail.rotation.y=Math.random()*Math.PI;trail.visible=true;
     if(!hit.car)shotSound(0);
-    impact(w,hit,spec,t);
+    // Keep the player's support triangle intact during a point-blank blast.
+    const underfoot=Math.hypot(player.x-point.x,player.z-point.z)<2.25&&Math.abs(player.y-point.y)<1.5;
+    impact(w,hit,spec,t,underfoot);
     w.streetDamage?.blast(point,spec.radius,hit.prop);
     for(const tree of w.streetTrees?.values()||[]){
       if(!tree.visible||Math.hypot(tree.x-point.x,tree.z-point.z,Math.max(0,Math.abs(point.y-tree.y-3)-3))>spec.radius)continue;
@@ -675,7 +677,7 @@ export function campusAction(scene,camera,hud,notify){
       if(!blocker||blocker.distance>=dist-.08)damage(w,other,scratch,spec.power-1,t);
     }
   }
-  function simulate(w,dt,t){
+  function simulate(w,dt,t,player){
     if(flights.some(f=>f.mesh.visible))gather(w);
     for(const f of flights){
       if(!f.mesh.visible)continue;
@@ -687,7 +689,7 @@ export function campusAction(scene,camera,hud,notify){
       const next=hit?.point??endPoint.copy(p).addScaledVector(f.v,dt);
       streak(p,next,t,0xbfb8aa,.043,.31,true);
       if(hit||f.life<=0){
-        if(hit)burst(w,hit,f.spec,t);
+        if(hit)burst(w,hit,f.spec,t,player);
         f.mesh.visible=false;
       }else{
         p.addScaledVector(f.v,dt);
@@ -743,9 +745,11 @@ export function campusAction(scene,camera,hud,notify){
     }
     const kick=Math.max(0,1-(t-last)/.17);
     const dip=reload?Math.sin(Math.PI*T.MathUtils.clamp((reload-t)/1.12,0,1)):0;
-    const wide=[23,25,26,27,28,29].includes(look?.outfit);
+    const wide=[23,25,26,28,29].includes(look?.outfit);
     const progress=reload?T.MathUtils.clamp(1-(reload-t)/1.12,0,1):0;
     const draw=T.MathUtils.smoothstep(progress,.14,.44)-T.MathUtils.smoothstep(progress,.54,.83);
+    if(slot===9)return {heavy:true,kick,dip,draw,angle:pitch*.66-.065+.031*kick-.14*dip,
+      x:wide?-.454:-.294,y:(wide?1.01:.91)-.065*dip+.009*Math.sin(t*2.7),z:.407-.018*kick,reach:.16};
     return {kick,dip,draw,angle:pitch+.107*kick-.37*dip,x:wide?-.423:slot>=8&&slot<=9?-.279:-.227,
       y:(wide?1.39:slot>=8&&slot<=9?1.24:1.34)-.14*dip,z:.346-.047*kick,reach:slot===1?.065:.202};
   }
@@ -765,6 +769,7 @@ export function campusAction(scene,camera,hud,notify){
       streak(muzzle,ray.ray.at(.85,endPoint),t,0xe6bc8d,.058,.46,true);
     }else{
       gather(w);
+      const struck=slot===4?new Set():null;
       for(let i=0;i<((slot===4)?9:1);i++){
         const a=i*Math.PI/4;
         center.set(i ? .069*Math.cos(a)/camera.aspect:0,i ? .069*Math.sin(a):0);
@@ -776,6 +781,12 @@ export function campusAction(scene,camera,hud,notify){
         const end=hit?.point??ray.ray.at(range,endPoint);
         if(normal.subVectors(end,muzzle).dot(ray.ray.direction)>0)
           streak(muzzle,end,t,0xffda91,scatter?.012:.022,scatter?.47:.9);
+        // A shotgun blast counts once per person, even when several pellets land.
+        if(struck){
+          const actor=hit?.ped||(['driver','rider'].includes(hit?.part)&&hit.car.owner);
+          if(actor&&struck.has(actor))continue;
+          if(actor)struck.add(actor);
+        }
         impact(w,hit,slots[slot],t);
       }
       center.set(0,0);
@@ -804,11 +815,11 @@ export function campusAction(scene,camera,hud,notify){
     ray.ray.origin.addScaledVector(ray.ray.direction,Math.max(0,camera.position.distanceTo(muzzle)-2.5));
     converge(w,muzzle,126);
     if(rocket){
-      launch(slots[8]);shotSound(8);
+      launch(slots[8]);shotSound('missile');
     }else{
       const hit=trace(w,muzzle,ray.ray.direction,126,true);
       streak(muzzle,hit?.point??ray.ray.at(126,endPoint),t,0xffdb91,.029,.91);
-      impact(w,hit,slots[5],t);shotSound(9);
+      impact(w,hit,slots[5],t);shotSound('airGun');
     }
   }
   function tick(w,dt,t,enabled,zoom,first,actor,P,pitch,landing){
@@ -825,7 +836,7 @@ export function campusAction(scene,camera,hud,notify){
       paintStreak(e,enabled?(e.firstFrame?Math.min(.44,age):age):1);
       e.firstFrame=false;
     }
-    if(enabled)simulate(w,dt,t);
+    if(enabled)simulate(w,dt,t,P);
     for(const p of plumes)if(p.m.visible){
       const a=(t-p.start)/p.life;
       if(a>=1){p.m.visible=false;continue}
@@ -871,8 +882,8 @@ export function campusAction(scene,camera,hud,notify){
     if(first){
       pivot.position.copy(camera.position);pivot.quaternion.copy(camera.quaternion);
       const sway=.002+.004*Math.min(1,(P.gait||0)/5);
-      rack.position.set((slot>=8&&slot<=9?.149:.123)+sway*Math.sin(t*5),(slot>=8&&slot<=9?-.176:-.129)-.086*dip+sway*Math.cos(t*3),-.387+.035*kick);
-      rack.rotation.set(.107*kick-.29*dip,.145,-.53*dip);
+      rack.position.set((slot>=8&&slot<=9?.149:.123)+sway*Math.sin(t*5),(slot===9?-.252:slot===8?-.176:-.129)-.086*dip+sway*Math.cos(t*3),slot===9?-.503+.016*kick:-.387+.035*kick);
+      rack.rotation.set((slot===9?.031:.107)*kick-.29*dip,.145,-.53*dip);
     }else{
       pivot.position.copy(actor.root.position);pivot.quaternion.copy(actor.root.quaternion);
       rack.position.set(grip.x,grip.y,grip.z);

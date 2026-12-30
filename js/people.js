@@ -541,8 +541,8 @@ export function person(parent, model, height = 1.76, look = model.userData.stude
       }
       if(act.weaponPose&&wrist&&!ride&&!act.seat){
         const h=act.weaponPose,d=s>0?h.reach:0;
-        l.reach(l.arm,l.elbow,h.x+(s>0?.045:0),h.y-.071+d*Math.sin(h.angle)-(s>0?.21*h.draw:0),
-          h.z+d*Math.cos(h.angle)-(s>0?.12*h.draw:0),0,true);
+        l.reach(l.arm,l.elbow,h.x+(s>0?.045:0),h.y+(s>0&&h.heavy?.155:-.071)+d*Math.sin(h.angle)-(s>0?.21*h.draw:0),
+          h.z+d*Math.cos(h.angle)-(s>0?.12*h.draw:h.heavy?.095:0),0,true);
       }
       if(gestureTarget&&wrist&&service.weight>0) {
         root.worldToLocal(wrist.getWorldPosition(grip));
@@ -585,7 +585,7 @@ export function person(parent, model, height = 1.76, look = model.userData.stude
   pose();
   return { root, pose, body, look };
 }
-export function walkers(w, models, low, vehicles = []) {
+export function walkers(w, models, low, vehicles = [], stations = []) {
   const people = [],
     pool = [],
     names = [
@@ -622,10 +622,11 @@ export function walkers(w, models, low, vehicles = []) {
     Object.assign(people.at(-1), { guard: true, name: '校园保安' });
   }
   for (let q of w.routes) add(q.x + 4, q.z, 2, 0);
-  for (let spot of w.stops.filter(
-    (q, i) => q.poi?.zone !== 'underground' && (q.poi?.zone !== 'street' || i % 9 === 0),
-  ))
-    add(spot.x - 3, spot.z - 2, 0, 0);
+  const shops=[];
+  for(const spot of w.stops){
+    if(spot.poi?.zone==='street'){shops.push(spot);continue;}
+    if(spot.poi?.zone!=='underground')add(spot.x-3,spot.z-2,0,0);
+  }
   for (const [x, z] of [
     [0, w.dingZ - 22],
     [-181, 643],
@@ -661,6 +662,20 @@ export function walkers(w, models, low, vehicles = []) {
     const t = clamp((u * e.dx + v * e.dz) / e.len2, 0, 1);
     return (u - e.dx * t) ** 2 + (v - e.dz * t) ** 2 < e.pad2;
   });
+  // Only ground-level stations can obstruct a pavement on the same layer.
+  const posts=new Map();
+  const cell=(x,z)=>Math.floor(x/16)+Math.floor(z/16)*256;
+  for(const post of stations)for(const u of [-.72,.72])for(const v of [-.72,.72]){
+    const key=cell(post.x+u,post.z+v);
+    if(!posts.has(key))posts.set(key,new Set());
+    posts.get(key).add(post);
+  }
+  function atPost(x,z,y){
+    const near=posts.get(cell(x,z));
+    if(near)for(const p of near)
+      if(Math.abs(p.y-y)<1.45&&Math.hypot(x-p.x,z-p.z)<.72)return true;
+    return false;
+  }
   const seeds = people.splice(0);
   let nextKey = seeds.length;
   function path(x, z, dx, dz, seed) {
@@ -680,7 +695,7 @@ export function walkers(w, models, low, vehicles = []) {
       if ((!seed && onLane(u, v)) || lanes.some(lane =>
         Math.abs(Math.hypot(u, v - clamp(v, lane.north, lane.south)) - lane.radius) < 1.28)) return;
       const y = w.bridgeHeight(u, v);
-      if ((prev !== undefined && Math.abs(y - prev) > .32) || w.solid(u, v, .59, false, y) ||
+      if (atPost(u,v,y) || (prev !== undefined && Math.abs(y - prev) > .32) || w.solid(u, v, .59, false, y) ||
           (w.lake(u, v) != null && w.deck(u, v) == null)) return;
       prev = y;
     }
@@ -690,6 +705,16 @@ export function walkers(w, models, low, vehicles = []) {
   // Several map entries point at the same door. Keep their destination in the
   // map, but only render walkers whose entire path fits without overlapping.
   for (const p of seeds) path(p.x, p.z, p.dx, p.dz, p);
+  // Uneven queues on the street side of the counter, keeping the entrance free.
+  const shift=Math.floor(Date.now()/900000);
+  shops.forEach(({x,z,yaw,name},i)=>{
+    const count=[0,1,0,2,1,3,0,1][(i*5+shift)%8];
+    for(let j=0;j<count;j++){
+      const d=1.35+j*.97,side=j%2?.75:-.75,n=people.length;
+      path(x-Math.sin(yaw)*d+Math.cos(yaw)*side,z-Math.cos(yaw)*d-Math.sin(yaw)*side,0,0);
+      if(people.length>n)Object.assign(people.at(-1),{shopYaw:yaw,customer:name});
+    }
+  });
   for (const s of [-1, 1]) {
     path(s * 24, -15, s * 5, 0);
     path(s * 42, -17, 0, s * 3.5);
@@ -721,8 +746,9 @@ export function walkers(w, models, low, vehicles = []) {
     const dir=d.dir||-d.s,dx=dir*d.si,dz=dir*d.co;
     let from=0,to=0;
     const fits=u=>{const x=d.cx+dx*u,z=d.cz+dz*u;
-      return !w.solid(x,z,.32,false,w.bridgeHeight(x,z))&&!parked.some(v=>
-        Math.abs(v.root.position.x-x)<1.12&&Math.abs(v.root.position.z-z)<1.9);};
+      const y=w.bridgeHeight(x,z);
+      return !w.solid(x,z,.32,false,y)&&!atPost(x,z,y)&&!w.footTraffic?.(x,z,y,.42);
+    };
     while(from>-32&&fits(from-.4))from-=.4;
     while(to<39&&fits(to+.4))to+=.4;
     if(from>-5||to<5)continue;
@@ -734,6 +760,31 @@ export function walkers(w, models, low, vehicles = []) {
   for (let i = 0; i < (low ? 8 : 16); i++) {
     const look = studentLook(i), { female } = look;
     pool.push(person(w.scene, models[female ? 1 : 0], (female ? 1.65 : 1.74) + (i % 3) * .027, look));
+  }
+  // The player already checks walkers before moving. Also keep a moving or
+  // newly pooled walker from stepping into a stationary player on the same floor.
+  function yieldToPlayer(player,a,p,x,z,y,dt){
+    if(player.ride||player.board||player.flying||Math.abs(player.y-y)>1.52)return;
+    const dx=x-player.x,dz=z-player.z,r=.65;
+    if(dx*dx+dz*dz>=r*r)return;
+    const at=a.root.position;
+    const prior=Math.hypot(at.x-player.x,at.z-player.z);
+    const mapped=!a.gaitNew&&prior>=r-.008&&prior<1.5;
+    const angle=Math.atan2(dx,dz),side=p.k%2?1:-1;
+    for(const turn of [0,.55,-.55,1.1,-1.1,1.68,-1.68,2.25,-2.25,Math.PI]){
+      let u=player.x+r*Math.sin(angle+side*turn),v=player.z+r*Math.cos(angle+side*turn);
+      if(mapped){
+        const step=Math.min(1,2.35*dt/Math.max(.001,Math.hypot(u-at.x,v-at.z)));
+        u=at.x+(u-at.x)*step;v=at.z+(v-at.z)*step;
+        if(Math.hypot(u-player.x,v-player.z)<r-.008)continue;
+      }
+      if(w.solid(u,v,.28,false,y)||atPost(u,v,y)||Math.abs(w.bridgeHeight(u,v,y)-y)>.32||
+         (w.lake(u,v)!=null&&w.deck(u,v,y)==null)||w.footTraffic?.(u,v,y,.3)||
+         pool.some(b=>b!==a&&b.owner&&b.root.visible&&Math.abs(b.root.position.y-y)<1.48&&
+           Math.hypot(b.root.position.x-u,b.root.position.z-v)<.57))continue;
+      return [u,v];
+    }
+    if(mapped)return [at.x,at.z];
   }
   let next = 0,
     nearby = [];
@@ -812,9 +863,11 @@ export function walkers(w, models, low, vehicles = []) {
       const ox=a.root.position.x,oz=a.root.position.z;
       const step=!p.hop&&w.walkByTraffic?.(a,p,x,z,w.bridgeHeight(x,z),dt);
       if(step){x=step.x;z=step.z;}
+      const aside=yieldToPlayer(player,a,p,x,z,w.bridgeHeight(x,z),dt);
+      if(aside)[x,z]=aside;
       a.root.position.set(x,.051+hopLift+w.bridgeHeight(x,z),z);
       const followYaw=step?.moved&&Math.hypot(x-ox,z-oz)>.006?Math.atan2(x-ox,z-oz):null;
-      const yaw =
+      const yaw = p.customer&&!(p.talk>t)&&!(p.flee>t)?p.shopYaw:
         p.door&&!(p.talk>t)?Math.atan2(p.dx,p.dz):l && !(p.talk > t)
           ? (followYaw??Math.atan2(f * p.dx, f * p.dz))
           : Math.atan2(player.x - x, player.z - z) + (p.flee > t ? Math.PI : 0);

@@ -1158,13 +1158,6 @@ article h2 {
   #app:not(.rotate) #place strong { max-width: 48%; }
 }
 
-#albumCount {
-  pointer-events:auto; display:inline-flex; align-items:center; flex:none;
-  padding:4px 8px; min-height:25px; border-radius:999px;
-  font:800 12px/1.15 system-ui,sans-serif; color:#14544f; background:#dff5f0;
-  border:1px solid #99d7cb; font-variant-numeric:tabular-nums; cursor:pointer;
-}
-#albumCount:focus-visible {outline:2px solid #32aa9c;outline-offset:2px}
 #panel[data-kind="progress"] article {width:min(710px,92vw); max-height:91vh}
 #panel[data-kind="progress"] #options {display:flex;align-items:stretch;flex-direction:column;gap:10px}
 #panel[data-kind="progress"] .progress-nav {
@@ -1178,7 +1171,7 @@ article h2 {
 .progress-entries button {text-align:left}
 .progress-entries p {margin:5px 0;color:#244458;font-size:14px}
 .race-chart {display:block;width:100%;height:auto;border-radius:9px}
-@media (max-width:480px){#albumCount{font-size:10px}#panel[data-kind="progress"] .progress-entries {grid-template-columns:1fr}}
+@media (max-width:480px){#panel[data-kind="progress"] .progress-entries {grid-template-columns:1fr}}
 
 #drinkControl {
   position: absolute;
@@ -1430,3 +1423,112 @@ body:not(.mobile) #hud #tips{bottom:12px;left:50%;max-width:calc(100vw - 2 * cla
 #campusLine::before{content:"";display:inline-block;width:16px;height:3px;vertical-align:middle;margin-right:9px;background:#c28e39}
 .restNote{margin:0;font-size:12px;letter-spacing:.02em;color:#526879;line-height:1.6}
 @media(max-height:490px){#home.loading .intro{bottom:4%}#home.loading h1{font-size:38px;margin:3px 0 8px}#home.loading #loader{padding:7px 14px}#campusLine{margin-top:7px;font-size:13px}#home.loading .brand{top:3%}}
+
+/* In-world phone. Native modal keeps pointer and keyboard actions out of play. */
+#phoneTouch{position:fixed;bottom:max(16px,env(safe-area-inset-bottom));right:5%;z-index:30;color:white;background:#103853e6;border:1px solid #fff6;padding:10px 16px}
+#kyPhone{--ink:#f5fbff;position:fixed;inset:auto max(3vw,16px) max(3vh,10px) auto;margin:0;width:min(332px,95vw);height:min(638px,94dvh);max-height:none;max-width:none;padding:12px 14px 8px;overflow:hidden;border:6px solid #12192a;border-radius:40px;box-shadow:0 0 0 2px #8999ab,0 26px 80px #01051aa8;color:var(--ink);background:radial-gradient(ellipse 130% 80% at 90% -15%,#ebae85,transparent 75%),radial-gradient(ellipse 85% 65% at 0 70%,#168b96,transparent),linear-gradient(158deg,#2e4675 15%,#113b61 55%,#0c152f);font:14px/1.45 system-ui,sans-serif;touch-action:pan-y;user-select:none}
+#kyPhone[open]{display:grid;grid-template-rows:30px minmax(0,1fr) 40px;gap:6px}
+#kyPhone::backdrop{background:linear-gradient(90deg,#02082115,#05112f70)}
+#kyPhone :is(header,footer){display:flex;align-items:center;justify-content:space-between;padding:0 10px;font-size:13px;font-weight:650}
+#kyPhone header i{position:absolute;left:50%;transform:translateX(-50%);width:29%;height:22px;background:#090e1b;border-radius:18px}
+#kyPhone :is(button,a){display:flex;align-items:center;justify-content:center;min-width:0;min-height:38px;color:white;font:600 13px system-ui;border:0;border-radius:15px;background:transparent;box-shadow:none;transform:none;padding:5px;outline:none}
+#kyPhone :is(button,a):is(:hover,:focus-visible),#kyPhone section :is(button,a):focus{background-color:#ffffff30;box-shadow:inset 0 0 0 2px #c1faff}
+#kyPhone section{overflow:auto;overscroll-behavior:contain;scrollbar-width:none;touch-action:pan-y}
+#kyPhone .icons{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));grid-template-rows:minmax(66px,1.25fr) repeat(4,minmax(74px,1fr));align-items:center;gap:3px}
+#kyPhone .icons>div{grid-column:1/-1;padding-left:11px;font-weight:750;font-size:26px;letter-spacing:.04em}
+#kyPhone .icons small{display:block;font-size:10px;letter-spacing:.22em;color:#c5ebf6}
+#kyPhone .icons button{flex-direction:column;gap:5px;font-size:12px;padding:8px 0;font-weight:500;text-shadow:0 1px 3px #09213f}
+#kyPhone .icons button:nth-last-child(-n+4){background-color:#ffffff15}
+#kyPhone b{display:grid;place-items:center;border-radius:27%;width:clamp(39px,7.4dvh,49px);aspect-ratio:1;background:linear-gradient(#ffffff29,transparent 78%),var(--tile);font:750 23px system-ui;box-shadow:inset 0 1px 1px #ffffff65,0 4px 9px #03153645;text-shadow:none}
+#kyPhone b:is([data-name=QQ],[data-name=哔哩哔哩]){font-size:17px}
+#kyPhone b[data-name=抖音]{text-shadow:-2px -1px #14d8dc,2px 1px #fe3967}
+#kyPhone footer button{padding:6px 12px}
+#kyPhone footer button:nth-child(2){font-size:22px;width:36%}
+#kyPhone .detail{display:flex;flex-direction:column;align-items:stretch;text-align:center;gap:12px;padding:12px;background:#08152f82;border:1px solid #ffffff24;border-radius:24px}
+#kyPhone .detail>*{flex-shrink:0;margin:0}
+#kyPhone .detail h2{font-size:21px;padding:10px 0}
+#kyPhone .detail b{width:64px;align-self:center}
+#kyPhone .detail :is(button,a){background:#ffffff1c;min-height:45px}
+#kyPhone .detail a:first-of-type{background:#147965}
+#kyPhone .detail small{font-size:13px;line-height:1.7;color:#d5e9fa;overflow-wrap:anywhere}
+#kyPhone .detail .endCall{background:#bb4157}
+@media(max-width:550px),(max-height:490px){#kyPhone{inset:0;margin:auto}}
+@media(max-height:490px){#kyPhone[open]{grid-template-rows:23px minmax(0,1fr) 34px;padding-top:5px}#kyPhone .icons{grid-template-rows:repeat(4,73px)}#kyPhone .icons>div{display:none}}
+@media(prefers-reduced-motion:no-preference){#kyPhone[open]{animation:kyRise .23s ease-out}@keyframes kyRise{from{transform:translateY(18%);opacity:0}}}
+#kyPhone.reading{width:min(408px,98vw);height:min(790px,97dvh);padding:8px 5px 4px;gap:2px;grid-template-rows:27px minmax(0,1fr) 40px;background:linear-gradient(155deg,#19395b,#0d192f)}
+#kyPhone.reading.expanded{width:min(430px,99vw);height:min(900px,98dvh);inset:0;margin:auto}
+#kyPhone .webApp{display:grid;grid-template-rows:auto minmax(0,1fr) auto;overflow:hidden}
+#kyPhone .appBar,#kyPhone .webStatus{display:flex;align-items:center;gap:4px;padding:2px 7px}
+#kyPhone .appBar h2{font-size:16px;margin:0 auto 0 2px}
+#kyPhone .appBar button,#kyPhone .webStatus a{font-size:13px;min-height:34px;padding:5px 9px;border-radius:12px;background:#ffffff16}
+#kyPhone .webStatus{justify-content:space-between;color:#bfdaef;font-size:14px}
+#kyPhone .webView{overflow:auto;background:white;border-radius:14px;overscroll-behavior:contain}
+#kyPhone .webView iframe{display:block;width:100%;height:100%;border:none;background:white}
+#kyPhone .webStatus a{color:#97f0db}
+#kyPhone .detail output{font-size:19px;font-weight:600}
+#kyPhone .dialpad{display:grid;grid-template-columns:repeat(3,1fr);gap:9px}
+#kyPhone .dialpad button{border-radius:32px;font-size:20px;min-height:54px}
+#kyPhone .dialpad button:last-child{background:#008964}
+@media(max-height:490px){#kyPhone.reading{grid-template-rows:0 minmax(0,1fr) 36px}#kyPhone.reading header{display:none}#kyPhone.reading .webApp{grid-row:2}#kyPhone.reading footer{grid-row:3}}
+
+/* Campus services in the phone */
+#kyPhone .academics{display:flex;flex-direction:column;gap:10px;padding:13px;border-radius:23px;background:#f0f5f9;color:#193249;text-align:left}
+#kyPhone .academics>*{margin:0;flex:none}
+#kyPhone .academics h2{font-size:19px;letter-spacing:.02em}
+#kyPhone .academics small{font-size:12px;line-height:1.5;color:#506880}
+#kyPhone .academics p{font-size:14px;line-height:1.65}
+#kyPhone .academicToday{display:grid;gap:5px;padding:13px;border-radius:16px;background:radial-gradient(circle at 110% -30%,#4eaea7 0 34%,transparent 34.5%),linear-gradient(130deg,#10456a,#127871);color:white}
+#kyPhone .academicToday small{color:#e1f5ff}
+#kyPhone .academicToday strong{font-size:17px}
+#kyPhone .academicToday span{font-size:12px}
+#kyPhone .academicGrid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
+#kyPhone .academics :is(button,a){background:white;color:#163b58;border:1px solid #dce7ee;min-height:40px;border-radius:13px}
+#kyPhone .academics a:first-of-type{background:#0c6967;color:white}
+#kyPhone .academicGrid button{align-items:flex-start;flex-direction:column;gap:3px;padding:10px 12px;font-size:15px}
+#kyPhone .academics :is(a,button):focus{box-shadow:inset 0 0 0 2px #43bcb0}
+#kyPhone .academicRows{background:white;border-radius:14px;padding:9px;font-size:13px;font-variant-numeric:tabular-nums}
+#kyPhone .academicRows div{display:flex;justify-content:space-between;padding:8px 6px;border-bottom:1px solid #eef3f6}
+#kyPhone .academicRows .current{background:#d2f5ed;color:#056359;border-radius:6px}
+#kyPhone.school{width:min(398px,98vw);height:min(794px,97dvh);padding:9px 8px 5px}
+#kyPhone .academics{overflow-x:hidden;scroll-padding:12px}
+#kyPhone .academics h2{font-size:22px;line-height:1.3}
+#kyPhone .academics :is(a,button){min-height:44px;font-size:14px}
+#kyPhone .academicGrid button{padding:14px;border-radius:17px}
+#kyPhone .academics .academicGrid strong{font-size:16px}
+#kyPhone .schoolAction,#kyPhone .schoolWeek{padding:13px;border-radius:17px;background:white}
+#kyPhone .schoolAction{display:grid;gap:6px}
+#kyPhone .schoolAction p{margin:0;color:#405871;font-size:14px}
+#kyPhone .schoolWeek{padding:10px;display:grid;gap:10px}
+#kyPhone .schoolWeek>div{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:3px;text-align:center}
+#kyPhone .schoolWeek>div:nth-child(2){grid-template-columns:repeat(7,minmax(0,1fr))}
+#kyPhone .schoolWeek button{background:#eff6f9;border:none;border-radius:11px;padding:2px;font-size:13px}
+#kyPhone .schoolWeek button[data-date]{flex-direction:column;gap:4px;min-height:54px;background:transparent}
+#kyPhone .schoolWeek button[aria-pressed=true]{background:#0c6967;color:white}
+#kyPhone .schoolWeek button[data-date] strong{font-size:16px}
+#kyPhone .schoolWeek>strong{font-size:14px;padding:8px 0 0;border-top:1px solid #dce7ee}
+#kyPhone .schoolWeek>div:last-child>div{display:grid;gap:4px;font-size:13px;color:#205865}
+#kyPhone .schoolWeek>div:last-child span{font-size:12px;letter-spacing:-.3px}
+#kyPhone .webApp,#kyPhone .webView,#kyPhone .webView iframe{min-width:0;max-width:100%}
+#kyPhone .webApp{grid-template-columns:minmax(0,1fr)}
+#kyPhone .appBar{flex-wrap:wrap}
+#kyPhone .appBar button,#kyPhone .webStatus a{min-height:42px}
+#kyPhone .webStatus small{min-width:0;overflow-wrap:anywhere}
+#kyPhone .webStatus a{flex:none}
+@media(max-width:550px){
+  #kyPhone.school,#kyPhone.reading,#kyPhone.reading.expanded{inset:0;margin:auto;width:100vw;height:100dvh;border:0;border-radius:0;padding:max(5px,env(safe-area-inset-top)) 5px max(5px,env(safe-area-inset-bottom))}
+  #kyPhone .appBar button[aria-pressed]{display:none}
+  #kyPhone .academics{padding:12px}
+}
+
+/* Phone navigation stays visible outside the scrollable app viewport. */
+#kyPhone[open],#kyPhone.reading[open]{grid-template-rows:27px minmax(0,1fr) auto}
+#kyPhone footer{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:2px;padding:0}
+#kyPhone footer .phoneHints{grid-column:1/-1;text-align:center;color:#e4f6ff;font:550 12px/1.45 system-ui;padding:4px 2px;overflow-wrap:anywhere;background:#09192d88;border-radius:12px}
+#kyPhone footer button,#kyPhone footer button:nth-child(2){width:100%;padding:3px 0;gap:4px;font-size:13px;min-height:36px}
+#kyPhone footer kbd{font:600 11px system-ui;color:#d4f9ff;padding:2px 4px;border:1px solid #b2e3ff55;border-radius:5px;background:#07192b99}
+@media(pointer:coarse){#kyPhone footer button{min-height:44px}}
+@media(max-height:490px){#kyPhone[open],#kyPhone.reading[open]{grid-template-rows:0 minmax(0,1fr) auto}#kyPhone[open] header{display:none}#kyPhone[open] section{grid-row:2}#kyPhone[open] footer{grid-row:3}}
+
+#home .row{flex-wrap:wrap;justify-content:center}
+#screenMode{white-space:nowrap}
+

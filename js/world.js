@@ -204,11 +204,11 @@ export class Campus {
     // Rejoin the existing road graph around the new teaching footprints.
     // Retain road IDs for traffic and keep the classroom entrances clear.
     const paths=this.roads, elbow=[-234,688],westWalk=[-373,741];
-    paths[291].pts=[...paths[291].pts.slice(0,2),[-53,741],[-174,741],[-234,741],westWalk,[-375,794],[-369,821],...paths[291].pts.slice(-3)];
+    paths[291].pts=[...paths[291].pts.slice(0,2),[-53,741],[-54,715],[-164,715],[-174,741],[-234,741],westWalk,[-375,794],[-369,821],...paths[291].pts.slice(-3)];
     paths[294].pts[0]=[-369,821];
     paths[295].pts=[elbow,[-234,634],paths[295].pts.at(-1)];
     paths[297].pts=[elbow,[-234,741]];
-    paths[298].pts=[elbow,[-174,688],[-56,689],[-53,741]];
+    paths[298].pts=[elbow,[-174,688],[-56,689],[-54,715]];
     paths[396].pts=[paths[396].pts[0],[-375,723],westWalk];
     paths[398].pts=[...paths[398].pts.slice(0,5),[-270,686],elbow];
     paths[433].pts=[];
@@ -451,14 +451,33 @@ export class Campus {
   }
   onRoad(x, z, r = 0) {
     if(this.roadClearanceAt?.(x,z))return false;
-    return this.segments.some(
-      ([a, b, c, d, w]) =>
-        x > Math.min(a, c) - w - r &&
-        x < Math.max(a, c) + w + r &&
-        z > Math.min(b, d) - w - r &&
-        z < Math.max(b, d) + w + r &&
-        segmentDistance(x, z, a, b, c, d) < w + r,
-    );
+    // Broad phase for repeated building / planting queries. Farm splits and
+    // parking additions change the segment count during assembly.
+    const cell=48, segments=this.segments;
+    if(this.roadGridSize!==segments.length){
+      const grid=this.roadGrid=new Map();
+      for(const seg of segments){
+        const [a,b,c,d,w]=seg;
+        for(let i=Math.floor((Math.min(a,c)-w)/cell);i<=Math.floor((Math.max(a,c)+w)/cell);i++)
+          for(let j=Math.floor((Math.min(b,d)-w)/cell);j<=Math.floor((Math.max(b,d)+w)/cell);j++){
+            const key=i*65536+j;
+            if(!grid.has(key))grid.set(key,[]);
+            grid.get(key).push(seg);
+          }
+      }
+      this.roadGridSize=segments.length;
+    }
+    const reach=Math.max(0,r);
+    for(let i=Math.floor((x-reach)/cell);i<=Math.floor((x+reach)/cell);i++)
+      for(let j=Math.floor((z-reach)/cell);j<=Math.floor((z+reach)/cell);j++){
+        const bucket=this.roadGrid.get(i*65536+j);
+        if(!bucket)continue;
+        for(const [a,b,c,d,w] of bucket)
+          if(x>Math.min(a,c)-w-r && x<Math.max(a,c)+w+r &&
+             z>Math.min(b,d)-w-r && z<Math.max(b,d)+w+r &&
+             segmentDistance(x,z,a,b,c,d)<w+r)return true;
+      }
+    return false;
   }
   solid(x, z, r = 0.38, ignoreWater = false, y = -100) {
     const parking = this.parkingAt?.(x,z,y);
@@ -662,7 +681,7 @@ export class Campus {
       [-286, 708, '公教2号楼', 6],
       [-181, teachingOneZ, '公教1号楼', 6],
       [-320, 770, '公教4号楼', 5, 43, -18],
-      [-115, 716, '公教3号楼', 5],
+      [-115, 741, '公教3号楼', 5],
       [-201, 770, '公教5号楼', 6, 63],
     ];
     for(const [x,z,name,floors,a=43,classroomOffset=18] of sites){

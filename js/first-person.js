@@ -110,6 +110,7 @@ export function firstPersonHands(scene,camera){
             pos.z+=.033*h.kick+(right?0:.104*h.draw);
             pos.x+=(right?-.022:.056)*h.dip;
           }
+          if(slot===9&&h)pos.set(right?.163:.126,(right?-.32:-.102)-.086*h.dip,right?-.41:-.659);
           if(slot===3&&h){
             pos.set(.15+.054*h.lift-.31*h.swing,-.243+.056*h.lift-.035*h.swing,right?-.326:-.405);
           }

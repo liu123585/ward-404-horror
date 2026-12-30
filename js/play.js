@@ -10,7 +10,7 @@ import { academicBridgeFloor } from './teaching.js';
 import { nearbyLift, moveLifts } from './lifts.js';
 import { gates, gatePassage } from './district.js';
 import { carBlockedByFoot, vehicleHulls } from './vehicle-shape.js';
-import { target, react } from './reactions.js';
+import { target, react, damageActor } from './reactions.js';
 
 const propGap=([u,v,a,b,c,s],x,z)=>Math.max(Math.abs((x-u)*c-(z-v)*s)-a,Math.abs((x-u)*s+(z-v)*c)-b);
 export function propSurface(w,x,z,feet,next,ground) {
@@ -190,6 +190,17 @@ export function activity(w, P, models, notify) {
   }
   function allowed(x,z,r,vehicle) {
     if (!gatePassage(w,P,x,z,vehicle)) return false;
+    if(!P.ride&&!vehicle&&!P.flying&&!P.board){
+      const blocked=a=>{
+        if(!a.root.visible||a.riding||a.owner?.dead||a.owner?.reaction?.crash)return false;
+        const q=a.root.position;
+        if(q.y-P.y>1.55||P.y-q.y>1.62)return false;
+        const d=(x-q.x)**2+(z-q.z)**2;
+        // Allow separating steps if a moving actor has stepped into the player.
+        return d<(r+.28)**2&&d<(P.x-q.x)**2+(P.z-q.z)**2;
+      };
+      if(w.passers?.some(blocked)||w.classActors?.some(blocked))return false;
+    }
     if(P.ride && (librarySouthFootOnly(x,z)||libraryNorthFootOnly(x,z)))return false;
     if(P.ride && farmPortalFootOnly(w,x,z,r))return false;
     if(P.ride&&w.market.flights.some(({rect:[l,f,a,b]})=>x+r>l&&x-r<a&&z+r>f&&z-r<b)) return false;
@@ -365,9 +376,18 @@ export function activity(w, P, models, notify) {
   }
   function bounce(a,t,sx,sz,speed,crash) {
     const q=a.root.position,distance=Math.hypot(P.x-q.x,P.z-q.z,3*(P.y-q.y));
-    if (!react(w,a,t,sx,sz,speed,crash,notify,distance)) return false;
+    const p=a.owner;
+    if(!crash && p.companion)w.releaseCompanion?.(a);
+    if(!crash && p.reaction?.crash){
+      // Keep the existing fall animation and its ground anchor.
+      w.greenImpacts?.splash(q,t,sx,sz,false);
+      cue('kickHit',.73,1,.08);
+    }else if(!react(w,a,t,sx,sz,speed,crash,notify,distance))return false;
     if(!crash)shake=.055+Math.min(.1,speed*.01);
-    if(!crash){P.hitStop=.046;w.reportDamage?.(10);}
+    if(!crash){
+      damageActor(p,t,P.combo===2?3:2);
+      P.hitStop=.046;w.reportDamage?.(10);
+    }
     return true;
   }
   function contact(v, x, z, yaw, speed, t, companion) {
@@ -432,12 +452,16 @@ export function activity(w, P, models, notify) {
   }
   function tick(list, dt, t, fleet) {
     actors = list;
+    for(const a of fleet.riders)if(a.riding||a.owner?.reaction){
+      if(actors===list)actors=list.slice();
+      actors.push(a);
+    }
     const kick=P.combo===2, age=t-last;
     const striking=!P.flying && !P.board && !P.ride && !P.swim && !hit &&
       age>=(kick ? .058 : .09) && age<.32;
     // Mounted scooter riders are not part of the pedestrian crowd. Share its
     // reach, line-of-sight and reaction checks; don't also hit the scooter.
-    const victim=striking && target(actors.concat(fleet.riders.filter(a => a.riding)),P,t,kick,w);
+    const victim=striking && target(actors,P,t,kick,w);
     if(victim) {
       const q=victim.root.position;
       if(kick || victim.owner.down>t) {

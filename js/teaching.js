@@ -19,9 +19,9 @@ const junctions=[tJunction];
 const links=[
   {name:'公教2—1',a:[-243,708],b:[tJunction.x-SKY_HALF,708],from:2,endB:tJunction,levels:upper},
   {name:'公教2—4',a:[-317,718],b:[-317,760],from:2,to:4},
-  {name:'公教1—3',a:[-151,670],b:[-151,706],from:1,to:3},
+  {name:'公教1—3',a:[-151,670],b:[-151,731],from:1,to:3},
   {name:'公教4—5',a:[-277,770],b:[-264,770],from:4,to:5},
-  {name:'公教3—5',a:[-151,726],b:[-151,760],from:3,to:5},
+  {name:'公教3—5',a:[-151,751],b:[-151,760],from:3,to:5},
   {name:'公教1—5北段',a:[tJunction.x,670],b:[tJunction.x,tJunction.z-SKY_HALF],from:1,endB:tJunction,levels:upper},
   {name:'公教1—5南段',a:[tJunction.x,tJunction.z+SKY_HALF],b:[tJunction.x,760],endA:tJunction,to:5,levels:upper},
 ].map(l=>({...l,half:SKY_HALF,alongX:l.a[1]===l.b[1],levels:l.levels??[4,8,12,16,20].filter(h=>h<4*Math.min(publicFloorsValue(l.from),publicFloorsValue(l.to)))}));

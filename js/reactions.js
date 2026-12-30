@@ -15,6 +15,7 @@ const lines = {
   owner: ['住手！我这儿还做生意呢！', '再动手我就喊人了！'],
   passer: ['哎！你干什么？', '别打了！', '谁能来帮个忙？'],
 };
+const recentLines=new Map();
 const roleOf = p => p.guard ? 'guard' : p.role === 'professor' ? 'teacher' : p.role || 'passer';
 const distance = (a,b) => Math.hypot(a.x-b.x,a.z-b.z);
 const counterMoves=[
@@ -51,9 +52,34 @@ function canStand(w,p,x,z,fromY,fromX=x,fromZ=z) {
   return p.role || Math.abs(w.bridgeHeight(x,z)-fromY)<.65;
 }
 
+// Share health across weapon types, including follow-ups while prone.
+export function shotPower(spec){
+  return spec.radius ? spec.power : spec.power>=5||spec.name==='霰弹枪'||spec.name==='棒球棍' ? 3 : 2;
+}
+export function mountedImpact(w,q,t,sx,sz){
+  (w.greenImpacts??=greenImpacts(w.scene)).splash(q,t,sx,sz,true);
+  cue('impact',.73,1,.08);
+}
+export function damageActor(p,t,power) {
+  if(p.dead||!p.reaction)return;
+  p.health=Math.max(0,(p.health??5)-power);
+  if(p.health>0)return;
+  if(p.role||p.guard){
+    p.down=t+5;p.recover=p.down+1.22;p.health=5;
+    return;
+  }
+  p.dead=true;p.diedAt=t;p.down=p.recover=Infinity;
+}
+
 export function react(w,a,t,sx,sz,speed,crash,notify,distance=0) {
   const p=a.owner, q=a.root.position, wasDown=p.down>t;
   if(p.dead || p.reaction?.crash || (crash && (wasDown || p.recover>t))) return false;
+  if(wasDown&&p.reaction){
+    mountedImpact(w,q,t,sx,sz);
+    p.down=Math.max(p.down,t+1.06);
+    p.recover=p.down+.36;
+    return true;
+  }
   const role=roleOf(p), group=crash ? startled : lines[role] || lines.passer;
   // Guards and nearby civilian walkers may return a hit. They do not initiate fights.
   // A second hit before recovery can also provoke a passer who originally backed off.
@@ -62,7 +88,7 @@ export function react(w,a,t,sx,sz,speed,crash,notify,distance=0) {
   const counter=!crash && (role==='guard' || (role==='passer' && (marker%3!==0||repeated)));
   const run=!crash && !counter && !p.role && !p.guard;
   const normal=p.reaction?.home || {x:q.x,y:q.y,z:q.z};
-  const force=wasDown ? .24 : crash ? clamp(speed*.022,0,.24) : speed>3 ? 1.14 : .66;
+  const force=crash ? clamp(speed*.022,0,.24) : 0;
   let x=q.x, z=q.z;
   for(let i=.11;i<=force;i+=.11) {
     const u=q.x+sx*i,v=q.z+sz*i;
@@ -77,8 +103,11 @@ export function react(w,a,t,sx,sz,speed,crash,notify,distance=0) {
   p.recover=p.down+(crash?1.22:.36);
   p.fallPose=null;
   p.talk=p.dodge=p.flee=p.photoUntil=p.punch=0;
-  const line=group[(p.reactionLine || 0)%group.length];
-  p.reactionLine=(p.reactionLine || 0)+1;
+  const choices=group===lines.passer?[...lines.passer,'同学，有话好好说！','你先冷静一下！','快帮我叫个人来！','旁边的同学，帮忙叫一下保卫处！']:group;
+  const key=crash?'impact':role;
+  const index=recentLines.get(key)??Math.floor(Math.random()*choices.length);
+  const line=choices[index%choices.length];
+  recentLines.set(key,(index+1)%choices.length);
   notify(p.name+'：'+line,1.85);
   speak(line,p.k ?? 0);
   cue(crash?'personCrash':(wasDown||speed>3)?'kickHit':'impact',
@@ -125,15 +154,15 @@ export function reactionPose(w,a,P,t,dt) {
   const p=a.owner,r=p.reaction;
   if(!r) return false;
   const root=a.root, age=t-r.age;
+  if(p.dead&&!p.role&&!p.guard){
+    p.diedAt??=t;
+    const fade=clamp((t-p.diedAt-2.6)/2.1,0,1);
+    if(fade>0)fadeOut(a,fade);
+    if(fade>=1){p.reaction=null;root.visible=false;return true;}
+  }
   if(r.crash){
     // A prone character should stay on the ground, even if a vehicle stops
     // above them. Never use the standing pedestrian separation impulse here.
-    if(p.dead&&!p.role&&!p.guard){
-      p.diedAt??=t;
-      const fade=clamp((t-p.diedAt-2.6)/2.1,0,1);
-      if(fade>0)fadeOut(a,fade);
-      if(fade>=1){p.reaction=null;root.visible=false;return true;}
-    }
     if(!p.dead&&w.footTraffic?.(r.x,r.z,r.y,.24,null,r.x,r.z,false)){
       p.down=Math.max(p.down,t+.5);
       p.recover=p.down+1.22;
@@ -161,6 +190,7 @@ export function reactionPose(w,a,P,t,dt) {
     lift=.112*flat;
     p.fallPose.pitch=pitch; p.fallPose.height=lift+.051;
   } else if(down) {
+    yaw=r.startYaw;
     const u=1-clamp(age/(r.ground ? .14 : .32),0,1);
     x+=(r.fromX-x)*u*u;
     z+=(r.fromZ-z)*u*u;
@@ -225,7 +255,7 @@ export function reactionPose(w,a,P,t,dt) {
   }
   p.gait=moving?(r.run?3.9:3.6):0;
   root.visible=true;
-  const clear=!(r.crash&&t<=p.recover)&&w.separateFoot?.(x,z,r.y,.29,(u,v)=>canStand(w,p,u,v,r.y,x,z));
+  const clear=!down&&!p.dead&&!(r.crash&&t<=p.recover)&&w.separateFoot?.(x,z,r.y,.29,(u,v)=>canStand(w,p,u,v,r.y,x,z));
   if(clear){x=clear[0];z=clear[1];r.x=x;r.z=z;}
   root.position.set(x,r.y+lift,z);
   root.rotation.set(pitch,yaw,down && !r.crash ? Math.min(1.43,(p.down-t)*5.5,(t-p.impact)*7) : 0,'YXZ');

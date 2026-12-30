@@ -191,13 +191,20 @@ export function crashBurst(scene) {
     fire(v) {
       const q=v.root.position;
       let e=events.find(e=>!e.root.visible);
-      if(!e && events.length>=4)e=events[0];
+      if(!e && events.length>=4)e=events.reduce((x,y)=>x.age>y.age?x:y);
       if(!e){
         const root=group(scene);
         root.name='arcade-wreck-burst';
         const core=put(root,shell,flash.clone(),0,0,0);
         core.castShadow=false;
-        for(let i=0;i<9;i++){const m=put(root,shell,ember.clone(),0,0,0);m.castShadow=false;}
+        for(let i=0;i<26;i++){
+          const mat=ember.clone();
+          if(i>=18)mat.color.setHex(0x403937);
+          else mat.blending=T.AdditiveBlending;
+          put(root,shell,mat,0,0,0).castShadow=false;
+        }
+        const wave=put(root,new T.RingGeometry(.88,1,44),new T.MeshBasicMaterial({color:0xffcb89,side:T.DoubleSide,transparent:true,depthWrite:false}),0,-.9,0);
+        wave.rotation.x=-Math.PI/2;wave.castShadow=false;
         e={root,age:0};events.push(e);
       }
       e.root.position.set(q.x,q.y+1,q.z);
@@ -206,14 +213,22 @@ export function crashBurst(scene) {
     step(dt) {
       for(const e of events)if(e.root.visible){
         const a=e.age+=dt;
-        if(a>.72){e.root.visible=false;continue;}
+        if(a>1.85){e.root.visible=false;continue;}
         e.root.children.forEach((m,i)=>{
-          const b=i*2.4,w=a/.72;
+          const b=i*2.4,w=Math.min(1,a/.82);
+          if(i===27){m.scale.setScalar(.24+4.3*Math.sqrt(w));m.material.opacity=.8*(1-w)**3;return;}
+          if(i>18){
+            const t=a/1.85;
+            m.position.set(Math.cos(b)*(.4+t),.36+t*(2.6+i%3),Math.sin(b)*(.4+t));
+            m.scale.setScalar(.42+1.1*t);
+            m.material.opacity=.59*Math.min(1,8*t)*(1-t);
+            return;
+          }
           if(i){
             m.position.set(Math.cos(b)*a*(2+i%3*.37),a*(2+i%4*.19)-a*a*1.35,Math.sin(b)*a*(2+i%3*.37));
             m.scale.setScalar((1-w)*.15+.02);m.material.opacity=1-w;
           }else {
-            m.position.y=a*.9;m.scale.setScalar(.34+w*1.1);
+            m.position.y=a*.9;m.scale.setScalar(.38+Math.sqrt(w)*2.3);
             m.material.opacity=.74*Math.max(0,1-w*1.6);
           }
         });

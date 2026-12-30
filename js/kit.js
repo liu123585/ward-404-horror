@@ -210,28 +210,42 @@ export function sign(
 const paint = snowOnRoofs(new T.MeshLambertMaterial({ vertexColors: true }));
 // Static painted parts dominate the hall meshes. Write their triangles once
 // into the final buffers, preserving traversal order and independent normals.
-function paintedGeometry(parts,inverse){
+function staticGeometry(parts,inverse,solid){
   let count=0;
   for(const {geometry:g} of parts)count+=g.index?.count??g.attributes.position.count;
-  const xyz=new Float32Array(count*3), normals=new Float32Array(count*3), rgb=new Float32Array(count*3);
-  const v=new T.Vector3(),local=new T.Matrix4(),normal=new T.Matrix3();
+  const xyz=new Float32Array(count*3), normals=new Float32Array(count*3), rgb=solid?new Float32Array(count*3):null;
+  const tex=!solid&&parts[0].geometry.attributes.uv?new Float32Array(count*2):null;
+  const local=new T.Matrix4(),normal=new T.Matrix3();
   let i=0;
   for(const m of parts){
     const {index,attributes:{position,normal:n}}=m.geometry;
     local.multiplyMatrices(inverse,m.matrixWorld);
     normal.getNormalMatrix(local);
     const color=m.material.color,end=index?.count??position.count;
+    // Direct writes keep the hot loop monomorphic across mesh types.
+    const p=local.elements,h=normal.elements;
     for(let j=0;j<end;j++,i+=3){
       const k=index?index.getX(j):j;
-      v.fromBufferAttribute(position,k).applyMatrix4(local).toArray(xyz,i);
-      v.fromBufferAttribute(n,k).applyNormalMatrix(normal).toArray(normals,i);
-      color.toArray(rgb,i);
+      const x=position.getX(k),y=position.getY(k),z=position.getZ(k);
+      xyz[i]=p[0]*x+p[4]*y+p[8]*z+p[12];
+      xyz[i+1]=p[1]*x+p[5]*y+p[9]*z+p[13];
+      xyz[i+2]=p[2]*x+p[6]*y+p[10]*z+p[14];
+      const a=n.getX(k),b=n.getY(k),c=n.getZ(k);
+      const u=h[0]*a+h[3]*b+h[6]*c,l=h[1]*a+h[4]*b+h[7]*c,w=h[2]*a+h[5]*b+h[8]*c;
+      const inv=1/(Math.sqrt(u*u+l*l+w*w)||1);
+      normals[i]=u*inv;normals[i+1]=l*inv;normals[i+2]=w*inv;
+      if(solid){rgb[i]=color.r;rgb[i+1]=color.g;rgb[i+2]=color.b;}
+      if(tex){
+        const uv=m.geometry.attributes.uv,t=i/3*2;
+        tex[t]=uv.getX(k);tex[t+1]=uv.getY(k);
+      }
     }
   }
   const out=new T.BufferGeometry();
   out.setAttribute('position',new T.BufferAttribute(xyz,3));
   out.setAttribute('normal',new T.BufferAttribute(normals,3));
-  out.setAttribute('color',new T.BufferAttribute(rgb,3));
+  if(solid)out.setAttribute('color',new T.BufferAttribute(rgb,3));
+  if(tex)out.setAttribute('uv',new T.BufferAttribute(tex,2));
   return out;
 }
 export function bake(root) {
@@ -245,13 +259,16 @@ export function bake(root) {
       !m.material.map &&
       !m.material.transparent &&
       !m.material.vertexColors;
-    const key = (solid ? paint : m.material).uuid + Number(m.castShadow);
+    const key = m.material.userData.carPane ? m.uuid : (solid ? paint : m.material).uuid + Number(m.castShadow);
     if (!batches.has(key)) batches.set(key, { m, solid, geos: [] });
     batches.get(key).geos.push(m);
   });
   const outputs=[];
   for (const { m, solid, geos:parts } of batches.values()) {
-    const direct=solid&&parts.every(({geometry:g})=>g.attributes.normal&&
+    // Textured static panels can also stream directly into the merged buffers.
+    // Keep the general path for seeded glass, colors and special attributes.
+    const direct=!m.material.userData.roomGlass&&parts.every(({geometry:g})=>g.attributes.normal&&
+      (solid||!!g.attributes.uv===!!m.geometry.attributes.uv)&&
       !g.morphAttributes.position&&Object.keys(g.attributes).every(k=>k==='position'||k==='normal'||k==='uv'));
     const geos=direct?[]:parts.map(part=>{
       const geo=part.geometry.index?part.geometry.toNonIndexed():part.geometry.clone();
@@ -264,7 +281,7 @@ export function bake(root) {
       }
       return geo.applyMatrix4(new T.Matrix4().multiplyMatrices(inverse,part.matrixWorld));
     });
-    const geo=direct?paintedGeometry(parts,inverse):mergeGeometries(geos,false);
+    const geo=direct?staticGeometry(parts,inverse,solid):mergeGeometries(geos,false);
     const out = new T.Mesh(geo, solid ? paint : m.material);
     out.castShadow = m.castShadow;
     out.receiveShadow = m.receiveShadow;
@@ -331,7 +348,7 @@ function litStreets(scene) {
 }
 export function sky(scene, low) {
   scene.background = new T.Color(0xc1e2f5);
-  scene.fog = new T.FogExp2(0xd1e6f2, 0.00355);
+  scene.fog = new T.FogExp2(0xd1e6f2, 0.00295);
   const dome = new T.Mesh(
     new T.SphereGeometry(750, 40, 20),
     new T.ShaderMaterial({
@@ -348,7 +365,8 @@ export function sky(scene, low) {
  vec3 c=mix(vec3(.71,.821,.92),vec3(.045,.225,.53),pow(smoothstep(0.,.68,a),.62));
  vec2 p=d.xz/(a+.04)*1.8;float f=0.,t=.55;
  for(int j=0;j<5;j++){f+=t*noise(p);p=p*2.08+3.75;t*=.51;}
- c=mix(c,vec3(1.,.99,.97),smoothstep(.55,.78,f)*smoothstep(.01,.18,a)*.91);
+ vec3 cloud=mix(vec3(.54,.65,.79),vec3(1.,.985,.94),smoothstep(.48,.83,f+.055*d.x));
+ c=mix(c,cloud,smoothstep(.48,.72,f)*smoothstep(.025,.19,a)*.94);
  float distanceToSun=length(d-normalize(vec3(-.84,1.13,.64)));
  float veil=1.-.68*smoothstep(.56,.8,f);
  c+=vec3(1.,.86,.64)*veil*(.27*exp(-distanceToSun*5.)+.65*exp(-distanceToSun*27.)+
@@ -386,8 +404,8 @@ export function sky(scene, low) {
       scene.fog.color.setHex(night ? 0x36495f : 0xdce9f4);
       fill.color.setHex(night ? 0x94add7 : 0xcce2ff);
       fill.groundColor.setHex(night ? 0xab9f9a : 0xf1d8c0);
-      fill.intensity = night ? 1.07 : 1.56;
-      sun.color.setHex(night ? 0xb3cdff : 0xffebc9);
+      fill.intensity = night ? 1.07 : 1.42;
+      sun.color.setHex(night ? 0xb3cdff : 0xffedcd);
       sun.intensity = night ? .74 : 2.44;
       if (night && !lamps) lamps = litStreets(scene);
       if (lamps) lamps.visible = night;

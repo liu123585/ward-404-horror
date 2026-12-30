@@ -155,16 +155,24 @@ export function foliage(w, treeSites, lightSites) {
   }
   bake(willow);
   // Batched volumetric crowns remain legible from the overhead reference shots.
-  const crown = new T.IcosahedronGeometry(1, 0);
+  const crown = new T.IcosahedronGeometry(1, 1);
+  const pts=crown.attributes.position;
+  for(let i=0;i<pts.count;i++){
+    const x=pts.getX(i),y=pts.getY(i),z=pts.getZ(i);
+    const r=1+.14*Math.sin(x*11+y*7)*Math.cos(9*z-x*3);
+    pts.setXYZ(i,x*r,y*r,z*r);
+  }
+  crown.computeVertexNormals();
   const lowTree = (lakeEdge) => {
     const low = new T.Group();
     cyl(low, white, 0, .68, 0, .24, 1.42, 5);
     cyl(low, 0x655448, 0, lakeEdge ? 2.55 : 3.15, 0, .22, lakeEdge ? 4.4 : 5.4, 5);
     for (let i = 0; i < 5; i++) {
       const a = i * 2.4, r = i === 4 ? 0 : lakeEdge ? 2.1 : 1.65;
-      const p = put(low, crown, [0x648e46,0x57823e,0x71974e,0x5f8942,0x789d50][i],
+      const p = put(low, crown, [0x426e43,0x375d36,0x68883e,0x507036,0x81a84a][i],
         Math.sin(a)*r, lakeEdge ? 4.65+(i===4?1.15:0) : 7.25+(i===4?1.75:0),
         Math.cos(a)*r, 2.95, lakeEdge ? 2.2 : 2.8, 2.65);
+      if(i<4)rod(low,0x574034,[0,3.2,0],[Math.sin(a)*r, lakeEdge?4.7:6.48,Math.cos(a)*r],.105);
       p.rotation.y = a;
       p.castShadow = true;
     }
@@ -212,7 +220,26 @@ export function foliage(w, treeSites, lightSites) {
       [x, z, rnd() * TAU, (Math.abs(x) < 23 && z > 32 ? 1.16 : 0.82) + rnd() * 0.39],
     );
   }
-  for (const p of lightSites) add(1, p);
+  // Share the live pole and trunk state with walking, driving and destruction.
+  const poles=new Map(),cell=(x,z)=>Math.floor(x/8)+512*Math.floor(z/8);
+  function post(x,y,z,r,source){
+    const obj={pose:[x,z,r,r,1,0],bottom:y-.22,top:y+8,source};
+    for(let i=-1;i<=1;i++)for(let j=-1;j<=1;j++){
+      const id=cell(x,z)+i+j*512;
+      if(!poles.has(id))poles.set(id,[]);
+      poles.get(id).push(obj);
+    }
+  }
+  for(const tree of trees.values())post(tree.x,tree.y,tree.z,.23,tree);
+  for (const p of lightSites){
+    add(1,p);
+    const [x,z,,scale=1,y]=p;
+    const pole={get visible(){return !p.broken}};
+    w.block(x,z,.4*scale,.4*scale,y+8.4*scale,y-.22);
+    w.blocks.at(-1)[8]=[pole,pole];
+    post(x,y,z,.2*scale,pole);
+  }
+  w.postsNear=(x,z)=>poles.get(cell(x,z));
   w.scene.userData.streetLights = lightSites;
   for (const [key, sites] of chunks) {
     const [x, z] = key.split(':').map(Number),
@@ -244,9 +271,9 @@ export function foliage(w, treeSites, lightSites) {
       const survey = w.surveyRange || 0;
       // Keep the same rows visible across a flyover; only the mesh detail changes.
       // At altitude render the crown as a volume, not two edge-on billboards.
-      const detail = survey < 135 ? 166 : 0;
+      const detail = survey < 135 ? 195 : 0;
       g.visible = d < detail;
-      far.visible = d >= detail && d < 345 + Math.min(survey, 1800);
+      far.visible = d >= detail && d < 425 + Math.min(survey, 1800);
     });
   }
 }

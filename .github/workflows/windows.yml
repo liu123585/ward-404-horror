@@ -1,0 +1,49 @@
+name: Build Kaiyuan Windows from web bundle
+on:
+  push:
+    branches: [main, codex/unified-desktop-30]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  desktop:
+    runs-on: windows-2022
+    timeout-minutes: 15
+    steps:
+      - name: Keep repository bytes identical to Linux web builds
+        shell: pwsh
+        run: |
+          "GIT_CONFIG_COUNT=1" >> $env:GITHUB_ENV
+          "GIT_CONFIG_KEY_0=core.autocrlf" >> $env:GITHUB_ENV
+          "GIT_CONFIG_VALUE_0=false" >> $env:GITHUB_ENV
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Build and compare embedded files with dist
+        id: package
+        shell: powershell
+        run: ./windows/build.ps1
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Kaiyuan-Windows-x64-${{ github.sha }}
+          path: ${{ steps.package.outputs.bundle }}
+          if-no-files-found: error
+          compression-level: 0
+
+  browser:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - run: |
+          node build-edgeone.mjs
+          npm install --prefix "$RUNNER_TEMP/pw" playwright@1.55.1
+          export NODE_PATH="$RUNNER_TEMP/pw/node_modules"
+          export CHROME=$(which google-chrome)
+          PORT=44295 node server.mjs &
+          node tools/unified-smoke.cjs

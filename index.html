@@ -10,8 +10,12 @@
     <link rel="manifest" href="manifest.json" />
     <script>
       // Code has a single release. Unchanged startup assets keep their content hashes.
-      const release = '20261229-fast-campus';
+      const release = '20261230-unified-013';
       const page = new URL(location.href);
+      if (page.host==='127.0.0.1:39761' && page.searchParams.get('desktop')==='1') {
+        document.documentElement.dataset.desktop='';
+        setInterval(()=>fetch('/_active',{cache:'no-store'}).catch(()=>{}),15000);
+      }
       const retry = page.searchParams.get('assetRetry');
       const suffix = '?v=' + release + (retry ? '&retry=' + encodeURIComponent(retry) : '');
       const css = document.createElement('link');
@@ -20,7 +24,7 @@
       document.head.append(css);
       const imports = {};
       for (const [dir, names] of Object.entries({
-        js: 'main lab-arcade lab-desktop breach campus-action atlas-controls athletics campus-weather campus-light coachwork campus-tour campus-companion campus-match-rules sightseeing-heli auditorium boarding campus-monuments campus-life campus-pets campus-detail campus-progress charging-action conference-crescent civic courts crossings details dial dining district dormitories engineering-louver drink-menu drinks farm-buildings farm-entry-stairs farm-planter-baked first-person fleet guide halls inspection jing-charging jing-dorm-new jing-hot-water-volley jing-tennis kit ' +
+        js: 'campus-phone arts-court farm-campus handrails interior-finish jiayuan laugh-clip map-saves mascot-chuckle qin-waterfowl road-feedback soil traversal vehicle-hits purple-mascot main lab-arcade lab-desktop breach campus-action atlas-controls athletics campus-weather campus-light coachwork campus-tour campus-companion campus-match-rules sightseeing-heli auditorium boarding campus-monuments campus-life campus-pets campus-detail campus-progress charging-action conference-crescent civic courts crossings details dial dining district dormitories engineering-louver drink-menu drinks farm-buildings farm-entry-stairs farm-planter-baked first-person fleet guide halls inspection jing-charging jing-dorm-new jing-hot-water-volley jing-tennis kit ' +
             'character-gait pedestrian-yield landmarks landscape library-facade lifts market mission-routes missions parking people perimeter play portals jing-water-house qian-inclines qian-charging qian-dorm-links qian-roof-m7 qian-roof-m7-data offices object-fall reactions rest-benches school-layout classroom-formats classroom-text classroom-book classroom-session class-seats services service-action wash-action sound south-closure stunt-power stunt-standing stunts streets teaching terrain traffic-flow vehicle-shape vehicle-wear vehicles venues wardrobe world',
         vendor: 'BufferGeometryUtils GLTFLoader meshopt_decoder.module SkeletonUtils three.module.min',
       })) {
@@ -48,8 +52,23 @@
         link.href=href;
         document.head.append(link);
       }
-      for(const f of ['vendor/three.module.min','js/main','js/kit','js/world','js/people','js/fleet','js/landscape','vendor/GLTFLoader']){
-        early('./'+f+'.js'+suffix);
+      async function localResources(){
+        if(location.hostname==="127.0.0.1"||retry||!startupHashes['data/relief.bin']||!('serviceWorker' in navigator))return;
+        const sw=navigator.serviceWorker;
+        const url=new URL('./campus-worker.js'+suffix,location.href).href;
+        const ready=()=>sw.controller?.scriptURL===url;
+        if(ready())return;
+        await sw.register(url,{scope:'./',updateViaCache:'none'});
+        if(ready())return;
+        await new Promise(resolve=>{
+          const changed=()=>{
+            if(!ready())return;
+            sw.removeEventListener('controllerchange',changed);
+            resolve();
+          };
+          sw.addEventListener('controllerchange',changed);
+          changed();
+        });
       }
       // Only content-addressed, same-origin startup files are eligible.
       const pendingAssets=new Map();
@@ -98,6 +117,13 @@
         }else early(url,'fetch');
       }
       window.campusStartupURLs=Object.freeze(startupURLs);
+      // A blocked worker must not hold the entrance hostage.
+      const preload=Promise.race([localResources().catch(()=>{}),
+        new Promise(resolve=>setTimeout(resolve,550))]).then(()=>{
+        for(const f of ['vendor/three.module.min','js/main','js/kit','js/world','js/people','js/fleet','js/landscape','vendor/GLTFLoader']){
+          early('./'+f+'.js'+suffix);
+        }
+      });
     </script>
     <meta property="og:title" content="开元风云" />
     <title>开元风云</title>
@@ -121,7 +147,7 @@
           </div>
           <div class="row">
             <button id="start" class="gold" disabled>进入校园　→</button><button data-map>校园地图</button
-            ><button id="keySettings">键位设置</button><button id="wide" class="touch">一键横屏</button>
+            ><button id="keySettings">键位设置</button><button id="screenMode" title="Alt + Enter">全屏</button><button id="wide" class="touch">一键横屏</button>
           </div>
           <small id="apple" hidden>在 Safari 点分享，选择「添加到主屏幕」，从桌面打开可隐藏地址栏。</small>
         </div>
@@ -130,7 +156,6 @@
         <div id="place">
           <i></i><time id="wallClock" title="本地时间"></time><strong id="location">开元北门</strong><span id="cash">¥ 100</span>
           <button type="button" id="weatherToggle" title="环境设置">晴天</button>
-          <button id="albumCount" title="地标打卡册 · J" aria-label="地标打卡册">0/30</button>
         </div>
         <div id="flightInfo" hidden></div>
         <div id="radar">
@@ -237,6 +262,7 @@
         location.replace(page);
       }
       try {
+        await preload;
         await import('./js/main.js');
         if (retry) {
           page.searchParams.delete('assetRetry');

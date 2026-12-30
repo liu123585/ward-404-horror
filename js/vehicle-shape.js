@@ -27,9 +27,10 @@ export function planterContact(planters,v,x,z,y,yaw,fromX=x,fromZ=z,fromYaw=null
   if(!planters?.length||v.flying)return;
   let moving, previous, height;
   for(const planter of planters) {
+    if(planter.source?.visible===false)continue;
     const {pose,bottom,top}=planter;
     const [px,pz,a,b,c,s]=pose;
-    if(y+.02>=top||Math.abs(x-px)>7.2||Math.abs(z-pz)>7.2)continue;
+    if(y+.02>=top||Math.abs(x-px)>a+b+3.3||Math.abs(z-pz)>a+b+3.3)continue;
     height??=rolledBody(v).height;
     if(y+height-.03<=bottom)continue;
     moving??=vehiclePose(v,x,z,yaw);
@@ -38,7 +39,17 @@ export function planterContact(planters,v,x,z,y,yaw,fromX=x,fromZ=z,fromYaw=null
     if(fromYaw!=null){
       previous??=vehiclePose(v,fromX,fromZ,fromYaw);
       // Let a vehicle left intersecting by an old save back out.
-      if(gap>footprintGap(previous,obstacle)+.0001)continue;
+      const old=footprintGap(previous,obstacle);
+      if(gap>old+1e-7)continue;
+      // Along a long rim the overlap can stay constant until the end.
+      // Permit tangential translation only, never deeper entry or rotation.
+      if(old<=0 && gap>=old-1e-9 && yaw===fromYaw && (x!==fromX||z!==fromZ)){
+        const dx=x-fromX,dz=z-fromZ;
+        const u=(fromX-px)*c-(fromZ-pz)*s,f=(fromX-px)*s+(fromZ-pz)*c;
+        const alongSide=Math.abs(u)>=a && Math.abs(dx*c-dz*s)<1e-9;
+        const alongEnd=Math.abs(f)>=b && Math.abs(dx*s+dz*c)<1e-9;
+        if(alongSide||alongEnd)continue;
+      }
     }
     const u=(fromX-px)*c-(fromZ-pz)*s, f=(fromX-px)*s+(fromZ-pz)*c;
     const side=Math.abs(u)-a>Math.abs(f)-b, sign=Math.sign(side?u:f)||1;

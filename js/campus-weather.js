@@ -221,12 +221,34 @@ export function campusWeather(scene, world, { mobile=false }={}) {
     out.setMatrixAt(index,transform.matrix);
     return true;
   }
-  let dentCount=0;
+  // Grow precipitation outward over several frames. Reuse samples while
+  // crossing cells and invalidate the grid on terrain damage or a new storm.
+  const cells=Array.from(ground,(_,k)=>k).sort((a,b)=>{
+    const dist=k=>(k%side-radius)**2+(Math.floor(k/side)-radius)**2;
+    return dist(a)-dist(b);
+  });
+  const scratch=new Float32Array(ground.length);
+  let dentCount=0,cursor=0;
+
   function rebuild(tx,tz) {
     dentCount=world.soil?.dents.length??0;
+    const dx=tx-cellX,dz=tz-cellZ;
+    scratch.set(ground);cursor=0;
     cellX=tx; cellZ=tz;
     ground.fill(NaN); puddle.count=0;
-    for(let iz=-radius;iz<=radius;iz++) for(let ix=-radius;ix<=radius;ix++){
+    if(Math.abs(dx)<side&&Math.abs(dz)<side){
+      for(const k of cells){
+        const col=k%side+dx,row=Math.floor(k/side)+dz;
+        if(col>=0&&row>=0&&col<side&&row<side)ground[k]=scratch[row*side+col];
+      }
+    }
+  }
+  function populate(tx,tz){
+    const until=performance.now()+1.6;
+    for(let n=0;cursor<cells.length&&n<22;n++){
+      if(n>=6&&performance.now()>until)break;
+      const k=cells[cursor++],ix=k%side-radius,iz=Math.floor(k/side)-radius;
+      ground[k]=NaN;
       const i=tx+ix,j=tz+iz,x=(i+.5)*cellSize,z=(j+.5)*cellSize, y=land(x,z);
       if(!Number.isFinite(y)||blocked(x,z,y)||roofed(x,y,z)) continue;
       const water=world.lake?.(x,z);
@@ -302,7 +324,9 @@ export function campusWeather(scene, world, { mobile=false }={}) {
     drops.visible=rings.visible=puddle.visible=wet&&!indoor&&h<19;
     if(!rain.obj.visible&&!snow.obj.visible) return;
     const cx=Math.floor(p.x/cellSize),cz=Math.floor(p.z/cellSize);
-    if(cx!==cellX||cz!==cellZ||dentCount!==(world.soil?.dents.length??0)) rebuild(cx,cz);
+    if(dentCount!==(world.soil?.dents.length??0))cellX=Infinity;
+    if(cx!==cellX||cz!==cellZ)rebuild(cx,cz);
+    if(cursor<cells.length)populate(cx,cz);
     const layer=wet?rain:snow, span=2*(radius+.5)*cellSize;
     const count=Math.ceil(layer.count*(wet?preset.rain:preset.flakes));
     layer.obj.geometry.setDrawRange(0,count*(wet?2:1));

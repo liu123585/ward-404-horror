@@ -34,9 +34,9 @@ jobs:
                 const mobile=version(await get('',{'User-Agent':'Mozilla/5.0 (Linux; Android 14) AppleWebKit/537.36 Chrome/130.0 Mobile Safari/537.36'}));
                 console.log('homepage mobile',mobile);
                 if(normal===goal&&retry===goal&&mobile===goal){
-                  const paths=["js/main.js","js/people.js","js/wardrobe.js","js/purple-mascot.js","js/class-seats.js","js/school-layout.js","js/fleet.js","js/play.js"];
+                  const paths=["style.css","js/campus-action.js","js/campus-life.js","js/campus-light.js","js/campus-phone.js","js/campus-progress.js","js/campus-weather.js","js/coachwork.js","js/first-person.js","js/fleet.js","js/kit.js","js/landscape.js","js/main.js","js/people.js","js/purple-mascot.js","js/sound.js","js/vehicles.js"];
                   for(let i=0;i<paths.length;i+=5)await Promise.all(paths.slice(i,i+5).map(async path=>{
-                    const response=await get(path+'?v='+(path==='js/purple-mascot.js'?'20261229-fins':goal));
+                    const response=await get(path+'?v='+goal);
                     if(response.replaceAll('\r\n','\n')!==fs.readFileSync('dist/'+path,'utf8').replaceAll('\r\n','\n'))throw Error('mismatch '+path);
                   }));
                   const html=await get('');

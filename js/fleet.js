@@ -1,3 +1,4 @@
+import {registerPlate} from './vehicles.js';
 import {hitSystem} from './vehicle-hits.js';
 import { garageChargeBay } from './parking.js';
 import { passengerSide, startBoarding, advanceBoarding } from './boarding.js';
@@ -8,7 +9,7 @@ import { vehicle, animate, seated, specs } from './vehicles.js';
 import { person } from './people.js';
 import { reactionPose } from './reactions.js';
 import { tone, speak, bell, nearEngine, vehicleCrash, brakeSound, hornSound, cue } from './sound.js';
-import { followLimit, districtRoadLanes, roadsideParking, localStreetNetwork, trafficOffsetPose, jamTiming } from './traffic-flow.js';
+import { clearOfBeds, clearOfTrunks, followLimit, districtRoadLanes, roadsideParking, localStreetNetwork, trafficOffsetPose, jamTiming } from './traffic-flow.js';
 import { findFootCar, separateFoot, carBlockedByFoot, steerPedestrian, rolledBody, carTopAt, carryCarTop, carRoofJump, vehicleHulls as hulls, vehiclePose, footprintGap, planterContact, planterImpact, vehicleContactNormal, vehicleRebound } from './vehicle-shape.js';
 import { gauge } from './dial.js';
 import { applyWear, clearWear, ageWreck, stepWear, crashBurst } from './vehicle-wear.js';
@@ -27,7 +28,7 @@ function driveDefaults(v) {
   if (!Number.isFinite(v.steer)) v.steer = 0;
   if (!Number.isFinite(v.lean)) v.lean = 0;
 }
-const acceleration = { cycle:9, moto:13, skate:8.3, sedan:14, suv:12, truck:8, parcel:8.5 };
+const acceleration = { cycle:3.25, moto:13, skate:8.3, sedan:14, suv:12, truck:8, parcel:3.8 };
 const reverseLimit = { cycle:3.6, moto:2.45, skate:2.45, ev:5.5, sedan:9, suv:9, truck:7.75, parcel:6.65 };
 // Signed clearance between oriented game footprints, positive when separated.
 // Bounding tests in the caller eliminate the many mounts outside this tile.
@@ -220,8 +221,8 @@ export function fleet(w, P, models, notify, keyLabels=s=>s) {
         )
         .getHex();
     const showCar=!!edition;
-    if(!edition&&kind==='sedan')edition=pick(['兰博基尼 Huracán','兰博基尼 Revuelto','保时捷 911','小米 SU7','奥迪 A8','宝马 7系','凯迪拉克 CT5']);
-    if(!edition&&kind==='suv')edition=pick(['奔驰 GLS','小米 YU7']);
+    if(!edition&&kind==='sedan')edition=pick(['兰博基尼 Huracán','兰博基尼 Revuelto','保时捷 911','小米 SU7','奥迪 A8','宝马 7系','凯迪拉克 CT5','宝马 M4','保时捷 911 GT3 RS']);
+    if(!edition&&kind==='suv')edition=pick(['大众 途观L','本田 CR-V','比亚迪 宋PLUS DM-i','奔驰 GLS','小米 YU7','奥迪 RS 6 Avant','奔驰 G 63']);
     const v = vehicle(scene, kind, color, id, shared,edition);
     v.showCar=showCar;
     if(showCar)w.routes.push({name:'试驾 · '+edition,x:x+1.39,y:w.bridgeHeight(x+1.39,z),z,yaw:0});
@@ -236,11 +237,26 @@ export function fleet(w, P, models, notify, keyLabels=s=>s) {
     list.push(v);
     return v;
   }
-  add('cycle', -9.74, -48.6, 0.22, cycleColors[1]);
+  function spaceFor(kind,x,z,yaw){
+    const [width,length]=hulls[kind],a=Math.max(.48,width)+.16,b=length+.18;
+    if(!clearOfBeds(w,x,z,yaw,a,b)||!clearOfTrunks(w,x,z,yaw,a,b))return false;
+    const dx=Math.sin(yaw)*.85,dz=Math.cos(yaw)*.85;
+    return [1,-1].some(d=>clearOfBeds(w,x+dx*d,z+dz*d,yaw,a,b+.85));
+  }
+  function parkLoose(kind,x,z,yaw,color,edition){
+    // Retain the original bay whenever possible, then try the next row.
+    for(const offset of [0,2.9,-2.9,5.8,-5.8]){
+      const u=x+Math.sin(yaw)*offset,v=z+Math.cos(yaw)*offset;
+      if(!spaceFor(kind,u,v,yaw))continue;
+      if(offset && (w.onRoad(u,v,.35)||!stallFree(kind,u,v,yaw)))continue;
+      return add(kind,u,v,yaw,color,0,null,edition);
+    }
+  }
+  parkLoose('cycle', -9.74, -48.6, 0.22, cycleColors[1]);
   for (let [x, z] of [
     [-35, -16],
     [35, -16],
-    [-71, 28],
+    [-66, 28],
     [-114, 630],
     [-331, 1275],
     [-684, 719],
@@ -251,11 +267,13 @@ export function fleet(w, P, models, notify, keyLabels=s=>s) {
     [-20, 205],
     [22, 379],
   ]) {
-    for (let j = -2; j <= 2; j++) if (dry(x + j, z)) add('cycle', x + j, z, -0.36, cycleColors[(j + 2) % 3]);
+    for (let j = -2; j <= 2; j++) if (dry(x + j, z)) parkLoose('cycle', x + j, z, x===-66?0:-0.36, cycleColors[(j + 2) % 3]);
   }
   for (const [x,z,,,,row] of w.sheds) {
     const spots=row?.spawnBays??(row ? [.14,.38,.62,.86].map(f=>row.bays[Math.floor(f*row.bays.length)]) : [{parkX:x-2.5},{parkX:x+2.5}]);
     for (const spot of spots) {
+      // Preserve the charging socket alignment. A wired bike cannot be shifted.
+      if(!clearOfBeds(w,spot.parkX,spot.parkZ??z,spot.parkYaw??Math.PI,.56,1.3))continue;
       const v = add('ev',spot.parkX,spot.parkZ??z,spot.parkYaw??Math.PI);
       connect(v, socket(v));
     }
@@ -269,10 +287,23 @@ export function fleet(w, P, models, notify, keyLabels=s=>s) {
       add(j%2 ? 'suv' : 'sedan', bay.x,bay.z,bay.yaw,colors[j%4],bay.y - w.bridgeHeight(bay.x,bay.z));
     }
   }
+  function stallFree(kind,x,z,yaw=0){
+    const [a,b]=hulls[kind],y=w.bridgeHeight(x,z);
+    if(!dry(x,z)||!spaceFor(kind,x,z,yaw))return false;
+    const pose=[[x,z,a,b,Math.cos(yaw),Math.sin(yaw)]];
+    for(const v of list){
+      const q=v.root.position;
+      if(Math.abs(q.y-y)>1.65||Math.abs(q.x-x)>8||Math.abs(q.z-z)>8)continue;
+      if(footprintGap(pose,vehiclePose(v,q.x,q.z,v.root.rotation.y))<.68)return false;
+    }
+    return true;
+  }
   const showcases=new Map([
     [-26,[['小米 SU7',0x4ed0dc],['小米 YU7',0xe75b26],['凯迪拉克 CT5',0x222938]]],
     [25,[['兰博基尼 Huracán',0xffc31b],['奔驰 GLS',0x1c2732],['奥迪 A8',0x526472]]],
     [-136,[['兰博基尼 Revuelto',0xe85926]]],
+    [345,[['保时捷 911 GT3 RS',0xced3db],['奥迪 RS 6 Avant',0x326074],['宝马 M4',0xc2dc42]]],
+    [-529,[null,['奔驰 G 63',0x46534b]]],
     [-83,[['保时捷 911',0xbc3031],null,['宝马 7系',0x1a3955]]]
   ]);
   for (let [x, z] of [
@@ -284,16 +315,16 @@ export function fleet(w, P, models, notify, keyLabels=s=>s) {
     [-529, -43],
     [275, 784],
   ]) {
-    for (let j = 0; j < 3; j++)
-      if (dry(x + (x === -529 ? 0 : x===-83 ? 5 * j : 3 * j), z + (x === -529 ? 6 * j : 0)))
-        add(
-          j === 1 ? 'suv' : 'sedan',
-          x + (x === -529 ? 0 : x===-83 ? 5 * j : 3 * j),
-          z + (x === -529 ? 6 * j : 0),
-          0,
-          showcases.get(x)?.[j]?.[1] ?? colors[(list.length + j) % 4],
-          0,null,showcases.get(x)?.[j]?.[0]??'',
-        );
+    for(let j=0;j<3;j++){
+      const kind=j===1?'suv':'sedan',edition=showcases.get(x)?.[j];
+      const u=x+(x===-529?0:x===-83?5*j:3.5*j),v=z+(x===-529?6.5*j:0);
+      for(const offset of [0,-1,1,-2,2,-4,4,-6,6,-8,8]){
+        const px=u+(x===-529?offset:0),pz=v+(x===-529?0:offset);
+        if(!stallFree(kind,px,pz)||!dry(px+1.39,pz)||w.onRoad(px,pz,.3))continue;
+        add(kind,px,pz,0,edition?.[1]??colors[(list.length+j)%4],0,null,edition?.[0]??'');
+        break;
+      }
+    }
   }
   for (let [x, z] of [
     [-531, 73],
@@ -301,9 +332,9 @@ export function fleet(w, P, models, notify, keyLabels=s=>s) {
     [-530, 529],
     [-22, -19],
   ])
-    add('parcel', x, z, 0, 0x2375ae);
-  add('truck', 18, -35, 0, 0xf1f1e5,0,null,'开元旅行家房车');
-  for (let i = 0; i < 6; i++) add('ev', 485 + i * 1.38, 943, Math.PI);
+    parkLoose('parcel', x, z, 0, 0x2375ae);
+  parkLoose('truck', 18, -35, 0, 0xf1f1e5,'开元旅行家房车');
+  for (let i = 0; i < 6; i++) parkLoose('ev', 485 + i * 1.38, 943, Math.PI);
   const rideSpots = [
     [-17,-54], [-76,22], [-181,613], [-657,713], [350,613], [492,935], [-330,1268],
   ];
@@ -314,7 +345,7 @@ export function fleet(w, P, models, notify, keyLabels=s=>s) {
       for(let r=0;r<=10&&!ready;r+=2) for(let k=0;k<(r?12:1)&&!ready;k++){
         const a=k*Math.PI/6, u=x+r*Math.sin(a)+(kind==='skate'?2.7:0), v=z+r*Math.cos(a);
         const y=w.bridgeHeight(u,v), shape=hulls[kind];
-        if(!dry(u,v)||!dry(u+.72,v-.24)||!dry(u,v-1.15)||!dry(u,v+1.15)||
+        if(!stallFree(kind,u,v)||!dry(u+.72,v-.24)||!dry(u,v-1.15)||!dry(u,v+1.15)||
           w.onRoad(u,v,.3)||w.ramp(u,v)||w.zones.some(q=>Math.abs(u-q.x)<q.a+.7&&Math.abs(v-q.z)<q.b+.7)||
           w.solid(u,v,shape[0]+.1,false,y)||
           list.some(b=>Math.abs(b.root.position.y-y)<1.3&&Math.hypot(b.root.position.x-u,b.root.position.z-v)<2.3)) continue;
@@ -342,6 +373,7 @@ export function fleet(w, P, models, notify, keyLabels=s=>s) {
             list.some(({root:{position:q}})=>Math.abs(q.y-y)<2 &&
               (Math.hypot(q.x-u,q.z-v)<2.15 || Math.hypot(q.x-u,q.z-v+1.35)<1.8 ||
               (Math.abs(q.x-u)<1.55 && q.z>v-2.8 && q.z<v+6.5)))) continue;
+        if(!spaceFor('ev',u,v,0))continue;
         add('ev',u,v,0,brand.color,0,brand);
         w.routes.push({name:area+' · '+brand.brand+'共享电动车',x:u,z:v-1.35,y,yaw:0});
         break search;
@@ -365,15 +397,21 @@ export function fleet(w, P, models, notify, keyLabels=s=>s) {
     for(let i=0;i<7;i++){
       const z=hall.z+10+i*1.44;
       if(nearParked(x,z,1.25)||![-.91,0,.91].every(dx=>dry(x+dx,z)&&!w.onRoad(x+dx,z,.24)))continue;
-      const v=add('ev',x,z,Math.PI*.5+.09*(i%3-1));
+      const yaw=Math.PI*.5+.09*(i%3-1);
+      if(!spaceFor('ev',x,z,yaw))continue;
+      const v=add('ev',x,z,yaw);
       v.qianWest=true;
     }
   }
   const districts=districtRoadLanes(w,nearParked);
   const parkingSpots=roadsideParking(w,(x,z,r)=>nearParked(x,z,r)||
     districts.some(o=>o.points.some(q=>Math.hypot(q.x-x,q.z-z)<3.3)));
+  // Use the verified pedestrian access point on the correct side of the road.
+  const trials=[['本田 CR-V',0xe8ecef],['比亚迪 宋PLUS DM-i',0x839fa9],['大众 途观L',0x41494f]];
   for(const [i,p] of parkingSpots.entries()){
-    const car=add(i%3===1?'suv':'sedan',p.x,p.z,p.yaw,colors[i%colors.length]);
+    const trial=i%3===1?trials.shift():null;
+    const car=add(i%3===1?'suv':'sedan',p.x,p.z,p.yaw,trial?.[1]??colors[i%colors.length],0,null,trial?.[0]??'');
+    if(trial)Object.assign(w.routes.at(-1),{x:p.px,y:p.py,z:p.pz,yaw:p.yaw});
     car.roadside=p.label;
     w.routes.push({name:'路边车辆 · '+p.label,x:p.px,y:p.py,z:p.pz,yaw:p.yaw});
   }
@@ -441,7 +479,7 @@ export function fleet(w, P, models, notify, keyLabels=s=>s) {
     if(v.owner){
       v.owner.root.visible=false;
     }
-    if(kind==='ev'||kind==='moto'||kind==='cycle'){
+    if(kind==='ev'||kind==='moto'||kind==='cycle'||kind==='parcel'){
       const a=driver(v);
       a.riding=v;
       a.owner={name:kind==='moto'?'摩托车骑手':'骑车同学',k:spawnSerial};
@@ -602,10 +640,6 @@ export function fleet(w, P, models, notify, keyLabels=s=>s) {
     if (!current&&v.wrecked){notify('车辆已报废，请换一辆车');return false;}
     if(v.tip){notify('等车辆停稳，再按 F 扶正');return false;}
     if (!current && (v.kind === 'ev' || v.kind==='moto')) {
-      if (v.traffic) {
-        notify('车上还有骑手，不能直接上车');
-        return false;
-      }
       if (v.charging) {
         notify('请先靠近按 E 拔下电动车充电器');
         return false;
@@ -675,7 +709,7 @@ export function fleet(w, P, models, notify, keyLabels=s=>s) {
       if(ok){end={x:x+dx,y:footY,z:z+dz};break;}
     }
     a.root.visible=true;
-    departedDrivers.add({a,age:0,entry,end,from:a.root.position.clone(),yaw:b.yaw+b.side*Math.PI/2});
+    departedDrivers.add({a,thrown:v.open,side:b.side,age:0,entry,end,from:a.root.position.clone(),yaw:b.yaw+b.side*Math.PI/2});
   }
   function stepDepartedDriver(d,dt,t) {
     const {a,entry,end,from,yaw}=d,p=a.root.position;
@@ -704,7 +738,15 @@ export function fleet(w, P, models, notify, keyLabels=s=>s) {
         p.set(entry.x,entry.y+.055,entry.z);
       }
       d.grounded=true;
-      d.settled=k===1;
+      d.settled=k===1&&(!d.thrown||d.age>=1.32);
+    }
+    if(d.thrown&&d.age<1.32){
+      const fall=T.MathUtils.smoothstep(d.age,.08,.53),up=T.MathUtils.smoothstep(d.age,.77,1.32);
+      const lean=fall-up;
+      p.y+=.21*Math.sin(Math.PI*u)+.12*lean;
+      a.root.rotation.set(-.21*lean,yaw,-d.side*lean*1.37,'YXZ');
+      a.pose(0,false,false,{talk:t+.4},t);
+      return;
     }
     const walking=d.age<1.03;
     a.root.rotation.set(0,walking?yaw:yaw+Math.PI,Math.sin(Math.PI*u)*.23,'YXZ');
@@ -717,7 +759,7 @@ export function fleet(w, P, models, notify, keyLabels=s=>s) {
       done = advanceBoarding(P, b, dt);
     if (b.takeover && !b.released && b.age > b.approach + (v.open ? 0.03 : 0.17)) {
       releaseDriver(b);
-      const line = pick(['同学，那是我的车！', '我刚停好，你就开走啦？', '哎，给我留个座儿！']);
+      const line = v.open?'哎！我的车！':pick(['同学，那是我的车！', '我刚停好，你就开走啦？', '哎，给我留个座儿！']);
       notify(line, 2.6);
       speak(line);
     }
@@ -795,7 +837,7 @@ export function fleet(w, P, models, notify, keyLabels=s=>s) {
     v.wrecked=true;v.recoil=null;v.tip=null;v.wreckFxDelay=0;
     if(v.owner)v.owner.root.visible=false;
     if(v.open){v.root.rotation.z=1.37;v.root.position.y+=.12;}
-    if(!silent){if(!v.open)burst.fire(v);vehicleCrash(1,false,0);w.mapChanged?.();}
+    if(!silent){burst.fire(v);vehicleCrash(1,false,0);w.mapChanged?.();}
     if(v===current)notify('车辆已报废 · 按 F 下车');
   });
   function damage(v,x,z,weight,yaw) {
@@ -1003,6 +1045,28 @@ export function fleet(w, P, models, notify, keyLabels=s=>s) {
     if(!v.fallen&&!v.tip)v.bodyBounce=Math.sign(hit.nx*Math.cos(yaw)-hit.nz*Math.sin(yaw)||1)*force*.038;
   }
 
+  function blockPostMove(v,x,z,yaw,speed,previousYaw){
+    if(!v||v.flying||P.passenger)return false;
+    const hit=planterContact(w.postsNear?.(x,z),v,x,z,P.y+.055,yaw,P.x,P.z,previousYaw);
+    if(!hit)return false;
+    // Resolve against the closest face of the vehicle, including diagonal impacts.
+    const [px,pz]=hit.planter.pose,c=Math.cos(yaw),s=Math.sin(yaw);
+    const [half,end]=hulls[v.kind],dx=px-P.x,dz=pz-P.z;
+    const side=c*dx-s*dz,along=s*dx+c*dz;
+    const u=clamp(side,-half,half)-side,f=clamp(along,-end,end)-along;
+    const len=Math.hypot(u,f);
+    if(len>.001){hit.nx=(c*u+s*f)/len;hit.nz=(c*f-s*u)/len;}
+    const closing=planterImpact(hit,speed,yaw);
+    hitPlanter(v,hit,speed,yaw);
+    P.speed=0;
+    if(!v.wrecked&&closing>.85){
+      const push=Math.min(8,closing*.42);
+      v.recoil={x:hit.nx*push+.56*(speed*s+closing*hit.nx),
+        z:hit.nz*push+.56*(speed*c+closing*hit.nz),time:.65};
+      v.recoilAt=lastTick;
+    }
+    return true;
+  }
   function blockPlanterMove(v,x,z,yaw,speed,previousYaw=v?.root.rotation.y) {
     if(!v) return false;
     const q=v.root.position, ours=v===current && !P.passenger;
@@ -1177,7 +1241,10 @@ export function fleet(w, P, models, notify, keyLabels=s=>s) {
     } else if(!brakingNow) v.brakeCue=false;
     if (v.charging && (Math.abs(P.speed) > .05 || (forward && !stop))) disconnect(v);
     const motor=!twoWheels;
-    let speed = (fast || bike || skate ? v.max : v.normal)*(motor?.935:1);
+    // Stable reference for the lens even when Shift changes the target speed.
+    const scale=skate ? 1 : (bike||ev||v.kind==='parcel') ? .91 : motor ? .935*.80 : .80;
+    v.driveLimit=v.max*scale;
+    let speed=(fast||bike||skate)?v.driveLimit:v.normal*scale;
     if ((ev || v.electricCar) && v.energy <= 0) speed = 1.35;
     if(v.afloat)speed*=.71;
     if(v.flatRear)speed*=v.flatRear===1?.53:.22;
@@ -1202,6 +1269,7 @@ export function fleet(w, P, models, notify, keyLabels=s=>s) {
     const power=motor&&forward>0&&!P.braking&&!stop&&P.speed>=0&&target>P.speed;
     v.thrust=T.MathUtils.damp(v.thrust||0,power?1:0,power?6:12,dt);
     if(power)rate*= (.44+.56*v.thrust)*(1-.4*(P.speed/Math.max(1,target))**2);
+    if(forward>0&&target>P.speed&&P.speed>=0)rate*=bike||ev||v.kind==='parcel'?.82:.66;
     const gain=power?Math.min(rate,(target-P.speed)/dt)/Math.max(1,v.accel):0;
     v.surge=T.MathUtils.damp(v.surge||0,gain,5,dt);
     const pedalBlend=v.recoil?.time>0 ? .20 : 1;
@@ -1316,21 +1384,21 @@ export function fleet(w, P, models, notify, keyLabels=s=>s) {
        carBlockedByFoot(v,a.x,a.z,y+.055,a.yaw,P))return {kind:'player'};
     const others=separation(v,a.x,a.z,y+.055,a.yaw,null,...(strict?[]:[q.x,q.z,v.root.rotation.y]));
     if(others)return {kind:'vehicle',object:others};
-    const planter=planterContact(w.planters,v,a.x,a.z,y+.055,a.yaw,q.x,q.z,strict?null:v.root.rotation.y);
+    const planter=planterContact(w.postsNear?.(a.x,a.z),v,a.x,a.z,y+.055,a.yaw,q.x,q.z,strict?null:v.root.rotation.y)||planterContact(w.planters,v,a.x,a.z,y+.055,a.yaw,q.x,q.z,strict?null:v.root.rotation.y);
     if(planter)return {kind:'wall',planter};
     const foot=pedestrians.find(p=>carBlockedByFoot(v,a.x,a.z,y+.055,a.yaw,p.root.position));
     return foot?{kind:'foot',object:foot}:null;
   }
   function chooseBypass(v,state,sides,pedestrians,block){
     const {route,s}=state, shape=hulls[v.kind];
-    if(!route.local||state.plan)return;
+    if(route.door||state.plan)return;
     const threat=block.object?.root?.position;
     const origin=route.sample(s,{});
     const ahead=threat?(threat.x-origin.x)*Math.sin(origin.yaw)+(threat.z-origin.z)*Math.cos(origin.yaw):0;
     const obstacle=hulls[block.object?.kind];
     const ramp=Math.max(4.2,shape[1]*1.78);
     const length=Math.max(ramp*2+2.5,ahead+shape[1]+(obstacle?.[1]??.36)+ramp+1.1);
-    if(length>22||s+length>route.length-.9)return;
+    if(length>26||s+length>route.length-.9)return;
     for(const side of sides)for(const spare of [.32,.62]){
       const pass={start:s,side:side*(shape[0]+(obstacle?.[0]??.36)+spare),length,ramp};
       let ok=true;
@@ -1399,7 +1467,7 @@ export function fleet(w, P, models, notify, keyLabels=s=>s) {
       lastNpcHorn=t;
       jam.hornAt=t+b.repeat;
     }
-    if(jam.age<b.act||t<jam.attempt||nearGate||state.bypass)return;
+    if(jam.age<(block.kind==='vehicle'?1.05:b.act)||t<jam.attempt||nearGate||state.bypass)return;
     jam.attempt=t+3.4+(state.variant??0)*.19;
     const request=()=>{
       if(block.kind==='foot')return urgeYield(v,block.object,t);
@@ -1484,6 +1552,26 @@ export function fleet(w, P, models, notify, keyLabels=s=>s) {
     const playerInLane=v!==current&&P.carTop?.v!==v&&!P.ride&&!P.flying&&Math.abs(P.y-q.y)<1.45&&ahead>0&&side<shape[0]+.42;
     if(state.yieldKind==='player'&&!playerInLane){state.yieldUntil=0;state.yieldKind=null;}
     if(state.yieldUntil>t)desired=Math.min(desired,.78);
+    // Leave room for a lateral transition before touching a stopped vehicle.
+    if(!pass&&!turn&&!state.plan&&!door){
+      for(const other of list){
+        if(other===v||other.flying||other.traffic?.now>.6)continue;
+        const p=other.root.position,ox=p.x-q.x,oz=p.z-q.z;
+        if(Math.abs(ox)>16||Math.abs(oz)>16||Math.abs(p.y-q.y)>1.5)continue;
+        const along=ox*si+oz*co,across=Math.abs(ox*co-oz*si);
+        if(along<=0||along>15)continue;
+        const [half,len]=hulls[other.kind],delta=other.root.rotation.y-v.root.rotation.y;
+        const wide=Math.abs(Math.sin(delta)),straight=Math.abs(Math.cos(delta));
+        if(across>shape[0]+half*straight+len*wide+.16)continue;
+        const gap=along-shape[1]-len*straight-half*wide;
+        if(gap<0)continue;
+        const room=Math.max(0,gap-4.7);
+        if(room<=cap){
+          cap=room;desired=Math.min(desired,Math.sqrt(8*room));
+          if(room<.2)queued={kind:'vehicle',object:other};
+        }
+      }
+    }
     if(!pass&&playerInLane){
       if(ahead-shape[1]-1<=4.35)queued={kind:'player'};
       const gateAhead=!!door||w.gates.some(([x,z])=>Math.hypot(q.x-x,q.z-z)<22);
@@ -1585,6 +1673,7 @@ export function fleet(w, P, models, notify, keyLabels=s=>s) {
       if (v.traffic && v !== current && P.board?.v !== v) advanceTraffic(v, dt, t, contact);
       const dist = Math.hypot(P.x - q.x, P.z - q.z);
       v.root.visible = v === current || dist < 145;
+      if(dist<28&&!v.plate)registerPlate(v);
       if(v.kind==='moto'&&v.traffic&&Math.abs(P.y-q.y)<3&&dist<motorDistance){motorDistance=dist;motorSpeed=v.traffic.now;}
       if (v.charging) {
         // A mission may reset its electric scooter to a starting point.
@@ -1602,7 +1691,7 @@ export function fleet(w, P, models, notify, keyLabels=s=>s) {
       }
       if (v.owner?.owner?.reaction && !reactionPose(w,v.owner,P,t,dt)) v.owner.root.visible = false;
       if (v.traffic) {
-        if (dist < 52) seated(driver(v), v, t);
+        if (dist < (v.open?110:52)) seated(driver(v), v, t);
         else if (v.owner) v.owner.root.visible = false;
       }
     }
@@ -1634,7 +1723,7 @@ export function fleet(w, P, models, notify, keyLabels=s=>s) {
       if(n.wrecked)msg='车辆已报废 · '+n.name;
       else if(n.tip)msg='车辆停止侧倒后可扶正';
       else if(n.fallen)msg='按 F 扶正并骑行 · '+n.name;
-      else if (n.traffic && (n.kind==='ev'||n.kind==='moto')) msg = '骑手在车上 · 请选停放车辆';
+      else if(n.traffic&&n.open)msg='F 拉下骑手并骑行 · '+n.name;
       else if (n.kind === 'ev' && n.charging) msg = '靠近并按 E 拔下充电器';
       else msg = '按 F ' + (n.passengerDoor ? passengerSide(P,n) ? '坐副驾驶' : '坐主驾驶' : '骑行') + ' · ' + n.name;
     }
@@ -1665,7 +1754,7 @@ export function fleet(w, P, models, notify, keyLabels=s=>s) {
       v.seatIndex=n;P.passenger=v.passenger=n!==1;P.speed=0;P.braking=false;
       notify(['','驾驶位','副驾驶','后排左侧','后排右侧','后排中间'][n]);return true;
     },
-    list, riders, trafficLanes, extra, passengerView, blockPlanterMove, blockVehicleMove, hitBarrier, trick,
+    list, riders, trafficLanes, extra, passengerView, blockPostMove, blockPlanterMove, blockVehicleMove, hitBarrier, trick,
     chargeTransition, cancelChargeUse,
     nearest,
     toggle,
