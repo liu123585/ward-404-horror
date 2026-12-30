@@ -251,7 +251,7 @@ export function bake(root) {
       !m.material.map &&
       !m.material.transparent &&
       !m.material.vertexColors;
-    const key = (solid ? paint : m.material).uuid + Number(m.castShadow);
+    const key = m.material.userData.carPane ? m.uuid : (solid ? paint : m.material).uuid + Number(m.castShadow);
     if (!batches.has(key)) batches.set(key, { m, solid, geos: [] });
     batches.get(key).geos.push(m);
   });

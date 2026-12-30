@@ -66,7 +66,7 @@ function cabin(g, suv, col,top,convertible) {
   ];
   let geo = new T.BufferGeometry();
   geo.setAttribute('position', new T.Float32BufferAttribute(p.flat(), 3));
-  geo.setIndex([0, 4, 5, 0, 5, 1, 2, 6, 7, 2, 7, 3]);
+  geo.setIndex([0, 4, 5, 0, 5, 1]);
   geo.setAttribute('uv', new T.Float32BufferAttribute(new Float32Array(16), 2));
   geo.computeVertexNormals();
   const pane=(points,material)=>{
@@ -90,6 +90,7 @@ function cabin(g, suv, col,top,convertible) {
     }
   }
   put(g, geo, windowGlass, 0, 0, 0);
+  pane([p[2],p[6],p[7],p[3]],windowGlass);
   if(convertible){
     // A fixed rear hoop retains the side glass. Two rigid roof sections
     // stack above it, slide aft, then descend into the rear body.
