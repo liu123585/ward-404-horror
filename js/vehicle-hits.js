@@ -1,6 +1,6 @@
 import { T,orb,group } from './kit.js';
 import {shotSound} from './sound.js';
-import {react,reactionPose} from './reactions.js';
+import {react,reactionPose,shotPower,mountedImpact} from './reactions.js';
 
 // Only operate on a vehicle instance. The fleet shares geometry and materials.
 const o=new T.Vector3(),d=new T.Vector3(),p=new T.Vector3(),inv=new T.Quaternion();
@@ -176,6 +176,11 @@ export function hitSystem(w,scene,list,notify,stopDriver,destroy){
     if((part==='driver'||part==='rider')&&v.owner&&v.traffic){
       const a=v.owner,angle=v.root.rotation.y;
       const pos=v.root.position;
+      v.driverHealth=(v.driverHealth??5)-shotPower(spec);
+      if(v.driverHealth>0){
+        mountedImpact(w,hit.point??a.root.position,t,Math.cos(angle),-Math.sin(angle));
+        return;
+      }
       stopDriver(v);
       a.riding=null;a.owner={name:a.owner?.name||(v.open?'骑手':'司机'),k:1};a.root.visible=true;
       const x=pos.x+1.43*Math.cos(angle),z=pos.z-1.43*Math.sin(angle);
@@ -216,7 +221,7 @@ export function hitSystem(w,scene,list,notify,stopDriver,destroy){
     burning.delete(v);if(v.fire)v.fire.visible=false;
     for(const m of v.glassParts||[])m.visible=true;
     for(const m of v.wheels){m.scale.setScalar(1);m.position.y=0}
-    v.brokenPanes?.clear();v.flat?.clear();v.flatFront=v.flatRear=v.heat=v.burnTime=0;
+    v.driverHealth=5;v.brokenPanes?.clear();v.flat?.clear();v.flatFront=v.flatRear=v.heat=v.burnTime=0;
   }
   function snapshot(){
     const rows=[];

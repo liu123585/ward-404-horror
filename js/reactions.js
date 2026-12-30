@@ -53,6 +53,13 @@ function canStand(w,p,x,z,fromY,fromX=x,fromZ=z) {
 }
 
 // Share health across weapon types, including follow-ups while prone.
+export function shotPower(spec){
+  return spec.radius ? spec.power : spec.power>=5||spec.name==='霰弹枪'||spec.name==='棒球棍' ? 3 : 2;
+}
+export function mountedImpact(w,q,t,sx,sz){
+  (w.greenImpacts??=greenImpacts(w.scene)).splash(q,t,sx,sz,true);
+  cue('impact',.73,1,.08);
+}
 export function damageActor(p,t,power) {
   if(p.dead||!p.reaction)return;
   p.health=Math.max(0,(p.health??5)-power);
@@ -67,6 +74,12 @@ export function damageActor(p,t,power) {
 export function react(w,a,t,sx,sz,speed,crash,notify,distance=0) {
   const p=a.owner, q=a.root.position, wasDown=p.down>t;
   if(p.dead || p.reaction?.crash || (crash && (wasDown || p.recover>t))) return false;
+  if(wasDown&&p.reaction){
+    mountedImpact(w,q,t,sx,sz);
+    p.down=Math.max(p.down,t+1.06);
+    p.recover=p.down+.36;
+    return true;
+  }
   const role=roleOf(p), group=crash ? startled : lines[role] || lines.passer;
   // Guards and nearby civilian walkers may return a hit. They do not initiate fights.
   // A second hit before recovery can also provoke a passer who originally backed off.
@@ -75,7 +88,7 @@ export function react(w,a,t,sx,sz,speed,crash,notify,distance=0) {
   const counter=!crash && (role==='guard' || (role==='passer' && (marker%3!==0||repeated)));
   const run=!crash && !counter && !p.role && !p.guard;
   const normal=p.reaction?.home || {x:q.x,y:q.y,z:q.z};
-  const force=wasDown ? .24 : crash ? clamp(speed*.022,0,.24) : speed>3 ? 1.14 : .66;
+  const force=crash ? clamp(speed*.022,0,.24) : 0;
   let x=q.x, z=q.z;
   for(let i=.11;i<=force;i+=.11) {
     const u=q.x+sx*i,v=q.z+sz*i;
@@ -177,6 +190,7 @@ export function reactionPose(w,a,P,t,dt) {
     lift=.112*flat;
     p.fallPose.pitch=pitch; p.fallPose.height=lift+.051;
   } else if(down) {
+    yaw=r.startYaw;
     const u=1-clamp(age/(r.ground ? .14 : .32),0,1);
     x+=(r.fromX-x)*u*u;
     z+=(r.fromZ-z)*u*u;
@@ -241,7 +255,7 @@ export function reactionPose(w,a,P,t,dt) {
   }
   p.gait=moving?(r.run?3.9:3.6):0;
   root.visible=true;
-  const clear=!p.dead&&!(r.crash&&t<=p.recover)&&w.separateFoot?.(x,z,r.y,.29,(u,v)=>canStand(w,p,u,v,r.y,x,z));
+  const clear=!down&&!p.dead&&!(r.crash&&t<=p.recover)&&w.separateFoot?.(x,z,r.y,.29,(u,v)=>canStand(w,p,u,v,r.y,x,z));
   if(clear){x=clear[0];z=clear[1];r.x=x;r.z=z;}
   root.position.set(x,r.y+lift,z);
   root.rotation.set(pitch,yaw,down && !r.crash ? Math.min(1.43,(p.down-t)*5.5,(t-p.impact)*7) : 0,'YXZ');

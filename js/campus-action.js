@@ -20,7 +20,7 @@ export function panel(mesh,type){
 }
 
 import { masonry } from './breach.js';
-import { react, damageActor } from './reactions.js';
+import { react, damageActor, shotPower } from './reactions.js';
 const slots=[
   {name:'空手'},
   {name:'手枪',size:10,rate:.28,power:2,tint:0xe8953c,len:.21},
@@ -484,7 +484,7 @@ export function campusAction(scene,camera,hud,notify){
       if(!p.reaction?.crash)react(w,a,t,dir.x,dir.z,2,true,notify);
       if(!p.reaction)return;
       if(p.health!=null)w.greenImpacts?.splash(a.root.position,t,dir.x,dir.z,true);
-      damageActor(p,t,spec.power);
+      damageActor(p,t,shotPower(spec));
       hitUntil=t+.16;
       return;
     }
@@ -763,6 +763,7 @@ export function campusAction(scene,camera,hud,notify){
       streak(muzzle,ray.ray.at(.85,endPoint),t,0xe6bc8d,.058,.46,true);
     }else{
       gather(w);
+      const struck=slot===4?new Set():null;
       for(let i=0;i<((slot===4)?9:1);i++){
         const a=i*Math.PI/4;
         center.set(i ? .069*Math.cos(a)/camera.aspect:0,i ? .069*Math.sin(a):0);
@@ -774,6 +775,12 @@ export function campusAction(scene,camera,hud,notify){
         const end=hit?.point??ray.ray.at(range,endPoint);
         if(normal.subVectors(end,muzzle).dot(ray.ray.direction)>0)
           streak(muzzle,end,t,0xffda91,scatter?.012:.022,scatter?.47:.9);
+        // A shotgun blast counts once per person, even when several pellets land.
+        if(struck){
+          const actor=hit?.ped||(['driver','rider'].includes(hit?.part)&&hit.car.owner);
+          if(actor&&struck.has(actor))continue;
+          if(actor)struck.add(actor);
+        }
         impact(w,hit,slots[slot],t);
       }
       center.set(0,0);
