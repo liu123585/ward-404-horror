@@ -1,0 +1,17 @@
+const {chromium}=require('playwright');
+(async()=>{const b=await chromium.launch({executablePath:process.env.CHROME,args:['--enable-unsafe-swiftshader','--use-angle=swiftshader']});try{
+const p=await b.newPage({viewport:{width:900,height:540}});let errors=[];p.on('pageerror',e=>{console.error(e.message);errors.push(e.message)});p.setDefaultTimeout(130000);
+await p.route('**/js/main.js*',async r=>{let response=await r.fetch();await r.fulfill({response,body:await response.text()+'\nwindow.qa={traffic,jump,chase,follow,move,play,pause,P,world,action,advance,renderer,keys,camera,mode:()=>mode,orbit:()=>!!orbit};'})});
+await p.goto(process.argv[2]||'http://127.0.0.1:44295/dist/index.html',{waitUntil:'commit'});
+await p.waitForFunction(()=>window.qa&&document.querySelector('#start:enabled'));
+await p.evaluate(()=>{qa.renderer.setPixelRatio(.5);qa.renderer.setSize(480,300,false);document.querySelector('#start').click()});
+console.log(await p.evaluate(()=>{const {traffic,world,jump,P,action,advance,keys}=qa;
+const cars=traffic.list.filter(v=>v.showCar).map(v=>[v.name,v.base]);
+const car=traffic.list.find(v=>v.showCar&&Math.abs(v.root.position.x+83)<1&&Math.abs(v.root.position.z-26)<1);
+const p=car.root.position;jump({x:p.x+1.39,y:p.y-.055,z:p.z,yaw:0});Object.assign(P,{x:p.x+1.39,z:p.z,y:p.y-.055,air:false,windup:0});action('KeyF');
+for(let i=0;i<100;i++)advance(1/60);
+const z=P.z;keys.add('KeyW');for(let i=0;i<80;i++)advance(1/60);keys.clear();
+if(traffic.active!==car||P.z-z<1||!world.classSeats.length||!document.querySelector('#screenMode'))throw Error('Entry or parking test failed');
+return [qa.mode(),document.documentElement.hasAttribute('data-desktop'),!!document.querySelector('#screenMode'),cars,traffic.active===car,P.z-z,world.classSeats.length]}));
+await p.keyboard.down("Alt");console.log('orbit',await p.evaluate(()=>qa.orbit()));await p.keyboard.up('Alt');console.log('release',await p.evaluate(()=>qa.orbit()),errors);if(errors.length)throw Error(errors[0])
+}finally{await b.close()}})().catch(e=>{console.error(e);process.exitCode=1})

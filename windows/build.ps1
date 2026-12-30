@@ -15,7 +15,7 @@ $bin=New-Item -ItemType Directory -Path "$out/bin"
 $exe=Join-Path $bin 'Kaiyuan.exe'
 [IO.Compression.ZipFile]::CreateFromDirectory("$root/dist",$payload)
 $csc="$env:WINDIR\Microsoft.NET\Framework64\v4.0.30319\csc.exe"
-& $csc /nologo /codepage:65001 /target:winexe /platform:x64 /optimize+ /reference:System.IO.Compression.dll /reference:System.Windows.Forms.dll "/resource:$payload,campus.zip" "/out:$exe" windows/Launcher.cs
+& $csc /nologo /codepage:65001 /target:winexe /platform:x64 /optimize+ /reference:System.IO.Compression.dll /reference:System.Windows.Forms.dll "/resource:$payload,campus.zip" "/out:$exe" "$PSScriptRoot\Launcher.cs"
 if($LASTEXITCODE){throw 'Launcher build failed'}
 $assembly=[Reflection.Assembly]::Load([IO.File]::ReadAllBytes($exe))
 $stream=$assembly.GetManifestResourceStream('campus.zip')
