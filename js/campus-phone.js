@@ -52,6 +52,7 @@ export function campusPhone({mobile,leave,position,spots,tone}){
   const screen=shell.querySelector('section'),clock=shell.querySelector('time');
   let homeIndex=0,history=[],timer,items=[],columns=4;
   const recent=[];
+  let refreshDay;
   function node(tag,text,parent=screen){
     const el=document.createElement(tag);el.textContent=text;parent.append(el);return el;
   }
@@ -62,6 +63,7 @@ export function campusPhone({mobile,leave,position,spots,tone}){
     items.push(el);return el;
   }
   function page(title){
+    refreshDay=null;
     shell.classList.remove('reading','expanded');
     screen.replaceChildren();items=[];columns=title?1:4;
     screen.className=title?'detail':'icons';
@@ -76,10 +78,109 @@ export function campusPhone({mobile,leave,position,spots,tone}){
     tile.setAttribute('aria-hidden','true');tile.dataset.name=name;
     if(glyphs[name])tile.innerHTML='<svg width="62%" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linejoin="round" stroke-linecap="round"><path d="'+glyphs[name]+'"/></svg>';
   }
+  // Published school calendar and both timetables. All dates are Beijing time.
+  // https://jwc.haust.edu.cn/rddh/xlap.htm and /rddh/zxsj.htm
+  const terms=[
+    ['2026-08-31','2027-01-18','秋季学期'],
+    ['2027-02-22','2027-07-05','春季学期']
+  ];
+  function schoolDay(now=Date.now()){
+    const local=new Date(now+8*3600000);
+    const date=local.toISOString().slice(0,10);
+    const term=terms.find(([a,b])=>date>=a&&date<b);
+    const summer=local.getUTCMonth()>=4&&local.getUTCMonth()<9;
+    const minute=local.getUTCHours()*60+local.getUTCMinutes();
+    const starts=[480,535,600,655,840,890,955,1010,1060,1140,1190,1240]
+      .map((m,i)=>summer&&i>=4?m+30:m);
+    const period=starts.findIndex(m=>minute>=m&&minute<m+45);
+    const next=starts.findIndex(m=>m>minute);
+    const time=m=>String(Math.floor(m/60)).padStart(2,'0')+':'+String(m%60).padStart(2,'0');
+    const week=term?1+Math.floor((Date.parse(date)-Date.parse(term[0]))/604800000):0;
+    const season=term?term[2]+' · 第 '+week+' 周':
+      date>='2027-01-18'&&date<='2027-02-19'?'寒假':
+      date>='2027-07-05'&&date<='2027-08-27'?'暑假':'校历安排';
+    return {date,season,summer,period,starts,time,weekday:'日一二三四五六'[local.getUTCDay()],
+      label:period>=0?'第 '+(period+1)+' 节 · '+time(starts[period]+45)+' 下课':
+        next>=0?'第 '+(next+1)+' 节 · '+time(starts[next])+' 开始':'今日作息已结束'};
+  }
+  function academicPage(title){
+    page(title);screen.className='academics';screen.scrollTop=0;
+  }
+  function dailyBanner(){
+    const banner=node('div','');banner.className='academicToday';
+    const update=()=>{
+      const d=schoolDay();
+      banner.replaceChildren();
+      node('small',d.date+'　周'+d.weekday+'　北京时间',banner);
+      node('strong',d.season,banner);
+      node('span',d.season.endsWith('假')?'假期期间 · 以学校通知为准':'校内作息　'+d.label,banner);
+    };
+    update();refreshDay=update;
+  }
+  function periods(){
+    academicPage('作息时间');
+    const render=()=>{
+      const d=schoolDay();
+      table.replaceChildren();
+      node('small',d.summer?'5 月 1 日起 · 夏季作息':'10 月 1 日起 · 秋冬作息',table);
+      d.starts.forEach((m,i)=>{
+        const row=node('div','',table);
+        node('span','第 '+(i+1)+' 节',row);
+        node('strong',d.time(m)+' – '+d.time(m+45),row);
+        if(d.period===i)row.className='current';
+        if(i===1)node('small','课间操　09:40 – 10:00',table);
+      });
+    };
+    button('教务处原表 ↗',null,'jwc.haust.edu.cn/rddh/zxsj.htm');
+    const table=node('div','');table.className='academicRows';
+    render();refreshDay=render;
+  }
+  function calendar(){
+    academicPage('2026–2027 学年');
+    button('教务处校历原图 ↗',null,'jwc.haust.edu.cn/rddh/xlap.htm');
+    dailyBanner();
+    const rows=node('div','');rows.className='academicRows';
+    for(const [title,dates] of [['秋季开课','2026 年 8 月 31 日'],['寒假','1 月 18 日 – 2 月 19 日'],
+      ['春季开课','2027 年 2 月 22 日'],['运动会','4 月 16 – 18 日'],['暑假','7 月 5 日 – 8 月 27 日']]){
+      const row=node('div','',rows);node('span',title,row);node('strong',dates,row);
+    }
+  }
+  const portal='i.haust.edu.cn/main.html#/Tourist';
+  const study='jwgl.haust.edu.cn/';
+  function service(name,description,target){
+    academicPage(name);
+    node('strong',target===portal?'我i科大 · 信息服务':'教学管理系统');
+    node('p',description);
+    node('small','请在学校页面完成认证。游戏不读取密码或个人记录。');
+    button('打开学校页面 ↗',null,target);
+    node('small',new URL('https://'+target).hostname);
+    if(target===study)button('从我i科大进入教务 ↗',null,portal);
+    if(target===portal)button('在手机内查看门户',()=>enter(()=>web(apps[0],portal)));
+    if(name==='我的课表')button('查看作息时间',()=>enter(periods));
+  }
+  function university(){
+    academicPage('我i科大');
+    dailyBanner();
+    const grid=node('div','');grid.className='academicGrid';columns=2;
+    function tile(name,hint,render){
+      const item=button('',()=>enter(render));
+      node('strong',name,item);node('small',hint,item);grid.append(item);
+    }
+    tile('我的课表','个人查询',()=>service('我的课表','登录后搜索「课表查询」，选择学期和周次。',portal));
+    tile('成绩查询','个人查询',()=>service('成绩查询','登录后搜索「学生成绩查询」，选择学期。',portal));
+    tile('考试安排','教务系统',()=>service('考试安排','进入教务系统查看个人考试时间和考场。若无法直达，可通过我i科大进入教务。',study));
+    tile('空闲教室','校内查询',()=>service('空闲教室','登录后搜索「空闲教室」，按日期和节次查询开元校区。',portal));
+    tile('作息时间','全日 12 节',periods);
+    tile('学年校历','开学与假期',calendar);
+    button('我i科大官网 ↗',null,portal);
+    button('校内网络课程 ↗',null,'haust.fanya.chaoxing.com/');
+    button('教务处通知 ↗',null,'jwc.haust.edu.cn/');
+    button('App Store ↗',null,'apps.apple.com/cn/app/id1119046005');
+  }
   function external(app){
     const [name,,,url,description,alt]=app;
     page(name);icon(screen,app);node('p',description);
-    node('small',name==='我i科大'?'学校统一认证只允许在独立页面登录。':'网页受限时，可在浏览器或官方客户端继续。');
+    node('small','网页受限时，可在浏览器或官方客户端继续。');
     button('在浏览器打开 ↗',null,url);
     node('small',new URL('https://'+url).hostname);
     if(alt)button(typeof alt==='number'?'App Store ↗':'产品官网 ↗',null,
@@ -126,7 +227,8 @@ export function campusPhone({mobile,leave,position,spots,tone}){
   }
   function openApp(app){
     const [name,,,url]=app;
-    if(['我i科大','校网','信息服务','微信','运动世界','DeepSeek'].includes(name))return external(app);
+    if(name==='我i科大')return university();
+    if(['校网','信息服务','微信','运动世界','DeepSeek'].includes(name))return external(app);
     const entry={'学习通':'passport2.chaoxing.com/mlogin','哔哩哔哩':'m.bilibili.com/'}[name];
     web(app,entry||url);
   }
@@ -194,7 +296,7 @@ export function campusPhone({mobile,leave,position,spots,tone}){
   }
   function close(to){
     if(!shell.open)return;
-    clearInterval(timer);
+    clearInterval(timer);refreshDay=null;
     shell.close();screen.replaceChildren();history=[];items=[];
     shell.classList.remove('reading','expanded');leave(to);
   }
@@ -229,7 +331,7 @@ export function campusPhone({mobile,leave,position,spots,tone}){
     if(['Enter','NumpadEnter','Space'].includes(e.code)){e.preventDefault();if(!e.repeat)document.activeElement?.click();}
   }
   function open(){
-    const tick=()=>clock.textContent=new Date().toTimeString().slice(0,5);
+    const tick=()=>{clock.textContent=new Date().toTimeString().slice(0,5);refreshDay?.();};
     if(shell.open)return;
     tick();timer=setInterval(tick,10000);
     shell.showModal();desktop();

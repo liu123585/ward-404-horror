@@ -1478,3 +1478,22 @@ body:not(.mobile) #hud #tips{bottom:12px;left:50%;max-width:calc(100vw - 2 * cla
 #kyPhone .dialpad button:last-child{background:#008964}
 @media(max-height:490px){#kyPhone.reading{grid-template-rows:0 minmax(0,1fr) 36px}#kyPhone.reading header{display:none}#kyPhone.reading .webApp{grid-row:2}#kyPhone.reading footer{grid-row:3}}
 @media(pointer:fine){#kyPhone.expanded .wideSite iframe{min-width:1200px}#kyPhone.expanded .wideSite{touch-action:pan-x pan-y}}
+
+/* Campus services in the phone */
+#kyPhone .academics{display:flex;flex-direction:column;gap:10px;padding:13px;border-radius:23px;background:#f0f5f9;color:#193249;text-align:left}
+#kyPhone .academics>*{margin:0;flex:none}
+#kyPhone .academics h2{font-size:19px;letter-spacing:.02em}
+#kyPhone .academics small{font-size:12px;line-height:1.5;color:#506880}
+#kyPhone .academics p{font-size:14px;line-height:1.65}
+#kyPhone .academicToday{display:grid;gap:5px;padding:13px;border-radius:16px;background:radial-gradient(circle at 110% -30%,#4eaea7 0 34%,transparent 34.5%),linear-gradient(130deg,#10456a,#127871);color:white}
+#kyPhone .academicToday small{color:#e1f5ff}
+#kyPhone .academicToday strong{font-size:17px}
+#kyPhone .academicToday span{font-size:12px}
+#kyPhone .academicGrid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
+#kyPhone .academics :is(button,a){background:white;color:#163b58;border:1px solid #dce7ee;min-height:40px;border-radius:13px}
+#kyPhone .academics a:first-of-type{background:#0c6967;color:white}
+#kyPhone .academicGrid button{align-items:flex-start;flex-direction:column;gap:3px;padding:10px 12px;font-size:15px}
+#kyPhone .academics :is(a,button):focus{box-shadow:inset 0 0 0 2px #43bcb0}
+#kyPhone .academicRows{background:white;border-radius:14px;padding:9px;font-size:13px;font-variant-numeric:tabular-nums}
+#kyPhone .academicRows div{display:flex;justify-content:space-between;padding:8px 6px;border-bottom:1px solid #eef3f6}
+#kyPhone .academicRows .current{background:#d2f5ed;color:#056359;border-radius:6px}
