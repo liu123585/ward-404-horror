@@ -27,6 +27,7 @@ export function planterContact(planters,v,x,z,y,yaw,fromX=x,fromZ=z,fromYaw=null
   if(!planters?.length||v.flying)return;
   let moving, previous, height;
   for(const planter of planters) {
+    if(planter.source?.visible===false)continue;
     const {pose,bottom,top}=planter;
     const [px,pz,a,b,c,s]=pose;
     if(y+.02>=top||Math.abs(x-px)>7.2||Math.abs(z-pz)>7.2)continue;

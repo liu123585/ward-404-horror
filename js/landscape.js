@@ -212,7 +212,26 @@ export function foliage(w, treeSites, lightSites) {
       [x, z, rnd() * TAU, (Math.abs(x) < 23 && z > 32 ? 1.16 : 0.82) + rnd() * 0.39],
     );
   }
-  for (const p of lightSites) add(1, p);
+  // Share the live pole and trunk state with walking, driving and destruction.
+  const poles=new Map(),cell=(x,z)=>Math.floor(x/8)+512*Math.floor(z/8);
+  function post(x,y,z,r,source){
+    const obj={pose:[x,z,r,r,1,0],bottom:y-.22,top:y+8,source};
+    for(let i=-1;i<=1;i++)for(let j=-1;j<=1;j++){
+      const id=cell(x,z)+i+j*512;
+      if(!poles.has(id))poles.set(id,[]);
+      poles.get(id).push(obj);
+    }
+  }
+  for(const tree of trees.values())post(tree.x,tree.y,tree.z,.23,tree);
+  for (const p of lightSites){
+    add(1,p);
+    const [x,z,,scale=1,y]=p;
+    const pole={get visible(){return !p.broken}};
+    w.block(x,z,.4*scale,.4*scale,y+8.4*scale,y-.22);
+    w.blocks.at(-1)[8]=[pole,pole];
+    post(x,y,z,.2*scale,pole);
+  }
+  w.postsNear=(x,z)=>poles.get(cell(x,z));
   w.scene.userData.streetLights = lightSites;
   for (const [key, sites] of chunks) {
     const [x, z] = key.split(':').map(Number),

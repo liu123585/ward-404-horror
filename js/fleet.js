@@ -1019,6 +1019,28 @@ export function fleet(w, P, models, notify, keyLabels=s=>s) {
     if(!v.fallen&&!v.tip)v.bodyBounce=Math.sign(hit.nx*Math.cos(yaw)-hit.nz*Math.sin(yaw)||1)*force*.038;
   }
 
+  function blockPostMove(v,x,z,yaw,speed,previousYaw){
+    if(!v||v.flying||P.passenger)return false;
+    const hit=planterContact(w.postsNear?.(x,z),v,x,z,P.y+.055,yaw,P.x,P.z,previousYaw);
+    if(!hit)return false;
+    // Resolve against the closest face of the vehicle, including diagonal impacts.
+    const [px,pz]=hit.planter.pose,c=Math.cos(yaw),s=Math.sin(yaw);
+    const [half,end]=hulls[v.kind],dx=px-P.x,dz=pz-P.z;
+    const side=c*dx-s*dz,along=s*dx+c*dz;
+    const u=clamp(side,-half,half)-side,f=clamp(along,-end,end)-along;
+    const len=Math.hypot(u,f);
+    if(len>.001){hit.nx=(c*u+s*f)/len;hit.nz=(c*f-s*u)/len;}
+    const closing=planterImpact(hit,speed,yaw);
+    hitPlanter(v,hit,speed,yaw);
+    P.speed=0;
+    if(!v.wrecked&&closing>.85){
+      const push=Math.min(8,closing*.42);
+      v.recoil={x:hit.nx*push+.56*(speed*s+closing*hit.nx),
+        z:hit.nz*push+.56*(speed*c+closing*hit.nz),time:.65};
+      v.recoilAt=lastTick;
+    }
+    return true;
+  }
   function blockPlanterMove(v,x,z,yaw,speed,previousYaw=v?.root.rotation.y) {
     if(!v) return false;
     const q=v.root.position, ours=v===current && !P.passenger;
@@ -1335,7 +1357,7 @@ export function fleet(w, P, models, notify, keyLabels=s=>s) {
        carBlockedByFoot(v,a.x,a.z,y+.055,a.yaw,P))return {kind:'player'};
     const others=separation(v,a.x,a.z,y+.055,a.yaw,null,...(strict?[]:[q.x,q.z,v.root.rotation.y]));
     if(others)return {kind:'vehicle',object:others};
-    const planter=planterContact(w.planters,v,a.x,a.z,y+.055,a.yaw,q.x,q.z,strict?null:v.root.rotation.y);
+    const planter=planterContact(w.postsNear?.(a.x,a.z),v,a.x,a.z,y+.055,a.yaw,q.x,q.z,strict?null:v.root.rotation.y)||planterContact(w.planters,v,a.x,a.z,y+.055,a.yaw,q.x,q.z,strict?null:v.root.rotation.y);
     if(planter)return {kind:'wall',planter};
     const foot=pedestrians.find(p=>carBlockedByFoot(v,a.x,a.z,y+.055,a.yaw,p.root.position));
     return foot?{kind:'foot',object:foot}:null;
@@ -1705,7 +1727,7 @@ export function fleet(w, P, models, notify, keyLabels=s=>s) {
       v.seatIndex=n;P.passenger=v.passenger=n!==1;P.speed=0;P.braking=false;
       notify(['','驾驶位','副驾驶','后排左侧','后排右侧','后排中间'][n]);return true;
     },
-    list, riders, trafficLanes, extra, passengerView, blockPlanterMove, blockVehicleMove, hitBarrier, trick,
+    list, riders, trafficLanes, extra, passengerView, blockPostMove, blockPlanterMove, blockVehicleMove, hitBarrier, trick,
     chargeTransition, cancelChargeUse,
     nearest,
     toggle,

@@ -1321,6 +1321,10 @@ function move(dt, draw = true) {
   for (let i = 0; i < n; i++) {
     if (P.ride) {
       const x = P.x + dx / n, z = P.z + dz / n;
+      if ((len || P.yaw!==fromYaw) && traffic.blockPostMove(traffic.active,x,z,P.yaw,P.speed,i?P.yaw:fromYaw)){
+        if(!i){view+=fromYaw-P.yaw;P.yaw=fromYaw;}
+        break;
+      }
       if ((len || P.yaw!==fromYaw) && traffic.blockPlanterMove(traffic.active, x, z, P.yaw, P.speed, i ? P.yaw : fromYaw)) {
         traffic.clearRecoil();
         if (!i) { view += fromYaw - P.yaw; P.yaw = fromYaw; }
