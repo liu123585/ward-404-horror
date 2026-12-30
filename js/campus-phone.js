@@ -1,3 +1,4 @@
+import {courseCalendar} from './course-calendar.js';
 // Only fixed HTTPS destinations. No game-side account storage.
 const apps=[
   ['我i科大','河','#2377c6','i.haust.edu.cn/main.html#/Tourist','学校智慧校园门户',1119046005],
@@ -76,10 +77,12 @@ export function campusPhone({mobile,leave,position,spots,tone}){
     tile.setAttribute('aria-hidden','true');tile.dataset.name=name;
     if(glyphs[name])tile.innerHTML='<svg width="62%" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linejoin="round" stroke-linecap="round"><path d="'+glyphs[name]+'"/></svg>';
   }
+  const timetable=courseCalendar({mobile,page,node,button,screen,close});
   function external(app){
     const [name,,,url,description,alt]=app;
     page(name);icon(screen,app);node('p',description);
     node('small',name==='我i科大'?'学校统一认证只允许在独立页面登录。':'网页受限时，可在浏览器或官方客户端继续。');
+    if(name==='我i科大')button('我的课表 · 科小喵',()=>enter(timetable)).className='coursePick';
     button('在浏览器打开 ↗',null,url);
     node('small',new URL('https://'+url).hostname);
     if(alt)button(typeof alt==='number'?'App Store ↗':'产品官网 ↗',null,
@@ -190,7 +193,7 @@ export function campusPhone({mobile,leave,position,spots,tone}){
   function desktop(){history=[];current=home;home();items[homeIndex].focus();}
   function back(){
     const prev=history.pop();if(!prev)return close();
-    current=prev.render;current();(items[prev.focus]||items[0]).focus();
+    current=prev.render;current();(items[prev.focus]||items[0])?.focus();
   }
   function close(to){
     if(!shell.open)return;

@@ -1478,3 +1478,9 @@ body:not(.mobile) #hud #tips{bottom:12px;left:50%;max-width:calc(100vw - 2 * cla
 #kyPhone .dialpad button:last-child{background:#008964}
 @media(max-height:490px){#kyPhone.reading{grid-template-rows:0 minmax(0,1fr) 36px}#kyPhone.reading header{display:none}#kyPhone.reading .webApp{grid-row:2}#kyPhone.reading footer{grid-row:3}}
 @media(pointer:fine){#kyPhone.expanded .wideSite iframe{min-width:1200px}#kyPhone.expanded .wideSite{touch-action:pan-x pan-y}}
+
+#kyPhone .detail .coursePick{background:#18745f;font-weight:700}
+#kyPhone .detail .courseDay{text-align:left;color:#9bead9;font-size:14px}
+#kyPhone .detail .courseCard{display:grid;gap:5px;padding:12px;text-align:left;border-radius:14px;background:#183955;color:white;white-space:normal;overflow-wrap:anywhere;height:auto}
+#kyPhone .courseCard span{font-size:13px;color:#a7ebdc}
+#kyPhone .detail input[hidden]{display:none}

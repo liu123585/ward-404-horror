@@ -985,6 +985,21 @@ $('keySettings').onclick=showControls;
 const phone=campusPhone({mobile,spots,tone:sound.tone,position:()=>mobile?spots[0]:P,
   leave(to){
     if(mobile){mode='home';return;}
+    if(to?.courseRoom){
+      mode='play';showMap();
+      const field=$('placeSearch');
+      const room=to.courseRoom.normalize('NFKC').replace(/^.*开元校区[)） ]*/,'')
+        .replace(/公共教学楼|公共教学/g,'公教')
+        .replace(/(公教|文科|工科)([一二三四五1-5])(?:区|号楼|楼)?/,(_,kind,id)=>
+          kind+('一二三四五'.indexOf(id)+1||id)+'号楼 ')
+        .replace(/(号楼|教学楼)\s*[-－]\s*/g,'$1 ');
+      field.value=room;field.oninput();
+      if(!$('places').childElementCount){
+        const building=room.match(/^.*?(?:号楼|教学楼)/)?.[0];
+        if(building){field.value=building;field.oninput();}
+      }
+      return;
+    }
     if(to){mode='play';if(to==='map')showMap();else progress.show();return;}
     if(fromPause){mode='pause';panel.hidden=false;return;}
     play();

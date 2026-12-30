@@ -10,7 +10,7 @@
     <link rel="manifest" href="manifest.json" />
     <script>
       // Code has a single release. Unchanged startup assets keep their content hashes.
-      const release = '20261230-fast-grid';
+      const release = '20261230-course-map';
       const page = new URL(location.href);
       const retry = page.searchParams.get('assetRetry');
       const suffix = '?v=' + release + (retry ? '&retry=' + encodeURIComponent(retry) : '');
@@ -20,7 +20,7 @@
       document.head.append(css);
       const imports = {};
       for (const [dir, names] of Object.entries({
-        js: 'campus-phone arts-court farm-campus handrails interior-finish jiayuan laugh-clip map-saves mascot-chuckle qin-waterfowl road-feedback soil traversal vehicle-hits purple-mascot main lab-arcade lab-desktop breach campus-action atlas-controls athletics campus-weather campus-light coachwork campus-tour campus-companion campus-match-rules sightseeing-heli auditorium boarding campus-monuments campus-life campus-pets campus-detail campus-progress charging-action conference-crescent civic courts crossings details dial dining district dormitories engineering-louver drink-menu drinks farm-buildings farm-entry-stairs farm-planter-baked first-person fleet guide halls inspection jing-charging jing-dorm-new jing-hot-water-volley jing-tennis kit ' +
+        js: 'campus-phone course-calendar arts-court farm-campus handrails interior-finish jiayuan laugh-clip map-saves mascot-chuckle qin-waterfowl road-feedback soil traversal vehicle-hits purple-mascot main lab-arcade lab-desktop breach campus-action atlas-controls athletics campus-weather campus-light coachwork campus-tour campus-companion campus-match-rules sightseeing-heli auditorium boarding campus-monuments campus-life campus-pets campus-detail campus-progress charging-action conference-crescent civic courts crossings details dial dining district dormitories engineering-louver drink-menu drinks farm-buildings farm-entry-stairs farm-planter-baked first-person fleet guide halls inspection jing-charging jing-dorm-new jing-hot-water-volley jing-tennis kit ' +
             'character-gait pedestrian-yield landmarks landscape library-facade lifts market mission-routes missions parking people perimeter play portals jing-water-house qian-inclines qian-charging qian-dorm-links qian-roof-m7 qian-roof-m7-data offices object-fall reactions rest-benches school-layout classroom-formats classroom-text classroom-book classroom-session class-seats services service-action wash-action sound south-closure stunt-power stunt-standing stunts streets teaching terrain traffic-flow vehicle-shape vehicle-wear vehicles venues wardrobe world',
         vendor: 'BufferGeometryUtils GLTFLoader meshopt_decoder.module SkeletonUtils three.module.min',
       })) {
