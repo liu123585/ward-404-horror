@@ -82,11 +82,13 @@ function bodySection(d,z){
   const {r,base,wedge,round,ev,suv,half}=d;
   const t=clamp((z-1.24)/(half-1.24),0,1),u=clamp((-z-.31)/(half-.31),0,1);
   const fender=Math.exp(-(((Math.abs(z)-base*.5)/.49)**2));
-  const w=.918+fender*(wedge?.069:.058)+.025*u-(round?.145:wedge?.087:.107)*t**4-.097*u**7;
-  const nose=wedge?.639:round?.667:ev?(suv?.864:.735):.914;
+  const rev=d.id.endsWith("Revuelto");
+  const haunch=Math.exp(-(((z+base*.5)/.55)**2));
+  const w=.918+(round?.075:rev?.092:wedge?.062:0)*haunch+fender*(wedge?.069:.058)+.025*u-(round?.145:wedge?.087:.107)*t**4-.097*u**7;
+  const nose=wedge?.637:round?.667:ev?(suv?.864:.735):.914;
   const lip=wedge?.914:round?.885:.97;
   const deck=.99-(.99-nose)*(.5*t+.5*t**2)-(.99-lip)*u**3;
-  const ridge=1.002+fender*(round?.078:wedge?.018:.043)-(1.002-nose)*(round?.63:.9)*t**2-(1.002-lip)*u**4;
+  const ridge=1.002+haunch*(round?.076:wedge?.051:0)+fender*(round?.078:wedge?.018:.043)-(1.002-nose)*(round?.63:.9)*t**2-(1.002-lip)*u**4;
   const row=section(z,w,deck,ridge,arch(z,r,base));
   // The corners of the bumpers wrap away from the grille and tail lamps.
   for(const pt of row){
@@ -257,7 +259,84 @@ function canopy(g,door,d){
   }
 }
 
+// One small texture per marque, shared by all paint finishes and both ends.
+const badges=new Map();
+function badge(g,d){
+  const brand=d.id.split(' ')[0];
+  const layout={
+    兰博基尼:[.125,.138,.57,.74],保时捷:[.116,.146,.592,.718],
+    小米:[.128,.128,d.suv?.77:.65,.716],宝马:[.126,.126,.892,.74],
+    奥迪:[.39,.148,.714,.744],奔驰:[.245,.245,.677,.746],凯迪拉克:[.265,.108,.711,.745]
+  }[brand];
+  if(!layout)return;
+  if(!badges.has(brand)){
+    const map=canvas(192,192,c=>{
+      c.scale(1.92,1.92);
+      const silver=c.createLinearGradient(0,0,16,100);
+      ['#fff','#aab7c5','#fff','#86959e','#fff'].forEach((v,i)=>silver.addColorStop(i/4,v));
+      const gold='#f9ca61',dark='#080b12';
+      function path(p,fill,stroke,width=2){
+        const shape=new Path2D(p);
+        if(fill){c.fillStyle=fill;c.fill(shape);}
+        if(stroke){c.lineWidth=width;c.strokeStyle=stroke;c.stroke(shape);}
+        return shape;
+      }
+      function ring(x,y,r,fill,w){
+        c.beginPath();c.arc(x,y,r,0,pi*2);
+        if(fill){c.fillStyle=fill;c.fill();}
+        c.lineWidth=w;c.strokeStyle=silver;c.stroke();
+      }
+      const text=(s,y,h,color)=>{c.font='bold '+h+'px sans-serif';c.textAlign='center';c.fillStyle=color;c.fillText(s,50,y,79);};
+      if(brand==='奥迪'){
+        c.scale(1,2.63);
+        for(let i=0;i<4;i++)ring(17+22*i,19,15,null,3.7);
+      }else if(brand==='奔驰'){
+        ring(50,50,46,dark,6);
+        for(let i=0;i<3;i++){
+          path('M44 53L50 5L56 53Z',silver);c.translate(50,50);c.rotate(2*pi/3);c.translate(-50,-50);
+        }
+      }else if(brand==='宝马'){
+        ring(50,50,47,dark,4);ring(50,50,29,'white',2);
+        path('M50 50H22A28 28 0 0 1 50 22ZM50 50H78A28 28 0 0 1 50 78Z','#0584d6');
+        for(const [i,ch] of [...'BMW'].entries()){
+          c.save();c.translate(50,50);c.rotate((i-1)*.72);c.translate(-50,-50);text(ch,18,16,'white');c.restore();
+        }
+      }else if(brand==='小米'){
+        c.beginPath();c.roundRect(3,3,94,94,30);c.fillStyle=silver;c.fill();c.lineWidth=3;c.strokeStyle=dark;c.stroke();
+        path('M17 70V30H47Q65 30 65 48V70H55V48Q55 40 47 40H27V70ZM36 70V48H46V70ZM73 30H83V70H73Z',dark);
+      }else if(brand==='凯迪拉克'){
+        c.clip(path('M4 6H96L87 79L50 95L13 79Z',dark,silver,6));
+        for(let i=0;i<4;i++)for(let j=0;j<2;j++){
+          c.fillStyle=['#111','#e7ba48','#ad171d','#182f5b'][(i+2*j)%4];
+          c.fillRect(12+39*j,14+18*i,37,14);
+          c.fillStyle=silver;c.fillRect(12+39*j,28+18*i,37,4);
+        }
+        c.fillRect(49,11,2,84);
+      }else if(brand==='兰博基尼'){
+        path('M5 11Q50 -4 95 11Q94 67 50 97Q6 67 5 11Z',dark,gold,4);
+        text('LAMBORGHINI',22,11,gold);
+        path('M20 68L31 48Q27 28 52 33Q70 34 65 25L74 36L65 40L79 51L67 55L56 46L64 68L57 69L48 53L41 55L35 67L29 67L36 51L25 70Z',gold);
+        path('M34 40Q15 26 27 25L40 28',null,gold,3);
+      }else{
+        c.clip(path('M5 9Q50 -3 95 9V49Q94 80 50 97Q6 80 5 49Z',gold,dark,3));
+        text('PORSCHE',17,13,dark);
+        for(let j=0;j<4;j++)for(let i=0;i<2;i++){
+          c.fillStyle=j%2?'#ac0e18':dark;c.fillRect(i?8:51,21+j*9+36*i,41,8);
+        }
+        for(let i=0;i<3;i++)path('M11 '+(29+i*9)+'l6 -5l2 2l6 -5l2 2l5 -4',null,dark);
+        path('M33 36H67V63L50 76L33 63Z',gold,dark);
+        path('M42 48L49 40L57 46L55 55L62 64L51 60L46 68L46 57L38 55L40 51L48 53L50 47Z',dark);
+      }
+    });
+    badges.set(brand,new T.MeshBasicMaterial({map,alphaTest:.35}));
+  }
+  const [w,h,y,rear]=layout,m=badges.get(brand);
+  put(g,new T.PlaneGeometry(w,h),m,0,y,d.half+((d.wedge||d.round||d.ev) ? .026 : .077));
+  put(g,new T.PlaneGeometry(w*.64,h*.64),m,0,rear,-d.half-.049).rotation.y=pi;
+}
+
 function lights(g,d){
+  badge(g,d);
   const {half:z,wedge,round,ev,suv,paint,id}=d;
   const rev=id.endsWith('Revuelto'),ct=id.startsWith('凯'),benz=id.startsWith('奔驰'),
     bmw=id.startsWith('宝马'),audi=id.startsWith('奥迪'),grille=!round&&!wedge&&!ev;
@@ -271,6 +350,30 @@ function lights(g,d){
     for(let i=0;i<4;i++)path(0x454c52,[[.497,.339+i*.037],[.722,.35+i*.037]],.007,f+.009);
     path(black,[[0,.264],[.375,.265],[.551,.263],[.75,.258],[.804,.297]],.023);
     path(paint,[[.366,.272],[.452,.487],[.614,.526],[.755,.553]],.014,f+.008);
+    if(wedge||round){
+      const splitter=round?[[0,.24],[.45,.235],[.67,.24],[.79,.29]]:
+        [[0,.227],[.41,.215],[.76,.226],[.84,.33]];
+      path(black,splitter,.032,f+.045);
+      if(wedge){
+        const inlet=rev?[[.32,.27],[.59,.515],[.816,.535],[.753,.268]]:
+          [[.362,.26],[.479,.487],[.784,.512],[.72,.267]];
+        wing(clearcoat(0x080c12),[inlet[0],inlet[3]],[inlet[1],inlet[2]],f+.04);
+        path(trim,inlet,.017,f+.052);
+        if(rev){
+          path(led,[[.51,.559],[.687,.497],[.752,.339]],.014,f+.076);
+          path(led,[[.687,.497],[.802,.571]],.014,f+.076);
+          const fin=[[.94,.32,-.35],[1.038,.53,-.86],[1.048,1.056,-1.44],[.969,.908,-.755],[.94,.32,-.35]]
+            .map(([x,y,z])=>[s*x,y,z]);
+          skin(g,clearcoat(black),[fin,fin.map(()=>[s*1.012,.703,-.773])]);
+          line(g,paint,fin.slice(0,3),.025);
+        }
+        line(g,black,[[s*.952,.24,.953],[s*.99,.213,-.65],[s*1.01,.38,-.971]],.042);
+      }else{
+        const lip=series(14,t=>[s*t*.803,.955+.054*(1-t*t),-z+.109+.13*t*t]);
+        skin(g,paint,[lip,lip.map(([x,y,z])=>[x,y-.089,z-.164])]);
+        line(g,trim,lip,.012);
+      }
+    }
     if(round){
       // Recessed oval projectors, four-point DRLs and a separate chrome bezel.
       const lamp=group(g,s*.617,.795,z-.197);lamp.rotation.x=-.793;lamp.rotation.y=s*.194;
@@ -325,25 +428,12 @@ function lights(g,d){
     for(let j=-7;j<=7;j++)box(g,benz?chrome:0x34404b,j*.052,.667,f+.024,.009,.326,.011);
     for(const y of [.5,.842])box(g,chrome,0,y,f+.028,.845,.012,.012);
     if(audi){
-      for(let j=-3;j<=3;j+=2)ring(j*.034,.72,.047);
       for(let j=-2;j<=2;j++)box(g,chrome,0,.661+.058*j,f+.032,.817,.006,.008);
-    }else if(benz){
-      ring(0,.679,.105,.009);
-      for(let j=0;j<3;j++){
-        const t=j*2*pi/3;
-        rod(g,chrome,[0,.679,f+.048],[.104*Math.sin(t),.679+.104*Math.cos(t),f+.048],.009);
-      }
     }else if(bmw){
       for(const s of [-1,1])ring(s*.194,.676,.142,.009).scale.x=1.266;
-      ring(0,.887,.033);
-      for(let i=0;i<4;i++)box(g,i%3?0x3377bb:0xeeeeee,i%2?.011:-.011,.875+.023*(i>>1),f+.045,.022,.022,.012);
-    }else{
+    }else if(ct){
       for(let i=0;i<7;i++)box(g,chrome,0,.531+i*.045,f+.034,.56+.033*i,.01,.013);
-      for(let i=0;i<3;i++)for(let j=-1;j<=1;j++)box(g,[0x952b27,0xe4bd52,0x183758][(i+j+3)%3],j*(.057-i*.01),.747-i*.037,f+.051,.055-i*.01,.032,.018);
     }
-  }else{
-    const label=round?'P':ev?'mi':'♉';
-    sign(g,label,0,wedge?.569:ev?(suv?.783:.659):.579,f+.016,.077,.066,ev?'white':'#ffd680',round?'#651716':'#161d22',0);
   }
   if(wedge||round){
     for(let j=0;j<6;j++){
@@ -355,7 +445,7 @@ function lights(g,d){
       box(g,black,0,1.113,-2.03,1.754,.035,.195).rotation.x=.116;
     }
   }
-  sign(g,audi?'A U D I':benz?'Mercedes-Benz':bmw?'B M W':round?'P O R S C H E':ct?'CADILLAC':wedge?'Lamborghini':'X I A O M I',0,.849,-z-.024,.549,.054,'#fafafa','#202932');
+  sign(g,audi?'A U D I':benz?'Mercedes-Benz':bmw?'B M W':round?'P O R S C H E':ct?'CADILLAC':wedge?'Lamborghini':'X I A O M I',0,rev?.897:.854,-z-.028,rev?.475:.645,rev?.042:.06,'#fafafa',null);
 
 }
 

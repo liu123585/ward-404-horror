@@ -436,7 +436,7 @@ function build(kind, col, style, edition) {
     const edge = truck ? 2.65 : 1.24,
       back = truck ? 1.21 : -0.31,
       h = truck ? 1.67 : 0.985,
-      top = truck ? 2.46 : edition.endsWith('Revuelto') ? 1.307 : sport ? 1.392 : edition.startsWith('保时捷') ? 1.426 : suv ? 1.8 : 1.55;
+      top = truck ? 2.46 : edition.endsWith('Revuelto') ? 1.276 : sport ? 1.327 : edition.startsWith('保时捷') ? 1.426 : suv ? 1.8 : 1.55;
     const door = group(root, a, 0, edge);
     door.name = 'door';
     const width = edge - back;
@@ -694,7 +694,7 @@ export function seated(a, v, t) {
   let q = v.root,
     local = new T.Vector3(
       !v.open ? [0,.385,-.385,.434,-.434,0][seat] : 0,
-      !v.open ? (v.kind === 'truck' ? 0.48 : v.kind === 'suv' ? -0.025 : v.roof ? (v.name.endsWith('Revuelto')?-.365:v.name.startsWith('兰')?-.291:-.255) : -0.205) : v.rig?.position.y || 0,
+      !v.open ? (v.kind === 'truck' ? 0.48 : v.kind === 'suv' ? -0.025 : v.roof ? (v.name.endsWith('Revuelto')?-.396:v.name.startsWith('兰')?-.356:-.255) : -0.205) : v.rig?.position.y || 0,
       !v.open ? (v.kind === 'truck' ? 1.96 : seat>=3?-.808:0.04) : v.kind === 'skate' ? 0 : v.kind === 'parcel' ? 0.01 : -0.215,
     );
   a.root.position.copy(local.applyQuaternion(q.quaternion).add(q.position));
