@@ -155,7 +155,6 @@ export function campusPhone({mobile,leave,position,spots,tone}){
     button('打开学校页面 ↗',null,target);
     node('small',new URL('https://'+target).hostname);
     if(target===study)button('从我i科大进入教务 ↗',null,portal);
-    if(target===portal)button('在手机内查看门户',()=>enter(()=>web(apps[0],portal)));
     if(name==='我的课表')button('查看作息时间',()=>enter(periods));
   }
   function university(){
