@@ -473,7 +473,9 @@ export class Campus {
         const bucket=this.roadGrid.get(i*65536+j);
         if(!bucket)continue;
         for(const [a,b,c,d,w] of bucket)
-          if(segmentDistance(x,z,a,b,c,d)<w+r)return true;
+          if(x>Math.min(a,c)-w-r && x<Math.max(a,c)+w+r &&
+             z>Math.min(b,d)-w-r && z<Math.max(b,d)+w+r &&
+             segmentDistance(x,z,a,b,c,d)<w+r)return true;
       }
     return false;
   }
