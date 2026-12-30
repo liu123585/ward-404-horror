@@ -1194,6 +1194,8 @@ export function fleet(w, P, models, notify, keyLabels=s=>s) {
     if (v.charging && (Math.abs(P.speed) > .05 || (forward && !stop))) disconnect(v);
     const motor=!twoWheels;
     let speed = (fast || bike || skate ? v.max : v.normal)*(motor&&v.kind!=='parcel'?.935:1);
+    // Player controls only. Keep road traffic timing and reverse limits intact.
+    if(!skate)speed*=bike||ev||v.kind==='parcel'?.91:.80;
     if ((ev || v.electricCar) && v.energy <= 0) speed = 1.35;
     if(v.afloat)speed*=.71;
     if(v.flatRear)speed*=v.flatRear===1?.53:.22;
@@ -1218,6 +1220,7 @@ export function fleet(w, P, models, notify, keyLabels=s=>s) {
     const power=motor&&forward>0&&!P.braking&&!stop&&P.speed>=0&&target>P.speed;
     v.thrust=T.MathUtils.damp(v.thrust||0,power?1:0,power?6:12,dt);
     if(power)rate*= (.44+.56*v.thrust)*(1-.4*(P.speed/Math.max(1,target))**2);
+    if(forward>0&&target>P.speed&&P.speed>=0)rate*=bike||ev||v.kind==='parcel'?.82:.66;
     const gain=power?Math.min(rate,(target-P.speed)/dt)/Math.max(1,v.accel):0;
     v.surge=T.MathUtils.damp(v.surge||0,gain,5,dt);
     const pedalBlend=v.recoil?.time>0 ? .20 : 1;
