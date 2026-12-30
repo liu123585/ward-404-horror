@@ -258,13 +258,27 @@ function installExhaust(root,body,kind,id){
     }
   }
 }
+// Fit wheel centres inside the existing parking / collision envelope.
+function axleSpan(id,standard){
+  if(id.startsWith('保时捷'))return 2.43;
+  if(id.startsWith('小米'))return id.endsWith('YU7')?2.78:2.7;
+  if(id.endsWith('G 63'))return 2.87;
+  if(id.endsWith('GLS'))return 2.84;
+  if(id.endsWith('CR-V'))return 2.67;
+  if(id.endsWith('途观L'))return 2.79;
+  if(id.endsWith('DM-i'))return 2.71;
+  if(id.endsWith('M4'))return 2.66;
+  if(id.endsWith('Huracán'))return 2.61;
+  if(id.endsWith('Revuelto'))return 2.58;
+  return standard;
+}
 function build(kind, col, style, edition) {
-  const custom=edition && kind!=='truck', sport=edition.startsWith('兰');
+  const custom=edition && kind!=='truck', sport=edition.startsWith('兰')||edition.endsWith('GT3 RS');
   const root = new T.Group(),
     rig = kind==='skate' ? group(root) : root,
     body = group(rig),
     [, r, standardBase] = specs[kind],
-    base = kind === 'ev' ? scooters[style][3] : standardBase,
+    base = kind === 'ev' ? scooters[style][3] : axleSpan(edition,standardBase),
     cycle = kind === 'cycle',
     ev = kind === 'ev',
     parcel = kind === 'parcel',
@@ -282,7 +296,7 @@ function build(kind, col, style, edition) {
       let wheel = group(pivot);
       wheel.name = 'wheel';
       const width = skate ? .022 : moto ? .087 : cycle ? (style%3===2?.044:.026) : ev || parcel ? .073 : .117;
-      if(custom){alloyWheel(pivot,wheel,side,r,sport);continue;}
+      if(custom){alloyWheel(pivot,wheel,side,r,sport,edition);continue;}
       put(wheel, new T.TorusGeometry(r - width, width, 7, 28), rubber, 0, 0, 0).rotation.y = 1.5708;
       if (!cycle) cyl(wheel, skate ? 0xffead6 : steel, 0, 0, 0, r - width * 1.4, width * 1.76, 24).rotation.z = 1.5708;
       for (let i = 0; i < (cycle ? 12 : 5); i++) {
@@ -436,7 +450,7 @@ function build(kind, col, style, edition) {
     const edge = truck ? 2.65 : 1.24,
       back = truck ? 1.21 : -0.31,
       h = truck ? 1.67 : 0.985,
-      top = truck ? 2.46 : edition.endsWith('Revuelto') ? 1.276 : sport ? 1.327 : edition.startsWith('保时捷') ? 1.426 : suv ? 1.8 : 1.55;
+      top = truck ? 2.46 : edition.endsWith('YU7')?1.57:edition.endsWith('SU7')?1.396:edition.endsWith('GLS')?1.818: edition.endsWith('CR-V')?1.69:edition.endsWith('途观L')?1.67:edition.endsWith('DM-i')?1.63:edition.endsWith('G 63')?1.99:edition.endsWith('Avant')?1.535:edition.endsWith('M4')?1.421:edition.endsWith('GT3 RS')?1.366: edition.endsWith('Revuelto') ? 1.276 : sport ? 1.327 : edition.startsWith('保时捷') ? 1.313 : suv ? 1.8 : 1.55;
     const door = group(root, a, 0, edge);
     door.name = 'door';
     const width = edge - back;
@@ -626,7 +640,7 @@ export function vehicle(scene, kind, col, serial = 0, shared = null, edition = '
     shared: shared?.brand,
     accel: model ? model[2]*.83 : undefined,
     r,
-    base: model?.[3] ?? base,
+    base: model?.[3] ?? axleSpan(edition,base),
     response: model?.[4] ?? 8.5,
     normal: shared ? 9.6 : model ? model[1]*.61 : edition && kind==='sedan' ? 39 : normal,
     max: shared ? 11.5 : model ? model[1]*.78 : edition && kind==='sedan' ? 57 : max,

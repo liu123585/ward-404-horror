@@ -221,8 +221,8 @@ export function fleet(w, P, models, notify, keyLabels=s=>s) {
         )
         .getHex();
     const showCar=!!edition;
-    if(!edition&&kind==='sedan')edition=pick(['兰博基尼 Huracán','兰博基尼 Revuelto','保时捷 911','小米 SU7','奥迪 A8','宝马 7系','凯迪拉克 CT5']);
-    if(!edition&&kind==='suv')edition=pick(['奔驰 GLS','小米 YU7']);
+    if(!edition&&kind==='sedan')edition=pick(['兰博基尼 Huracán','兰博基尼 Revuelto','保时捷 911','小米 SU7','奥迪 A8','宝马 7系','凯迪拉克 CT5','宝马 M4','保时捷 911 GT3 RS']);
+    if(!edition&&kind==='suv')edition=pick(['大众 途观L','本田 CR-V','比亚迪 宋PLUS DM-i','奔驰 GLS','小米 YU7','奥迪 RS 6 Avant','奔驰 G 63']);
     const v = vehicle(scene, kind, color, id, shared,edition);
     v.showCar=showCar;
     if(showCar)w.routes.push({name:'试驾 · '+edition,x:x+1.39,y:w.bridgeHeight(x+1.39,z),z,yaw:0});
@@ -302,6 +302,8 @@ export function fleet(w, P, models, notify, keyLabels=s=>s) {
     [-26,[['小米 SU7',0x4ed0dc],['小米 YU7',0xe75b26],['凯迪拉克 CT5',0x222938]]],
     [25,[['兰博基尼 Huracán',0xffc31b],['奔驰 GLS',0x1c2732],['奥迪 A8',0x526472]]],
     [-136,[['兰博基尼 Revuelto',0xe85926]]],
+    [345,[['保时捷 911 GT3 RS',0xced3db],['奥迪 RS 6 Avant',0x326074],['宝马 M4',0xc2dc42]]],
+    [-529,[null,['奔驰 G 63',0x46534b]]],
     [-83,[['保时捷 911',0xbc3031],null,['宝马 7系',0x1a3955]]]
   ]);
   for (let [x, z] of [
@@ -404,8 +406,12 @@ export function fleet(w, P, models, notify, keyLabels=s=>s) {
   const districts=districtRoadLanes(w,nearParked);
   const parkingSpots=roadsideParking(w,(x,z,r)=>nearParked(x,z,r)||
     districts.some(o=>o.points.some(q=>Math.hypot(q.x-x,q.z-z)<3.3)));
+  // Use the verified pedestrian access point on the correct side of the road.
+  const trials=[['本田 CR-V',0xe8ecef],['比亚迪 宋PLUS DM-i',0x839fa9],['大众 途观L',0x41494f]];
   for(const [i,p] of parkingSpots.entries()){
-    const car=add(i%3===1?'suv':'sedan',p.x,p.z,p.yaw,colors[i%colors.length]);
+    const trial=i%3===1?trials.shift():null;
+    const car=add(i%3===1?'suv':'sedan',p.x,p.z,p.yaw,trial?.[1]??colors[i%colors.length],0,null,trial?.[0]??'');
+    if(trial)Object.assign(w.routes.at(-1),{x:p.px,y:p.py,z:p.pz,yaw:p.yaw});
     car.roadside=p.label;
     w.routes.push({name:'路边车辆 · '+p.label,x:p.px,y:p.py,z:p.pz,yaw:p.yaw});
   }

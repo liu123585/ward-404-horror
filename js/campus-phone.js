@@ -229,7 +229,15 @@ export function campusPhone({mobile,leave,position,spots,tone}){
   function external(app){
     const [name,,,url,description,alt]=app;
     page(name);icon(screen,app);node('p',description);
-    node('small','网页受限时，可在浏览器或官方客户端继续。');
+    const client=name==='QQ'||name==='运动世界';
+    node('small',client?'此入口提供产品信息，实际使用请打开官方客户端。':'使用官方独立页面登录，完成验证后在该页面继续。');
+    if(name==='学习通'){
+      button('超星账号登录 ↗',null,'passport2.chaoxing.com/mlogin');
+      button('我的课程 ↗',null,'i.mooc.chaoxing.com/');
+      button('河科大网络教学平台 ↗',null,'haust.fanya.chaoxing.com/');
+      button('手机内预览',()=>enter(()=>web(app,'passport2.chaoxing.com/mlogin')));
+      return;
+    }
     button(name==='QQ'||name==='运动世界'?'产品官网 ↗':'在浏览器打开 ↗',null,url);
     node('small',new URL('https://'+url).hostname);
     if(alt)button(typeof alt==='number'?'App Store ↗':'产品官网 ↗',null,
@@ -279,7 +287,12 @@ export function campusPhone({mobile,leave,position,spots,tone}){
   function openApp(app){
     const [name,,,url]=app;
     if(name==='我i科大')return university();
-    if(['校网','信息服务','微信','运动世界','DeepSeek','QQ'].includes(name))return external(app);
+    if(['校网','信息服务','微信','运动世界','DeepSeek','QQ','学习通'].includes(name))return external(app);
+    if(document.documentElement.hasAttribute('data-desktop')){
+      external(app);
+      button('手机内预览',()=>enter(()=>web(app,name==='哔哩哔哩'?'m.bilibili.com/':url)));
+      return;
+    }
     const entry={'学习通':'passport2.chaoxing.com/mlogin','哔哩哔哩':'m.bilibili.com/'}[name];
     web(app,entry||url);
   }

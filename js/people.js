@@ -541,8 +541,8 @@ export function person(parent, model, height = 1.76, look = model.userData.stude
       }
       if(act.weaponPose&&wrist&&!ride&&!act.seat){
         const h=act.weaponPose,d=s>0?h.reach:0;
-        l.reach(l.arm,l.elbow,h.x+(s>0?.045:0),h.y-.071+d*Math.sin(h.angle)-(s>0?.21*h.draw:0),
-          h.z+d*Math.cos(h.angle)-(s>0?.12*h.draw:0),0,true);
+        l.reach(l.arm,l.elbow,h.x+(s>0?.045:0),h.y+(s>0&&h.heavy?.155:-.071)+d*Math.sin(h.angle)-(s>0?.21*h.draw:0),
+          h.z+d*Math.cos(h.angle)-(s>0?.12*h.draw:h.heavy?.095:0),0,true);
       }
       if(gestureTarget&&wrist&&service.weight>0) {
         root.worldToLocal(wrist.getWorldPosition(grip));

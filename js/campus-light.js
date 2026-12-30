@@ -176,15 +176,51 @@ export function snowOnRoofs(material){
   return material;
 }
 
+// A seamless multi-scale field shared by lawns, concrete and asphalt.
+// The red channel is broad variation, green is aggregate, blue is fine turf.
+let field;
+function terrainDetail(){
+  if(field)return field;
+  const n=512,data=new Uint8Array(n*n*4);
+  let seed=38127;
+  const sample=()=>((seed=Math.imul(seed,1664525)+1013904223>>>0)>>>24);
+  for(let i=0;i<data.length;i+=4){
+    data[i]=128;data[i+1]=sample();data[i+2]=sample();data[i+3]=255;
+  }
+  for(const [size,gain] of [[8,.47],[16,.24],[32,.16],[64,.09],[128,.04]]){
+    const mask=size-1,grid=Uint8Array.from({length:size*size},sample);
+    for(let y=0;y<n;y++){
+      const v=y*size/n,row=(v|0)*size,next=(((v|0)+1)&mask)*size;
+      let t=v%1;t=t*t*(3-2*t);
+      for(let x=0;x<n;x++){
+        const u=x*size/n,i=u|0,j=(i+1)&mask;
+        let f=u%1;f=f*f*(3-2*f);
+        const top=grid[row+i]*(1-f)+grid[row+j]*f,bot=grid[next+i]*(1-f)+grid[next+j]*f;
+        data[(y*n+x)*4]+=Math.round((top*(1-t)+bot*t-128)*gain);
+      }
+    }
+  }
+  for(let i=0;i<42000;i++){
+    const x=sample()*2+(i&1),y=sample()*2+((i>>1)&1),lean=sample()/90-1.1;
+    const h=3+sample()%9;
+    for(let j=0;j<h;j++)data[(((y+j)&511)*n+((x+Math.round(lean*j))&511))*4+2]=45+190*j/h;
+  }
+  field=new T.DataTexture(data,n,n);
+  field.wrapS=field.wrapT=T.RepeatWrapping;
+  field.generateMipmaps=true;field.minFilter=T.LinearMipmapLinearFilter;field.magFilter=T.LinearFilter;
+  field.anisotropy=4;field.needsUpdate=true;
+  return field;
+}
+
 export function pavement(material,kind){
   const asphalt=kind==='asphalt',grass=kind==='grass';
   material.customProgramCacheKey=()=> 'campus-paving-'+kind;
   material.onBeforeCompile=s=>{
-    Object.assign(s.uniforms,{streetLux:illumination,streetMap:lightMap,roadWet:wet,stormTime,roofField,snowCover});
+    Object.assign(s.uniforms,{fieldDetail:{value:terrainDetail()},streetLux:illumination,streetMap:lightMap,roadWet:wet,stormTime,roofField,snowCover});
     s.vertexShader='varying vec3 groundXYZ;\n'+s.vertexShader.replace('#include <project_vertex>',
       '#include <project_vertex>\n groundXYZ=(modelMatrix*vec4(transformed,1.)).xyz;');
     s.fragmentShader=`varying vec3 groundXYZ;
-      uniform sampler2D streetMap,roofField; uniform float streetLux,roadWet,stormTime,snowCover;
+      uniform sampler2D fieldDetail,streetMap,roofField; uniform float streetLux,roadWet,stormTime,snowCover;
       float foundation(vec2 p){return smoothstep(.046,.175,texture2D(roofField,(p+vec2(1152.,384.))/2304.).r);}
       float lampAt(vec2 p){return texture2D(streetMap,(p+vec2(1152.,384.))/2304.).r;}
       `+s.fragmentShader.replace('#include <opaque_fragment>',`
@@ -193,6 +229,23 @@ export function pavement(material,kind){
         vec2 xz=groundXYZ.xz;
         float grain=texture2D(map,xz*.047).r;
         float underLamp=lampAt(xz);
+        vec3 fleck=texture2D(fieldDetail,xz*.265).rgb-.5;
+        float patchA=texture2D(fieldDetail,xz*.019).r-.5;
+        float patchB=texture2D(fieldDetail,mat2(.07,.09,-.09,.07)*xz).r-.5;
+        ${grass?`
+          float mow=sin(dot(xz,vec2(.43,1.56))+patchA*1.4);
+          float turf=patchA*.54+patchB*.29+fleck.r*.21;
+          outgoingLight*=vec3(.86,1.01,1.12)*(1.+turf+fall*(.04*mow+.53*fleck.b));
+          outgoingLight.r*=1.+.63*turf;
+          outgoingLight.b*=1.-.44*turf;
+        `:`
+          outgoingLight*=1.+fall*(patchA*.24+patchB*.16+fleck.r*.17+fleck.g*.27);
+          ${asphalt?`
+            float seam=abs(fract(vMapUv.y*.34+.13*fleck.r+.03*patchB)-.5);
+            outgoingLight*=1.-.18*fall*(1.-smoothstep(.001,.009+fwidth(seam),seam));
+            outgoingLight+=vec3(.024,.031,.044)*fall*pow(1.-abs(eye.y),5.)*(1.-streetLux);
+          `:''}
+        `}
         if(fall>0.){
           vec2 d=vec2(2.75,0.);
           float occlusion=foundation(xz+d)+foundation(xz-d)+foundation(xz+d.yx)+foundation(xz-d.yx);
@@ -325,16 +378,16 @@ export function campusLight(scene,world,low){
   const near=[];
   if(!low)for(let i=0;i<2;i++){
     const l=new T.PointLight(0xffd49c,0,18,2);
-    l.name='近景照明';l.visible=false;scene.add(l);near.push(l);
+    l.name='近景照明';scene.add(l);near.push(l);
   }
   const beam=new T.SpotLight(0xfff4dc,0,43,.47,.68,1.68);
-  beam.name='车头近光';beam.visible=false;
+  beam.name='车头近光';
   if(!low)scene.add(beam,beam.target);
   const sun=scene.children.find(l=>l.isDirectionalLight);
   const dir=new T.Vector3();
   function headlight(v,strength){
-    beam.visible=!!(strength&&v?.root.visible&&!v.wrecked&&!v.fallen&&!v.tip&&v.kind!=='cycle'&&v.kind!=='skate');
-    if(!beam.visible)return;
+    const active=!!(strength&&v?.root.visible&&!v.wrecked&&!v.fallen&&!v.tip&&v.kind!=='cycle'&&v.kind!=='skate');
+    if(!active){beam.intensity=0;return;}
     const q=v.root;
     const length=v.narrow?.98:v.kind==='truck'?2.9:v.kind==='parcel'?1.44:v.kind==='suv'?2.37:2.31;
     beam.position.set(0,v.narrow?1.02:v.kind==='truck'?1.1:.81,length).applyQuaternion(q.quaternion).add(q.position);
@@ -357,7 +410,8 @@ export function campusLight(scene,world,low){
     focusShadow(sun,camera,night,weather,low,world.land);
     if(low)return;
     headlight(vehicle,level||overcast.value*.53);
-    if(!level){for(const l of near)l.visible=false;return}
+    // A constant light count keeps the same shader variants across weather changes.
+    if(!level){for(const l of near)l.intensity=0;return}
     const eye=camera.position;
     let first,second,third=29*29,d1=third,d2=third;
     for(const p of sources){

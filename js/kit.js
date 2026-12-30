@@ -348,7 +348,7 @@ function litStreets(scene) {
 }
 export function sky(scene, low) {
   scene.background = new T.Color(0xc1e2f5);
-  scene.fog = new T.FogExp2(0xd1e6f2, 0.00355);
+  scene.fog = new T.FogExp2(0xd1e6f2, 0.00295);
   const dome = new T.Mesh(
     new T.SphereGeometry(750, 40, 20),
     new T.ShaderMaterial({
@@ -365,7 +365,8 @@ export function sky(scene, low) {
  vec3 c=mix(vec3(.71,.821,.92),vec3(.045,.225,.53),pow(smoothstep(0.,.68,a),.62));
  vec2 p=d.xz/(a+.04)*1.8;float f=0.,t=.55;
  for(int j=0;j<5;j++){f+=t*noise(p);p=p*2.08+3.75;t*=.51;}
- c=mix(c,vec3(1.,.99,.97),smoothstep(.55,.78,f)*smoothstep(.01,.18,a)*.91);
+ vec3 cloud=mix(vec3(.54,.65,.79),vec3(1.,.985,.94),smoothstep(.48,.83,f+.055*d.x));
+ c=mix(c,cloud,smoothstep(.48,.72,f)*smoothstep(.025,.19,a)*.94);
  float distanceToSun=length(d-normalize(vec3(-.84,1.13,.64)));
  float veil=1.-.68*smoothstep(.56,.8,f);
  c+=vec3(1.,.86,.64)*veil*(.27*exp(-distanceToSun*5.)+.65*exp(-distanceToSun*27.)+
@@ -403,8 +404,8 @@ export function sky(scene, low) {
       scene.fog.color.setHex(night ? 0x36495f : 0xdce9f4);
       fill.color.setHex(night ? 0x94add7 : 0xcce2ff);
       fill.groundColor.setHex(night ? 0xab9f9a : 0xf1d8c0);
-      fill.intensity = night ? 1.07 : 1.56;
-      sun.color.setHex(night ? 0xb3cdff : 0xffebc9);
+      fill.intensity = night ? 1.07 : 1.42;
+      sun.color.setHex(night ? 0xb3cdff : 0xffedcd);
       sun.intensity = night ? .74 : 2.44;
       if (night && !lamps) lamps = litStreets(scene);
       if (lamps) lamps.visible = night;

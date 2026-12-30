@@ -288,7 +288,7 @@ function option(s, fn, parent = $('options')) {
 function showChallenges(){
   openPanel('progress','玩法比赛 · '+progress.state.finished.size+'/12');
   const nav=document.createElement('nav');nav.className='progress-nav';$('options').append(nav);
-  option('打卡册',()=>progress.show('book'),nav);
+  option('校园成就',()=>progress.show('awards'),nav);
   option('三园成绩',()=>progress.show('times'),nav);
   option('继续漫游',play,nav);
   const grid=document.createElement('section');grid.className='progress-entries';$('options').append(grid);
@@ -332,12 +332,13 @@ function pause() {
   $('options').append(links);
   const link = (label, fn) => option(label, fn, links);
   link('继续漫游', play);
+  if(!mobile)link(screenLabel()+' · Alt + Enter',toggleScreen).dataset.screen='';
   link('校园手机',openPhone);
   link('天气、昼夜与光影', environmentMenu);
   link('键位设置',showControls);
   if(saves)link(saves.tag(),saves.menu);
   link('校园地图',showMap);
-  link('打卡册 / 成就 / 成绩',()=>progress.show());
+  link('校园成就 / 比赛成绩',()=>progress.show());
   link('玩法比赛',showChallenges);
   link('回到北门', () => jump(spots[0]));
   link('回到首页', () => {
@@ -761,6 +762,7 @@ function snap(portrait = true, guest = null) {
   }
 }
 function environmentMenu(){
+  sound.prepareRain();
   openPanel('environment','天气、昼夜与光影');
   function row(title,values,current,select){
     const h=document.createElement('h3');h.textContent=title;
@@ -849,6 +851,14 @@ function action(k,event) {
     return;
   }
   if (mode !== 'play') return;
+  if(k==='AltLeft'||k==='AltRight'){
+    if(!orbit&&!P.board&&!flight.landing){
+      orbit={view,pitch,yaw:P.yaw};
+      gear.release();aiming=false;
+      if(!document.pointerLockElement)lock();
+    }
+    return;
+  }
   if(classroom?.command(k))return;
   if(k==='Space'&&P.tether?.hook)return powers.release(true);
   if(companion?.inMatch){
@@ -894,11 +904,8 @@ function action(k,event) {
     endExpression();stunts.stop();return;
   }
   if(stunts.active&&['Punch','KeyF','KeyE','KeyG'].includes(k))stunts.stop();
-  if ((k === 'AltLeft' || k === 'AltRight') && !P.board && !flight.landing)
-    orbit ??= { view, pitch };
   if(P.chargeUse||P.washUse) return;
 
-  if(k==='KeyJ')return progress.show();
   if(P.escalator) return;
   if(k==='KeyG') return facilities.drink.use();
   if(P.seat) {
@@ -923,7 +930,7 @@ const bindings = [
   ['移动与视角','W前进','S后退','A向左','D向右','V切换视角','P拍照','!Shift|加速','!空格|跳跃 / 刹车 / 上升','!Alt|自由观察'],
   ['校园互动','E互动 / 拿放书 / 长按社交','F上下车 / 起身','G喝水','Q阅读时放回书','X按住打开动作轮盘','!左键|拿书 / 下一页','!右键|上一页','!滚轮 / ← →|翻页','!空格|起身 / 停止动作'],
   ['校园手机','!↑ / 鼠标中键|打开手机','!方向键 / Tab|选择应用或按钮','!Enter / 左键|确认','!Esc / 退格 / 右键|返回一级','!Home / End|手机主页 / 收起','!0–9 / Delete|分机输入 / 删除','!Enter|拨打已输入的分机','!滚轮|滚动长页或切换选项'],
-  ['导航与环境','M地图','L暂停环游','J成就','!Esc|暂停 / 返回','!Tab|按住查看更多操作','!Enter|打开作弊码 / 确认指令','!Ctrl + 1–5|车内换座（也可单按数字）'],
+  ['导航与环境','M地图','L暂停环游','!Alt + Enter|切换全屏','!Esc|暂停 / 返回','!Tab|按住查看更多操作','!Enter|打开作弊码 / 确认指令','!Ctrl + 1–5|车内换座（也可单按数字）'],
   ['格斗与装备','!鼠标左键|出拳 / 射击','!鼠标右键|空手踢腿 / 配镜武器单击开关镜','!滚轮|循环切换装备及空手','R换弹','!左键|棒球棍挥击 / 钩锁射程 72 米，收回后可重发，点按短拉，长按持续牵引','!空格|钩锁弹离'],
   ['驾驶与飞行','H鸣笛 / 按铃','O停车收放硬顶','U直升机起降','C飞行下降','!1–5|主驾、副驾、后左、后右、后中（货车仅 1–2）','!鼠标左 / 右|直升机导弹 / 机炮'],
   ['球赛与动作','!鼠标左键|投篮 / 抢断 / 挥拍，也可用互动键','!鼠标右键|篮球变向 / 封盖','!Shift + 左键|近筐扣篮 / 高球扣杀','T篮球变向或封盖 / 滑板 / 装扮技能','!Backspace|退出球赛','!Shift + 互动|取消同行'],
@@ -982,6 +989,26 @@ function leaveControls(){
   else {mode='play';pause();}
 }
 $('keySettings').onclick=showControls;
+const screenLabel=()=>document.fullscreenElement?'退出全屏':'全屏';
+let screenBusy=false;
+async function toggleScreen(){
+  if(screenBusy)return;
+  screenBusy=true;
+  try {
+    if(document.fullscreenElement)await document.exitFullscreen();
+    else await document.documentElement.requestFullscreen({navigationUI:'hide'});
+  } catch {
+    $('screenMode').textContent='请按 F11';
+    notify('当前窗口不允许页面全屏，请按 F11');
+  } finally {screenBusy=false;}
+}
+$('screenMode').onclick=toggleScreen;
+document.addEventListener('fullscreenchange',()=>{
+  $('screenMode').textContent=screenLabel();
+  const button=document.querySelector('#options [data-screen]');
+  if(button)button.textContent=screenLabel()+' · Alt + Enter';
+  requestAnimationFrame(resize);
+});
 const phone=campusPhone({mobile,spots,tone:sound.tone,position:()=>mobile?spots[0]:P,
   leave(to){
     if(mobile){mode='home';return;}
@@ -1002,6 +1029,9 @@ function openPhone(){
   phone.open();
 }
 window.addEventListener('keydown', (e) => {
+  if(!mobile&&e.altKey&&['Enter','NumpadEnter'].includes(e.code)){
+    e.preventDefault();if(!e.repeat)toggleScreen();return;
+  }
   if(mode==='phone'){phone.key(e);return;}
   if(mode==='play'&&e.code==='ArrowUp'&&!e.altKey&&!e.ctrlKey&&!e.metaKey){
     e.preventDefault();if(!e.repeat)openPhone();return;
@@ -1114,7 +1144,10 @@ function prepareHome() {
     group.append(button);
   }
   group.firstElementChild.click();
-  $('start').onclick = () => jump(originView.spot);
+  $('start').onclick = () => {
+    jump(originView.spot);
+    if(document.documentElement.hasAttribute('data-desktop')&&!document.fullscreenElement)toggleScreen();
+  };
 }
 function aerial() {
   if(mobile&&!stillHome.matches&&time-originView.since>17)originView.cycle(1);
@@ -1149,9 +1182,9 @@ document.addEventListener('mousemove', (e) => {
     !mobile &&
     mode === 'play' &&
     (document.pointerLockElement || e.buttons || orbit) &&
-    Math.max(Math.abs(e.movementX), Math.abs(e.movementY)) <= 180
+    (orbit||Math.max(Math.abs(e.movementX), Math.abs(e.movementY)) <= 180)
   )
-    look(e.movementX, e.movementY, 0.0026);
+    look(e.movementX, e.movementY, orbit?.0044:.0026);
 });
 
 canvas.oncontextmenu = e => { if (mode === 'play') e.preventDefault(); };
@@ -1288,7 +1321,7 @@ function move(dt, draw = true) {
     flight.step(dt, orbit?.view ?? view, forward, turn, axis('Space','KeyC'), fast);
     game.updateSwing(time);
     if (draw) {
-      P.weaponPose=gear.pose(time,pitch,self.look);
+      P.weaponPose=gear.pose(time,orbit?.pitch??pitch,self.look);
       if(flight.exit){
         const {u,side,y}=flight.exit,a=P.yaw,s=Math.sin(a),c=Math.cos(a);
         const move=T.MathUtils.smoothstep(u,0,1),drop=T.MathUtils.smoothstep(u,.22,.74);
@@ -1441,17 +1474,17 @@ function move(dt, draw = true) {
   if (P.ride) seated(self, traffic.active, time);
   else {
     self.root.visible = true;
-    P.weaponPose=gear.pose(time,pitch,self.look);
+    P.weaponPose=gear.pose(time,orbit?.pitch??pitch,self.look);
     P.stepForward=1;P.stepSide=0;
     if(P.weaponPose){
-      P.yaw=view;
+      P.yaw=orbit?.yaw??view;
       if(walking&&walked>1e-5){
         const dx=(P.x-startX)/walked,dz=(P.z-startZ)/walked;
-        P.stepForward=dx*Math.sin(view)+dz*Math.cos(view);
-        P.stepSide=dx*Math.cos(view)-dz*Math.sin(view);
+        P.stepForward=dx*Math.sin(P.yaw)+dz*Math.cos(P.yaw);
+        P.stepSide=dx*Math.cos(P.yaw)-dz*Math.sin(P.yaw);
       }
     }
-    self.root.rotation.set(0, P.expression&&!firstPerson?view+Math.PI:P.yaw, 0, 'YXZ');
+    self.root.rotation.set(0, P.expression&&!firstPerson?(orbit?.view??view)+Math.PI:P.yaw, 0, 'YXZ');
     P.groundLift=(P.carTop||P.propTop)?.008:.057;
     self.root.position.set(P.x,ground+P.groundLift+(P.sportLift||0),P.z);
     self.pose(step, P.ride, walked > 0.00001, P, time);
@@ -1528,6 +1561,10 @@ function follow(ground, blend, v) {
   } else if(world.below(P)&&!world.entry(P.x,P.z)) camera.position.y=Math.min(camera.position.y,world.marketY-.48);
   else if (inGarage) camera.position.y = Math.min(camera.position.y, ground + 2.76);
   camera.rotation.set(pitch, Math.PI + heading, 0, 'YXZ');
+  if(orbit&&!duet){
+    const focusY=ground+(seatedView?1.02:P.ride?1.14:1.28);
+    camera.lookAt(P.x,focusY,P.z);
+  }
   if(duet){const p=companion.active.actor.root.position;camera.lookAt((P.x+p.x)/2,ground+.96,(P.z+p.z)/2)}
 }
 let district;
@@ -1626,7 +1663,7 @@ function ui(castNow) {
   }
   if(progress.near()) {
     const q=progress.near();
-    $('prompt').textContent=(mobile?'':'[E] ')+(q.checkpoint?'打卡 · ':'看看 · ')+q.name;
+    $('prompt').textContent=(mobile?'':'[E] ')+'看看 · '+q.name;
   }
   else if (near?.role === 'president' && !P.ride && near.actor.owner.photoUntil > time)
     $('prompt').textContent = (mobile ? '' : '[E] ') + '与校长合影';
@@ -1657,7 +1694,7 @@ function ui(castNow) {
   if(!P.ride){
     if(self.look?.outfit===20)controlText+='　按住 T 攀爬或摆荡';
     if(self.look?.outfit===21)controlText+='　T 装甲飞行';
-    controlText+='　左键 出拳　右键 踢腿　Alt 环视　P 拍照　J 打卡册';
+    controlText+='　左键 出拳　右键 踢腿　Alt 环视　P 拍照';
   }else if(car?.kind==='skate')controlText='WASD 滑行　T 小跳　Shift + T 翻板　空格 刹车　F 下板　V 视角';
   else if(car?.kind==='cycle')controlText='WASD 骑行　H 按铃　空格 刹车　F 下车　V 视角　M 地图';
   else if(car?.kind==='ev'||car?.kind==='moto')controlText=driveKeys.replace('驾驶','骑行');
@@ -1812,7 +1849,7 @@ function frame(now) {
     }
     if(gear.slot&&!canEquip())equipment(0);
     world.greenImpacts?.tick(time);
-    gear.tick(world,dt,time,mode==='play',sightActive(),firstPerson||sightActive(),self,P,pitch,flight.landing);
+    gear.tick(world,dt,time,mode==='play',sightActive(),(firstPerson||sightActive())&&!orbit,self,P,orbit?.pitch??pitch,flight.landing);
     if(mode==='play')powers.paint(self,dt);
     relight(camera,night,weather.mode,mode==='play'&&P.ride?traffic.active:null);
     renderer.render(scene, camera);
@@ -1913,8 +1950,7 @@ async function init() {
   }catch{}
   saveBalance();
   progress=campusProgress(world,P,{notify,openPanel,option,jump,play,
-    options:$('options'),counter:$('albumCount')});
-  $('albumCount').onclick=()=>progress.show();
+    options:$('options')});
   tasks=missions(world,P,models,traffic,hud,notify,saveBalance,progress);
   wardrobe = dressingRoom(scene, models, renderer);
   self = wardrobe.initial;
@@ -1932,7 +1968,7 @@ async function init() {
     spots.push({name:'跑车 · '+v.name,x:q.x+1.34*Math.cos(a),z:q.z-1.34*Math.sin(a),yaw:a-Math.PI/2});
   }
   pets=campusPets(world,P,spots,notify);
-  drawMap=guide(world,[...spots,...progress.marks]);
+  drawMap=guide(world,spots.slice());
   for (const q of spots) {
     const b = document.createElement('button');
     b.textContent = q.name;

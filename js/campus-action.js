@@ -220,6 +220,10 @@ function model(parent,id){
     g.userData.home=mag.position.clone();
   }
   if(i===9){
+    // Raised carry handle and rear grip move with the housing, not the rotor.
+    for(const z of [-.08,-.24])box(g,metal,0,.109,z,.034,.105,.032);
+    box(g,ink,0,.158,-.16,.045,.04,.205);
+    box(g,ink,0,-.074,.095,.044,.123,.051);
     const rotor=group(g);
     for(let j=0;j<6;j++){
       const a=j*Math.PI/3;
@@ -744,6 +748,8 @@ export function campusAction(scene,camera,hud,notify){
     const wide=[23,25,26,28,29].includes(look?.outfit);
     const progress=reload?T.MathUtils.clamp(1-(reload-t)/1.12,0,1):0;
     const draw=T.MathUtils.smoothstep(progress,.14,.44)-T.MathUtils.smoothstep(progress,.54,.83);
+    if(slot===9)return {heavy:true,kick,dip,draw,angle:pitch*.66-.065+.031*kick-.14*dip,
+      x:wide?-.454:-.294,y:(wide?1.01:.91)-.065*dip+.009*Math.sin(t*2.7),z:.407-.018*kick,reach:.16};
     return {kick,dip,draw,angle:pitch+.107*kick-.37*dip,x:wide?-.423:slot>=8&&slot<=9?-.279:-.227,
       y:(wide?1.39:slot>=8&&slot<=9?1.24:1.34)-.14*dip,z:.346-.047*kick,reach:slot===1?.065:.202};
   }
@@ -876,8 +882,8 @@ export function campusAction(scene,camera,hud,notify){
     if(first){
       pivot.position.copy(camera.position);pivot.quaternion.copy(camera.quaternion);
       const sway=.002+.004*Math.min(1,(P.gait||0)/5);
-      rack.position.set((slot>=8&&slot<=9?.149:.123)+sway*Math.sin(t*5),(slot>=8&&slot<=9?-.176:-.129)-.086*dip+sway*Math.cos(t*3),-.387+.035*kick);
-      rack.rotation.set(.107*kick-.29*dip,.145,-.53*dip);
+      rack.position.set((slot>=8&&slot<=9?.149:.123)+sway*Math.sin(t*5),(slot===9?-.252:slot===8?-.176:-.129)-.086*dip+sway*Math.cos(t*3),slot===9?-.503+.016*kick:-.387+.035*kick);
+      rack.rotation.set((slot===9?.031:.107)*kick-.29*dip,.145,-.53*dip);
     }else{
       pivot.position.copy(actor.root.position);pivot.quaternion.copy(actor.root.quaternion);
       rack.position.set(grip.x,grip.y,grip.z);

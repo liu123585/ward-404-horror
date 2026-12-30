@@ -882,6 +882,12 @@ export function shotSound(id){
 
 // Two independent stereo loops avoid allocating nodes for individual drops.
 let rainMix;
+export function prepareRain(){
+  if(!ctx||rainMix)return;
+  const warm=()=>{if(ctx&&!rainMix)rainMix=makeRain()};
+  if(window.requestIdleCallback)requestIdleCallback(warm,{timeout:600});
+  else setTimeout(warm,45);
+}
 function makeRain(){
   const level=ctx.createGain(), shade=ctx.createBiquadFilter(), impacts=ctx.createGain();
   level.gain.value=0;

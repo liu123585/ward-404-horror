@@ -191,7 +191,7 @@ export function purpleMascot(body,height,look,badge){
       if(act.weaponPose&&!ride){
         const h=act.weaponPose,r=s>0?h.reach:0;
         b.set(s*.427*scale,1.04*scale,.24);
-        c.set(h.x+(s>0?.043:0),h.y-.06+r*Math.sin(h.angle),h.z+r*Math.cos(h.angle));
+        c.set(h.x+(s>0?.043:0),h.y+(s>0&&h.heavy?.155:-.06)+r*Math.sin(h.angle),h.z+r*Math.cos(h.angle));
         local(s*.28,1.18,.29,d);
         if(s>0){
           local(.04,1.164,.413,e);
