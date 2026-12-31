@@ -421,6 +421,24 @@ export function campusAction(scene,camera,hud,notify){
   // Intersect each swept segment with the actual lake datum before the bed.
   function waterHit(w,from,dir,limit){
     if(w.frozen||dir.y>=-1e-6)return;
+    const endX=from.x+dir.x*limit,endZ=from.z+dir.z*limit;
+    if(Math.min(from.x,endX)<-465&&Math.min(from.z,endZ)<941&&Math.max(from.z,endZ)>924){
+      const q=from.clone();let above=null;
+      for(let d=0;;d=Math.min(limit,d+.18)){
+        q.copy(from).addScaledVector(dir,d);
+        const level=w.lake(q.x,q.z);
+        if(level!=null&&q.y<=level&&above!=null){
+          let lo=above,hi=d;
+          for(let i=0;i<10;i++){
+            const mid=(lo+hi)/2;q.copy(from).addScaledVector(dir,mid);
+            if(q.y>(w.lake(q.x,q.z)??-Infinity))lo=mid;else hi=mid;
+          }
+          return {water:true,point:q.copy(from).addScaledVector(dir,hi),distance:hi};
+        }
+        above=level!=null&&q.y>level?d:null;
+        if(d>=limit)break;
+      }
+    }
     for(const level of [1.6,-1.65]){
       let d=(level-from.y)/dir.y;
       if(d<0||d>limit)continue;
@@ -570,7 +588,10 @@ export function campusAction(scene,camera,hud,notify){
     if(hit?.object)damage(w,hit.object,hit.point,spec.power,t);
     else if(hit?.point){
       const q=hit.point,h=w.bridgeHeight(q.x,q.z,q.y);
-      if(Math.abs(q.y-h)<.24){
+      const deck=w.deck(q.x,q.z,q.y);
+      if(deck!=null&&Math.abs(q.y-deck)<.38&&w.masonry){
+        w.masonry.damage(q,spec);w.mapChanged?.();chips(q,false,t,10);
+      }else if(Math.abs(q.y-h)<.24){
         if(!localBlast&&spec.radius&&w.soil?.apply([[q.x,q.z]])){
           for(const m of scars)if(Math.hypot(m.position.x-q.x,m.position.z-q.z)<3)
             m.position.y=w.bridgeHeight(m.position.x,m.position.z,m.position.y)+.028;

@@ -14,6 +14,12 @@ if(!hit||Math.abs(hit.point.y-1.6)>.001)throw Error('water plane');
 const n=gear.groundMarks().length;
 gear.impact(world,hit,gear.slots[1],0);gear.burst(world,hit,gear.slots[8],0,P);gear.waterTick(.15);
 if(gear.splashes.length!==2||gear.groundMarks().length!==n)throw Error('water fx');
+const medians=world.planters.filter(q=>q.median);
+if(medians.length!==7)throw Error('median count');
+for(const v of traffic.list){
+ const p=v.root.position;
+ if(medians.some(({pose})=>Math.abs(p.x)<7&&Math.abs(p.z-pose[1])<12))throw Error('median overlap '+v.name);
+}
 const gate=world.blocks.find(a=>a[5]===21.43&&a[2]-a[0]>68);
 if(!gate||world.solid(0,0,.1,false,21.5))throw Error('gate roof');
 const {T,game,companion}=qa;
@@ -38,6 +44,18 @@ world.masonry.damage(new T.Vector3(0,21.43,0),gear.slots[8]);
 for(let i=0;i<24;i++)game.integrate(1/60,i/60,traffic);
 if(P.y>21)throw Error('floating '+P.y);
 console.log('settled and restored, all sports timers, gate landing and cut',P.y);
+let deep;
+for(let z=280;z<=1020&&!deep;z+=12)for(let x=-680;x<560;x+=12){
+ const h=world.lake(x,z);
+ if(h!=null&&h-world.land(x,z)>4&&world.deck(x,z)==null&&!world.solid(x,z,.4,false,h)){deep={x,z,y:h-.85};break;}
+}
+if(!deep)throw Error('missing deep water');
+Object.assign(P,deep,{vy:0,swim:true,diveDepth:0,diveAxis:1,air:false});
+for(let i=0;i<75;i++)game.integrate(1/60,i/60,traffic);
+if(!(P.y<deep.y-2))throw Error('dive '+P.y+' '+deep.y);
+P.diveAxis=-1;
+for(let i=0;i<95;i++)game.integrate(1/60,i/60,traffic);
+if(Math.abs(P.y-deep.y)>.15)throw Error('surface');
 const cars=traffic.list.filter(v=>v.showCar).map(v=>[v.name,v.base]);
 const car=traffic.list.find(v=>v.showCar&&Math.abs(v.root.position.x+83)<1&&Math.abs(v.root.position.z-26)<1);
 const p=car.root.position;jump({x:p.x+1.39,y:p.y-.055,z:p.z,yaw:0});Object.assign(P,{x:p.x+1.39,z:p.z,y:p.y-.055,air:false,windup:0});action('KeyF');

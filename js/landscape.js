@@ -688,6 +688,8 @@ export function roads(w) {
     box(b, 0xd3cabb, 0, 0.19, z, 14, 0.34, 24);
     box(b, bed, 0, 0.53, z, 13.45, 0.53, 23.5);
     w.steps.push([0, z, 7, 12, 0.82]);
+    const bottom=w.land(0,z);
+    (w.planters??=[]).push({median:true,pose:[0,z,7,12,1,0],bottom,top:bottom+.82,walkTop:bottom+.82});
     const buds = new T.IcosahedronGeometry(1, 0);
     for (let i = 0; i < 700; i++) {
       const px = (rnd() - 0.5) * 12.95,

@@ -260,11 +260,11 @@ export function hitSystem(w,scene,list,notify,stopDriver,destroy){
   }
   function blast(point,radius,primary){
     for(const v of list){
-      if(v===primary||v.wrecked||v.flying)continue;
+      if((v.wrecked&&v!==primary)||v.flying)continue;
       const p=v.root.position,dx=p.x-point.x,dz=p.z-point.z;
       const range=Math.hypot(dx,dz,Math.max(0,Math.abs(p.y+.65-point.y)-.65));
       if(range>radius+(v.open?.42:1))continue;
-      if(v.open)destroy(v);else detonate(v);
+      if(!v.wrecked){if(v.open)destroy(v);else detonate(v);}
       if(!v.passenger){
         const scale=Math.max(.1,1-range/(radius+1));
         v.blastHop={age:0,height:scale*(v.open?2.2:.64),y:p.y,tilt:v.root.rotation.z};

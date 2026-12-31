@@ -38,9 +38,19 @@ export function masonry(w) {
     return {b,bounds,shape,loss:0,drop:0};
   });
   const canvas=document.createElement('canvas'),ctx=canvas.getContext('2d',{willReadFrequently:true});
+  const areas=new Map();
+  for(const o of buildings){
+    const {min,max}=o.bounds;
+    for(let i=Math.floor(min.x/32);i<=Math.floor(max.x/32);i++)
+      for(let j=Math.floor(min.z/32);j<=Math.floor(max.z/32);j++){
+        const key=i+128*j;
+        if(!areas.has(key))areas.set(key,[]);
+        areas.get(key).push(o);
+      }
+  }
   function footprint(x,z,pad=0){
     ctx.setTransform(1,0,0,1,0,0);ctx.lineWidth=2*pad||1;
-    return buildings.find(({gone,bounds:{min,max},shape})=>!gone&&x>=min.x&&x<=max.x&&z>=min.z&&z<=max.z&&
+    return areas.get(Math.floor(x/32)+128*Math.floor(z/32))?.find(({gone,bounds:{min,max},shape})=>!gone&&x>=min.x&&x<=max.x&&z>=min.z&&z<=max.z&&
       (ctx.isPointInPath(shape,x,z)||(pad>0&&ctx.isPointInStroke(shape,x,z))));
   }
   const active=new Set();
@@ -70,7 +80,7 @@ export function masonry(w) {
     return o.supports=pts;
   }
   function check(o){
-    if(o.gone||o.falling)return;
+    if(o.gone||o.falling||o.drop>=60)return;
     const pts=supports(o);
     if(pts.length<4)return;
     let broken=0;

@@ -642,7 +642,7 @@ export class Campus {
       if (!groups.has(key)) groups.set(key, group(this.scene));
       const g = group(groups.get(key), 0, b.level, 0);
       if (b.name.includes('医院')) {
-        this.block(625, 1080, 142, 34);
+        this.block(625, 1080, 142, 34,b.level+(b.h||32));
         continue;
       }
       if(b.name==='菁园热水房'){waterHouse(this,g,b);continue;}
@@ -650,7 +650,7 @@ export class Campus {
         if(b.farmId===2){
           const [l,f,r,d]=bounds(b.pts), cx=(b.pts[3][0]+b.pts[4][0])/2;
           // Clip each broad-phase bound but keep polygon tests in the side yards.
-          this.blocks.push([l,f,cx-2.32,d,b.pts],[cx+2.32,f,r,d,b.pts],
+          this.blocks.push([l,f,cx-2.32,d,b.pts,b.level+b.h],[cx+2.32,f,r,d,b.pts,b.level+b.h],
             [cx-2.32,f,cx+2.32,d,b.pts,b.level+b.h,b.level+3.19]);
         }else this.blocks.push([...bounds(b.pts),b.pts,(b.level??0)+(b.h||12)]);
         farmShell(this,g,b);
