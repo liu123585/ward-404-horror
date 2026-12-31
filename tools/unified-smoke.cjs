@@ -1,8 +1,8 @@
 const {chromium}=require('playwright');
 (async()=>{const b=await chromium.launch({executablePath:process.env.CHROME,args:['--enable-unsafe-swiftshader','--use-angle=swiftshader']});try{
 const p=await b.newPage({viewport:{width:900,height:540}});let errors=[];p.on('pageerror',e=>{console.error(e.message);errors.push(e.message)});p.setDefaultTimeout(130000);
-await p.route('**/js/main.js*',async r=>{let response=await r.fetch();await r.fulfill({response,body:await response.text()+'\nwindow.qa={gear,companion,flight,traffic,jump,chase,follow,move,play,pause,P,world,action,advance,renderer,keys,camera,mode:()=>mode,orbit:()=>!!orbit};'})});
-await p.route('**/js/campus-action.js*',async r=>{const response=await r.fetch();await r.fulfill({response,body:(await response.text()).replace('return {groundMarks:', 'return {waterHit,splashes,impact,burst,waterTick,slots,groundMarks:')})});
+await p.route('**/js/main.js*',async r=>{let response=await r.fetch();await r.fulfill({response,body:await response.text()+'\nwindow.qa={game,T,gear,companion,flight,traffic,jump,chase,follow,move,play,pause,P,world,action,advance,renderer,keys,camera,mode:()=>mode,orbit:()=>!!orbit};'})});
+await p.route('**/js/campus-action.js*',async r=>{const response=await r.fetch();await r.fulfill({response,body:(await response.text()).replace('return {groundMarks:', 'return {masonry,waterHit,splashes,impact,burst,waterTick,slots,groundMarks:')})});
 await p.goto(process.argv[2]||'http://127.0.0.1:44295/dist/index.html',{waitUntil:'commit'});
 await p.waitForFunction(()=>window.qa&&document.querySelector('#start:enabled'));
 await p.evaluate(()=>{qa.renderer.setPixelRatio(.5);qa.renderer.setSize(480,300,false);document.querySelector('#start').click()});
@@ -16,6 +16,28 @@ gear.impact(world,hit,gear.slots[1],0);gear.burst(world,hit,gear.slots[8],0,P);g
 if(gear.splashes.length!==2||gear.groundMarks().length!==n)throw Error('water fx');
 const gate=world.blocks.find(a=>a[5]===21.43&&a[2]-a[0]>68);
 if(!gate||world.solid(0,0,.1,false,21.5))throw Error('gate roof');
+const {T,game,companion}=qa;
+const fixture=()=>({anim:[],structureRoots:[],buildings:[{name:'test',pts:[[0,0],[8,0],[8,8],[0,8]],level:0,c:[4,4],h:16,floors:4}]});
+const mock=fixture(),m=gear.masonry(mock);
+for(const [x,z] of [[1,1],[7,1],[7,7],[1,7],[4,4]])m.damage(new T.Vector3(x,1.15,z),gear.slots[8]);
+mock.anim[0](0,0,0);mock.anim[0](0,0,2);
+const saved=m.snapshot(),back=gear.masonry(fixture());back.restore(saved);
+if(m.offset(4,4)!==4||back.offset(4,4)!==4||back.collapsed(4,4))throw Error('settlement '+JSON.stringify(saved));
+const actor={root:new T.Group(),owner:{name:'QA'},pose(){}};
+for(const kind of ['basketball','tennis','badminton']){
+ if(!companion.invite(actor,kind))throw Error('invite '+kind);
+ const q=companion.active; if(q.remaining!==(kind==='basketball'?180:150))throw Error('duration');
+ q.remaining=.01;companion.tick(.02,2,true);
+ if(companion.active||document.querySelector('#hud.court-live'))throw Error('timeout '+kind);
+}
+jump({x:0,y:22,z:0,yaw:0});Object.assign(P,{x:0,y:22,z:0,air:true,vy:-1});
+for(let i=0;i<60;i++)game.integrate(1/60,i/60,traffic);
+if(Math.abs(P.y-21.43)>.01)throw Error('landing '+P.y);
+world.masonry=gear.masonry(world);
+world.masonry.damage(new T.Vector3(0,21.43,0),gear.slots[8]);
+for(let i=0;i<24;i++)game.integrate(1/60,i/60,traffic);
+if(P.y>21)throw Error('floating '+P.y);
+console.log('settled and restored, all sports timers, gate landing and cut',P.y);
 const cars=traffic.list.filter(v=>v.showCar).map(v=>[v.name,v.base]);
 const car=traffic.list.find(v=>v.showCar&&Math.abs(v.root.position.x+83)<1&&Math.abs(v.root.position.z-26)<1);
 const p=car.root.position;jump({x:p.x+1.39,y:p.y-.055,z:p.z,yaw:0});Object.assign(P,{x:p.x+1.39,z:p.z,y:p.y-.055,air:false,windup:0});action('KeyF');
