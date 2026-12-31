@@ -831,10 +831,11 @@ const shotLevel={1:.31,2:.245,4:.32,5:.28,6:.34,8:.29,9:.19,airGun:.21,missile:.
 const shotSerial=new Map();
 function warmShots(){
   if(!window.requestIdleCallback)return;
-  const todo=Object.keys(shotLevel).map(k=>Number(k)||k);
+  const todo=[8,'missile',...Object.keys(shotLevel).map(k=>Number(k)||k).filter(k=>k!==8&&k!=='missile')];
   let index=0;
   function next(deadline){
     if(deadline.timeRemaining()>6){
+      if(!shotBuffers.has(0)){prepareImpact(0);window.requestIdleCallback(next);return;}
       const id=todo[index%todo.length],key=id+':'+Math.floor(index/todo.length);
       if(!shotBuffers.has(key))shotBuffers.set(key,renderShot(id));
       index++;
@@ -855,6 +856,13 @@ export function shotSound(id){
     g.gain.value=shotLevel[id];
     src.connect(g).connect(effectsBus);src.start();return;
   }
+  if(!shotBuffers.has(id))prepareImpact(id);
+  const src=ctx.createBufferSource(),g=ctx.createGain();
+  src.buffer=shotBuffers.get(id);src.playbackRate.value=.966+Math.random()*.068;
+  g.gain.value=id===0?.47:.29;src.connect(g).connect(effectsBus);src.start();
+}
+
+function prepareImpact(id){
   // Impacts are separate from firing sounds.
   const [hz,length,noise,delay]=({
     0:[69,1.36,.95,.156],'-1':[160,.21,.9,.044],'-2':[1240,.46,.95,.013]
@@ -875,9 +883,6 @@ export function shotSound(id){
     }
     shotBuffers.set(id,b);
   }
-  const src=ctx.createBufferSource(),g=ctx.createGain();
-  src.buffer=shotBuffers.get(id);src.playbackRate.value=.966+Math.random()*.068;
-  g.gain.value=id===0?.47:.29;src.connect(g).connect(effectsBus);src.start();
 }
 
 // Two independent stereo loops avoid allocating nodes for individual drops.

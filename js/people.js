@@ -241,6 +241,10 @@ export function person(parent, model, height = 1.76, look = model.userData.stude
       if(act.glance&&!down&&!ride)head.rotateY(act.glance);
       if(gait)head.rotateX(-lean*.66);
       if(act.expression)head.rotateX(act.expression.kind==='laugh'?-.26+.21*act.expression.beat:.095*act.expression.beat);
+      if(act.headHit&&act.dead){
+        const drop=T.MathUtils.smoothstep(now-act.diedAt,.015,.22);
+        head.rotateX(.89*drop);head.rotateZ(.31*drop);
+      }
       if(act.fallPose){head.rotateY(.73*act.fallPose.flat);head.rotateX(-.18*act.fallPose.kneel);}
       head.rotateX(gesture * Math.sin(beat * 0.77) * 0.14 + (service?.head??0));
       if(learning){
@@ -486,6 +490,9 @@ export function person(parent, model, height = 1.76, look = model.userData.stude
         } else if (s === (act.hoopPose?.hand||1) && act.hoopPose?.bounce != null) {
           const h=act.hoopPose;
           l.reach(l.arm,l.elbow,(h.lateral??s)*.39,.69+.41*h.bounce,.18+.13*(h.cut||0),offset);
+        } else if(act.hoopPose?.bounce!=null){
+          const k=act.hoopPose.cut||0;
+          l.reach(l.arm,l.elbow,s*(.42-.23*k),1.04-.18*k,.27+.13*k,offset);
         } else if (act.racketPose) {
           // Both rackets attach to RightHand (negative local X).
           const r=act.racketPose,k=clamp(r.swing||0,0,1),phase=r.phase??0;

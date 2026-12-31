@@ -258,27 +258,66 @@ function installExhaust(root,body,kind,id){
     }
   }
 }
-// Fit wheel centres inside the existing parking / collision envelope.
-function axleSpan(id,standard){
-  if(id.startsWith('保时捷'))return 2.43;
-  if(id.startsWith('小米'))return id.endsWith('YU7')?2.78:2.7;
-  if(id.endsWith('G 63'))return 2.87;
-  if(id.endsWith('GLS'))return 2.84;
-  if(id.endsWith('CR-V'))return 2.67;
-  if(id.endsWith('途观L'))return 2.79;
-  if(id.endsWith('DM-i'))return 2.71;
-  if(id.endsWith('M4'))return 2.66;
-  if(id.endsWith('Huracán'))return 2.61;
-  if(id.endsWith('Revuelto'))return 2.58;
-  return standard;
+// Dimensions in local game metres, fitted to the existing parking envelope.
+// Tyre radius, axle spacing, front and rear belt lift, crown drop, hood setback.
+const profiles={
+  '奔驰 G 63':[.411,2.81,.145,.145,.018,.27],
+  '奔驰 GLS':[.393,2.82,.122,.175,.038,.12],
+  '宝马 M4':[.344,2.754,-.024,.103,.096,.187],
+  '宝马 7系':[.352,2.82,.047,.096,.05,.09],
+  '奥迪 A8':[.35,2.795,.037,.098,.064,.088],
+  '奥迪 RS 6 Avant':[.361,2.764,.033,.145,.052,.08],
+  '凯迪拉克 CT5':[.346,2.73,.038,.136,.087,.09],
+  '小米 SU7':[.354,2.755,-.033,.108,.122,.122],
+  '小米 YU7':[.401,2.86,.057,.206,.137,.199],
+  '大众 途观L':[.357,2.736,.082,.135,.043,.039],
+  '本田 CR-V':[.37,2.657,.081,.167,.064,.072],
+  '比亚迪 宋PLUS DM-i':[.372,2.695,.091,.201,.085,.067],
+  '保时捷 911':[.347,2.43,-.058,.031,.087,.196],
+  '保时捷 911 GT3 RS':[.354,2.45,-.05,.034,.081,.162],
+  '兰博基尼 Revuelto':[.355,2.635,-.117,.012,.056,-.108],
+  '兰博基尼 Huracán':[.344,2.626,-.102,.015,.05,-.092]
+};
+// Shape only template buffers produced by bake. Door points share the closed
+// body coordinates. The mirrored door reuses this geometry without a second pass.
+function contour(part,id,top,ox=0,oy=0,oz=0){
+  const spec=profiles[id];if(!spec)return;
+  const [radius,,front,rear,drop,setback]=spec;
+  const square=id.endsWith('G 63'),sport=id.startsWith('兰'),round=id.startsWith('保时捷');
+  const center=square?-.44:sport?-.15:-.276;
+  const {smoothstep:smooth,clamp}=T.MathUtils;
+  for(const mesh of part.children){
+    if(!mesh.isMesh)continue;
+    const geo=mesh.geometry,p=geo.attributes.position;
+    for(let i=0;i<p.count;i++){
+      const x=p.getX(i)+ox,y=p.getY(i)+oy,z=p.getZ(i)+oz;
+      if(y<.19)continue;
+      const side=smooth(Math.abs(x),.46,.86);
+      const glass=clamp((y-.99)/(top-.99),0,1);
+      const t=clamp((z-center)/(z>center?.95:1.55),-1.42,1.42);
+      const belt=front+(rear-front)*smooth(-z,-1.14,1.66);
+      const archWeight=smooth(y,.75,.995);
+      const roof=drop*(.24-1.05*t*t);
+      const lift=archWeight*T.MathUtils.lerp(belt,roof,glass);
+      const nose=smooth(z,1.27,2.24),tail=smooth(-z,1.85,2.27);
+      const chin=(nose+tail)*(square?.105:sport?.016:.068)*(1-smooth(y,.22,.59));
+      const shoulder=side*(square?.014:.026)*smooth(y,.39,.91)*(1-glass);
+      const dx=Math.sign(x)*(shoulder+(square?.102:.018)*glass*side);
+      const dz=-setback*smooth(z,.05,1.19)*(1-smooth(z,1.24,2.11))*smooth(y,.84,.99);
+      p.setXYZ(i,x+dx-ox,y+lift+chin-oy,z+dz-oz);
+    }
+    geo.boundingBox=null;geo.boundingSphere=null;
+  }
 }
+
 function build(kind, col, style, edition) {
   const custom=edition && kind!=='truck', sport=edition.startsWith('兰')||edition.endsWith('GT3 RS');
   const root = new T.Group(),
     rig = kind==='skate' ? group(root) : root,
     body = group(rig),
-    [, r, standardBase] = specs[kind],
-    base = kind === 'ev' ? scooters[style][3] : axleSpan(edition,standardBase),
+    [, stockR, stockBase] = specs[kind],
+    [r,standardBase]=profiles[edition]??[stockR,stockBase],
+    base = kind === 'ev' ? scooters[style][3] : standardBase,
     cycle = kind === 'cycle',
     ev = kind === 'ev',
     parcel = kind === 'parcel',
@@ -286,6 +325,7 @@ function build(kind, col, style, edition) {
     narrow = cycle || ev || moto || skate,
     truck = kind === 'truck',
     suv = kind === 'suv';
+  let crown;
   body.name='vehicleBody';
   if(skate) rig.name='skateRig';
   const a = skate ? .196 : truck ? 1.08 : parcel ? .58 : .91;
@@ -479,6 +519,7 @@ function build(kind, col, style, edition) {
     box(door,0xe9b057,.129,h+.132,-.25,.041,.016,.009);
     }
     bake(door);
+    if(custom){crown=top;contour(door,edition,top,a,0,edge);}
     // Mirror the entire door, including window, handle and mirror, around the opposite hinge.
     const passengerDoor = door.clone();
     passengerDoor.name = 'passengerDoor';
@@ -573,6 +614,14 @@ function build(kind, col, style, edition) {
   }
   installExhaust(root,body,kind,edition);
   bake(body);
+  if(custom){
+    contour(body,edition,crown);
+    const roof=root.getObjectByName('retractableTop');
+    if(roof)for(const piece of roof.children){
+      if(piece===roof.children[2])bake(piece);
+      contour(piece,edition,crown,0,roof.position.y,roof.position.z+piece.position.z);
+    }
+  }
   let shade = tile(root, shadow, 0, 0.022, 0, narrow ? 1.24 : 2.7, narrow ? 2.38 : base + 2);
   shade.geometry.attributes.uv.copy(new T.PlaneGeometry().attributes.uv);
   return root;
@@ -639,8 +688,8 @@ export function vehicle(scene, kind, col, serial = 0, shared = null, edition = '
     name: kind==='cycle'?['城市单车','二八大杠','山地车'][style%3]:edition || (shared ? shared.brand + '共享电动车' : model?.[0] ?? name),
     shared: shared?.brand,
     accel: model ? model[2]*.83 : undefined,
-    r,
-    base: model?.[3] ?? axleSpan(edition,base),
+    r:profiles[edition]?.[0]??r,
+    base: model?.[3] ?? profiles[edition]?.[1]??base,
     response: model?.[4] ?? 8.5,
     normal: shared ? 9.6 : model ? model[1]*.61 : edition && kind==='sedan' ? 39 : normal,
     max: shared ? 11.5 : model ? model[1]*.78 : edition && kind==='sedan' ? 57 : max,

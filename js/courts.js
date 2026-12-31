@@ -1,3 +1,4 @@
+import {dribbleCycle} from './campus-match-rules.js';
 import { T, box, cyl, rod, sign, put, orb, group, bake, canvas, instances } from './kit.js';
 import { athletics, fieldGames, annexBasketPads, eastBasketPads, fencedCourt } from './athletics.js';
 import { stairs } from './venues.js';
@@ -377,13 +378,14 @@ export function sports(w, P, view, notify) {
       }
       if (t >= 1.36) shot = null;
     } else if (dribble) {
-      ball.position.set(P.x + 0.39 * Math.cos(P.yaw), P.y + 0.14 + 0.86 * Math.abs(Math.sin(time * 6)),
-        P.z - 0.39 * Math.sin(P.yaw));
+      const h=dribbleCycle(time),side=.39*h.lateral,front=.18+.32*h.cut;
+      ball.position.set(P.x+side*Math.cos(P.yaw)+front*Math.sin(P.yaw),
+        P.y+.14+.86*h.bounce,P.z-side*Math.sin(P.yaw)+front*Math.cos(P.yaw));
       ball.rotation.x = time * 4;
     } else ball.position.set(court.x + 0.77, court.y + 0.17, court.z);
     const playing = inside(hall, upper) && Math.abs(P.x - hall.x) < 3.8 && Math.abs(P.z - hall.z) < 7.3;
     P.hoopPose = !dribble ? null : shot ? { release: Math.max(0, 1 - shot.t * 2) } :
-      { bounce: Math.abs(Math.sin(time * 6)) };
+      dribbleCycle(time);
     P.racketPose = playing;
     bat.visible = playing;
     bird.visible = playing || !!rally;

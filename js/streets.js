@@ -56,6 +56,9 @@ function frontage(w,q,g,roof) {
       }
     }
     const u=x+side*a*0.905;
+    w.block(u,z,2.8,1.7,y+roof+.525,y+roof-.02);
+    w.block(u,z,2.49,1.46,y+roof+1.185,y+roof+.51);
+    for(const dir of [-1,1])w.block(u+dir*.6,z,.91,.91,y+roof+1.265,y+roof+1.16);
     box(g,iron,u,y+roof+0.37,z,2.8,0.31,1.7);
     box(g,0xa5aaa8,u,y+roof+0.84,z,2.49,0.69,1.46);
     for (const dir of [-1,1]) cyl(g,iron,u+dir*0.6,y+roof+1.22,z,0.46,0.09,8);
@@ -290,6 +293,9 @@ export function wayfinding(w) {
     const face=(rot,r,span)=>{
       const frame=group(g,Math.sin(rot)*r,0,Math.cos(rot)*r,rot);
       const high=Math.min(height,Math.max(2,span*1.53/name.length));
+      const heading=yaw+rot;
+      w.oriented(x+Math.sin(heading)*(r-.13),z+Math.cos(heading)*(r-.13),
+        heading,span+.14,.31,y+high+.10,y-.34);
       ref.faces.push({rot,r,span,height:high});
       box(frame,iron,0,high/2-.12,-.13,span+.14,high+.44,.31);
       for (const s of [-1,1]) box(frame,gold,0,high/2+s*(high/2+.038),.03,span+.18,.079,.037);
@@ -298,6 +304,7 @@ export function wayfinding(w) {
     face(0,b,width);face(Math.PI,b,width);
     face(Math.PI/2,a,depth);face(-Math.PI/2,a,depth);
     const topW=Math.min(width*1.45,a*1.87),topH=Math.min(1.63*topW/name.length,b*1.62);
+    w.oriented(x,z,yaw,topW+.22,topH+.22,y+roofLift+.257,y+roofLift-.05);
     ref.roof={width:topW,height:topH};
     box(g,iron,0,.09+roofLift,0,topW+.22,.28,topH+.22);
     const roof=sign(g,name,0,.257+roofLift,0,topW,topH,ink,bg,0);

@@ -324,7 +324,7 @@ function handPlant(r,pin,root,height,blend,rough){
   const currentLow=rough?Infinity:minimumY(r.palms);
   const wristOffset=Number.isFinite(currentLow)?minmax(contact.y-currentLow,.025,.105):.054;
   anchor.y=rough?shoulderAt.y-span*.93:height+wristOffset;
-  target.copy(contact).lerp(anchor,rough?.84:.92);
+  target.copy(contact).lerp(anchor,rough?.84:1);
   pole.set(sign*.54,rough?-.04:.26,-.83).applyQuaternion(stageHeading);
   plant(pairs[0],pairs[1],target,pole,w*(rough?.90:1));
   palmFlat(r,w*(rough?.78:.96));
@@ -333,7 +333,7 @@ export function paintStunt(actor,height,yaw,def,p){
   if(!actor?.body||!actor.root)return;
   const {root,body}=actor,rig=skeleton(body),m=stuntPose(def.id,p);
   if(!m||m.w<=0)return;
-  const blend=sstep(m.w*3), footYaw=m.footYaw??m.yaw;
+  const blend=sstep(m.w*1.6), footYaw=m.footYaw??m.yaw;
   root.updateWorldMatrix(true,true);
   const before=blend<1?minimumY(rig.surfaces):height+.003;
   stageHeading.setFromAxisAngle(upVector,yaw);
@@ -393,6 +393,21 @@ export function paintStunt(actor,height,yaw,def,p){
     const pin=m.handPins?.(sign);
     if(pin&&pin[2]>.003){handPlant(r,pin,root,height,blend,true);pins.push([r,pin]);anyPin=true;}
   }
+  // Carry the hips over the planted wrist instead of stretching the arm.
+  // A weighted anchor avoids a sideways pop at a two-hand transfer.
+  if(anyPin&&def.id!=='mill'){
+    let x=0,z=0,total=0;
+    for(const [r,pin] of pins){
+      const w=sstep((pin[2]-.2)/.8)*blend;
+      r.pairs[1][1].getWorldPosition(contact);
+      anchor.set(pin[0],0,pin[1]).applyQuaternion(stageHeading).add(root.position);
+      anchor.sub(contact).applyAxisAngle(upVector,-yaw);
+      x+=w*anchor.x;z+=w*anchor.z;total+=w;
+    }
+    const scale=Math.min(1,.16/Math.max(.001,Math.hypot(x,z)))/Math.max(1,total);
+    body.position.x+=x*scale;body.position.z+=z*scale;
+    body.updateWorldMatrix(false,true);
+  }
   const floorGoal=mix(Math.max(height+.003,Number.isFinite(before)?before:height+.003),
     height+.003+minmax(m.clearance??0,0,.065),blend);
   function settle(){
@@ -414,10 +429,10 @@ export function paintStunt(actor,height,yaw,def,p){
     const protect=def.id==='airflare'&&m.clearance<.028
       ?sstep((.142-headGap)/.117)*sstep((pin[2]-.26)/.53)*blend:0;
     if(protect>.002){extendSupport(r,pin,root,protect);settle();}
-    if(def.id==='flare'||def.id==='spin'){
+    if(def.id==='flare'||def.id==='spin'||def.id==='airflare'){
       const guards=pins.map(([arm,contact])=>{
         const gap=minimumY(arm.palms)-height;
-        const phase=def.id==='flare'?1:sstep((p-.17)/.11)*sstep((.70-p)/.15)*.8;
+        const phase=def.id!=='spin'?1:sstep((p-.17)/.11)*sstep((.70-p)/.15)*.8;
         return [arm,contact,phase*blend*sstep((gap-.021)/.13)*sstep((contact[2]-.29)/.49)];
       });
       for(const [arm,contact,w] of guards)if(w>.002)extendSupport(arm,contact,root,w);

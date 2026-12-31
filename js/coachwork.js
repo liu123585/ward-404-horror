@@ -9,8 +9,8 @@ const finishes=new Map(),rims=new Map();
 function clearcoat(color,glass=false){
   const key=color+':'+glass;
   if(finishes.has(key))return finishes.get(key);
-  const m=new T.MeshPhongMaterial({color,specular:glass?0x526977:0x999898,shininess:glass?98:65,
-    side:T.DoubleSide,transparent:glass,depthWrite:!glass,opacity:glass?.34:1});
+  const m=!glass?new T.MeshStandardMaterial({color,metalness:.38,roughness:.32,side:T.DoubleSide}):new T.MeshPhongMaterial({color,specular:glass?0x526977:0x999898,shininess:glass?98:65,
+    side:T.DoubleSide,transparent:glass,depthWrite:!glass,opacity:glass?.64:1});
   m.userData.carPane=glass;
   m.customProgramCacheKey=()=>glass?'windscreen-1':'clearcoat-1';
   m.onBeforeCompile=shader=>{
@@ -30,7 +30,7 @@ function clearcoat(color,glass=false){
       vec3 road=mix(vec3(.102,.104,.106),vec3(.02,.031,.027),smoothstep(-.38,.01,r.y));
       vec3 env=mix(road,sky,line)*daylight;
       ${glass?`
-        outgoingLight=mix(outgoingLight*.54,env,.53+.41*fres);
+        outgoingLight=mix(outgoingLight*.38,env*.52,.42+.41*fres);
         diffuseColor.a+=.34*fres+.09*line;
       `:`
         float gloss=.125+.53*fres+.07*carRain;
@@ -185,16 +185,14 @@ function canopy(g,door,d){
   const square=d.id.endsWith('G 63'),estate=d.id.endsWith('Avant');
   const honda=d.id.endsWith('CR-V'),vw=d.id.endsWith('途观L'),song=d.id.endsWith('DM-i');
   const fast=d.ev||d.id.endsWith('M4'),gls=d.id.endsWith('GLS');
-  const open=wedge||round,rear=gls?-2.158:fast?-1.944:round?-1.816:honda?-2.14:vw?-2.09:song?-2.05:square?-2.13:estate?-2.07:suv?-1.81:open?-1.572:-1.695,front=1.24;
-  const back=gls?-1.866:fast?(suv?-1.04:-.895):honda?-1.87:vw?-1.78:song?-1.52:square?-2.02:estate?-1.71:suv?-1.44:open?-.68:d.id.endsWith('M4')?-.68:-.992,forward=gls?.772:fast?.417:honda?.61:vw?.68:song?.43:square?.97:.51;
-  const rise=square?.012:gls?.048:honda?.078:vw?.054:song?.112:fast?.134:round?.091:wedge?.083:estate?.041:.063;
-  const belt=z=>.992+rise*T.MathUtils.smoothstep(-z,.31,-rear);
+  const open=wedge||round,rear=gls?-2.158:fast?-1.985:round?-1.947:honda?-2.14:vw?-2.09:song?-2.05:square?-2.13:estate?-2.07:suv?-1.81:open?-1.83:-1.695,front=1.24;
+  const back=gls?-1.866:fast?(suv?-1.22:-.963):honda?-1.87:vw?-1.78:song?-1.52:square?-2.02:estate?-1.71:suv?-1.44:open?-.68:d.id.endsWith('M4')?-.68:-.992,forward=gls?.772:fast?.417:honda?.61:vw?.68:song?.43:square?.975:.51;
   // Bow the screens both across their width and along the roofline.
   box(g,trim,0,.931,-1.419,1.591,.041,.552);
   for(const [z0,z1,sgn] of [[rear,back,-1],[front,forward,1]]){
     const rows=series(7,t=>series(14,q=>{
       const u=q*2-1,b=1-u*u;
-      return [u*mix(.846,.696,t),mix(belt(z0),top,t)+(sgn<0&&(fast||round)?.091*b*Math.sin(t*pi):0)+.043*t*b+.037*Math.sin(t*pi),
+      return [u*mix(.846,.696,t),mix(.991,top,t)+(sgn<0&&(fast||round)?.091*b*Math.sin(t*pi):0)+.043*t*b+.037*Math.sin(t*pi),
         mix(z0,z1,t)+sgn*b*(.027+.062*(1-t))];
     }));
     skin(g,glazing,rows);
@@ -207,21 +205,19 @@ function canopy(g,door,d){
   };
   for(const s of [-1,1]){
     const pane=(a,b,c,e,m)=>{
-      const rows=series(5,t=>{
-        const at=(z0,z1)=>windowPoint(s,mix(belt(z0),top,t)+.036*Math.sin(t*pi),mix(z0,z1,t));
-        return [at(a,b),at(c,e)];
+      const rows=series(7,t=>{
+        const y=mix(.992,top,t)+.036*Math.sin(t*pi);
+        return series(6,u=>windowPoint(s,y,mix(mix(a,b,t),mix(c,e,t),u)));
       });
       skin(g,m,rows);
       return rows;
     };
-    const foot=rear+(open?.59:.281),head=back+(open?.116:.145);
+    const foot=rear+(round?.76:wedge?.66:fast?.519:song?.43:square?.13:.315),head=back+(square?.095:fast?.254:.178);
     pane(rear,back,foot,head,paint);
     const glass=pane(foot,head,-.31,-.31,glazing);
-    line(g,trim,glass.map(r=>r[0]),.017);line(g,black,glass.map(r=>r[1]),.033);
-    const sill=series(10,t=>{const z=mix(rear,-.31,t);return [s*.85,belt(z),z]});
-    line(g,black,sill,.016);
-    skin(g,paint,[sill,sill.map(([x,y,z])=>[s*.889,.983,z])]);
-    rod(g,paint,[s*.701,top,back],[s*.701,top,-.31],.024);
+    line(g,trim,glass.map(r=>r[0]),.017);line(g,black,glass.map(r=>r.at(-1)),.033);
+    line(g,trim,glass[0],.021);
+    line(g,trim,glass.at(-1),.019);
     const seat=group(g,s*.388,.824,-.247);
     orb(seat,trim,0,.084,0,.269,.382,.089);
     orb(seat,black,0,.378,-.043,.158,.114,.077);
@@ -238,7 +234,7 @@ function canopy(g,door,d){
   }
   const windowRows=series(5,t=>{
     const y=mix(.992,top,t)+.036*Math.sin(t*pi);
-    return [-.31,mix(front,forward,t)].map(z=>{
+    return series(8,u=>mix(-.31,mix(front,forward,t),u)).map(z=>{
       const [x]=windowPoint(1,y,z);
       return [x-.91,y,z-1.24];
     });
@@ -247,7 +243,7 @@ function canopy(g,door,d){
   line(door,trim,windowRows[0],.017);line(door,black,windowRows.at(-1),.021);
   const roof=(parent,start,end,local=false)=>{
     const rows=series(10,t=>series(16,k=>{
-      const x=k*2-1,offset=(.044+(fast?.064:square?.005:gls?.014:song?.046:.023)*Math.sin(pi*t))*(1-x*x)+(square?.003:fast?.028:round?.024:.013)*Math.sin(pi*t);
+      const x=k*2-1,offset=(.046+(fast?.068:.022)*Math.sin(pi*t))*(1-x*x);
       return [.724*x,(local?-.025:top+.005)+offset,mix(start,end,t)];
     }));
     skin(parent,paint,rows);
@@ -257,10 +253,7 @@ function canopy(g,door,d){
   if(!open)roof(g,back,forward);
   if(d.ev){
     for(const s of [-1,1]){
-      const x=s*.86;
-      line(g,trim,[[x,belt(rear),rear],[s*.866,.996,-.31]],.025);
-      line(g,trim,[[x,belt(rear),rear],[s*.718,top,back],[s*.718,top,-.31]],.025);
-      line(g,trim,[[s*.852,1,-1.3],[s*.754,top-.084,back+.128]],.021);
+      line(g,trim,series(6,t=>[s*(.854-.15*t),mix(1,top,t),mix(-1.22,back+.4,t)]),.018);
     }
     box(g,trim,0,1.005,rear-.025,1.604,.035,.126).rotation.x=.12;
   }
@@ -395,6 +388,12 @@ function frontSignature(g,d){
       panel([[.029,h-.016],[w-.068,h],[w,h-.057],[w-.018,low+.09],[w-.102,low],[.096,low],[.03,low+.045]],m?trim:chrome);
       if(m)for(let i=0;i<6;i++)stroke([[.052,.367+i*.078],[.289,.367+i*.078]],.012,0x35404a);
       else for(let j=0;j<8;j++)stroke([[.067+.04*j,.535],[.067+.04*j,.765]],.007,chrome);
+    }else if(song){
+      for(let j=0;j<5;j++){
+        const w=.642-.058*j,y=.396+j*.062;
+        stroke([[0,y],[w-.065,y],[w,y-.027]],.018,black,.038);
+        stroke([[0,y+.016],[w-.05,y+.016]],.006,chrome,.055);
+      }
     }else if(!ev){
       const top=vw?.838:gls?.899:song?.764:cr?.855:.823;
       const bottom=audi||song?.327:vw?.651:.511;
@@ -432,7 +431,7 @@ function frontSignature(g,d){
           stroke([[a,y-.026],[a+.023,y+.012]],.011,0xbad7ed);
         }
       }
-      if(vw||song)stroke([[0,y+.016],[x+.017,y+.026]],.009,chrome);
+      if(vw)stroke([[0,y+.016],[x+.017,y+.026]],.009,chrome);
       if(thin)panel([[.46,.635],[.704,.652],[.717,.54],[.49,.524]]);
     }
   }

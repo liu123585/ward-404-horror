@@ -2,6 +2,7 @@ import * as T from '../vendor/three.module.min.js';
 
 // World-space lighting shared by the floor, road and building batches.
 // No per-lamp shadow maps or screen-space overlays.
+export const shaftsKY={value:0};
 export const snowCover={value:0},iceCover={value:0},windPower={value:.47};
 export const illumination={value:0},wet={value:0},dusk={value:0};
 const stormTime={value:0};
@@ -200,15 +201,25 @@ function terrainDetail(){
       }
     }
   }
-  for(let i=0;i<42000;i++){
+  for(let i=0;i<66000;i++){
     const x=sample()*2+(i&1),y=sample()*2+((i>>1)&1),lean=sample()/90-1.1;
-    const h=3+sample()%9;
-    for(let j=0;j<h;j++)data[(((y+j)&511)*n+((x+Math.round(lean*j))&511))*4+2]=45+190*j/h;
+    const h=4+sample()%11,curve=.042*Math.sin(.061359*x+.036816*y);
+    for(let j=0;j<h;j++)data[(((y+j)&511)*n+((x+Math.round((lean+curve*j)*j))&511))*4+2]=45+190*j/h;
+  }
+  // Packed fourth channel: chipped aggregate with a lit lip and dark base.
+  for(let k=3;k<data.length;k+=4)data[k]=114+(sample()>>3);
+  for(let i=0;i<18500;i++){
+    const x=sample()*2+(i&1),y=sample()*2+((i>>1)&1),r=1+sample()%3;
+    const tint=74+sample()*.45;
+    for(let v=-r;v<=r;v++)for(let u=-r;u<=r;u++){
+      if(u*u+v*v*1.35>r*r)continue;
+      data[(((y+v)&511)*n+((x+u)&511))*4+3]=tint-(v+u*.55)*39/r;
+    }
   }
   field=new T.DataTexture(data,n,n);
   field.wrapS=field.wrapT=T.RepeatWrapping;
   field.generateMipmaps=true;field.minFilter=T.LinearMipmapLinearFilter;field.magFilter=T.LinearFilter;
-  field.anisotropy=4;field.needsUpdate=true;
+  field.anisotropy=8;field.needsUpdate=true;
   return field;
 }
 
@@ -216,10 +227,10 @@ export function pavement(material,kind){
   const asphalt=kind==='asphalt',grass=kind==='grass';
   material.customProgramCacheKey=()=> 'campus-paving-'+kind;
   material.onBeforeCompile=s=>{
-    Object.assign(s.uniforms,{fieldDetail:{value:terrainDetail()},streetLux:illumination,streetMap:lightMap,roadWet:wet,stormTime,roofField,snowCover});
-    s.vertexShader='varying vec3 groundXYZ;\n'+s.vertexShader.replace('#include <project_vertex>',
-      '#include <project_vertex>\n groundXYZ=(modelMatrix*vec4(transformed,1.)).xyz;');
-    s.fragmentShader=`varying vec3 groundXYZ;
+    Object.assign(s.uniforms,{shaftsKY,fieldDetail:{value:terrainDetail()},streetLux:illumination,streetMap:lightMap,roadWet:wet,stormTime,roofField,snowCover});
+    s.vertexShader='varying vec4 eyeShadowKY;varying vec3 groundXYZ;\n'+s.vertexShader.replace('#include <project_vertex>',
+      '#include <project_vertex>\n groundXYZ=(modelMatrix*vec4(transformed,1.)).xyz;\n#if defined(USE_SHADOWMAP) && NUM_DIR_LIGHT_SHADOWS > 0\n eyeShadowKY=directionalShadowMatrix[0]*vec4(cameraPosition,1.);\n#endif\n');
+    s.fragmentShader=`varying vec4 eyeShadowKY;uniform float shaftsKY;varying vec3 groundXYZ;
       uniform sampler2D fieldDetail,streetMap,roofField; uniform float streetLux,roadWet,stormTime,snowCover;
       float foundation(vec2 p){return smoothstep(.046,.175,texture2D(roofField,(p+vec2(1152.,384.))/2304.).r);}
       float lampAt(vec2 p){return texture2D(streetMap,(p+vec2(1152.,384.))/2304.).r;}
@@ -229,7 +240,10 @@ export function pavement(material,kind){
         vec2 xz=groundXYZ.xz;
         float grain=texture2D(map,xz*.047).r;
         float underLamp=lampAt(xz);
-        vec3 fleck=texture2D(fieldDetail,xz*.265).rgb-.5;
+
+        vec4 packedGrain=texture2D(fieldDetail,xz*.265)-.5;
+        vec3 fleck=packedGrain.rgb;
+        float closeUp=1.-smoothstep(3.,32.,distance(cameraPosition,groundXYZ));
         float patchA=texture2D(fieldDetail,xz*.019).r-.5;
         float patchB=texture2D(fieldDetail,mat2(.07,.09,-.09,.07)*xz).r-.5;
         ${grass?`
@@ -238,13 +252,36 @@ export function pavement(material,kind){
           outgoingLight*=vec3(.86,1.01,1.12)*(1.+turf+fall*(.04*mow+.53*fleck.b));
           outgoingLight.r*=1.+.63*turf;
           outgoingLight.b*=1.-.44*turf;
+          float straw=smoothstep(.108,.285,patchA+.57*patchB+.21*fleck.r);
+          outgoingLight*=mix(vec3(1.),vec3(1.44,.89,.65),straw*.74);
+          float blades=texture2D(fieldDetail,mat2(.41,.31,-.31,.41)*xz).b-.5;
+          float clump=smoothstep(-.16,.16,fleck.r+patchB*.6);
+          outgoingLight*=1.+closeUp*(.89*blades+.37*fleck.b+.29*packedGrain.a);
+          outgoingLight*=mix(vec3(.85,.81,.71),vec3(1.09,1.08,.96),clump);
+          float dryTip=smoothstep(.18,.43,blades+.17*fleck.b)*closeUp;
+          outgoingLight+=dryTip*vec3(.12,.084,.025)*(1.-streetLux);
+          outgoingLight*=mix(vec3(1.),vec3(.59,.68,.74),roadWet);
         `:`
           outgoingLight*=1.+fall*(patchA*.24+patchB*.16+fleck.r*.17+fleck.g*.27);
           ${asphalt?`
+            outgoingLight*=1.+closeUp*(1.02*packedGrain.a+.22*fleck.g);
+            outgoingLight*=1.-.24*smoothstep(.14,.32,patchB+fleck.r*.35)*fall;
             float seam=abs(fract(vMapUv.y*.34+.13*fleck.r+.03*patchB)-.5);
             outgoingLight*=1.-.18*fall*(1.-smoothstep(.001,.009+fwidth(seam),seam));
             outgoingLight+=vec3(.024,.031,.044)*fall*pow(1.-abs(eye.y),5.)*(1.-streetLux);
-          `:''}
+          `:`
+            vec2 slab=xz*vec2(1.67,3.33);
+            slab.x+=mod(floor(slab.y),2.)*.5;
+            vec2 slabID=floor(slab);
+            float shade=fract(52.982*fract(dot(slabID,vec2(.06711,.00584))))-.5;
+            outgoingLight*=1.+fall*shade*.16+closeUp*.52*packedGrain.a;
+            vec2 edge=abs(fract(slab)-.5);
+            float bevel=max(edge.x,edge.y);
+            outgoingLight*=1.+closeUp*.13*smoothstep(.43,.477,bevel);
+            vec2 aa=min(fwidth(xz)*vec2(1.67,3.33),vec2(.24));
+            vec2 grout=smoothstep(vec2(.489)-aa,vec2(.499)+aa,edge);
+            outgoingLight*=1.-.49*max(grout.x,grout.y)*(1.-smoothstep(5.,25.,distance(cameraPosition,groundXYZ)));
+          `}
         `}
         if(fall>0.){
           vec2 d=vec2(2.75,0.);
@@ -282,6 +319,20 @@ export function pavement(material,kind){
           frost*=.65+.35*clamp(lit*4.,0.,1.);
           outgoingLight=mix(outgoingLight,frost+pool*.65,depth*${asphalt?'.83':'.97'});
         }
+        #if defined(USE_SHADOWMAP) && NUM_DIR_LIGHT_SHADOWS > 0
+          if(shaftsKY>.5 && streetLux<.1 && roadWet<.5){
+            float airKY=0.;
+            float dKY=distance(cameraPosition,groundXYZ);
+            float phaseKY=pow(max(0.,dot(normalize(-vViewPosition),directionalLights[0].direction)),3.);
+            for(int i=0;i<5;i++){
+              vec4 rayKY=mix(eyeShadowKY,vDirectionalShadowCoord[0],(.5+float(i))*.2*min(1.,46./max(1.,dKY)));
+              vec3 scKY=rayKY.xyz/rayKY.w;
+              if(all(greaterThan(scKY,vec3(.01)))&&all(lessThan(scKY,vec3(.99))))
+                airKY+=texture2DCompare(directionalShadowMap[0],scKY.xy,scKY.z-.0004);
+            }
+            outgoingLight+=vec3(1.,.86,.61)*(.003+.018*phaseKY)*airKY*smoothstep(3.,46.,dKY);
+          }
+        #endif
         #include <opaque_fragment>`);
     // Ease out shadows before the edge of the orthographic map reaches the road.
     s.fragmentShader=s.fragmentShader.replace('#include <shadowmap_pars_fragment>',

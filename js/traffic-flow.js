@@ -404,3 +404,41 @@ export function jamTiming(seed,episode){
   return {horn:1.2+(n%17)*.096,act:4.35+(n%24)*.12,
     repeat:4.95+(n%26)*.16,preferYield:n%4===0,side:n%2?1:-1};
 }
+
+// Allocate the swept crossing to one lane at a time. Re-evaluate every
+// physics step so a turning or departing vehicle releases the lane promptly.
+export function negotiateCrossings(vehicles,hulls,boarding){
+  const cars=[];
+  for(const v of vehicles){
+    const st=v.traffic;
+    if(!st)continue;
+    st.crossLimit=Infinity;st.crossLeader=null;
+    if(v===boarding||st.bypass||v.wrecked||v.tip||v.fallen)continue;
+    const [w,l]=hulls[v.kind],yaw=v.root.rotation.y;
+    cars.push({v,st,w,l,p:v.root.position,s:Math.sin(yaw),c:Math.cos(yaw)});
+  }
+  for(let i=0;i<cars.length;i++)for(let j=i+1;j<cars.length;j++){
+    const a=cars[i],b=cars[j];
+    if(a.st.route===b.st.route||Math.abs(a.p.y-b.p.y)>1.4)continue;
+    const dx=b.p.x-a.p.x,dz=b.p.z-a.p.z;
+    if(Math.abs(dx)>32||Math.abs(dz)>32)continue;
+    const det=a.s*b.c-a.c*b.s,k=Math.abs(det);
+    if(k<.46)continue;
+    const x=(dx*b.c-dz*b.s)/det,z=(dx*a.c-dz*a.s)/det;
+    const dot=Math.abs(a.s*b.s+a.c*b.c);
+    const lenA=a.l+(b.w+dot*a.w+.12)/k,lenB=b.l+(a.w+dot*b.w+.12)/k;
+    const ga=x-lenA,gb=z-lenB;
+    if(x< -lenA||z< -lenB||ga>15||gb>15)continue;
+    // Already inside wins. Otherwise retain the first decision while the
+    // same pair approaches. Use immutable vehicle order to break a tie.
+    const first=ga<0||gb<0?ga<=gb:
+      a.st.lastCross===b.st?false:b.st.lastCross===a.st?true:
+      ga/Math.max(2,a.st.now)<=gb/Math.max(2,b.st.now);
+    const wait=first?b:a,lead=first?a:b,gap=first?gb:ga;
+    if(gap-.85<wait.st.crossLimit){
+      wait.st.crossLimit=gap-.85;
+      wait.st.crossLeader=lead.v;
+    }
+  }
+  for(const {st} of cars)st.lastCross=st.crossLeader?.traffic;
+}

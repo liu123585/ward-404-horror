@@ -17,10 +17,10 @@ const mix = T.MathUtils.lerp;
 
 function atmosphere() {
   const dome = new T.Mesh(new T.SphereGeometry(750,32,16),new T.ShaderMaterial({
-    side:T.BackSide, depthWrite:false, uniforms:{preset:{ value:1 }, night:{value:0}},
+    side:T.BackSide, depthWrite:false, uniforms:{drift:{value:0},preset:{ value:1 }, night:{value:0}},
     vertexShader:`varying vec3 ray; void main(){ray=position;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}`,
     fragmentShader:`
-      varying vec3 ray; uniform int preset; uniform float night;
+      varying vec3 ray; uniform float drift; uniform int preset; uniform float night;
       float h(vec2 q){return fract(sin(dot(q,vec2(91.7,241.1)))*43757.3);}
       float n(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);return mix(mix(h(i),h(i+vec2(1,0)),f.x),mix(h(i+vec2(0,1)),h(i+1.),f.x),f.y);}
       void main(){
@@ -28,7 +28,11 @@ function atmosphere() {
         vec3 color;
         vec3 ss=normalize(vec3(-146.,34.,-94.));
         float sd=length(d-ss);
-        float clouds=n(d.xz*(4./(.25+a)))*.67+n(d.xz*(8./(.32+a)))*.33;
+        vec2 driftUV=vec2(-drift,drift*.23);
+        vec2 skyUV=d.xz/(.17+a);
+        float clouds=.50*n(skyUV*2.9+driftUV)+.27*n(skyUV*6.5+driftUV*2.25)
+          +.15*n(skyUV*14.2+driftUV*4.55)+.08*n(skyUV*36.+driftUV*11.);
+        float veil=smoothstep(.04,.38,a);
         if(preset==1){
           color=mix(vec3(.91,.51,.33),vec3(.17,.31,.58),smoothstep(0.,.65,a));
           color+=vec3(.37,.10,.025)*exp(-sd*3.3);
@@ -40,7 +44,11 @@ function atmosphere() {
           color=mix(lower,upper,smoothstep(0.,.92,a));
           color=mix(color,lower*.83,smoothstep(.37,.75,clouds)*smoothstep(.05,.27,a));
           if(preset==5)color=mix(vec3(.47,.56,.61),vec3(.69,.77,.83),a);
-          if(preset==6)color*=vec3(.38,.43,.52);
+          if(preset==6){
+            color*=vec3(.38,.43,.52)*mix(1.,1.28-.89*clouds,veil);
+            color+=vec3(.14,.17,.20)*exp(-a*9.)*(.65+.35*clouds);
+          }
+          if(preset==3)color=mix(color,vec3(.77,.826,.887),.37+.27*clouds);
           color*=mix(1.,.13,night);
         }
         gl_FragColor=vec4(color,1.);
@@ -56,7 +64,7 @@ function cloudParticles(count, isRain) {
   const points = new T.BufferGeometry();
   points.setAttribute('position',new T.BufferAttribute(data,3).setUsage(T.DynamicDrawUsage));
   const colors=isRain?new T.LineBasicMaterial({color:0xbdd2e6,transparent:true,opacity:.48,depthWrite:false}):
-    new T.PointsMaterial({color:0xf0f7ff,size:.13,transparent:true,opacity:.94,depthWrite:false});
+    new T.PointsMaterial({color:0xf0f7ff,size:.078,transparent:true,opacity:.94,depthWrite:false});
   if(!isRain) colors.onBeforeCompile=(shader)=>{
     shader.fragmentShader=shader.fragmentShader.replace('#include <color_fragment>',
       '#include <color_fragment>\n diffuseColor.a *= 1. - smoothstep(.28,.50,length(gl_PointCoord-.5));');
@@ -102,7 +110,7 @@ function wetFilm() {
 export function campusWeather(scene, world, { mobile=false }={}) {
   const root=new T.Group(); root.name='校园天气'; root.visible=false; scene.add(root);
   const dome=atmosphere();
-  const rain=cloudParticles(mobile?280:530,true), snow=cloudParticles(mobile?220:430,false);
+  const rain=cloudParticles(mobile?340:810,true), snow=cloudParticles(mobile?300:720,false);
   const maxRings=mobile?36:72,maxPuddles=mobile?18:38;
   const crown=new T.RingGeometry(.82,1,16).toNonIndexed();
   const vertices=Array.from(crown.attributes.position.array);
@@ -298,6 +306,10 @@ export function campusWeather(scene, world, { mobile=false }={}) {
     if(originalDome) originalDome.visible=false;
     const c=cameraPosition?.position??cameraPosition??p;
     dome.position.set(c.x,c.y,c.z);
+    const gust=Math.sin(elapsed*.71)+.52*Math.sin(elapsed*1.79+.61);
+    const breeze=preset.wind*(1+.185*gust);
+    world.flagBreeze=breeze;
+    dome.material.uniforms.drift.value=elapsed*preset.wind*.021;
     dome.material.uniforms.preset.value=preset.sky;
     dome.material.uniforms.night.value=weatherNight;
     shade.setHex(preset.haze).multiplyScalar(weatherNight?.19:1);
@@ -342,9 +354,10 @@ export function campusWeather(scene, world, { mobile=false }={}) {
         gy=ground[iz*side+ix];
       const cycle=elapsed*(wet?(1.1+k*.47):(.115+k*.12))+t;
       const f=1-(cycle-Math.floor(cycle)), alt=Number.isFinite(gy)?gy+.045+f*(wet?15:13):p.y-70;
-      const wind=wet?f*preset.wind*1.43:Math.sin(elapsed*1.6+i)*.24+f*preset.wind*2.4;
-      layer.data[n++]=x+wind; layer.data[n++]=alt; layer.data[n++]=z;
-      if(wet){ layer.data[n++]=x+wind+.081*preset.wind; layer.data[n++]=alt+.24+preset.rain*.34+k*.23; layer.data[n++]=z-.05; }
+      const wind=wet?f*breeze*1.43:Math.sin(elapsed*(1.12+k)+i)*(.13+.27*k)+f*breeze*2.4;
+      const driftZ=wet?-.31*f:Math.cos(elapsed*(.61+t)+i)*.39;
+      layer.data[n++]=x+wind; layer.data[n++]=alt; layer.data[n++]=z+driftZ;
+      if(wet){ layer.data[n++]=x+wind+(.048+.028*k)*breeze; layer.data[n++]=alt+.24+preset.rain*.34+k*.23; layer.data[n++]=z+driftZ-.014; }
     }
     layer.obj.geometry.attributes.position.needsUpdate=true;
     rings.count=0;

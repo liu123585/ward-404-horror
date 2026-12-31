@@ -150,3 +150,13 @@ export function createTennisTiebreak({first='player'} = {}) {
   }
   return Object.freeze({get state(){return snapshot(game);},serve,fault,rally,cancel:()=>cancel(game)});
 }
+
+// Alternate hands through a low crossover every second bounce. The hand
+// and ball consume the same phase; a switch happens at ground contact.
+export function dribbleCycle(seconds,tempo=2.1){
+  const phase=seconds*tempo,beat=Math.floor(phase),u=phase-beat;
+  const side=(Math.floor(beat/2)%2)?-1:1;
+  const f=beat%2?Math.max(0,Math.min(1,(u-.22)/.56)):0;
+  const lateral=side*(1-2*f*f*(3-2*f)),cut=4*f*(1-f);
+  return {bounce:1-(1-Math.abs(2*u-1))**2,hand:lateral<0?-1:1,lateral,cut};
+}

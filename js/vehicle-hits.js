@@ -47,18 +47,18 @@ function panes(v){
   }
   return v.glassParts;
 }
-export function traceVehicle(list,source,limit){
+export function traceVehicle(list,source,limit,skip){
   let hit;
   for(const v of list){
-    if(!v.root.visible||source.distanceSqToPoint(v.root.position)>19)continue;
+    if(v===skip||!v.root.visible||source.distanceSqToPoint(v.root.position)>19)continue;
     inv.copy(v.root.quaternion).invert();
     o.copy(source.origin).sub(v.root.position).applyQuaternion(inv);
     d.copy(source.direction).applyQuaternion(inv);
     const truck=v.kind==='truck',h=truck?2.52:v.kind==='suv'?1.8:v.roof?1.37:1.55;
-    const accept=(part,index=-1)=>{
+    const accept=(part,index=-1,head=false)=>{
       const distance=p.distanceTo(o);
       if(distance>=limit||distance<.003)return;
-      limit=distance;hit={car:v,part,index,distance,point:source.at(distance,new T.Vector3())};
+      limit=distance;hit={car:v,part,index,head,distance,point:source.at(distance,new T.Vector3())};
     };
     function slab(x,y,z,a,b,c){
       box.min.set(x,y,z);box.max.set(a,b,c);return ray.intersectBox(box,p);
@@ -95,7 +95,7 @@ export function traceVehicle(list,source,limit){
         if(v.traffic&&v.owner){
           const z=trike?.01:-.215;
           if(slab(-.25,.68,z-.22,.25,1.38,z+.36))accept('rider');
-          if(slab(-.166,1.38,z-.12,.166,1.76,z+.38))accept('rider');
+          if(slab(-.166,1.38,z-.12,.166,1.76,z+.38))accept('rider',-1,true);
           riderLimbs(v.owner,v.root.position,accept);
         }
       }
@@ -122,7 +122,14 @@ export function traceVehicle(list,source,limit){
           hit={car:v,part:'glass',index:i,distance:limit,point:h.point};
         }
       }
-      if(v.traffic&&v.owner?.root.visible&&slab(.125,lo,truck?1.61:-.32,.65,h,truck?2.36:.36))accept('driver');
+      for(const guest of [false,true]){
+        const a=guest?v.guest:v.owner;
+        if(!a?.root.visible||(!guest&&!v.traffic))continue;
+        const x=guest?-.385:.385,z=truck?1.96:.04,part=guest?'guest':'driver';
+        const neck=h-(truck?.57:.335);
+        if(slab(x-.252,lo,z-.29,x+.252,neck,z+.22))accept(part);
+        if(slab(x-.16,neck,z-.17,x+.16,neck+.312,z+.17))accept(part,-1,true);
+      }
       if(!v.roofOpen&&slab(-.73,h-.02,truck?1.27:-.97,.73,h+.084,truck?2.65:.53))accept('body');
       for(let i=0;i<v.wheels.length;i++){
         const wheel=v.wheels[i],q=wheel.parent.position;
@@ -174,20 +181,23 @@ export function hitSystem(w,scene,list,notify,stopDriver,destroy){
       return;
     }
     if(part==='glass'){shatter(v,index);shotSound(-2);return}
-    if((part==='driver'||part==='rider')&&v.owner&&v.traffic){
-      const a=v.owner,angle=v.root.rotation.y;
+    const guest=part==='guest';
+    if(guest?v.guest:(part==='driver'||part==='rider')&&v.owner&&v.traffic){
+      const a=guest?v.guest:v.owner,angle=v.root.rotation.y;
+      const health=guest?'guestHealth':'driverHealth',offset=guest?-1.43:1.43;
       const pos=v.root.position;
-      v.driverHealth=(v.driverHealth??5)-shotPower(spec);
-      if(v.driverHealth>0){
+      v[health]=hit.head?0:(v[health]??5)-shotPower(spec);
+      if(v[health]>0){
         mountedImpact(w,hit.point??a.root.position,t,Math.cos(angle),-Math.sin(angle));
         return;
       }
-      stopDriver(v);
-      a.riding=null;a.owner={name:a.owner?.name||(v.open?'骑手':'司机'),k:1};a.root.visible=true;
-      const x=pos.x+1.43*Math.cos(angle),z=pos.z-1.43*Math.sin(angle);
+      if(guest){v.guest=null;v.hasGuest=false;}
+      else stopDriver(v);
+      a.riding=null;a.owner={name:a.owner?.name||(guest?'乘客':v.open?'骑手':'司机'),k:1};a.root.visible=true;
+      const x=pos.x+offset*Math.cos(angle),z=pos.z-offset*Math.sin(angle);
       a.root.position.set(x,w.bridgeHeight(x,z)+.055,z);
       react(w,a,t,Math.cos(angle),-Math.sin(angle),2,true,notify);
-      Object.assign(a.owner,{dead:true,diedAt:t,down:Infinity,recover:Infinity});
+      Object.assign(a.owner,{dead:true,headHit:!!hit.head,diedAt:t,down:Infinity,recover:Infinity});
       fallen.add(a);
       if(v.open)notify('骑手已倒地 · '+v.name,1.3);
       if(spec.radius){destroy(v);shotSound(0);}
@@ -227,7 +237,7 @@ export function hitSystem(w,scene,list,notify,stopDriver,destroy){
     burning.delete(v);if(v.fire)v.fire.visible=false;
     for(const m of v.glassParts||[])m.visible=true;
     for(const m of v.wheels){m.scale.setScalar(1);m.position.y=0}
-    v.driverHealth=5;v.brokenPanes?.clear();v.flat?.clear();v.flatFront=v.flatRear=v.heat=v.burnTime=0;
+    v.guestHealth=v.driverHealth=5;v.brokenPanes?.clear();v.flat?.clear();v.flatFront=v.flatRear=v.heat=v.burnTime=0;
   }
   function snapshot(){
     const rows=[];
@@ -271,5 +281,5 @@ export function hitSystem(w,scene,list,notify,stopDriver,destroy){
       }
     }
   }
-  return {blast,snapshot,restore,tick,reset,forget,strike,trace:(source,limit)=>traceVehicle(list,source,limit)};
+  return {blast,snapshot,restore,tick,reset,forget,strike,trace:(source,limit,skip)=>traceVehicle(list,source,limit,skip)};
 }

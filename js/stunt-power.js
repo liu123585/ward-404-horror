@@ -73,14 +73,14 @@ function swipe(p,m){
   ]);
   m.joints=pack(s=>arm(s,1-(m.handPins(s)?.[2]??0)));
   m.armDirs=s=>[v(s*.17,-1,-.11),v(s*.08,-1,-.065),m.handPins(s)?.[2]??0];
-  const [phase,up,fanning]=keys([[0,-.42,0,.52],[.30,-.42,0,.48],[.385,.32,.28,.58],[.52,1.68,.72,.58],
-    [.63,3.19,.51,.54],[.75,5.38,.025,.46],[.86,TAU,-.38,.32],[1,TAU,-.40,.24]],p);
+  const [phase,up,fanning]=keys([[0,-.42,0,.52],[.30,-.42,0,.48],[.385,.32,.28,.58],[.52,2.08,.58,.62],
+    [.63,3.59,.46,.57],[.75,5.38,.025,.46],[.86,TAU,-.38,.32],[1,TAU,-.40,.24]],p);
   // Lead with one heel, follow with the other and tuck for the landing.
   const kick=gate(p,.274,.376,.765,.872);
   m.head=.46*gate(p,.18,.36,.65,.85);
   m.legDirs=s=>{
     const a=phase+s*(fanning+.27*kick), height=up+s*.46*Math.cos(phase-.43)+.12;
-    return [circ(a,height),circ(a+s*.095,height-.055-.38*ramp(p,.674,.814)),kick];
+    return [circ(a,height),circ(a+s*.086,height-.04-.54*ramp(p,.635,.81)),kick];
   };
   m.feet=s=>{
     const ready=keys([[0,.18,0],[.14,.23,.06],[.27,.32,.41],[.60,.32,.41],[.82,.23,.40],[.90,.22,.24],[1,.183,0]],p);
@@ -117,13 +117,13 @@ function air(p,m){
     [.44,2.22,.68,.77],[.55,3.58,.89,.69],[.675,5.2,.75,.73],[.765,6.10,.17,.68],[.86,6.3,-.48,.43],[1,TAU,-1,.22]],p);
   const legs=gate(p,.142,.25,.727,.89);
   m.legDirs=s=>{
-    const a=phase+s*(split+.43*legs), height=raise+s*.52*Math.cos(phase-.29);
+    const a=phase+s*(split+.56*legs), height=raise*.78+s*.51*Math.cos(phase-.29);
     return [circ(a,height,.74),circ(a+s*.06,height+.07,.77),legs];
   };
   m.feet=s=>[s*(.183+.11*gate(p,.03,.12,.84,.98)),s>0?.27*gate(p,.12,.22,.26,.34):0,.06*s*gate(p,.04,.12,.87,1)];
   m.feetWeight=Math.max(1-ramp(p,.132,.245),ramp(p,.753,.955));
   // Actual throw gap: a very short left-palm release before the right catches.
-  m.clearance=.063*gate(p,.462,.481,.484,.503);
+  m.clearance=.064*gate(p,.441,.479,.488,.534);
   m.shoeTurn=s=>s*.13-.29*gate(p,.037,.145,.189,.267)+.23*gate(p,.78,.875,.915,.993);
   return m;
 }
@@ -134,10 +134,10 @@ function windmill(p,m){
   const side=Math.sin(k),back=Math.cos(k);
   // Entry curls chest-down to its freeze, then rolls shoulder/back/front.
   const setup=gate(p,.04,.12,.18,.29);
-  m.pitch=-1.39*low+.15*side*low+.74*setup;
-  m.roll=(.19*side+.07*Math.sin(k*2))*low+.18*setup;
+  m.pitch=(-1.91+.12*side-.08*back)*low+.53*setup;
+  m.roll=(.27*side+.043*Math.sin(k*2))*low+.18*setup;
   m.yaw=-k+.19*side*low;
-  m.axial=-k;
+  m.axial=-k+.16*side*low;
   m.drop=.36*low+.15*setup;
   m.sway=.14*side*low-.10*setup;
   m.shiftZ=(.03+.105*back)*low+.16*setup;
@@ -154,7 +154,7 @@ function windmill(p,m){
   });
   const legs=gate(p,.113,.274,.812,.93);
   m.legDirs=s=>{
-    const a=m.yaw+s*1.28+.40, up=.40+s*.35*Math.sin(k+.51);
+    const a=m.yaw+s*1.28+.40, up=.31+s*.32*Math.sin(k+.51);
     return [circ(a,up,.88),circ(a+s*.025,up-.028,.89),legs];
   };
   m.feet=s=>[s*mix(.24,.183,ramp(p,.9,1)),0,.06*s*gate(p,0,.13,.94,1)];
@@ -169,17 +169,17 @@ function flare(p,m){
   const side=Math.sin(k),fore=Math.cos(k), scoop=Math.sin(k*2-.52);
   // Two broad split leg circles; the shoulders stay broadly pointed at
   // the audience while the weight crosses from one locked palm to the other.
-  m.pitch=(-.025-.86*fore)*low+.28*load;
-  m.roll=(-.89*side-.04*scoop)*low;
+  m.pitch=(-.04-1.045*fore)*low+.28*load;
+  m.roll=(-1.14*side-.035*scoop)*low;
   m.yaw=(.27*side+.06*scoop)*low;
   m.axial=(.20*side)*low;
   m.drop=(.17+.064*fore)*low+.30*load;
-  m.sway=.17*side*low;
-  m.shiftZ=(.22*fore+.057*scoop)*low;
+  m.sway=-.108*side*low;
+  m.shiftZ=(.354*fore+.032*scoop)*low;
   const hands=gate(p,.083,.225,.836,.93);
   m.handPins=s=>{
-    const weight=hands*ease((.41+s*side)/.32);
-    return weight>.002?[s*.43,-.038,weight]:null;
+    const weight=hands*ease((.49+s*side)/.38);
+    return weight>.002?[s*.365,-.038,weight]:null;
   };
   m.joints=pack(s=>{
     const release=1-(m.handPins(s)?.[2]??0);
@@ -190,7 +190,7 @@ function flare(p,m){
   const legs=gate(p,.12,.249,.786,.945);
   m.legDirs=s=>{
     const a=k+s*(1.30+.095*fore)-.25;
-    const up=.23+.46*Math.cos(a+.24)+.12*s*side;
+    const up=.39+.37*Math.cos(a+.24)+.12*s*side;
     return [circ(a,up),circ(a+s*.036,up-.035),legs];
   };
   m.feet=s=>[s*mix(.26,.183,ramp(p,.87,1)),s>0?.13*gate(p,.075,.151,.193,.259):0,

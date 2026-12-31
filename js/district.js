@@ -63,7 +63,7 @@ function northLaneFurniture(g,block) {
   }
   for(const e of [x0,x1])box(g,dark,e,.77,northFoldZ,.14,1.53,.28);
   box(g,nickel,0,1.458,northFoldZ,x1-x0,.078,.17);
-  block(0,northFoldZ,x1-x0+.10,.51);
+  block(0,northFoldZ,x1-x0+.10,.51,1.535);
 
   function rail(a,b,z,along=false) {
     const L=b-a;
@@ -78,7 +78,7 @@ function northLaneFurniture(g,block) {
       const [x,z1]=at(a+k);
       box(g,steel,x,.62,z1,.055,1.02,.072);
     }
-    const [w,d]=dim(.14);block(X,Z,w,d);
+    const [w,d]=dim(.14);block(X,Z,w,d,1.13);
   }
   let prev=-outside;
   for(const [x,w,kind,dir,z] of northLanes){
@@ -103,7 +103,7 @@ function northLaneFurniture(g,block) {
     const near=caseList.find(q=>Math.abs(q.x-x)<.16 && Math.abs(q.z-z)<.03);
     if(near)return;
     caseList.push({x,z});
-    block(x,z,width+.025,L+.027);
+    block(x,z,width+.025,L+.027,h);
     box(g,0x899497,x,.065,z,width+.03,.099,L+.027);
     box(g,nickel,x,h*.49,z,width,h-.077,L);
     box(g,steel,x,h*.49,z-L/2,width*.89,h-.104,.035);
@@ -411,8 +411,8 @@ export function district(w) {
       co = Math.cos(a),
       si = Math.sin(a);
     const loc = (u, v) => [x + u * co + v * si, z - u * si + v * co];
-    function block(u, v, A, B) {
-      w.block(...loc(u, v), Math.abs(co) * A + Math.abs(si) * B, Math.abs(si) * A + Math.abs(co) * B);
+    function block(u, v, A, B, height=1.21) {
+      w.block(...loc(u, v), Math.abs(co) * A + Math.abs(si) * B, Math.abs(si) * A + Math.abs(co) * B, y+height);
     }
     if (x) {
       box(g, 0xbebcba, 0, 4.9, 0, 30, 0.58, 4);
@@ -422,7 +422,7 @@ export function district(w) {
       }
       for (let s of [-1, 1]) {
         box(g, metal, s * 14, 2.39, 0, 1, 4.8, 3);
-        block(s * 14, 0, 1, 3);
+        block(s * 14, 0, 1, 3,4.8);
       }
     }
     for (let s of [-1, 1]) {
@@ -432,13 +432,13 @@ export function district(w) {
       sign(g, '校园安保', u, 3, -1.41, 2.4, 0.33);
       for (let j of [-1, 1]) {
         box(g, glass, u + j * 1.62, 1.5, 1, 0.07, 3, 4);
-        block(u + j * 1.62, 1, 0.07, 4);
+        block(u + j * 1.62, 1, 0.07, 4,3.17);
         for (let k of [-1, 1]) box(g, metal, u + j * 1.6, 1.5, 1 + k * 2, 0.11, 3, 0.11);
       }
       box(g, glass, u, 1.5, -1, 3.2, 3, 0.08);
-      block(u, -1, 3.2, 0.1);
+      block(u, -1, 3.2, 0.1,3.17);
       box(g, 0x996a46, u, 0.91, 0.29, 2.85, 0.12, 0.93);
-      block(u,.29,2.85,.93);
+      block(u,.29,2.85,.93,.97);
       const [cx,cz]=loc(u,1.7), [tx,tz]=loc(u,2.52), [gx,gz]=loc(u+.99,3.52);
       const booth=station(w,tx,y,tz,name+' · 坐下查看校园画面','monitor',
         {site:name,chairX:cx,chairZ:cz,yaw:a+Math.PI,radius:1.35,gx,gz});

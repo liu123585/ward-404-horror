@@ -621,7 +621,7 @@ export class Campus {
       }
       const level=grade?0:w.level??(!w.schematic&&w.pts[0][1]>840?1.6:-1.65);
       let lake=put(this.scene,geom,lakeMaterial,0,level,0);
-      lake.castShadow = false;
+      lake.userData.waterKY=true;lake.userData.slopeKY=grade;lake.castShadow = false;
     }
   }
   async build(stage) {

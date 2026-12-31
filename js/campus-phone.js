@@ -1,12 +1,19 @@
 // Only fixed HTTPS destinations. No game-side account storage.
+// Key by label so reordering the launcher cannot swap two apps' artwork.
+const storeIds=Object.freeze({
+  '我i科大':1119046005,'学习通':977946724,'U校园':1672267376,'运动世界':1099174257,
+  '抖音':1142110895,'快手':440948110,'哔哩哔哩':736536022,'小红书':741292507,
+  '豆包':6459478672,'DeepSeek':6737597349,'电话':1146562108,'通讯录':1069512615,
+  '微信':414478124,'QQ':444934666
+});
 const apps=[
   ['我i科大','河','#2377c6','i.haust.edu.cn/main.html#/Tourist','学校智慧校园门户',1119046005],
-  ['学习通','学','#ef6233','passport2.chaoxing.com/login','超星账号登录'],
+  ['学习通','学','#ef6233','passport2.chaoxing.com/mlogin','超星账号登录'],
   ['U校园','U','#00a693','u.unipus.cn/index','外语学习平台'],
   ['运动世界','↗','#5573ea','www.iydsj.com/index.html','万航官网 · 校园跑请使用官方应用',1099174257],
   ['抖音','♪','#10121f','www.douyin.com/','视频与直播'],
   ['快手','▶','#f85b1a','www.kuaishou.com/','短视频与直播',440948110],
-  ['哔哩哔哩','TV','#ed729e','www.bilibili.com/','视频与番剧'],
+  ['哔哩哔哩','TV','#ed729e','m.bilibili.com/','视频与番剧'],
   ['小红书','红','#ec3657','www.xiaohongshu.com/explore','社区与笔记',741292507],
   ['豆包','◕','#4876e0','www.doubao.com/chat/','豆包对话'],
   ['DeepSeek','D','#365df6','chat.deepseek.com/','智能对话','www.deepseek.com/'],
@@ -57,9 +64,9 @@ export function campusPhone({mobile,leave,position,spots,tone}){
     const el=document.createElement(tag);el.textContent=text;parent.append(el);return el;
   }
   function button(label,click,url){
-    const el=node(url?'a':'button',label);
-    if(url){el.href='https://'+url;el.target='_blank';el.rel='noopener noreferrer';el.referrerPolicy='no-referrer';}
-    else el.onclick=click;
+    const title=label.replace(' ↗','');
+    const el=node('button',title);
+    el.onclick=url?()=>enter(()=>web([title],url)):click;
     items.push(el);return el;
   }
   function page(title){
@@ -78,6 +85,12 @@ export function campusPhone({mobile,leave,position,spots,tone}){
     const tile=node('b',mark,parent);tile.style.setProperty('--tile',color);
     tile.setAttribute('aria-hidden','true');tile.dataset.name=name;
     if(glyphs[name])tile.innerHTML='<svg width="62%" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linejoin="round" stroke-linecap="round"><path d="'+glyphs[name]+'"/></svg>';
+    const storeId=storeIds[name];
+    if(storeId&&document.documentElement.hasAttribute('data-desktop')){
+      const img=new Image(49,49);img.alt='';img.className='officialIcon';img.draggable=false;
+      img.onload=()=>tile.replaceChildren(img);
+      img.src='./assets/icons/'+storeId+'.jpg?v=015';
+    }
   }
   // Published school calendar and both timetables. All dates are Beijing time.
   // https://jwc.haust.edu.cn/rddh/xlap.htm and /rddh/zxsj.htm
@@ -226,27 +239,6 @@ export function campusPhone({mobile,leave,position,spots,tone}){
     button('教务处通知 ↗',null,'jwc.haust.edu.cn/');
     button('App Store ↗',null,'apps.apple.com/cn/app/id1119046005');
   }
-  function external(app){
-    const [name,,,url,description,alt]=app;
-    page(name);icon(screen,app);node('p',description);
-    const client=name==='QQ'||name==='运动世界';
-    node('small',client?'此入口提供产品信息，实际使用请打开官方客户端。':'使用官方独立页面登录，完成验证后在该页面继续。');
-    if(name==='学习通'){
-      button('超星账号登录 ↗',null,'passport2.chaoxing.com/mlogin');
-      button('我的课程 ↗',null,'i.mooc.chaoxing.com/');
-      button('河科大网络教学平台 ↗',null,'haust.fanya.chaoxing.com/');
-      button('手机内预览',()=>enter(()=>web(app,'passport2.chaoxing.com/mlogin')));
-      return;
-    }
-    button(name==='QQ'||name==='运动世界'?'产品官网 ↗':'在浏览器打开 ↗',null,url);
-    node('small',new URL('https://'+url).hostname);
-    if(alt)button(typeof alt==='number'?'App Store ↗':'产品官网 ↗',null,
-      typeof alt==='number'?'apps.apple.com/cn/app/id'+alt:alt);
-    if(name==='DeepSeek')button('在手机内试开对话',()=>enter(()=>web(app,url)));
-    if(name==='微信')button('在手机内试开网页版',()=>enter(()=>web(app,url)));
-  }
-  // Only the selected site loads. Its document owns all inputs and its own session.
-  // Never inspect the child, relay credentials or assume that a load event means login.
   function web(app,start){
     const [name]=app;
     page(name);
@@ -269,32 +261,38 @@ export function campusPhone({mobile,leave,position,spots,tone}){
       wide.setAttribute('aria-pressed',String(on));
     });
     wide.setAttribute('aria-pressed','false');
+    let activePath=start;
     const load=path=>{
-      fallback.href='https://'+path;
+      activePath=path;
+      host.scrollTop=host.scrollLeft=0;
       note.textContent='入口 · '+new URL('https://'+path).hostname;
       frame.src='https://'+path;
     };
     if(name==='学习通'){
       tool('登录',()=>load('passport2.chaoxing.com/mlogin'));
       tool('我的课程',()=>load('i.mooc.chaoxing.com/'));
-    }else tool('重开',()=>load(start));
-    const fallback=button('官网 ↗',null,start);
-    fallback.title='登录受限或页面空白时在浏览器打开';
-    status.append(fallback);
-
+    }else if(name==='我i科大'){
+      tool('校内服务',()=>enter(university));
+    }
+    const layout=tool('宽页',()=>{
+      const wide=host.classList.toggle('widePage');
+      layout.textContent=wide?'窄页':'宽页';
+      layout.setAttribute('aria-pressed',String(wide));
+    });
+    layout.title='切换网页宽度，保留当前页面';
+    const retry=button('重载入口',()=>load(activePath));
+    status.append(retry);
     load(start);
   }
   function openApp(app){
     const [name,,,url]=app;
-    if(name==='我i科大')return university();
-    if(['校网','信息服务','微信','运动世界','DeepSeek','QQ','学习通'].includes(name))return external(app);
-    if(document.documentElement.hasAttribute('data-desktop')){
-      external(app);
-      button('手机内预览',()=>enter(()=>web(app,name==='哔哩哔哩'?'m.bilibili.com/':url)));
+    if(name==='QQ'||name==='运动世界'){
+      page(name);
+      node('p',name==='QQ'?'QQ 官网提供客户端下载，无法在这里登录聊天。':'校园跑需要使用运动世界手机客户端，游戏内无法登录跑步。');
+      button('查看产品官网',()=>enter(()=>web(app,url)));
       return;
     }
-    const entry={'学习通':'passport2.chaoxing.com/mlogin','哔哩哔哩':'m.bilibili.com/'}[name];
-    web(app,entry||url);
+    web(app,name==='我i科大'?'i.haust.edu.cn/':url);
   }
   function dialer(){
     page('校园拨号');columns=3;
@@ -365,9 +363,9 @@ export function campusPhone({mobile,leave,position,spots,tone}){
       focus?.dataset?.date?'← → 选日期 · Enter 确认 · Tab 切换':
       '方向键 选择 · Enter '+action+' · Tab 切换';
     const keys=current===dialer?'0–9 输入 · Delete 删除 · Enter 拨号':
-      webPage?'Tab 切换 · Enter 确认 · 网页内按页面提示':general;
+      webPage?'在网页内操作 · 空白可能因网站限制嵌入':general;
     const taps=current===dialer?'点数字输入 · ← 删除 · ☎ 拨打分机':
-      webPage?'轻点网页操作 · 白屏或登录受限时点「官网」':
+      webPage?'轻点网页操作 · 部分网站限制嵌入':
       current===home?'轻点打开应用 · 上下滑动查看更多':
       current===book?'点联系人拨打校园分机':screen.querySelector('.schoolWeek')?'轻点日期 · 上下滑动查看详情':'轻点选择 · 上下滑动查看更多';
     hints.textContent=touch.matches?taps:keys;

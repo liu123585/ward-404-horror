@@ -723,6 +723,19 @@ export function roads(w) {
       if(canPlant(x,z,true)) streetTree(x,z);
     }
   }
+  // Add only missing fixed parking surfaces. Use the same clipping, UVs and
+  // terrain sampling as the surrounding paths, including after ground damage.
+  w.finishParking=lots=>{
+    const pads=group(w.scene);
+    for(const {x,z,yaw,a,b,car} of lots)
+      trimPlane(w,pads,car?asphalt:walk,x,.029,z,2*a,2*b,4,yaw,car?'asphalt':'walk');
+    if(!pads.children.length){pads.removeFromParent();return;}
+    bake(pads);w.drape(pads);
+    for(const mesh of pads.children){
+      mesh.userData.groundRoad=true;
+      fitRoad(w,mesh);w.soil.register(mesh);
+    }
+  };
   w.streetTrees=trees.length;
   for (const [key, g] of chunks) {
     const [x, z] = key.split(':').map(Number);

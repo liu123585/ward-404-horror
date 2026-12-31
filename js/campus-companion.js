@@ -4,7 +4,7 @@ import { floor } from './halls.js';
 import { startBoarding, advanceBoarding, boardingPose } from './boarding.js';
 import { playerStunts, STUNTS } from './stunts.js';
 import { tone } from './sound.js';
-import { createBasketballMatch, createBadmintonMatch, createTennisTiebreak } from './campus-match-rules.js';
+import { dribbleCycle, createBasketballMatch, createBadmintonMatch, createTennisTiebreak } from './campus-match-rules.js';
 
 export function campusCompanion(w, P, traffic, {notify, keyLabels=x=>x, dance, dancing, view, hud, relocate, turnTo=()=>{}, aim=()=>({side:0,depth:0})}) {
   let active=null;
@@ -529,17 +529,21 @@ export function campusCompanion(w, P, traffic, {notify, keyLabels=x=>x, dance, d
         hint=q.arc.dunk?'冲框扣篮':'投篮中';
       }else{
       const carrier=s.possession==='player'?P:pos;
-      const hand=carrier===P?(q.hand||1):1;
+      const cycle=dribbleCycle(q.since,2.25);
+      const automatic=carrier!==P||!q.hand;
+      const hand=automatic?cycle.hand:q.hand;
       const yaw=carrier===P?P.yaw:q.actor.root.rotation.y;
       const cut=carrier===P&&q.cut>0?Math.min(1,(.54-q.cut)/.36):1;
-      const lateral=T.MathUtils.lerp(q.previousHand||hand,hand,cut*cut*(3-2*cut));
-      const rebound=Math.abs(Math.sin(q.since*7));
+      const lateral=automatic?cycle.lateral:T.MathUtils.lerp(q.previousHand||hand,hand,cut*cut*(3-2*cut));
+      const rebound=cycle.bounce;
       const bounce=s.phase==='check'||(carrier===P&&P.air)?1:cut<1?Math.abs(2*cut-1)*.85:rebound;
       if(q.lastBounce>.24&&bounce<=.24)tone(124,53,0,.078,.055);
       q.lastBounce=bounce;
       ball.rotation.x+=dt*3;ball.visible=true;
-      ball.position.set(carrier.x+lateral*.39*Math.cos(yaw)+.18*Math.sin(yaw),carrier.y+.14+.83*bounce,
-        carrier.z-lateral*.39*Math.sin(yaw)+.18*Math.cos(yaw));
+      const motion={bounce,hand:lateral<0?-1:1,lateral,cut:automatic?cycle.cut:Math.sin(Math.PI*cut)};
+      const front=.18+.32*motion.cut;
+      ball.position.set(carrier.x+lateral*.39*Math.cos(yaw)+front*Math.sin(yaw),carrier.y+.14+.83*bounce,
+        carrier.z-lateral*.39*Math.sin(yaw)+front*Math.cos(yaw));
       let moving=false;
       if(s.possession==='player'){
         if(q.cut>0){
@@ -555,13 +559,13 @@ export function campusCompanion(w, P, traffic, {notify, keyLabels=x=>x, dance, d
         hint=s.phase==='check'?'弧线外 E 交换球':q.arc?'投篮中':'T 变向 · 近筐 Shift+E 扣篮 · E 投篮 · '+Math.ceil(s.seconds)+' 秒 · 力度 '+Math.round((1-Math.abs(.7-q.since%1.4)/.7)*100)+'%';
       } else {
         const goal=s.phase==='check'?css(c,0,4.85):css(c,2.68*Math.sin(t),8.7);
-        moving=walking(q,goal,dt,t,{hoopPose:{bounce}});
+        moving=walking(q,goal,dt,t,{hoopPose:motion});
         if(q.next<0&&!q.arc&&s.phase==='check'&&d(pos,rim)>6.75) {q.match.check('npc');q.since=0;}
         if(s.phase==='live'&&!q.arc&&q.since>2.4)shot(q,'npc');
-        pose={hoopPose:q.arc?{release:Math.max(0,1-q.arc.age*3)}:{bounce:bounce}};
+        pose={hoopPose:q.arc?{release:Math.max(0,1-q.arc.age*3)}:motion};
         hint=q.steal>0?'防守 · 贴身干扰':'防守 · T 封盖 · E 抢断';
       }
-      P.hoopPose=s.possession==='player'?{bounce,hand:lateral<0?-1:1,lateral,cut:Math.sin(Math.PI*cut)}:null;
+      P.hoopPose=s.possession==='player'?motion:null;
       if(!moving)facing(q,t,pose);
       if(!q.arc)q.match.tick(dt);
       }

@@ -207,18 +207,23 @@ export function masonry(w) {
     m.material=Array.isArray(m.material)?m.material.map(surface):surface(m.material);
     if(m.castShadow&&!m.customDepthMaterial)m.customDepthMaterial=surface(new T.MeshDepthMaterial({depthPacking:T.RGBADepthPacking}));
   }
-  function cache(){
-    if(meshes.length)return;
+  // Share one traversal between background preparation and immediate queries.
+  function* indexMeshes(){
     for(const root of w.structureRoots){
-      root.updateWorldMatrix(true,true);
-      root.traverse(m=>{
+      root.updateWorldMatrix(true,false);
+      const pending=[root];
+      while(pending.length){
+        const m=pending.pop();
+        if(m!==root)m.updateWorldMatrix(false,false);
+        for(let i=m.children.length-1;i>=0;i--)pending.push(m.children[i]);
+        yield;
         if(!m.isMesh||seen.has(m)||m.isInstancedMesh||m.isSkinnedMesh||m.userData.breakable||
-           m.material?.isShaderMaterial||!m.geometry?.attributes.position)return;
+           m.material?.isShaderMaterial||!m.geometry?.attributes.position)continue;
         seen.add(m);
         const g=m.geometry;
         if(!g.boundingBox)g.computeBoundingBox();
         const box=g.boundingBox.clone().applyMatrix4(m.matrixWorld),{min,max}=box;
-        if(!Number.isFinite(min.x+min.z+max.x+max.z)||max.x-min.x>800||max.z-min.z>800)return;
+        if(!Number.isFinite(min.x+min.z+max.x+max.z)||max.x-min.x>800||max.z-min.z>800)continue;
         const entry={m,box};meshes.push(entry);
         for(let x=Math.floor(min.x/cell);x<=Math.floor(max.x/cell);x++)
           for(let z=Math.floor(min.z/cell);z<=Math.floor(max.z/cell);z++){
@@ -226,8 +231,20 @@ export function masonry(w) {
             if(!grid.has(id))grid.set(id,[]);
             grid.get(id).push(entry);
           }
-      });
+      }
     }
+  }
+  let cursor=indexMeshes();
+  function cache(budget=Infinity){
+    if(!cursor)return;
+    const until=performance.now()+budget;
+    do{
+      for(let n=0;n<24;n++)if(cursor.next().done){cursor=null;return;}
+    }while(performance.now()<until);
+  }
+  function prepare(){
+    cache(3);
+    if(cursor)setTimeout(prepare,8);
   }
   function visible(m){for(let p=m;p;p=p.parent)if(!p.visible)return false;return true;}
   // Same stepped fracture field in the ray, player and rendering paths.
@@ -293,10 +310,11 @@ export function masonry(w) {
     holes.push(h);if(holes.length>cap)holes.shift();
     count.value=holes.length;
     holes.forEach((p,i)=>uniforms[i].set(p.x,p.y,p.z,p.r));
-    for(const {m,box} of meshes){
-      if(box.distanceToPoint(h)>h.r*1.6+.23)continue;
-      coat(m);
-    }
+    const reach=h.r*1.6+.23,local=new Set();
+    for(let x=Math.floor((h.x-reach)/cell);x<=Math.floor((h.x+reach)/cell);x++)
+      for(let z=Math.floor((h.z-reach)/cell);z<=Math.floor((h.z+reach)/cell);z++)
+        for(const entry of grid.get(x+128*z)||[])local.add(entry);
+    for(const {m,box} of local)if(box.distanceToPoint(h)<=reach)coat(m);
   }
   const key=o=>[o.b.name,...o.b.c].join('|');
   function snapshot(){
@@ -328,5 +346,5 @@ export function masonry(w) {
     const margin=Math.min(.45,r);
     return inHole(cut.set(x,y+.18,z),margin)&&inHole(cut.set(x,y+1.51,z),margin);
   }
-  return {cutAt,footprint,offset,trace,snapshot,restore,damage,open,holes,collapsed,buildings,get revision(){return revision}};
+  return {prepare,cutAt,footprint,offset,trace,snapshot,restore,damage,open,holes,collapsed,buildings,get revision(){return revision}};
 }

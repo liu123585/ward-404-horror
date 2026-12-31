@@ -1,3 +1,4 @@
+import {masonry} from './breach.js';
 import {campusPhone} from './campus-phone.js';
 import {updateConsole} from './coachwork.js';
 import {labDesktop} from './lab-desktop.js';
@@ -68,6 +69,8 @@ renderer.shadowMap.type = T.PCFSoftShadowMap;
 const scene = new T.Scene(),
   camera = new T.PerspectiveCamera(59, 1, 0.08, isIOS ? 650 : 900);
 camera.rotation.order = 'YXZ';
+import {optics} from './optics.js';
+const opticsKY=optics(renderer,scene,camera,mobile);
 const viewHands=firstPersonHands(scene,camera);
 const sun = sky(scene, mobile),
   P = { y: 0, vy: 0, x: -8.5, z: -49, yaw: 0, speed: 0, ride: false },
@@ -87,7 +90,11 @@ let world,
   step = 0;
 let firstPerson=false;
 const gear=campusAction(scene,camera,hud,notify);
-const canEquip=()=>mode==='play'&&!P.ride&&!P.board&&!P.seat&&!P.chargeUse&&!P.washUse&&
+const mobileGuns=[0,1,2,4,5,6];
+const ridingArmed=()=>P.ride&&(P.passenger||['moto','cycle','ev','parcel'].includes(traffic.active?.kind));
+const sideView=()=>!P.ride||P.board||orbit?0:keys.has('KeyE')?(keys.has('KeyQ')?2:1):keys.has('KeyQ')?-1:0;
+let sideSince=0,lastSide=0;
+const canEquip=()=>mode==='play'&&(!P.ride||ridingArmed())&&!P.board&&!P.seat&&!P.chargeUse&&!P.washUse&&
   (!P.tether||P.tether.hook)&&!P.swim&&!P.heli&&!flight?.landing&&!P.escalator&&!P.drinkPose?.show&&!P.mealPose&&!companion?.inMatch&&
   !actWheel.visible&&!stunts.active;
 function endExpression(){
@@ -108,6 +115,11 @@ function equipment(n,delta=0){
   if(n!==0&&!canEquip())return;
   P.weaponPose=null;
   const previousSlot=gear.slot;
+  if(P.ride&&n!==0){
+    if(delta)n=mobileGuns[(mobileGuns.indexOf(previousSlot)+Math.sign(delta)+mobileGuns.length)%mobileGuns.length];
+    if(!mobileGuns.includes(n))return;
+    delta=0;
+  }
   firstPerson=delta?gear.wheel(delta,firstPerson):gear.select(n,firstPerson);
   if(previousSlot===7&&gear.slot!==7&&powers?.busy)powers.release();
   if(previousSlot!==gear.slot||!gear.optic)aiming=false;
@@ -135,11 +147,7 @@ let view = 0.138,
   cash = 100,
   until = 0,
   latest = 0,
-  ratio = isIOS
-    ? Math.min(1.2, devicePixelRatio)
-    : mobile
-      ? Math.min(1.5, devicePixelRatio)
-      : Math.min(2, devicePixelRatio),
+  ratio = opticsKY.cap(),
   lastView = 0,
   quality = 0, steadyFrames=0, qualityCooldown=0;
 const stunts = playerStunts({
@@ -186,6 +194,7 @@ const spots = [
 ];
 const distance = (a, b = P) => Math.hypot(a.x - b.x, a.z - b.z);
 function resize() {
+  ratio=Math.min(ratio,opticsKY.cap());
   turned = mobile && force && innerHeight > innerWidth;
   const w = turned ? innerHeight : innerWidth,
     h = turned ? innerWidth : innerHeight;
@@ -707,7 +716,9 @@ function snap(portrait = true, guest = null) {
     renderer.setSize(w, h, false);
     camera.aspect = w / h;
     camera.updateProjectionMatrix();
-    renderer.render(scene, camera);
+    camera.updateMatrixWorld();
+    const focus=(guest||self).root.position.clone().add(new T.Vector3(0,1.45,0));
+    opticsKY.photo(w,h,!guest&&(firstPerson||P.ride)?0:-focus.applyMatrix4(camera.matrixWorldInverse).z);
     p.drawImage(canvas, 0, 0);
     const now = new Date(), stamp = now.getFullYear() + '.' +
       String(now.getMonth()+1).padStart(2,'0') + '.' + String(now.getDate()).padStart(2,'0') +
@@ -783,6 +794,9 @@ function environmentMenu(){
     weather.set(v);
     if(v==='sunset')lightOverride=false;
   });
+  if(!mobile)row('画质',[[0,'流畅'],[1,'均衡'],[2,'精细']],opticsKY.preset,n=>{
+    opticsKY.select(n);ratio=opticsKY.cap();resize();
+  });
   row('时间',[[false,'白天'],[true,'夜晚']],lightOverride,v=>{
     lightOverride=v;
     if(weather.mode==='sunset')weather.set('clear');
@@ -836,6 +850,7 @@ function commandPanel() {
   field.focus();
 }
 function action(k,event) {
+  if(mode==='play'&&P.ride&&!mobile&&(k==='KeyQ'||k==='KeyE'))return;
   if(socialWheel){if(k==='Escape')socialWheel.close(false);return;}
   if(actWheel.visible){
     if(k==='Escape')actWheel.close(false);
@@ -1503,8 +1518,9 @@ function follow(ground, blend, v) {
   const seatedView=!!P.seat&&P.seat.kind!=='monitor';
   if(P.heli){viewHands.hide();return flight.follow(view,pitch,firstPerson);}
   const duet=companion?.active?.kind==='dance'&&stunts.active;
-  const sight=sightActive();
-  if(!duet&&(firstPerson||sight)&&!orbit&&!P.board&&P.seat?.kind!=='monitor'){
+  const side=sideView(),camYaw=side?P.yaw+side*Math.PI/2:view;
+  const sight=sightActive()&&side!==2;
+  if(side!==2&&!duet&&(firstPerson||sight)&&!orbit&&!P.board&&P.seat?.kind!=='monitor'){
     self.root.visible=false;
     if(P.ride&&v){
       const q=v.root,truck=v.kind==='truck',suv=v.kind==='suv';
@@ -1512,19 +1528,19 @@ function follow(ground, blend, v) {
       if(v.open)camera.position.set(0,skate?1.59:1.485,skate?.03:-.215);
       else camera.position.set([0,.385,-.385,.434,-.434,0][v.seatIndex||(P.passenger?2:1)],truck?1.98:suv?1.395:1.285,truck?1.62:v.seatIndex>=3?-.9:-.04);
       camera.position.applyQuaternion(q.quaternion).add(q.position);
-      camera.rotation.set(pitch-(skate?0:v.open?.17:.127)-clamp(q.rotation.x,-.27,.27),Math.PI+view,0,'YXZ');
+      camera.rotation.set(pitch-(skate?0:v.open?.17:.127)-clamp(q.rotation.x,-.27,.27),Math.PI+camYaw,0,'YXZ');
     }else{
       camera.position.set(P.x,ground+(seatedView?1.18:1.62),P.z);
       camera.rotation.set(pitch,Math.PI+view,0,'YXZ');
     }
-    if(sight||P.flying||stunts.active)viewHands.hide();
+    if(sight||P.flying||stunts.active||(P.ride&&gear.slot))viewHands.hide();
     else viewHands.paint(P,self,v,step,time,gear.slot);
     return;
   }
   viewHands.hide();
   if (P.flying) return flight.follow(view,pitch,firstPerson);
   blend = Number.isFinite(blend) ? clamp(blend,0,1) : 0;
-  const chaseOn=roadChase(v), heading=view;
+  const chaseOn=roadChase(v), heading=camYaw;
   // Drop toward the road under power, keeping the car centered through turns.
   const lift=chaseOn?-(v.narrow ? .08 : .19)*chase.speed-.105*chase.push:0;
   const pull=chaseOn?(v.narrow ? .68 : 1)*(1.15*chase.speed+.89*chase.push):0;
@@ -1734,7 +1750,7 @@ function ui(castNow) {
   if(P.swim)controlText='WASD 游泳　C 下潜　空格 上浮 / 上岸　Shift 加速　鼠标 环视　V 视角　M 地图　Esc 设置';
   if(P.climb)controlText='正在攀爬　鼠标 环视';
   if(stunts.active||P.expression)controlText='空格 停止动作　WASD 移动取消　鼠标 环视　V 视角　Esc 设置';
-  if(P.board)controlText=P.board.exit?'正在下车':'正在上车';
+  if(P.board)controlText=P.board.reclaim?"车主正在把你拉下车":P.board.exit?'正在下车':'正在上车';
   if(P.escalator)controlText='自动上行　鼠标 环视';
   if(P.washUse)controlText='正在洗手　请等待动作完成';
   if(P.ride&&traffic.active?.afloat)controlText=P.passenger?'水上停泊　Ctrl + 1 返回驾驶位':'水上行驶　W/S 加减速　A/D 转向　靠岸后可下车';
@@ -1765,7 +1781,11 @@ function ui(castNow) {
   if(!mobile&&!P.seat&&!P.board&&!P.chargeUse&&!P.washUse&&!P.escalator&&!companion?.inMatch){
     if(!controlText.includes('Esc'))controlText+='　Esc 设置';
     if(!controlText.includes('Enter'))controlText+='　Enter 作弊码';
-    if(gear.slot&&!P.flying)controlText+='　Shift 跑　F 上车　E 互动　M 地图';
+    if(P.ride){
+      controlText+='　E 左看　Q 右看　E+Q 车头';
+      if(ridingArmed())controlText+='　滚轮 切枪　左键 射击　R 换弹'+(gear.slot===2?'　按住 E/Q 侧射':'');
+    }
+    if(gear.slot&&!P.flying&&!P.ride)controlText+='　Shift 跑　F 上车　E 互动　M 地图';
   }
   if(!near&&!P.ride&&!P.air&&!P.flying&&!P.seat&&!$('prompt').textContent){
     const route=world.routes.find(q=>Math.abs(q.x-P.x)<10&&Math.abs(q.z-P.z)<10&&
@@ -1852,22 +1872,28 @@ function frame(now) {
       ui(castNow);
       latest = time + 0.078;
     }
-    if(gear.slot&&!canEquip())equipment(0);
+    if(gear.slot&&(!canEquip()||P.ride&&!mobileGuns.includes(gear.slot)))equipment(0);
+    const side=sideView();
+    if(lastSide!==side){lastSide=side;sideSince=time;}
+    P.sideBurst=mode==='play'&&ridingArmed()&&gear.slot===2&&Math.abs(side)===1&&time-sideSince>.14;
+    P.gunYaw=side?P.yaw+side*Math.PI/2:view;
+    world.shooterVehicle=P.ride?traffic.active:null;
     world.greenImpacts?.tick(time);
-    gear.tick(world,dt,time,mode==='play',sightActive(),(firstPerson||sightActive())&&!orbit,self,P,orbit?.pitch??pitch,flight.landing);
+    gear.tick(world,dt,time,mode==='play',side!==2&&sightActive(),side!==2&&(firstPerson||sightActive())&&!orbit,self,P,orbit?.pitch??pitch,flight.landing);
     if(mode==='play')powers.paint(self,dt);
     relight(camera,night,weather.mode,mode==='play'&&P.ride?traffic.active:null);
+    opticsKY.refresh(time,dt,mode==='play');
     renderer.render(scene, camera);
     if (mode === 'play' && night && !nightSeen && typeof progress !== 'undefined' && progress) {
       nightSeen = true;
       progress.note('night');
     }
     if(mode==='play'&&!document.hidden&&dt<.16&&time>qualityCooldown){
-      quality=clamp(quality+(dt>.031?1:-.55),0,60);
+      quality=clamp(quality+(dt>.023?1:-.55),0,60);
       steadyFrames=dt<.019?steadyFrames+1:0;
-      const cap=Math.min(devicePixelRatio,mobile?1.2:1.8,Math.sqrt(3200000/(innerWidth*innerHeight)));
-      if(quality>=34&&ratio>.82||steadyFrames>240&&ratio+.09<cap){
-        ratio=quality>=34?Math.max(.82,ratio-.16):Math.min(cap,ratio+.1);
+      const cap=opticsKY.cap(),floor=Math.min(cap,Math.max(.45,cap*.72));
+      if(quality>=34&&ratio>floor||steadyFrames>240&&ratio+.09<cap){
+        ratio=quality>=34?Math.max(floor,ratio-.16):Math.min(cap,ratio+.1);
         resize();quality=steadyFrames=0;qualityCooldown=time+6;
       }
     }
@@ -1910,6 +1936,8 @@ async function init() {
   world.noteDoor=(x,y,z,opening)=>sound.doorSound(Math.hypot(P.x-x,P.z-z,2*(P.y-y)),opening);
   world.message = notify;
   await world.assemble(data, dem, stage);
+  opticsKY.register(world);
+  (world.masonry??=masonry(world)).prepare();
   await stage(85, '正在就位多车种车队与 NPC…');
   traffic = fleet(world, P, models, notify, keyLabels);
   roadFx=roadFeedback(scene,mobile);

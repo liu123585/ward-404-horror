@@ -60,15 +60,15 @@ export function mountedImpact(w,q,t,sx,sz){
   (w.greenImpacts??=greenImpacts(w.scene)).splash(q,t,sx,sz,true);
   cue('impact',.73,1,.08);
 }
-export function damageActor(p,t,power) {
+export function damageActor(p,t,power,head=false) {
   if(p.dead||!p.reaction)return;
-  p.health=Math.max(0,(p.health??5)-power);
+  p.health=head?0:Math.max(0,(p.health??5)-power);
   if(p.health>0)return;
-  if(p.role||p.guard){
+  if((p.role||p.guard)&&!head){
     p.down=t+5;p.recover=p.down+1.22;p.health=5;
     return;
   }
-  p.dead=true;p.diedAt=t;p.down=p.recover=Infinity;
+  p.dead=true;p.headHit=head;p.diedAt=t;p.down=p.recover=Infinity;
 }
 
 export function react(w,a,t,sx,sz,speed,crash,notify,distance=0) {
@@ -154,7 +154,7 @@ export function reactionPose(w,a,P,t,dt) {
   const p=a.owner,r=p.reaction;
   if(!r) return false;
   const root=a.root, age=t-r.age;
-  if(p.dead&&!p.role&&!p.guard){
+  if(p.dead){
     p.diedAt??=t;
     const fade=clamp((t-p.diedAt-2.6)/2.1,0,1);
     if(fade>0)fadeOut(a,fade);

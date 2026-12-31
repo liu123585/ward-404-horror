@@ -507,7 +507,7 @@ export function campusAction(scene,camera,hud,notify){
     const structure=w.masonry??=masonry(w);
     const wall=structure.trace(ray,hit?.distance??range);
     if(wall&&(!hit||wall.distance<hit.distance-.035))hit={...wall,wall:true};
-    hit=w.vehicleHits?.trace(ray.ray,hit?.distance??range)??hit;
+    hit=w.vehicleHits?.trace(ray.ray,hit?.distance??range,w.shooterVehicle)??hit;
     hit=w.streetDamage?.trace(ray.ray,hit?.distance??range)??hit;
     const body=new T.Sphere(new T.Vector3(),.315);
     for(const actor of (w.passers||[]).concat(w.classActors||[])){
@@ -515,12 +515,13 @@ export function campusAction(scene,camera,hud,notify){
       if(!actor.root.visible||!p||p.dead||actor.riding)continue;
       const prone=!!p.reaction?.crash;
       for(let j=0;j<3;j++){
-        body.center.set(q.x,prone?q.y+.18:q.y+.4+j*(p.classSeat?.39:.55),q.z);
+        body.radius=j===2?.18:.315;
+        body.center.set(q.x,prone?q.y+.18:q.y+(j===2?(p.classSeat?1.18:1.58):.4+j*(p.classSeat?.39:.55)),q.z);
         if(prone){body.center.x+=Math.sin(actor.root.rotation.y)*j*.43;body.center.z+=Math.cos(actor.root.rotation.y)*j*.43;}
         const pos=ray.ray.intersectSphere(body,new T.Vector3());
         if(!pos)continue;
         const distance=pos.distanceTo(from);
-        if(distance<(hit?.distance??range))hit={ped:actor,distance,point:pos};
+        if(distance<(hit?.distance??range))hit={ped:actor,distance,head:j===2,point:pos};
       }
     }
     const wet=waterHit(w,from,dir,hit?.distance??range);
@@ -573,7 +574,7 @@ export function campusAction(scene,camera,hud,notify){
       if(!p.reaction?.crash)react(w,a,t,dir.x,dir.z,2,true,notify);
       if(!p.reaction)return;
       if(p.health!=null)w.greenImpacts?.splash(a.root.position,t,dir.x,dir.z,true);
-      damageActor(p,t,shotPower(spec));
+      damageActor(p,t,shotPower(spec),hit.head);
       hitUntil=t+.16;
       return;
     }
@@ -770,7 +771,10 @@ export function campusAction(scene,camera,hud,notify){
     }
     w.streetDamage?.blast(point,spec.radius,hit.prop);
     for(const tree of w.streetTrees?.values()||[]){
-      if(!tree.visible||Math.hypot(tree.x-point.x,tree.z-point.z,Math.max(0,Math.abs(point.y-tree.y-3)-3))>spec.radius)continue;
+      const dx=tree.x-point.x,dz=tree.z-point.z;
+      if(!tree.visible||Math.abs(dx)>spec.radius||Math.abs(dz)>spec.radius)continue;
+      const dy=Math.max(0,Math.abs(point.y-tree.y-3)-3);
+      if(dx*dx+dz*dz+dy*dy>spec.radius*spec.radius)continue;
       tree.hp=0;tree.remove();w.mapChanged?.();
     }
     if(!object||hit.wall)return;
@@ -877,7 +881,6 @@ export function campusAction(scene,camera,hud,notify){
       launch(spec);
       streak(muzzle,ray.ray.at(.85,endPoint),t,0xe6bc8d,.058,.46,true);
     }else{
-      gather(w);
       const struck=slot===4?new Set():null;
       for(let i=0;i<((slot===4)?9:1);i++){
         const a=i*Math.PI/4;
@@ -892,7 +895,7 @@ export function campusAction(scene,camera,hud,notify){
           streak(muzzle,end,t,0xffda91,scatter?.012:.022,scatter?.47:.9);
         // A shotgun blast counts once per person, even when several pellets land.
         if(struck){
-          const actor=hit?.ped||(['driver','rider'].includes(hit?.part)&&hit.car.owner);
+          const actor=hit?.ped||(hit?.part==='guest'&&hit.car.guest)||(['driver','rider'].includes(hit?.part)&&hit.car.owner);
           if(actor&&struck.has(actor))continue;
           if(actor)struck.add(actor);
         }
@@ -919,7 +922,7 @@ export function campusAction(scene,camera,hud,notify){
     if(rocket){nextRocket=t+.48;wing*=-1;}else nextRound=t+.092;
     const s=Math.sin(p.yaw),c=Math.cos(p.yaw),offset=rocket?wing*2.05:0,nose=rocket?.85:2.22;
     muzzle.set(p.x+s*nose+c*offset,p.y+(rocket?.39:.27),p.z+c*nose-s*offset);
-    gather(w);center.set(0,0);camera.updateMatrixWorld();
+    center.set(0,0);camera.updateMatrixWorld();
     ray.setFromCamera(center,camera);
     ray.ray.origin.addScaledVector(ray.ray.direction,Math.max(0,camera.position.distanceTo(muzzle)-2.5));
     converge(w,muzzle,126);
@@ -995,7 +998,8 @@ export function campusAction(scene,camera,hud,notify){
       rack.rotation.set((slot===9?.031:.107)*kick-.29*dip,.145,-.53*dip);
     }else{
       pivot.position.copy(actor.root.position);pivot.quaternion.copy(actor.root.quaternion);
-      rack.position.set(grip.x,grip.y,grip.z);
+      if(P.ride)pivot.rotation.set(0,P.gunYaw,0,'YXZ');
+      rack.position.set(grip.x,grip.y-(P.ride?.22:0),grip.z);
       rack.rotation.set(grip.angle,Math.PI,-.29*dip,'YXZ');
     }
     if(slot===3){
@@ -1018,7 +1022,7 @@ export function campusAction(scene,camera,hud,notify){
         }
       }
     }
-    if(held&&slots[slot].auto)trigger(w,t);
+    if((held||P.sideBurst)&&slots[slot].auto)trigger(w,t);
     flash.tick(dt);flash.spill(latestBurst,t);
     aim.classList.toggle('hit',hitUntil>t);
   }

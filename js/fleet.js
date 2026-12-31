@@ -1,7 +1,7 @@
 import {registerPlate} from './vehicles.js';
 import {hitSystem} from './vehicle-hits.js';
 import { garageChargeBay } from './parking.js';
-import { passengerSide, startBoarding, advanceBoarding } from './boarding.js';
+import { passengerSide, startBoarding, boardingPose, advanceBoarding } from './boarding.js';
 import { gatePassage } from './district.js';
 import { chargerEnds, startCharger, stepCharger } from './charging-action.js';
 import { T, clamp, box, sign, group, bake, mat } from './kit.js';
@@ -9,7 +9,7 @@ import { vehicle, animate, seated, specs } from './vehicles.js';
 import { person } from './people.js';
 import { reactionPose } from './reactions.js';
 import { tone, speak, bell, nearEngine, vehicleCrash, brakeSound, hornSound, cue } from './sound.js';
-import { clearOfBeds, clearOfTrunks, followLimit, districtRoadLanes, roadsideParking, localStreetNetwork, trafficOffsetPose, jamTiming } from './traffic-flow.js';
+import { negotiateCrossings, clearOfBeds, clearOfTrunks, followLimit, districtRoadLanes, roadsideParking, localStreetNetwork, trafficOffsetPose, jamTiming } from './traffic-flow.js';
 import { findFootCar, separateFoot, carBlockedByFoot, steerPedestrian, rolledBody, carTopAt, carryCarTop, carRoofJump, vehicleHulls as hulls, vehiclePose, footprintGap, planterContact, planterImpact, vehicleContactNormal, vehicleRebound } from './vehicle-shape.js';
 import { gauge } from './dial.js';
 import { applyWear, clearWear, ageWreck, stepWear, crashBurst } from './vehicle-wear.js';
@@ -244,13 +244,20 @@ export function fleet(w, P, models, notify, keyLabels=s=>s) {
     return [1,-1].some(d=>clearOfBeds(w,x+dx*d,z+dz*d,yaw,a,b+.85));
   }
   function parkLoose(kind,x,z,yaw,color,edition){
-    // Retain the original bay whenever possible, then try the next row.
-    for(const offset of [0,2.9,-2.9,5.8,-5.8]){
-      const u=x+Math.sin(yaw)*offset,v=z+Math.cos(yaw)*offset;
-      if(!spaceFor(kind,u,v,yaw))continue;
-      if(offset && (w.onRoad(u,v,.35)||!stallFree(kind,u,v,yaw)))continue;
-      return add(kind,u,v,yaw,color,0,null,edition);
-    }
+    // A road centreline may cross a cut-out with no mesh below it.
+    // Move loose vehicles to a free bay outside both, including at offset zero.
+    const [half,end]=hulls[kind],sin=Math.sin(yaw),cos=Math.cos(yaw);
+    for(const side of [0,2.7,-2.7,5.4,-5.4,8.1,-8.1])
+      for(const offset of [0,2.9,-2.9,5.8,-5.8,8.7,-8.7]){
+        const u=x+sin*offset+cos*side,v=z+cos*offset-sin*side;
+        if(!spaceFor(kind,u,v,yaw)||!dry(u,v)||w.onRoad(u,v,.35)||w.roadClearanceAt?.(u,v))continue;
+        if((side||offset)&&!stallFree(kind,u,v,yaw))continue;
+        if([-1,1].some(i=>[-1,1].some(j=>{
+          const X=u+cos*i*half+sin*j*end,Z=v-sin*i*half+cos*j*end;
+          return w.roadClearanceAt?.(X,Z)||w.lake(X,Z)!=null||w.onRoad(X,Z,.05);
+        })))continue;
+        return add(kind,u,v,yaw,color,0,null,edition);
+      }
   }
   parkLoose('cycle', -9.74, -48.6, 0.22, cycleColors[1]);
   for (let [x, z] of [
@@ -408,13 +415,34 @@ export function fleet(w, P, models, notify, keyLabels=s=>s) {
     districts.some(o=>o.points.some(q=>Math.hypot(q.x-x,q.z-z)<3.3)));
   // Use the verified pedestrian access point on the correct side of the road.
   const trials=[['本田 CR-V',0xe8ecef],['比亚迪 宋PLUS DM-i',0x839fa9],['大众 途观L',0x41494f]];
+  const missing=[...showcases.values()].flat().filter(e=>e&&!list.some(v=>v.showCar&&v.name===e[0]));
   for(const [i,p] of parkingSpots.entries()){
-    const trial=i%3===1?trials.shift():null;
+    const trial=i%3===1?trials.shift()??missing.find(e=>e[0].endsWith("Avant")&&!list.some(v=>v.showCar&&v.name===e[0])):missing.find(e=>!e[0].endsWith("Avant")&&!list.some(v=>v.showCar&&v.name===e[0]));
     const car=add(i%3===1?'suv':'sedan',p.x,p.z,p.yaw,trial?.[1]??colors[i%colors.length],0,null,trial?.[0]??'');
     if(trial)Object.assign(w.routes.at(-1),{x:p.px,y:p.py,z:p.pz,yaw:p.yaw});
     car.roadside=p.label;
     w.routes.push({name:'路边车辆 · '+p.label,x:p.px,y:p.py,z:p.pz,yaw:p.yaw});
   }
+  function pavedFootprint(kind,x,z,yaw,y){
+    const [a,b]=hulls[kind],c=Math.cos(yaw),s=Math.sin(yaw);
+    const U=Math.ceil(a/.64),V=Math.ceil(b/.64);
+    for(let i=-U;i<=U;i++)for(let j=-V;j<=V;j++){
+      const u=i*a/U,v=j*b/V,X=x+c*u+s*v,Z=z-s*u+c*v;
+      if(w.surfaceAt(X,Z,y)==='grass')return false;
+    }
+    return true;
+  }
+  const pads=[];
+  for(const v of list){
+    const {x,z}=v.root.position,y=w.land(x,z),yaw=v.root.rotation.y;
+    if(Math.abs(v.root.position.y-y)>.32||w.lake(x,z)!=null||w.onRoad(x,z,.06)||
+       pavedFootprint(v.kind,x,z,yaw,y))continue;
+    const [width,length]=hulls[v.kind],car=width>1;
+    const a=width+(car?.18:.055),b=length+.11;
+    if(!clearOfBeds(w,x,z,yaw,a,b,y)||!clearOfTrunks(w,x,z,yaw,a,b))continue;
+    pads.push({x,z,yaw,a,b,car});
+  }
+  w.finishParking?.(pads);
   const streets=localStreetNetwork(w,hulls), flowing=new Set(), pool=new Map();
   w.patrolNetwork={streets,list};
   const carMix=[
@@ -465,6 +493,8 @@ export function fleet(w, P, models, notify, keyLabels=s=>s) {
     flowing.delete(v);v.localState=null;
   }
   function spawnLocal(route,s,p,y,kind,low,high,t){
+    const [a,b]=hulls[kind];
+    if(!clearOfBeds(w,p.x,p.z,p.yaw,a,b,y)||!clearOfTrunks(w,p.x,p.z,p.yaw,a,b))return false;
     const palette=kind==='moto'?[0xde4038,0x246f88,0xffb630]:kind==='cycle'?cycleColors:colors;
     let v=pool.get(kind)?.pop();
     if(v){
@@ -491,7 +521,7 @@ export function fleet(w, P, models, notify, keyLabels=s=>s) {
     v.localState=v.traffic={route,s,speed,now:speed*.65,distance:0,turns:0,turning:p.turning,
       since:t,stopped:0,scan:0,plan:null,variant:Math.floor(Math.random()*7),
       branchAt:19+Math.random()*58};
-    attach(v,route);flowing.add(v);
+    attach(v,route);flowing.add(v);return true;
   }
   function refreshTraffic(t,camera,allow){
     if(t<lastTrafficTime){
@@ -531,8 +561,8 @@ export function fleet(w, P, models, notify, keyLabels=s=>s) {
       const kind=d.car?(spawnSerial%2?'sedan':'suv'):(spawnSerial%2?'cycle':'ev');
       const s=3,at=route.sample(s),y=w.bridgeHeight(at.x,at.z);
       if(Math.hypot(P.x-at.x,P.z-at.z)<42||separation({kind},at.x,at.z,y+.055,at.yaw)||
-         !streets.safe(route,s,kind)||streets.ahead(route,s,kind,14)<14)continue;
-      spawnLocal(route,s,at,y,kind,d.car?6.1:3.8,d.car?7.4:5.3,t);
+         !pavedFootprint(kind,at.x,at.z,at.yaw,y)||!streets.safe(route,s,kind)||streets.ahead(route,s,kind,14)<14)continue;
+      if(!spawnLocal(route,s,at,y,kind,d.car?6.1:3.8,d.car?7.4:5.3,t))continue;
       route.next=t+26+Math.random()*12;
       spawnAt=t+1.55+Math.random()*1.4;
       return;
@@ -557,11 +587,11 @@ export function fleet(w, P, models, notify, keyLabels=s=>s) {
       const [kind,,low,high]=choices.find(k=>(roll-=k[1])<0)??choices.at(-1);
       const y=w.bridgeHeight(at.x,at.z), headway=11+Math.random()*7;
       if(Math.abs(y-P.y)>12||cars.some(q=>Math.hypot(q.x-at.x,q.z-at.z)<headway)||
-         separation({kind},at.x,at.z,y+.055,at.yaw)||!streets.safe(route,s-2,kind)||
+         separation({kind},at.x,at.z,y+.055,at.yaw)||!pavedFootprint(kind,at.x,at.z,at.yaw,y)||!streets.safe(route,s-2,kind)||
          actors.some(a=>a.root.visible&&Math.abs(a.root.position.y-y)<1.5&&
            Math.hypot(a.root.position.x-at.x,a.root.position.z-at.z)<4.3)||
          streets.ahead(route,s,kind,18)<18)continue;
-      spawnLocal(route,s,at,y,kind,low,high,t);
+      if(!spawnLocal(route,s,at,y,kind,low,high,t))continue;
       spawnAt=t+1.15+Math.random()*2.05;
       return;
     }
@@ -582,7 +612,7 @@ export function fleet(w, P, models, notify, keyLabels=s=>s) {
     let best = null,
       r = 3.5;
     for (let v of list) {
-      if (!v.root.visible || v.flying) continue;
+      if (!v.root.visible || v.flying || v.returning) continue;
       let q = v.root.position,
         d = Math.hypot(P.x - q.x, P.y + 0.055 - q.y, P.z - q.z);
       if (d <= r && Math.abs(P.y + 0.055 - q.y) < 1.35) {
@@ -665,7 +695,7 @@ export function fleet(w, P, models, notify, keyLabels=s=>s) {
     P.board = b;
     P.vx = P.vz = P.speed = 0;
     P.punch = 0;
-    if(!current&&v.traffic&&v.guest){
+    if(!current&&v.guest){
       const right=b.passenger?b:startBoarding(P,v,false,w,true);
       if(right)releaseDriver({...right,guest:true});
       else {v.guest.root.visible=false;v.guest=null;v.hasGuest=false;}
@@ -674,6 +704,7 @@ export function fleet(w, P, models, notify, keyLabels=s=>s) {
     if (v.traffic && !b.passenger) {
       const owner=driver(v);
       seated(owner,v,lastTick);
+      b.savedRoute=v.traffic;
       if(v.localState)escapeAmbient(v);
       v.traffic = null;
       b.takeover = true;
@@ -717,19 +748,102 @@ export function fleet(w, P, models, notify, keyLabels=s=>s) {
       if(ok){end={x:x+dx,y:footY,z:z+dz};break;}
     }
     a.root.visible=true;
-    departedDrivers.add({a,thrown:v.open,side:b.side,age:0,entry,end,from:a.root.position.clone(),yaw:b.yaw+b.side*Math.PI/2});
+    departedDrivers.add({a,car:b.savedRoute?v:null,saved:b.savedRoute,heading:b.yaw+b.side*.91,thrown:v.open,side:b.side,age:0,entry,end,from:a.root.position.clone(),yaw:b.yaw+b.side*Math.PI/2});
+  }
+  function walkFormerDriver(d,dt,t,goal){
+    const a=d.a,p=a.root.position,step=Math.min(.14,dt*(goal?3.55:1.31));
+    const dir=goal?Math.atan2(goal.x-p.x,goal.z-p.z):d.heading;
+    for(const turn of [0,.58,-.58,1.24,-1.24,1.9,-1.9,Math.PI]){
+      const yaw=dir+turn,x=p.x+step*Math.sin(yaw),z=p.z+step*Math.cos(yaw);
+      const y=w.bridgeHeight(x,z,p.y);
+      if(Math.abs(y+.055-p.y)>.3||!clearDriverFoot(x,z,y))continue;
+      const closer=q=>(q.x-x)**2+(q.z-z)**2<.41&&(q.x-x)**2+(q.z-z)**2<(q.x-p.x)**2+(q.z-p.z)**2;
+      if((!P.ride&&Math.abs(P.y-y)<1.65&&closer(P))||
+        actors.some(b=>b!==a&&!b.riding&&b.root.visible&&Math.abs(b.root.position.y-y)<1.6&&closer(b.root.position)))continue;
+      p.set(x,y+.055,z);
+      d.heading=yaw;d.stride=(d.stride||0)+step*5.2;
+      a.root.rotation.set(0,yaw,0,'YXZ');
+      a.pose(d.stride,false,true,{gait:goal?3.55:1.31,talk:goal?t+.2:0,line:2},t);return;
+    }
+    a.pose(0,false,false,{},t);
+  }
+  function abandon(d){
+    if(d.car?.returning===d)delete d.car.returning;
+    if(d.entryMove?.hinge)d.entryMove.hinge.rotation.y=0;
+    d.car=d.saved=d.entryMove=null;
+  }
+  function resumeRoute(d,t){
+    const v=d.car,st=d.saved,a=d.a;
+    st.now=st.stopped=st.scan=0;
+    st.jam=st.recoil=st.crossLeader=st.lastCross=null;
+    st.yieldUntil=0;st.end=undefined;
+    v.owner=a;a.riding=v;
+    if(v.open&&!riders.includes(a))riders.push(a);
+    v.traffic=v.localState=st;attach(v,st.route);flowing.add(v);
+    departedDrivers.delete(d);abandon(d);seated(a,v,t);
+    notify('车主已取回车辆',1.6);
+  }
+  function pursue(d,dt,t){
+    const v=d.car,p=d.a.root.position,q=v.root.position;
+    if(v.wrecked||v.fallen||v.tip||v.afloat||v.traffic||v.charging||!list.includes(v)||
+       Math.hypot(p.x-q.x,p.z-q.z)>17||Math.abs(p.y-q.y)>1.4){abandon(d);return;}
+    if(d.entryMove){
+      const done=advanceBoarding(d.walker,d.entryMove,dt);
+      boardingPose(d.a,d.walker,d.entryMove,t);
+      if(done)resumeRoute(d,t);
+      return;
+    }
+    if(P.board?.reclaim===d){
+      const phase=clamp(P.board.age/P.board.duration,0,1);
+      d.a.pose(0,false,false,{talk:t+.3,line:2,reachPose:Math.sin(phase*Math.PI)},t);
+      return;
+    }
+    if(d.age>6.5||current!==v&&P.board?.v!==v||P.board?.exit){abandon(d);return;}
+    const yaw=v.root.rotation.y,s=Math.sin(yaw),c=Math.cos(yaw);
+    const side=v.open?d.side*.91:v.kind==='truck'?1.8:1.57;
+    const forward=v.kind==='truck'?.89:v.open?-1.02:-.98;
+    const x=q.x+side*c+forward*s,z=q.z-side*s+forward*c;
+    if(Math.hypot(x-p.x,z-p.z)>.14){walkFormerDriver(d,dt,t,{x,z});return;}
+    d.a.root.rotation.set(0,Math.atan2(q.x-p.x,q.z-p.z),0,'YXZ');
+    d.a.pose(0,false,false,{talk:t+.4,line:2},t);
+    if(P.board||current!==v||P.passenger||P.braking||Math.abs(P.speed)>.55||t<(d.retry||0))return;
+    d.retry=t+.25;
+    // Rejoin the original route only if the car is still aligned with it.
+    const st=d.saved;
+    let best=.26,station;
+    for(let j=-100;j<=100;j++){
+      const at=st.s+j*.1;
+      if(at<0||at>st.route.length)continue;
+      const pos=st.bypass?trafficOffsetPose(st.route,at,st.bypass):st.route.sample(at,{});
+      const dist=Math.hypot(pos.x-q.x,pos.z-q.z);
+      if(dist<best&&Math.cos(yaw-pos.yaw)>.98){best=dist;station=at;}
+    }
+    if(station==null)return;
+    const exit=startBoarding(P,v,true,w,d.side<0);
+    const walker={x:p.x,y:p.y-.055,z:p.z,yaw:d.a.root.rotation.y};
+    const enter=startBoarding(walker,v,false,w,false);
+    if(!exit||!enter||exit.side!==d.side||Math.hypot(exit.foot.x-p.x,exit.foot.z-p.z)<.62||
+       actors.some(a=>a!==d.a&&a.root.visible&&!a.riding&&a.root.position.distanceToSquared(exit.foot)<.42))return;
+    st.s=station;
+    d.walker=walker;d.nextMove=enter;
+    P.speed=P.vx=P.vz=0;P.board=exit;exit.reclaim=d;
+    notify('车主追上来了，正在把你拉下车！',1.5);
   }
   function stepDepartedDriver(d,dt,t) {
     const {a,entry,end,from,yaw}=d,p=a.root.position;
     d.age+=dt;
-    if(a.owner?.reaction){d.settled=true;d.quiet=false;reactionPose(w,a,P,t,dt);return;}
-    if(a.owner?.dead){a.root.visible=false;a.root.removeFromParent();departedDrivers.delete(d);return;}
+    if(a.owner?.reaction){abandon(d);d.settled=true;d.quiet=false;reactionPose(w,a,P,t,dt);return;}
+    if(a.owner?.dead){abandon(d);a.root.visible=false;a.root.removeFromParent();departedDrivers.delete(d);return;}
     // Distance culling is reversible; seated/vehicle visibility can no longer hide this NPC.
     a.root.visible=Math.hypot(P.x-p.x,P.z-p.z)<90;
-    if(!a.root.visible&&d.settled)return;
+    if(!a.root.visible&&d.settled){
+      abandon(d);
+      if(d.age>30){a.root.removeFromParent();departedDrivers.delete(d);}
+      return;
+    }
     if(d.settled){
-      if(!d.quiet||d.age<2.6)a.pose(0,false,false,{talk:d.age<2.6?t+1:0,line:2},t);
-      d.quiet=d.age>=2.6;
+      if(d.car)pursue(d,dt,t);
+      else walkFormerDriver(d,dt,t,null);
       return;
     }
     const u=clamp(d.age/.43,0,1),f=u*u*(3-2*u);
@@ -776,6 +890,10 @@ export function fleet(w, P, models, notify, keyLabels=s=>s) {
     if (!done) return;
     if (b.exit) {
       leave();
+      if(b.reclaim?.car===v){
+        v.returning=b.reclaim;
+        b.reclaim.entryMove=b.reclaim.nextMove;
+      }
       P.yaw = b.yaw - b.side * (v.open ? 0.24 : 1.27);
     } else {
       current = v;
@@ -1499,6 +1617,19 @@ export function fleet(w, P, models, notify, keyLabels=s=>s) {
     const q=v.root.position, state=v.traffic, {route}=state, shape=hulls[v.kind];
     const turn=route.sample(state.s,point).turning;
     const pass=state.bypass;
+    // A late arrival at the corner can already be touching the lead car.
+    // Ease back only on a checked, clear piece of the same route.
+    if(state.crossLimit<-.9&&!pass&&!turn&&!route.door&&state.s>.2&&state.stopped>.22){
+      const back=state.s-Math.min(.1,dt*1.35);
+      const a=route.sample(back,{}),y=w.bridgeHeight(a.x,a.z);
+      const nearby=actors.filter(p=>p.owner&&p.root.visible&&!p.riding);
+      if(!a.turning&&streets.safe(route,back,v.kind)&&Math.abs(y+.055-q.y)<.2&&
+         !obstruction(v,a,y,nearby,true)){
+        animate(v,back-state.s);state.s=back;state.now=0;
+        q.set(a.x,y+.055,a.z);v.root.rotation.y=a.yaw;
+        return 0;
+      }
+    }
     if(state.recoil){
       const kick=state.recoil;
       const d=Math.min(.125,kick.speed*dt);
@@ -1518,6 +1649,10 @@ export function fleet(w, P, models, notify, keyLabels=s=>s) {
     }
     let cap=Infinity, desired=state.speed*(turn ? .70 : 1)*(v.flatRear?.42:1)*(v.flatFront?.66:1), queued=null;
     if(pass)desired=Math.min(desired,2.15);
+    if(state.crossLeader){
+      cap=Math.max(0,state.crossLimit);
+      desired=Math.min(desired,Math.sqrt(8*cap));
+    }
 
     for(const other of pass?[]:route.vehicles){
       if(other===v||other.traffic?.route!==route) continue;
@@ -1566,7 +1701,7 @@ export function fleet(w, P, models, notify, keyLabels=s=>s) {
     // Leave room for a lateral transition before touching a stopped vehicle.
     if(!pass&&!turn&&!state.plan&&!door){
       for(const other of list){
-        if(other===v||other.flying||other.traffic?.now>.6)continue;
+        if(other===v||other.flying||other.traffic?.now>.6||other.traffic?.crossLeader===v)continue;
         const p=other.root.position,ox=p.x-q.x,oz=p.z-q.z;
         if(Math.abs(ox)>16||Math.abs(oz)>16||Math.abs(p.y-q.y)>1.5)continue;
         const along=ox*si+oz*co,across=Math.abs(ox*co-oz*si);
@@ -1655,7 +1790,8 @@ export function fleet(w, P, models, notify, keyLabels=s=>s) {
     state.distance+=traveled;
     state.now=traveled>0?traveled/dt:0;
     state.stopped=traveled>dt*.12?0:state.stopped+dt;
-    if(traveled<=dt*.12)waitInTraffic(v,state,blocked,dt,t,pedestrians,atGate);
+    if(state.crossLeader||queued?.object?.traffic?.crossLeader)clearJam(state);
+    else if(traveled<=dt*.12)waitInTraffic(v,state,blocked,dt,t,pedestrians,atGate);
     else if(!state.bypass)clearJam(state);
     animate(v,traveled);
     return traveled;
@@ -1670,6 +1806,7 @@ export function fleet(w, P, models, notify, keyLabels=s=>s) {
     stepImpacts(dt);
     burst.step(dt);w.vehicleHits.tick(dt,t);
     refreshTraffic(t,camera,allow);
+    negotiateCrossings(flowing,hulls,P.board?.v);
     let motorDistance=48,motorSpeed=0;
     for (let v of list) {
       const q = v.root.position;
@@ -1718,7 +1855,7 @@ export function fleet(w, P, models, notify, keyLabels=s=>s) {
     // Remove from the same live array used by traffic, weapons and walking collision.
     for(const v of expired)recycle(v,true);
     expired.length=0;
-    for(const d of departedDrivers){stepDepartedDriver(d,dt,t);if(d.a.root.visible&&!cast.includes(d.a))cast.push(d.a);}
+    for(const d of departedDrivers){stepDepartedDriver(d,dt,t);if(!d.a.riding&&d.a.root.visible&&!cast.includes(d.a))cast.push(d.a);}
     // The walking substeps run before traffic. Carry the exact panel contact
     // in vehicle-local coordinates once after its final traffic transform.
     let carried=null;

@@ -5,14 +5,6 @@ import {T} from './kit.js';
 export function softGround(w,tiles,key){
   const base=w.land, radius=2.55, depth=.73, dents=[];
   const offsets=new Map(), cellKey=(x,z)=>Math.floor(x)*8192+Math.floor(z);
-  const height=(x,z)=>{
-    let drop=0;
-    for(const [a,b] of dents){
-      const d=((a-x)**2+(b-z)**2)/(radius*radius);
-      if(d<1)drop=Math.max(drop,depth*(1-d)**2);
-    }
-    return drop;
-  };
   // Keep asphalt, paving and markings cut away over the same terrain that
   // movement queries. Compile only for road batches touched by a crater.
   const surfaces=[],layers=new WeakMap(),centres=Array.from({length:48},()=>new T.Vector2());
@@ -59,52 +51,23 @@ export function softGround(w,tiles,key){
       if(x>=min.x-3&&x<=max.x+3&&z>=min.z-3&&z<=max.z+3)
         mesh.material=perforated(mesh.material);
   }
-  function rebuild(i,j){
+  // Retain the source height grid and only retire triangles once. Each
+  // crater owns a small patch. Overlapping hits update shared cells in place.
+  function rebuild(i,j,added){
     const tile=tiles.get(key(i,j));
     if(!tile)return;
-    const {geo,n,mesh}=tile, step=128/n,X=i*128,Z=j*128;
-    const affected=dents.filter(([x,z])=>x>=X-radius&&x<=X+128+radius&&z>=Z-radius&&z<=Z+128+radius);
-    const touched=new Set();
-    for(const [a,b] of affected){
-      const c=Math.floor((a-X)/step),r=Math.floor((b-Z)/step),range=Math.ceil(radius/step);
-      for(let v=Math.max(0,r-range);v<=Math.min(n-1,r+range);v++)
-        for(let u=Math.max(0,c-range);u<=Math.min(n-1,c+range);u++)touched.add(v*(n+1)+u);
-    }
-    const cells=new Map(),indices=[],src=geo.index.array;
-    // Removed triangles under bridges, garages and plazas must never be filled.
-    for(let k=0;k<src.length;k+=3){
-      const a=src[k],b=src[k+1],c=src[k+2],first=Math.min(a,b,c);
-      const id=b===a+n+1?a:first-1;
-      if(touched.has(id)){
-        if(!cells.has(id))cells.set(id,[]);
-        cells.get(id).push(a,b,c);
-      }else indices.push(a,b,c);
-    }
-    const pos=Array.from(geo.attributes.position.array),uv=Array.from(geo.attributes.uv.array);
-    const colors=new Array(pos.length).fill(1);
-    for(const [id,triangles] of cells){
-      if(triangles.length!==6){indices.push(...triangles);continue}
-      const left=X+id%(n+1)*step,top=Z+Math.floor(id/(n+1))*step,sub=step*4,first=pos.length/3;
-      const values=new Float32Array((sub+1)**2);
-      for(let v=0;v<=sub;v++)for(let u=0;u<=sub;u++){
-        const x=left+u*.25,z=top+v*.25,h=height(x,z),a=v*(sub+1)+u,k=first+a;
-        values[a]=h;
-        pos.push(x-X-64,base(x,z)-.09-h,z-Z-64);uv.push(x/6,z/6);
-        // Encode exposed subgrade and depth in the otherwise white vertex tint.
-        const burned=Math.min(1,h*74);
-        colors.push(1-burned,1-h/depth,1);
-        if(u<sub&&v<sub)indices.push(k,k+sub+1,k+1,k+sub+1,k+sub+2,k+1);
+    const {geo,n,mesh}=tile,step=128/n,X=i*128,Z=j*128,sub=step*4;
+    if(!tile.cuts){
+      const faces=new Map(),raw=geo.index.array;
+      for(let k=0;k<raw.length;k+=3){
+        const a=raw[k],b=raw[k+1],c=raw[k+2];
+        const id=b===a+n+1?a:Math.min(a,b,c)-1;
+        const prev=faces.get(id);
+        faces.set(id,prev==null?k:prev===k-3?~prev:null);
       }
-      for(let x=left;x<left+step;x++)for(let z=top;z<top+step;z++)
-        offsets.set(cellKey(x,z),{left,top,sub,values});
-    }
-    const out=new T.BufferGeometry();
-    out.setAttribute('position',new T.Float32BufferAttribute(pos,3));
-    out.setAttribute('uv',new T.Float32BufferAttribute(uv,2));
-    out.setAttribute('color',new T.Float32BufferAttribute(colors,3));
-    out.setIndex(indices);out.computeVertexNormals();out.computeBoundingSphere();
-    if(mesh.geometry!==geo)mesh.geometry.dispose();
-    else {
+      tile.cuts={faces,patches:new Map()};
+      mesh.geometry=geo.clone();
+      const original=mesh.material;
       const src=mesh.material;
       mesh.material=src.clone();mesh.material.vertexColors=true;
       mesh.material.customProgramCacheKey=()=> 'broken-terrain:'+src.customProgramCacheKey();
@@ -120,8 +83,58 @@ export function softGround(w,tiles,key){
           rock*=mix(.53,1.25,grit)*(.56+.44*vColor.g);
           diffuseColor.rgb=mix(diffuseColor.rgb,rock,smoothstep(.08,.62,burn));`);
       };
+      tile.cuts.material=mesh.material;
+      mesh.material=original;
     }
-    mesh.geometry=out;
+    const {faces,patches,material}=tile.cuts;
+    const pending=[],dirty=new Set(),stride=(sub+1)**2;
+    for(const [x,z] of added){
+      for(let v=Math.max(0,Math.floor((z-Z-radius)/step));v<=Math.min(n-1,Math.floor((z-Z+radius)/step));v++)
+        for(let u=Math.max(0,Math.floor((x-X-radius)/step));u<=Math.min(n-1,Math.floor((x-X+radius)/step));u++){
+          const id=v*(n+1)+u,face=faces.get(id);
+          if(!(face<0))continue;
+          let cell=patches.get(id);
+          if(!cell){
+            const left=X+u*step,top=Z+v*step;
+            cell={left,top,sub,values:new Float32Array(stride),first:pending.length*stride};
+            patches.set(id,cell);pending.push(cell);
+            const idx=mesh.geometry.index;
+            idx.array.fill(0,~face,(~face)+6);idx.needsUpdate=true;
+            for(let a=left;a<left+step;a++)for(let b=top;b<top+step;b++)offsets.set(cellKey(a,b),cell);
+          }
+          for(let r=0;r<=sub;r++)for(let c=0;c<=sub;c++){
+            const d=((cell.left+c*.25-x)**2+(cell.top+r*.25-z)**2)/(radius*radius);
+            const k=r*(sub+1)+c;
+            if(d<1)cell.values[k]=Math.max(cell.values[k],depth*(1-d)**2);
+          }
+          dirty.add(cell);
+        }
+    }
+    if(pending.length){
+      const out=new T.BufferGeometry(),size=pending.length*stride;
+      for(const [attr,d] of [['position',3],['uv',2],['color',3]])out.setAttribute(attr,new T.BufferAttribute(new Float32Array(size*d),d));
+      const indices=[];
+      for(const cell of pending){
+        cell.out=out;
+        for(let v=0;v<sub;v++)for(let u=0;u<sub;u++){
+          const k=cell.first+v*(sub+1)+u;
+          indices.push(k,k+sub+1,k+1,k+sub+1,k+sub+2,k+1);
+        }
+      }
+      out.setIndex(indices);
+      const part=new T.Mesh(out,material);part.receiveShadow=mesh.receiveShadow;mesh.add(part);
+    }
+    const changed=new Set();
+    for(const {out,first,left,top,values} of dirty){
+      const {position,uv,color}=out.attributes;
+      for(let v=0;v<=sub;v++)for(let u=0;u<=sub;u++){
+        const x=left+u*.25,z=top+v*.25,a=v*(sub+1)+u,k=first+a,h=values[a];
+        position.setXYZ(k,x-X-64,base(x,z)-.09-h,z-Z-64);
+        uv.setXY(k,x/6,z/6);color.setXYZ(k,1-Math.min(1,h*74),1-h/depth,1);
+      }
+      position.needsUpdate=color.needsUpdate=true;changed.add(out);
+    }
+    for(const out of changed){out.computeVertexNormals();out.computeBoundingSphere();}
   }
   w.land=(x,z)=>{
     const y=base(x,z);
@@ -154,9 +167,13 @@ export function softGround(w,tiles,key){
       if(!eligible(x,z)||dents.some(([a,b])=>(x-a)**2+(z-b)**2<.36))continue;
       dents.push([x,z]);uncover(x,z);
       for(let i=Math.floor((x-radius)/128);i<=Math.floor((x+radius)/128);i++)
-        for(let j=Math.floor((z-radius)/128);j<=Math.floor((z+radius)/128);j++)changed.set(key(i,j),[i,j]);
+        for(let j=Math.floor((z-radius)/128);j<=Math.floor((z+radius)/128);j++){
+          const id=key(i,j);
+          if(!changed.has(id))changed.set(id,[i,j,[]]);
+          changed.get(id)[2].push(row);
+        }
     }
-    for(const [i,j] of changed.values())rebuild(i,j);
+    for(const [i,j,added] of changed.values())rebuild(i,j,added);
     return !!changed.size;
   };
   w.soil={dents,apply,register};
