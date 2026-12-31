@@ -14,6 +14,13 @@ if(!hit||Math.abs(hit.point.y-1.6)>.001)throw Error('water plane');
 const n=gear.groundMarks().length;
 gear.impact(world,hit,gear.slots[1],0);gear.burst(world,hit,gear.slots[8],0,P);gear.waterTick(.15);
 if(gear.splashes.length!==2||gear.groundMarks().length!==n)throw Error('water fx');
+const audit={};
+for(const v of traffic.list){
+ const {x,y,z}=v.spawn,k=v.roadside?'road':v.charging?'charger':v.showCar?'display':v.kind;
+ const n=audit[k]??=[0,0];n[0]++;
+ if(world.surfaceAt(x,z,y)==='grass')n[1]++;
+}
+console.log('parking',JSON.stringify(audit));
 const medians=world.planters.filter(q=>q.median);
 if(medians.length!==7)throw Error('median count');
 for(const v of traffic.list){
