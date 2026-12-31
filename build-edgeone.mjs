@@ -35,7 +35,7 @@ const entry=join(out,'index.html'), html=readFileSync(entry,'utf8');
 const startupHashes={};
 for(const subdir of ['data','models/npc','textures']){
   const dir=join(out,'assets',subdir);
-  for(const name of readdirSync(dir)){
+  for(const name of readdirSync(dir).sort()){
     if(!/\.(?:json|bin|glb|jpg)$/.test(name))continue;
     const file=subdir+'/'+name;
     startupHashes[file]=createHash('sha256').update(readFileSync(join(dir,name))).digest('hex').slice(0,16);

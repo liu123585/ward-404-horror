@@ -103,9 +103,7 @@ function redraw(v,[half,len,bodyHeight]) {
     const smoke=wear.smoke=group(v.root,0,bodyHeight,len*.55);
     smoke.name='wreck-smoke';
     for(let i=0;i<4;i++) {
-      const m=orb(smoke,0x414850,0,0,0,.23,.28,.23);
-      m.material=new T.MeshBasicMaterial({color:0x414850,transparent:true,depthWrite:false});
-      m.castShadow=false;
+      plume(smoke,0x272424);
     }
   }
 }
@@ -154,8 +152,8 @@ export function stepWear(v,dt) {
     s.visible=t<24;
     if(s.visible)s.children.forEach((m,i)=>{
       const a=(t*.58+i*.247)%1;
-      m.position.set((i-1.5)*.10+a*.38, a*1.62,(i%2-.5)*.25);const size=.55+a*1.8;m.scale.set(.23*size,.29*size,.23*size);
-      m.material.opacity=(v.wrecked?.34:.14)*Math.sin(a*Math.PI);
+      m.position.set((i-1.5)*.10+a*.38, a*3.4,(i%2-.5)*.25);const size=.55+a*1.8;m.scale.set(size,size,1);
+      m.material.opacity=(v.wrecked?.64:.32)*Math.sin(a*Math.PI);
     });
   }
   if(v.wreckFxDelay!==undefined&&(v.wreckFxDelay-=dt)<=0) {
@@ -175,13 +173,29 @@ export function clearWear(v) {
   if(w) {
     for(const {mesh,orig} of w.originals??[]){mesh.geometry.dispose();mesh.geometry=orig;}
     for(const o of [...Object.values(w.patches??{}),w.smoke].filter(Boolean)){
-      o.traverse(m=>{if(m.isMesh){if(o!==w.smoke)m.geometry.dispose();else m.material.dispose();}});
+      o.traverse(m=>{if(m.isMesh||m.isSprite){if(o!==w.smoke)m.geometry.dispose();else m.material.dispose();}});
       o.removeFromParent();
     }
   }
   delete v.wear;delete v.wrecked;delete v.wreckFxDelay;delete v.wreckRoute;delete v.barrierWearAt;delete v.wearHitAt;delete v.planterImpactAt;
 }
 
+let puff;
+export function plume(parent,color,hot=false){
+  if(!puff){
+    const c=document.createElement('canvas');c.width=c.height=96;
+    const ctx=c.getContext('2d');
+    for(let i=0;i<21;i++){
+      const x=48+Math.sin(i*7)*i*.97,y=48+Math.cos(i*7)*i*.89,r=36-i*.83;
+      const g=ctx.createRadialGradient(x,y,0,x,y,r);
+      g.addColorStop(0,'rgba(255,255,255,.46)');g.addColorStop(1,'rgba(255,255,255,0)');
+      ctx.fillStyle=g;ctx.fillRect(0,0,96,96);
+    }
+    puff=new T.CanvasTexture(c);
+  }
+  const m=new T.Sprite(new T.SpriteMaterial({map:puff,color,depthWrite:false,transparent:true,toneMapped:false,blending:hot?T.AdditiveBlending:T.NormalBlending}));
+  parent.add(m);return m;
+}
 export function crashBurst(scene) {
   const events=[];
   const flash=new T.MeshBasicMaterial({color:0xffa438,transparent:true,depthWrite:false});
@@ -195,17 +209,19 @@ export function crashBurst(scene) {
       if(!e){
         const root=group(scene);
         root.name='arcade-wreck-burst';
-        const core=put(root,shell,flash.clone(),0,0,0);
+        const core=plume(root,flash.color,true);
         core.castShadow=false;
         for(let i=0;i<26;i++){
           const mat=ember.clone();
           if(i>=18)mat.color.setHex(0x403937);
           else mat.blending=T.AdditiveBlending;
-          put(root,shell,mat,0,0,0).castShadow=false;
+          if(i>=18||i<7){plume(root,mat.color,i<7);mat.dispose()}
+          else put(root,shell,mat,0,0,0).castShadow=false;
         }
         const wave=put(root,new T.RingGeometry(.88,1,44),new T.MeshBasicMaterial({color:0xffcb89,side:T.DoubleSide,transparent:true,depthWrite:false}),0,-.9,0);
         wave.rotation.x=-Math.PI/2;wave.castShadow=false;
-        e={root,age:0};events.push(e);
+        const lamp=new T.PointLight(0xff9238,0,11);root.add(lamp);
+        e={root,lamp,age:0};events.push(e);
       }
       e.root.position.set(q.x,q.y+1,q.z);
       e.root.visible=true;e.age=0;
@@ -216,19 +232,20 @@ export function crashBurst(scene) {
         if(a>1.85){e.root.visible=false;continue;}
         e.root.children.forEach((m,i)=>{
           const b=i*2.4,w=Math.min(1,a/.82);
+          if(m===e.lamp){m.intensity=66*Math.exp(-a*7);return;}
           if(i===27){m.scale.setScalar(.24+4.3*Math.sqrt(w));m.material.opacity=.8*(1-w)**3;return;}
           if(i>18){
             const t=a/1.85;
             m.position.set(Math.cos(b)*(.4+t),.36+t*(2.6+i%3),Math.sin(b)*(.4+t));
-            m.scale.setScalar(.42+1.1*t);
+            m.scale.setScalar(1.1+3.4*t);m.material.rotation=b+t;
             m.material.opacity=.59*Math.min(1,8*t)*(1-t);
             return;
           }
           if(i){
             m.position.set(Math.cos(b)*a*(2+i%3*.37),a*(2+i%4*.19)-a*a*1.35,Math.sin(b)*a*(2+i%3*.37));
-            m.scale.setScalar((1-w)*.15+.02);m.material.opacity=1-w;
+            m.scale.setScalar(i<=7?1.6+1.5*w:(1-w)*.068+.01);m.material.opacity=1-w;
           }else {
-            m.position.y=a*.9;m.scale.setScalar(.38+Math.sqrt(w)*2.3);
+            m.position.y=a*.9;m.scale.setScalar(.8+Math.sqrt(w)*5.8);
             m.material.opacity=.74*Math.max(0,1-w*1.6);
           }
         });

@@ -47,13 +47,13 @@ export function campusCompanion(w, P, traffic, {notify, keyLabels=x=>x, dance, d
     if(seated) leaveSeat(active,seated);
     owner.companion=false;P.pickup=false; active.match?.cancel(); silent.stop(); active=null;
     P.reachPose=P.hoopPose=P.racketPose=P.defensePose=null;P.sportLift=0;
-    ball.visible=bird.visible=felt.visible=false;status.hidden=true;
+    ball.visible=bird.visible=felt.visible=false;status.hidden=true;hud.classList.remove("court-live");
     if(msg)notify(msg);
   }
   function walking(q,g,dt,t,pose={}){
     const p=q.actor.root.position, dist=d(p,g);
     if(dist<.20)return false;
-    const len=Math.min(dist,dt*(dist>4?5.2:2.5));
+    const len=Math.min(dist,dt*(q.match?(dist>4?3.85:2.08):(dist>4?5.2:2.5)));
     const angle=Math.atan2(g.x-p.x,g.z-p.z);
     for(const da of [0,.52,-.52,1.03,-1.03]){
       const x=p.x+len*Math.sin(angle+da),z=p.z+len*Math.cos(angle+da), y=floor(w,p,x,z);
@@ -174,6 +174,8 @@ export function campusCompanion(w, P, traffic, {notify, keyLabels=x=>x, dance, d
     return false;
   }
   function matchStart(q){
+    q.remaining=q.kind==='basketball'?180:150;
+    hud.classList.add('court-live');
     q.match=q.kind==='basketball'?createBasketballMatch({random:Math.random}):
       q.kind==='tennis'?createTennisTiebreak():createBadmintonMatch();
     q.since=0;q.next=1;q.rallies=0;q.swings={player:0,npc:0};
@@ -192,7 +194,7 @@ export function campusCompanion(w, P, traffic, {notify, keyLabels=x=>x, dance, d
     const contest=blocked?1:clamp(1-d(P,npc)/2.35,0,1)*(q.cut>0?.47:1);
     const meter=1-Math.abs(.7-q.since%1.4)/.7;
     const accuracy=player?clamp((align-.70)/.30,0,1)*(.3+.7*meter)*clamp(1-(dist-7)*.054,.18,1):
-      clamp(.78-.048*Math.max(0,dist-4),.36,.78);
+      clamp(.59-.045*Math.max(0,dist-4),.23,.59);
     const score=q.match.state.score;
     const e=q.match.shoot(who,{outsideArc:dist>=6.75,accuracy,contest,made:blocked?false:dunk?Math.random()<.98-.29*contest:undefined});
     if(!e)return false;
@@ -212,7 +214,7 @@ export function campusCompanion(w, P, traffic, {notify, keyLabels=x=>x, dance, d
       if(!q.match.serve(who))return false;
     }else{
       const a=q.arc;
-      if(a?.to!==who||a.age<a.length*.59||d(from,bird.position)>1.83||bird.position.y<from.y+.36||bird.position.y>from.y+2.85)return false;
+      if(a?.to!==who||a.age<a.length*.59||d(from,bird.position)>(player?1.83:1.41)||bird.position.y<from.y+.36||bird.position.y>from.y+2.85)return false;
     }
     const dir=player?aim():null;
     const target=local(c,player?p:P);
@@ -305,7 +307,7 @@ export function campusCompanion(w, P, traffic, {notify, keyLabels=x=>x, dance, d
       const a=q.arc;
       if(a?.to!==who||a.age<a.length*.79)return false;
       const ballNow=bounceSample(a);
-      if(d(from,ballNow)>(player?1.74:2.12)||ballNow.y>from.y+2.1||(player&&P.air&&ballNow.y<P.y+.16))return false;
+      if(d(from,ballNow)>(player?1.74:1.56)||ballNow.y>from.y+2.1||(player&&P.air&&ballNow.y<P.y+.16))return false;
       if(forward<.54){
         const point=q.match.rally(player?'npc':'player');q.arc=null;felt.visible=false;q.since=0;
         playTennisSwing(q,who);resultTennis(q,point,'回球没过网');return true;
@@ -347,7 +349,7 @@ export function campusCompanion(w, P, traffic, {notify, keyLabels=x=>x, dance, d
         resultTennis(q,point,a.to==='npc'?'对面漏接':'两次落地');
       } else {
         const at=bounceSample(a);felt.position.set(at.x,at.y,at.z);felt.visible=true;
-        if(a.to==='npc'&&a.age>a.length*.88&&q.rallies%8!==0)hitTennis(q,'npc');
+        if(a.to==='npc'&&a.age>a.length*.88&&q.rallies%10!==0)hitTennis(q,'npc');
       }
     }
     const next=q.match.state,side=ends(q,next);
@@ -494,6 +496,11 @@ export function campusCompanion(w, P, traffic, {notify, keyLabels=x=>x, dance, d
     if(P.ride||courtDistance>34||Math.abs(P.y-c.y)>5){clear('已离开球场，本局结束');return;}
     if(q.arc&&q.kind!=='tennis')moveArc(q,dt);
     const s=q.match.state;
+    q.remaining=Math.max(0,q.remaining-dt);
+    if(!q.remaining){
+      const {player,npc}=s.score;
+      clear('时间到 · '+(player===npc?'平局':player>npc?'你赢了':'同学赢了')+'　'+player+' : '+npc);return;
+    }
     q.since+=dt;q.next-=dt;
     if(s.phase==='complete'&&!q.arc){clear((s.winner==='player'?'你赢了':'同学赢了')+' · '+s.score.player+' : '+s.score.npc);return;}
     let hint;
@@ -574,7 +581,8 @@ export function campusCompanion(w, P, traffic, {notify, keyLabels=x=>x, dance, d
       hint=s.phase==='serve'?(s.server==='npc'?'等同学发球':'E 发球（'+(s.serviceSide==='left'?'左':'右')+'区）'):'E 回球 · A/D 变线 · W 长球 S 吊球 · 高球 Shift+E 扣杀';
     }
     const score=q.arc?.score??q.match.state.score;
-    label.textContent=(q.kind==='basketball'?'篮球单挑':q.kind==='tennis'?'网球抢七':'羽毛球')+
+    const sec=Math.ceil(q.remaining);
+    label.textContent=Math.floor(sec/60)+':'+String(sec%60).padStart(2,'0')+'　'+(q.kind==='basketball'?'篮球单挑':q.kind==='tennis'?'网球抢七':'羽毛球')+
       '　'+score.player+' : '+score.npc+'　'+keyLabels(hint)+(isMobile?'':' · 退格键退出比赛');
   }
   return { special,invite,tick,action,clear,get active(){return active;}, get inMatch(){return !!active?.match;} };

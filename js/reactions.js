@@ -187,7 +187,7 @@ export function reactionPose(w,a,P,t,dt) {
     const turn=r.yaw-r.startYaw;
     yaw=r.startYaw+Math.atan2(Math.sin(turn),Math.cos(turn))*ease(age/.35);
     pitch=1.54*flat+.72*kneel;
-    lift=.112*flat;
+    lift=.112*flat+(r.blastLift||0)*4*slide*(1-slide);
     p.fallPose.pitch=pitch; p.fallPose.height=lift+.051;
   } else if(down) {
     yaw=r.startYaw;

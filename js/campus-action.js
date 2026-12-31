@@ -1,5 +1,5 @@
 import { T, canvas, group, box, cyl, bake, orb, put } from './kit.js';
-import { tone,shotSound } from './sound.js';
+import { tone,shotSound,cue } from './sound.js';
 
 // Keep the frontage in its original chunk for culling. Only its detachable
 // pieces stay independent. Structural walls and navigation remain intact.
@@ -418,6 +418,70 @@ export function campusAction(scene,camera,hud,notify){
       for(const m of batch.parts)if(m.visible)points.push(m);
     }
   }
+  // Intersect each swept segment with the actual lake datum before the bed.
+  function waterHit(w,from,dir,limit){
+    if(w.frozen||dir.y>=-1e-6)return;
+    for(const level of [1.6,-1.65]){
+      let d=(level-from.y)/dir.y;
+      if(d<0||d>limit)continue;
+      const q=from.clone().addScaledVector(dir,d),y=w.lake(q.x,q.z);
+      if(y==null)continue;
+      d=(y-from.y)/dir.y;
+      q.copy(from).addScaledVector(dir,d);
+      if(d>=0&&d<=limit&&Math.abs((w.lake(q.x,q.z)??Infinity)-y)<.02)return {water:true,point:q,distance:d};
+    }
+  }
+  const splashes=[];
+  function splash(point,spec,t){
+    softMap();
+    const big=!!spec.radius,scale=big?5.5:.42+.098*spec.power+(spec===slots[4]?.06:0);
+    let e=splashes.find(a=>!a.g.visible&&a.big===big);
+    if(!e&&splashes.filter(a=>a.big===big).length>=(big?4:16))e=splashes.filter(a=>a.big===big).sort((a,b)=>a.start-b.start)[0];
+    if(!e){
+      const g=group(scene),n=big?156:19,foam=[],rings=[];
+      g.name=big?'水爆':'击水';
+      const geo=new T.BufferGeometry();
+      geo.setAttribute('position',new T.BufferAttribute(new Float32Array(n*6),3));
+      const drops=new T.LineSegments(geo,new T.LineBasicMaterial({color:0xe4faff,transparent:true,depthWrite:false}));
+      drops.frustumCulled=false;g.add(drops);
+      for(let i=0;i<(big?15:4);i++){
+        const m=new T.Sprite(new T.SpriteMaterial({map:haze,color:0xf1fcff,depthWrite:false,transparent:true}));
+        foam.push(m);g.add(m);
+      }
+      for(let i=0;i<(big?5:2);i++){
+        const m=new T.Mesh(new T.RingGeometry(.973,1,64),new T.MeshBasicMaterial({color:0xe5ffff,side:T.DoubleSide,transparent:true,depthWrite:false}));
+        m.rotation.x=-Math.PI/2;m.position.y=.032+i*.004;rings.push(m);g.add(m);
+      }
+      splashes.push(e={g,n,foam,drops,rings,big});
+    }
+    e.g.position.copy(point);e.g.rotation.y=Math.random()*6.28;e.g.visible=true;
+    e.start=t;e.scale=scale;
+    const level=Math.min(1,35/(10+point.distanceTo(camera.position)));
+    cue('splash',level*(big?1:.52),big?.61:1.5-spec.power*.06,.04);
+    if(big){tone(104,27,0,.76,.31*level);cue('swim',level,.45,.14)}
+  }
+  function waterTick(t){
+    for(const e of splashes){
+      if(!e.g.visible)continue;
+      const age=t-e.start,u=age/(e.big?2.8:.93),k=e.scale;
+      if(u>=1){e.g.visible=false;continue}
+      const a=Math.min(1,u*1.58),pos=e.drops.geometry.attributes.position;
+      e.drops.material.opacity=.97*(1-a*a);
+      for(let i=0;i<e.n;i++)for(let j=0;j<2;j++){
+        const p=Math.max(0,a-j*.014),theta=i*2.4,d=k*p*(.35+i%19*.09);
+        pos.setXYZ(2*i+j,d*Math.cos(theta),k*Math.max(0,p*(2.2+i%13*.42-7.6*p)),d*Math.sin(theta));
+      }
+      pos.needsUpdate=true;
+      e.foam.forEach((m,i)=>{
+        const mist=i%4===3,theta=i*2.4,r=k*a*(mist?1.05:.08+i%5*.076);
+        const h=k*Math.max(0,a*(4.5-i%4*.53-5.5*a));
+        m.position.set(r*Math.cos(theta),mist?k*.25*a:h,r*Math.sin(theta));
+        m.scale.set(k*(mist?.56+a:.26+a*.55),mist?k*(.3+.7*a):h*1.96+.18*k,1);
+        m.material.opacity=(mist?.53:.94)*(1-a);
+      });
+      e.rings.forEach((m,i)=>{const f=u-i*.073;m.visible=f>=0;m.scale.setScalar(k*(.11+2.7*Math.sqrt(Math.max(0,f))));m.material.opacity=.76*(1-u)**1.5});
+    }
+  }
   function trace(w,from,dir,range,moving){
     ray.set(from,dir);
     ray.far=range;
@@ -441,6 +505,8 @@ export function campusAction(scene,camera,hud,notify){
         if(distance<(hit?.distance??range))hit={ped:actor,distance,point:pos};
       }
     }
+    const wet=waterHit(w,from,dir,hit?.distance??range);
+    if(wet)hit=wet;
     // Instanced trees are outside the building triangle cache.
     for(let k=.1;k<(hit?.distance??range);k+=.28){
       ray.ray.at(k,probe);
@@ -458,12 +524,13 @@ export function campusAction(scene,camera,hud,notify){
       if(k>=limit)break;
     }
     if(!hit)return;
-    if(hit.wall||hit.ped||hit.car||hit.prop)return hit;
+    if(hit.water||hit.wall||hit.ped||hit.car||hit.prop)return hit;
     const front=hit.object.parent.parent;
     const stop=ray.intersectObjects(front.children.filter(child=>child.isMesh),false)[0];
     return stop&&stop.distance<d-.07?{point:stop.point}:hit;
   }
   function impact(w,hit,spec,t,localBlast=false){
+    if(hit?.water){splash(hit.point,spec,t);return;}
     if(hit?.prop){
       w.streetDamage.hit(hit.prop,spec.radius?100:spec.power);
       chips(hit.point,false,t,hit.prop.hp<=0?23:6);hitUntil=t+.17;return;
@@ -555,13 +622,16 @@ export function campusAction(scene,camera,hud,notify){
   }
   const plumes=[];
   let haze;
-  function dust(q,t,size){
+  function softMap(){
     if(!haze){
       const c=document.createElement('canvas');c.width=c.height=96;
       const ctx=c.getContext('2d'),grad=ctx.createRadialGradient(48,48,0,48,48,47);
       grad.addColorStop(0,'#fff');grad.addColorStop(.43,'rgba(255,255,255,.52)');grad.addColorStop(1,'rgba(255,255,255,0)');
       ctx.fillStyle=grad;ctx.fillRect(0,0,96,96);haze=new T.CanvasTexture(c);
     }
+  }
+  function dust(q,t,size){
+    softMap();
     for(let i=0;i<7;i++){
       let p=plumes.find(p=>!p.m.visible);
       if(!p&&plumes.length<42){
@@ -647,6 +717,7 @@ export function campusAction(scene,camera,hud,notify){
   let latestBurst;
   function burst(w,hit,spec,t,player){
     const {point,object}=hit;
+    if(hit.water){splash(point,spec,t);return}
     dust(point,t,spec.radius);
     let b=bursts.find(b=>!b.mesh.visible);
     if(!b){b={mesh:fireCloud()};bursts.push(b);}
@@ -656,9 +727,26 @@ export function campusAction(scene,camera,hud,notify){
     trail.position.copy(point);trail.position.y+=.12;
     trail.rotation.y=Math.random()*Math.PI;trail.visible=true;
     if(!hit.car)shotSound(0);
-    // Keep the player's support triangle intact during a point-blank blast.
-    const underfoot=Math.hypot(player.x-point.x,player.z-point.z)<2.25&&Math.abs(player.y-point.y)<1.5;
-    impact(w,hit,spec,t,underfoot);
+    impact(w,hit,spec,t);
+    w.vehicleHits?.blast(point,spec.radius,hit.car);
+    for(const a of new Set([...(w.passers||[]),...(w.classActors||[])])){
+      const p=a.owner,q=a.root.position;
+      if(a===hit.ped||!p||p.dead||a.riding||!a.root.visible)continue;
+      const dx=q.x-point.x,dz=q.z-point.z,d=Math.hypot(dx,dz,q.y+.6-point.y);
+      if(d>=spec.radius)continue;
+      const f=1-d/spec.radius,len=Math.max(.01,Math.hypot(dx,dz));
+      if(p.companion)w.releaseCompanion?.(a);
+      if(!p.reaction?.crash)react(w,a,t,dx/len,dz/len,10,true,notify);
+      if(p.reaction){
+        const r=p.reaction;
+        for(let j=.18;j<2.7*f;j+=.18){
+          const x=q.x+j*dx/len,z=q.z+j*dz/len;
+          if(w.solid(x,z,.3,false,q.y)||Math.abs(w.bridgeHeight(x,z,q.y)-q.y)>.4||w.footTraffic?.(x,z,q.y,.26))break;
+          r.x=x;r.z=z;
+        }
+        r.blastLift=f*.92;damageActor(p,t,Math.ceil(9*f));
+      }
+    }
     w.streetDamage?.blast(point,spec.radius,hit.prop);
     for(const tree of w.streetTrees?.values()||[]){
       if(!tree.visible||Math.hypot(tree.x-point.x,tree.z-point.z,Math.max(0,Math.abs(point.y-tree.y-3)-3))>spec.radius)continue;
@@ -836,7 +924,7 @@ export function campusAction(scene,camera,hud,notify){
       paintStreak(e,enabled?(e.firstFrame?Math.min(.44,age):age):1);
       e.firstFrame=false;
     }
-    if(enabled)simulate(w,dt,t,P);
+    if(enabled){simulate(w,dt,t,P);waterTick(t)}
     for(const p of plumes)if(p.m.visible){
       const a=(t-p.start)/p.life;
       if(a>=1){p.m.visible=false;continue}

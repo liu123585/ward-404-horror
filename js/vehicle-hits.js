@@ -1,3 +1,4 @@
+import {plume} from './vehicle-wear.js';
 import { T,orb,group } from './kit.js';
 import {shotSound} from './sound.js';
 import {react,reactionPose,shotPower,mountedImpact} from './reactions.js';
@@ -197,7 +198,8 @@ export function hitSystem(w,scene,list,notify,stopDriver,destroy){
       v.burnTime=5.5;burning.add(v);
       if(!v.fire){
         v.fire=group(v.root,0,.94,1.57);
-        for(let j=0;j<9;j++)orb(v.fire,new T.MeshBasicMaterial({color:j%3?0xff6b14:0xffe080,transparent:true,depthWrite:false}),.39*Math.sin(j*5),0,.29*Math.cos(j*7),1,1,1);
+        for(let j=0;j<12;j++)plume(v.fire,j>=9?0x242323:j%3?0xff6917:0xffdc74,j<9);
+        v.fire.add(new T.PointLight(0xff8536,4,5));
       }
       v.fire.visible=true;
     }
@@ -212,8 +214,12 @@ export function hitSystem(w,scene,list,notify,stopDriver,destroy){
       v.burnTime-=dt;
       if(v.burnTime<=0){detonate(v);continue}
       v.fire.children.forEach((m,i)=>{
-        const u=(t*1.95+i*.373)%1;
-        m.position.y=u*.97;m.scale.set(.22*(1-u),.22+.25*Math.sin(Math.PI*u),.22*(1-u));m.material.opacity=.96*(1-u*u);
+        if(m.isLight){m.intensity=5+1.4*Math.sin(23*t);return;}
+        const smoke=i>=9,u=(t*(smoke?.51:1.57)+i*.373)%1;
+        m.position.set(.36*Math.sin(i*5+u)+u*.17,u*(smoke?3:1.24),.29*Math.cos(i*7+2*u));
+        m.material.rotation=.25*Math.sin(i+t*7);
+        m.scale.set(smoke?1+u*2:.88-.48*u,smoke?1+u*2:1.04+u*.74,1);
+        m.material.opacity=(smoke?.65:.94)*Math.sin(Math.PI*u);
       });
     }
   }
@@ -252,5 +258,18 @@ export function hitSystem(w,scene,list,notify,stopDriver,destroy){
   function forget(v){
     for(const [key,parkedCar] of parked)if(parkedCar===v){parked.delete(key);break;}
   }
-  return {snapshot,restore,tick,reset,forget,strike,trace:(source,limit)=>traceVehicle(list,source,limit)};
+  function blast(point,radius,primary){
+    for(const v of list){
+      if(v===primary||v.wrecked||v.flying)continue;
+      const p=v.root.position,dx=p.x-point.x,dz=p.z-point.z;
+      const range=Math.hypot(dx,dz,Math.max(0,Math.abs(p.y+.65-point.y)-.65));
+      if(range>radius+(v.open?.42:1))continue;
+      if(v.open)destroy(v);else detonate(v);
+      if(!v.passenger){
+        const scale=Math.max(.1,1-range/(radius+1));
+        v.blastHop={age:0,height:scale*(v.open?2.2:.64),y:p.y,tilt:v.root.rotation.z};
+      }
+    }
+  }
+  return {blast,snapshot,restore,tick,reset,forget,strike,trace:(source,limit)=>traceVehicle(list,source,limit)};
 }

@@ -62,7 +62,7 @@ const renderer = new T.WebGLRenderer({
 });
 // Keep bright stone and window highlights from clipping to flat white.
 renderer.toneMapping = T.NeutralToneMapping;
-renderer.toneMappingExposure = .91;
+renderer.toneMappingExposure = .96;
 renderer.shadowMap.enabled = !isIOS;
 renderer.shadowMap.type = T.PCFSoftShadowMap;
 const scene = new T.Scene(),
@@ -141,7 +141,7 @@ let view = 0.138,
       ? Math.min(1.5, devicePixelRatio)
       : Math.min(2, devicePixelRatio),
   lastView = 0,
-  quality = 0;
+  quality = 0, steadyFrames=0, qualityCooldown=0;
 const stunts = playerStunts({
   start:def=>sound.stuntSound(def),
   finish:def=>{
@@ -996,7 +996,10 @@ async function toggleScreen(){
   screenBusy=true;
   try {
     if(document.fullscreenElement)await document.exitFullscreen();
-    else await document.documentElement.requestFullscreen({navigationUI:'hide'});
+    else {
+      await document.documentElement.requestFullscreen({navigationUI:'hide'});
+      try{await navigator.keyboard?.lock?.(['Escape']);}catch{} // restricted by UA / permission
+    }
   } catch {
     $('screenMode').textContent='请按 F11';
     notify('当前窗口不允许页面全屏，请按 F11');
@@ -1004,6 +1007,7 @@ async function toggleScreen(){
 }
 $('screenMode').onclick=toggleScreen;
 document.addEventListener('fullscreenchange',()=>{
+  if(!document.fullscreenElement)navigator.keyboard?.unlock?.();
   $('screenMode').textContent=screenLabel();
   const button=document.querySelector('#options [data-screen]');
   if(button)button.textContent=screenLabel()+' · Alt + Enter';
@@ -1447,6 +1451,7 @@ function move(dt, draw = true) {
   else if (draw) sound.travel(false, false, 0, 0);
   if (P.swim && walked>.006) sound.cue('swim',fast ? .49 : .34,fast ? 1.16 : .96,fast ? .33 : .46);
   if(P.windup>0&&!P.air)P.jumpLead=Math.cos(step)>=0?1:-1;
+  P.diveAxis=axis('KeyC','Space');
   game.integrate(dt, time, traffic);
   const ground = P.y;
   if (P.ride) {
@@ -1726,7 +1731,7 @@ function ui(castNow) {
     $('nameplate').hidden = true;
     near = null;
   }
-  if(P.swim)controlText='WASD 游泳　空格 上岸　Shift 加速　鼠标 环视　V 视角　M 地图　Esc 设置';
+  if(P.swim)controlText='WASD 游泳　C 下潜　空格 上浮 / 上岸　Shift 加速　鼠标 环视　V 视角　M 地图　Esc 设置';
   if(P.climb)controlText='正在攀爬　鼠标 环视';
   if(stunts.active||P.expression)controlText='空格 停止动作　WASD 移动取消　鼠标 环视　V 视角　Esc 设置';
   if(P.board)controlText=P.board.exit?'正在下车':'正在上车';
@@ -1857,12 +1862,14 @@ function frame(now) {
       nightSeen = true;
       progress.note('night');
     }
-    if (dt > 0.04) quality++;
-    else quality = Math.max(0, quality - 1);
-    if (quality > 40 && ratio > 1) {
-      ratio = Math.max(1, ratio - 0.25);
-      resize();
-      quality = 0;
+    if(mode==='play'&&!document.hidden&&dt<.16&&time>qualityCooldown){
+      quality=clamp(quality+(dt>.031?1:-.55),0,60);
+      steadyFrames=dt<.019?steadyFrames+1:0;
+      const cap=Math.min(devicePixelRatio,mobile?1.2:1.8,Math.sqrt(3200000/(innerWidth*innerHeight)));
+      if(quality>=34&&ratio>.82||steadyFrames>240&&ratio+.09<cap){
+        ratio=quality>=34?Math.max(.82,ratio-.16):Math.min(cap,ratio+.1);
+        resize();quality=steadyFrames=0;qualityCooldown=time+6;
+      }
     }
   }
   requestAnimationFrame(frame);

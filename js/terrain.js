@@ -244,7 +244,7 @@ export function terrain(w, raw) {
     if (wet(x, z)) {
       let n = 0;
       for (let d of [2, 4, 6]) if (wet(x + d, z) && wet(x - d, z) && wet(x, z + d) && wet(x, z - d)) n++;
-      return w.lake(x, z) - 0.28 - 0.57 * n;
+      return w.lake(x, z) - 0.28 - 0.57 * n - (n===3?3.6:0);
     }
     const margin=Math.min(x+670,-198-x,z-1278,1463-z);
     if(margin>=0)return jingY;

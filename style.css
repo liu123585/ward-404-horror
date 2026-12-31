@@ -1532,3 +1532,6 @@ body:not(.mobile) #hud #tips{bottom:12px;left:50%;max-width:calc(100vw - 2 * cla
 #home .row{flex-wrap:wrap;justify-content:center}
 #screenMode{white-space:nowrap}
 
+
+#hud.court-live #place,#hud.court-live #prompt,#hud.court-live #tips{display:none!important}
+#hud.court-live .companion-status{bottom:clamp(20px,5vh,58px);font-variant-numeric:tabular-nums;white-space:normal;max-width:min(67vw,800px);line-height:1.55}
