@@ -1,6 +1,6 @@
 const {chromium}=require('playwright');
 (async()=>{const b=await chromium.launch({executablePath:process.env.CHROME,args:['--enable-unsafe-swiftshader','--use-angle=swiftshader']});try{
-const p=await b.newPage({viewport:{width:900,height:540}});let errors=[];p.on('pageerror',e=>{console.error(e.message);errors.push(e.message)});p.setDefaultTimeout(130000);
+const p=await b.newPage({viewport:{width:900,height:540}});let errors=[];p.on('console',m=>{if(m.text().startsWith('parking ')||m.text().startsWith('auditKY'))console.log(m.text());if(m.type()==='error'&&/Shader Error|VALIDATE_STATUS/.test(m.text()))errors.push(m.text())});p.on('pageerror',e=>{console.error(e.message);errors.push(e.message)});p.setDefaultTimeout(130000);
 await p.route('**/js/main.js*',async r=>{let response=await r.fetch();await r.fulfill({response,body:await response.text()+'\nwindow.qa={game,T,gear,companion,flight,traffic,jump,chase,follow,move,play,pause,P,world,action,advance,renderer,keys,camera,mode:()=>mode,orbit:()=>!!orbit};'})});
 await p.route('**/js/campus-action.js*',async r=>{const response=await r.fetch();await r.fulfill({response,body:(await response.text()).replace('return {groundMarks:', 'return {masonry,waterHit,splashes,impact,burst,waterTick,slots,groundMarks:')})});
 await p.goto(process.argv[2]||'http://127.0.0.1:44295/dist/index.html',{waitUntil:'commit'});
