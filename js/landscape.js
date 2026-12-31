@@ -538,6 +538,30 @@ export function roads(w) {
     walk = new T.MeshLambertMaterial({map:surface('#c2aca0',128,64,23,true),
       polygonOffset:true,polygonOffsetUnits:1,polygonOffsetFactor:.2});
   pavement(asphalt,'asphalt');pavement(walk,'walk');
+  // Fixed stalls have real, terrain-conforming pavers. Leave existing
+  // street surfaces above them. Use the identical outline for foot audio.
+  w.finishParking=stalls=>{
+    const chunks=new Map();
+    for(const {x,z,yaw,a,b} of stalls){
+      const i=Math.floor(x/96),j=Math.floor(z/96),id=i+j*64;
+      if(!chunks.has(id))chunks.set(id,{g:group(w.scene),i,j});
+      const g=chunks.get(id).g,c=Math.cos(yaw),s=Math.sin(yaw);
+      const outline=boxPts(-a,-b,a,b).map(([u,v])=>[x+c*u+s*v,z-s*u+c*v]);
+      w.recordPaving(outline,'tile');
+      // Align the course pattern across adjacent bike bays; drop shared
+      // edges below existing sidewalks instead of painting over streets.
+      const pad=tile(g,walk,x,-.015,z,2*a,2*b,3,yaw);
+      const uv=pad.geometry.attributes.uv;
+      for(let k=0;k<uv.count;k++)uv.setXY(k,uv.getX(k)+(x*c-z*s-a)/3,uv.getY(k)-(x*s+z*c+b)/3);
+    }
+    for(const {g,i,j} of chunks.values()){
+      bake(g);w.drape(g);
+      for(const m of g.children){
+        fitRoad(w,m);m.userData.groundRoad=true;w.soil.register(m);
+      }
+      w.chunks.push([g,(i+.5)*96,(j+.5)*96,225]);
+    }
+  };
   const chunks = new Map(),
     trees = [],
     lights = [],

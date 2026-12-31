@@ -9,7 +9,7 @@ import { vehicle, animate, seated, specs } from './vehicles.js';
 import { person } from './people.js';
 import { reactionPose } from './reactions.js';
 import { tone, speak, bell, nearEngine, vehicleCrash, brakeSound, hornSound, cue } from './sound.js';
-import { clearOfBeds, clearOfTrunks, followLimit, districtRoadLanes, roadsideParking, localStreetNetwork, trafficOffsetPose, jamTiming } from './traffic-flow.js';
+import { pavedHull, clearOfBeds, clearOfTrunks, followLimit, districtRoadLanes, roadsideParking, localStreetNetwork, trafficOffsetPose, jamTiming } from './traffic-flow.js';
 import { findFootCar, separateFoot, carBlockedByFoot, steerPedestrian, rolledBody, carTopAt, carryCarTop, carRoofJump, vehicleHulls as hulls, vehiclePose, footprintGap, planterContact, planterImpact, vehicleContactNormal, vehicleRebound } from './vehicle-shape.js';
 import { gauge } from './dial.js';
 import { applyWear, clearWear, ageWreck, stepWear, crashBurst } from './vehicle-wear.js';
@@ -273,7 +273,7 @@ export function fleet(w, P, models, notify, keyLabels=s=>s) {
     const spots=row?.spawnBays??(row ? [.14,.38,.62,.86].map(f=>row.bays[Math.floor(f*row.bays.length)]) : [{parkX:x-2.5},{parkX:x+2.5}]);
     for (const spot of spots) {
       // Preserve the charging socket alignment. A wired bike cannot be shifted.
-      if(!clearOfBeds(w,spot.parkX,spot.parkZ??z,spot.parkYaw??Math.PI,.56,1.3))continue;
+      if(!clearOfTrunks(w,spot.parkX,spot.parkZ??z,spot.parkYaw??Math.PI,.56,1.3)||!clearOfBeds(w,spot.parkX,spot.parkZ??z,spot.parkYaw??Math.PI,.56,1.3))continue;
       const v = add('ev',spot.parkX,spot.parkZ??z,spot.parkYaw??Math.PI);
       connect(v, socket(v));
     }
@@ -415,6 +415,15 @@ export function fleet(w, P, models, notify, keyLabels=s=>s) {
     car.roadside=p.label;
     w.routes.push({name:'路边车辆 · '+p.label,x:p.px,y:p.py,z:p.pz,yaw:p.yaw});
   }
+  const hardstands=[];
+  for(const v of list){
+    const {x,z,y}=v.spawn,yaw=v.homeYaw,[a,b]=hulls[v.kind];
+    if(w.parkingAt?.(x,z,y)||Math.abs(y-w.land(x,z))>.54||w.lake(x,z)!=null)continue;
+    if(!pavedHull(w,x,z,yaw,a,b,y)){
+      hardstands.push({x,z,yaw,a:a+(a<.6?.085:.19),b:b+.18});
+    }
+  }
+  w.finishParking(hardstands);
   const streets=localStreetNetwork(w,hulls), flowing=new Set(), pool=new Map();
   w.patrolNetwork={streets,list};
   const carMix=[
@@ -465,6 +474,9 @@ export function fleet(w, P, models, notify, keyLabels=s=>s) {
     flowing.delete(v);v.localState=null;
   }
   function spawnLocal(route,s,p,y,kind,low,high,t){
+    const [a,b]=hulls[kind];
+    if(!clearOfBeds(w,p.x,p.z,p.yaw,a,b,y)||!clearOfTrunks(w,p.x,p.z,p.yaw,a,b)||
+       !pavedHull(w,p.x,p.z,p.yaw,a,b,y))return false;
     const palette=kind==='moto'?[0xde4038,0x246f88,0xffb630]:kind==='cycle'?cycleColors:colors;
     let v=pool.get(kind)?.pop();
     if(v){
@@ -491,7 +503,7 @@ export function fleet(w, P, models, notify, keyLabels=s=>s) {
     v.localState=v.traffic={route,s,speed,now:speed*.65,distance:0,turns:0,turning:p.turning,
       since:t,stopped:0,scan:0,plan:null,variant:Math.floor(Math.random()*7),
       branchAt:19+Math.random()*58};
-    attach(v,route);flowing.add(v);
+    attach(v,route);flowing.add(v);return true;
   }
   function refreshTraffic(t,camera,allow){
     if(t<lastTrafficTime){
@@ -532,7 +544,7 @@ export function fleet(w, P, models, notify, keyLabels=s=>s) {
       const s=3,at=route.sample(s),y=w.bridgeHeight(at.x,at.z);
       if(Math.hypot(P.x-at.x,P.z-at.z)<42||separation({kind},at.x,at.z,y+.055,at.yaw)||
          !streets.safe(route,s,kind)||streets.ahead(route,s,kind,14)<14)continue;
-      spawnLocal(route,s,at,y,kind,d.car?6.1:3.8,d.car?7.4:5.3,t);
+      if(!spawnLocal(route,s,at,y,kind,d.car?6.1:3.8,d.car?7.4:5.3,t))continue;
       route.next=t+26+Math.random()*12;
       spawnAt=t+1.55+Math.random()*1.4;
       return;
@@ -561,7 +573,7 @@ export function fleet(w, P, models, notify, keyLabels=s=>s) {
          actors.some(a=>a.root.visible&&Math.abs(a.root.position.y-y)<1.5&&
            Math.hypot(a.root.position.x-at.x,a.root.position.z-at.z)<4.3)||
          streets.ahead(route,s,kind,18)<18)continue;
-      spawnLocal(route,s,at,y,kind,low,high,t);
+      if(!spawnLocal(route,s,at,y,kind,low,high,t))continue;
       spawnAt=t+1.15+Math.random()*2.05;
       return;
     }

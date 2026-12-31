@@ -185,7 +185,7 @@ function terrainDetail(){
   let seed=38127;
   const sample=()=>((seed=Math.imul(seed,1664525)+1013904223>>>0)>>>24);
   for(let i=0;i<data.length;i+=4){
-    data[i]=128;data[i+1]=sample();data[i+2]=sample();data[i+3]=255;
+    data[i]=128;data[i+1]=sample();data[i+2]=107+(sample()>>3);data[i+3]=128;
   }
   for(const [size,gain] of [[8,.47],[16,.24],[32,.16],[64,.09],[128,.04]]){
     const mask=size-1,grid=Uint8Array.from({length:size*size},sample);
@@ -200,15 +200,23 @@ function terrainDetail(){
       }
     }
   }
-  for(let i=0;i<42000;i++){
-    const x=sample()*2+(i&1),y=sample()*2+((i>>1)&1),lean=sample()/90-1.1;
-    const h=3+sample()%9;
-    for(let j=0;j<h;j++)data[(((y+j)&511)*n+((x+Math.round(lean*j))&511))*4+2]=45+190*j/h;
+  // Blue stores blade shading, alpha the exposed tips. Derive both in
+  // one pass, wrapping strokes at the edges so all mip levels tile.
+  for(let i=0;i<92000;i++){
+    const x=sample()*2+(i&1),y=sample()*2+((i>>1)&1);
+    const wind=(data[4*(y*n+x)]-128)/85;
+    const lean=sample()/126-1+wind,h=4+sample()%12,tone=sample()%54;
+    for(let j=0;j<h;j++){
+      const f=j/h,u=(x+Math.round(lean*j*(.35+.65*f)))&511,v=(y+j)&511;
+      const p=4*(v*n+u),q=4*(v*n+((u+1)&511));
+      data[p+2]=39+tone+155*f;data[p+3]=70+145*f;
+      if(f<.48){data[q+2]=48+tone+85*f;data[q+3]=90;}
+    }
   }
   field=new T.DataTexture(data,n,n);
   field.wrapS=field.wrapT=T.RepeatWrapping;
   field.generateMipmaps=true;field.minFilter=T.LinearMipmapLinearFilter;field.magFilter=T.LinearFilter;
-  field.anisotropy=4;field.needsUpdate=true;
+  field.anisotropy=8;field.needsUpdate=true;
   return field;
 }
 
@@ -229,22 +237,38 @@ export function pavement(material,kind){
         vec2 xz=groundXYZ.xz;
         float grain=texture2D(map,xz*.047).r;
         float underLamp=lampAt(xz);
-        vec3 fleck=texture2D(fieldDetail,xz*.265).rgb-.5;
+        vec4 detailKY=texture2D(fieldDetail,xz*.265)-.5;
+        vec3 fleck=detailKY.rgb;
+        float nearKY=1.-smoothstep(4.,28.,distance(cameraPosition,groundXYZ));
         float patchA=texture2D(fieldDetail,xz*.019).r-.5;
         float patchB=texture2D(fieldDetail,mat2(.07,.09,-.09,.07)*xz).r-.5;
         ${grass?`
           float mow=sin(dot(xz,vec2(.43,1.56))+patchA*1.4);
-          float turf=patchA*.54+patchB*.29+fleck.r*.21;
-          outgoingLight*=vec3(.86,1.01,1.12)*(1.+turf+fall*(.04*mow+.53*fleck.b));
-          outgoingLight.r*=1.+.63*turf;
-          outgoingLight.b*=1.-.44*turf;
+          float turf=patchA*.63+patchB*.38+fleck.r*.2;
+          float dryKY=smoothstep(.07,.38,patchB*.7-patchA+.16*fleck.r);
+          vec3 grassTone=mix(vec3(.82,1.,.96),vec3(1.14,.93,.79),dryKY);
+          float bladeKY=dot(detailKY.ba,vec2(.55,.37));
+          float rimKY=pow(1.-clamp(eye.y,0.,1.),3.);
+          outgoingLight*=grassTone*(1.+turf+fall*(.023*mow+bladeKY*(.54+.58*nearKY)));
+          outgoingLight+=vec3(.028,.041,.012)*(1.-streetLux)*nearKY*rimKY*max(0.,detailKY.a+.26);
+          outgoingLight*=1.-roadWet*.19;
         `:`
-          outgoingLight*=1.+fall*(patchA*.24+patchB*.16+fleck.r*.17+fleck.g*.27);
+          float gravelKY=fleck.g+smoothstep(.33,.50,fleck.g)*.26-.023;
+          outgoingLight*=1.+fall*(patchA*.28+patchB*.19+fleck.r*.22+gravelKY*(.19+nearKY*.32));
           ${asphalt?`
+            float chipKY=smoothstep(.32,.5,gravelKY)*nearKY;
+            outgoingLight+=vec3(.025,.023,.019)*chipKY*(1.-streetLux);
             float seam=abs(fract(vMapUv.y*.34+.13*fleck.r+.03*patchB)-.5);
             outgoingLight*=1.-.18*fall*(1.-smoothstep(.001,.009+fwidth(seam),seam));
             outgoingLight+=vec3(.024,.031,.044)*fall*pow(1.-abs(eye.y),5.)*(1.-streetLux);
-          `:''}
+          `:`
+            vec2 paverKY=vMapUv*vec2(4.,8.);
+            paverKY.x+=.5*mod(floor(paverKY.y),2.);
+            vec2 edgeKY=abs(fract(paverKY)-.5);
+            vec2 aaKY=max(fwidth(vMapUv*vec2(4.,8.)),vec2(.002));
+            vec2 jointKY=smoothstep(vec2(.486)-aaKY,vec2(.50)+aaKY,edgeKY);
+            outgoingLight*=1.-.28*nearKY*max(jointKY.x,jointKY.y);
+          `}
         `}
         if(fall>0.){
           vec2 d=vec2(2.75,0.);

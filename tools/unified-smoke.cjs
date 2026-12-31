@@ -1,6 +1,7 @@
 const {chromium}=require('playwright');
 (async()=>{const b=await chromium.launch({executablePath:process.env.CHROME,args:['--enable-unsafe-swiftshader','--use-angle=swiftshader']});try{
 const p=await b.newPage({viewport:{width:900,height:540}});let errors=[];p.on('console',m=>{if(m.text().startsWith('parking ')||m.text().startsWith('auditKY'))console.log(m.text());if(m.type()==='error'&&/Shader Error|VALIDATE_STATUS/.test(m.text()))errors.push(m.text())});p.on('pageerror',e=>{console.error(e.message);errors.push(e.message)});p.setDefaultTimeout(130000);
+await p.route('**/js/fleet.js*',async r=>{const response=await r.fetch();await r.fulfill({response,body:(await response.text()).replace('    instrumentSpeed,','    hulls,pavedHull,clearOfBeds,clearOfTrunks,instrumentSpeed,')})});
 await p.route('**/js/main.js*',async r=>{let response=await r.fetch();await r.fulfill({response,body:await response.text()+'\nwindow.qa={game,T,gear,companion,flight,traffic,jump,chase,follow,move,play,pause,P,world,action,advance,renderer,keys,camera,mode:()=>mode,orbit:()=>!!orbit};'})});
 await p.route('**/js/campus-action.js*',async r=>{const response=await r.fetch();await r.fulfill({response,body:(await response.text()).replace('return {groundMarks:', 'return {masonry,waterHit,splashes,impact,burst,waterTick,slots,groundMarks:')})});
 await p.goto(process.argv[2]||'http://127.0.0.1:44295/dist/index.html',{waitUntil:'commit'});
@@ -14,13 +15,18 @@ if(!hit||Math.abs(hit.point.y-1.6)>.001)throw Error('water plane');
 const n=gear.groundMarks().length;
 gear.impact(world,hit,gear.slots[1],0);gear.burst(world,hit,gear.slots[8],0,P);gear.waterTick(.15);
 if(gear.splashes.length!==2||gear.groundMarks().length!==n)throw Error('water fx');
-const audit={};
+const audit={},bad=[];
 for(const v of traffic.list){
  const {x,y,z}=v.spawn,k=v.roadside?'road':v.charging?'charger':v.showCar?'display':v.kind;
  const n=audit[k]??=[0,0];n[0]++;
  if(world.surfaceAt(x,z,y)==='grass')n[1]++;
+ const [a,b]=traffic.hulls[v.kind],t=v.homeYaw;
+ const flags=[traffic.pavedHull(world,x,z,t,a,b,y),traffic.clearOfBeds(world,x,z,t,a,b,y),world.parkingAt?.(x,z,y)||traffic.clearOfTrunks(world,x,z,t,a,b)];
+ if(flags.some(ok=>!ok))bad.push([v.kind,Math.round(x),Math.round(z),flags.map(Boolean)]);
 }
 console.log('parking',JSON.stringify(audit));
+console.log('auditKY',traffic.list.length,bad.length,JSON.stringify(bad.slice(0,12)));
+if(bad.length)throw Error('unsafe parking '+JSON.stringify(bad.slice(0,4)));
 const medians=world.planters.filter(q=>q.median);
 if(medians.length!==7)throw Error('median count');
 for(const v of traffic.list){

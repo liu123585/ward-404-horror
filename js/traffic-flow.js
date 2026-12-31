@@ -15,6 +15,16 @@ export function clearOfBeds(w,x,z,yaw,side,end,y=w.bridgeHeight(x,z)){
   return true;
 }
 
+// Sample the centre line, both sides and both bumpers in the vehicle's frame.
+export function pavedHull(w,x,z,yaw,a,b,y=w.bridgeHeight(x,z)){
+  const c=Math.cos(yaw),s=Math.sin(yaw),rows=Math.ceil(b/.58);
+  for(let j=-rows;j<=rows;j++)for(let i=-1;i<=1;i++){
+    const u=x+i*a*c+j*b/rows*s,v=z-i*a*s+j*b/rows*c;
+    if(w.surfaceAt(u,v,y)==='grass')return false;
+  }
+  return true;
+}
+
 // Distances here are game metres, not traffic engineering advice.
 export function laneLoop(radius, north = 19.5, south = 416) {
   const straight=south-north, curve=Math.PI*radius, length=2*(straight+curve);
@@ -140,8 +150,8 @@ export function clearOfTrunks(w,x,z,yaw,width,length){
   const c=Math.cos(yaw),s=Math.sin(yaw),y=w.bridgeHeight(x,z);
   for(const tree of w.streetTrees?.values?.()||[]){
     const dx=tree.x-x,dz=tree.z-z;
-    if(!tree.visible||Math.abs(dx)>5||Math.abs(dz)>5||tree.y>y+2.4||tree.y+8<y)continue;
-    if(Math.abs(dx*c-dz*s)<width+.66&&Math.abs(dx*s+dz*c)<length+.66)return false;
+    if(!tree.visible||Math.abs(dx)>width+length+1.3||Math.abs(dz)>width+length+1.3||tree.y>y+2.4||tree.y+8<y)continue;
+    if(Math.abs(dx*c-dz*s)<width+1.24&&Math.abs(dx*s+dz*c)<length+1.24)return false;
   }
   return true;
 }
@@ -150,8 +160,8 @@ export function roadsideParking(w,nearCar,limit=12) {
   const out=[];
   for(const [label,x,z,yaw] of curbAnchors(w)){
     const c=Math.cos(yaw),s=Math.sin(yaw);
-    let chosen;
-    for(const slide of [0,10,-10,19,-19]) for(const side of [1,-1]) for(const d of [6.4,8.1,10.2,12.8]){
+    let chosen,fallback;
+    for(const slide of [0,10,-10,19,-19]) for(const side of [1,-1]) for(const d of [6.4,5.6,7.2,8.1,10.2,12.8]){
       if(chosen)break;
       const u=x+s*slide+c*d*side,v=z+c*slide-s*d*side, y=w.bridgeHeight(u,v),a=side>0?yaw:yaw+Math.PI;
       if((Math.abs(u)<w.dingSquare.a+2 && Math.abs(v-w.dingZ)<w.dingSquare.b+3)||
@@ -176,9 +186,13 @@ export function roadsideParking(w,nearCar,limit=12) {
         }
         if(good&&w.onRoad(x+s*(slide+10*dir),z+c*(slide+10*dir))){merge=true;break;}
       }
-      if(merge)chosen={label,x:u,y,z:v,yaw:a,px,pz,py:h};
+      if(merge){
+        const spot={label,x:u,y,z:v,yaw:a,px,pz,py:h};
+        if(pavedHull(w,u,v,a,1.22,2.7,y)&&w.surfaceAt(px,pz,h)!=='grass')chosen=spot;
+        else if(!fallback&&d<=7.2&&clearOfBeds(w,u,v,a,1.44,2.89,y))fallback=spot;
+      }
     }
-    if(chosen)out.push(chosen);
+    if(chosen||fallback)out.push(chosen||fallback);
     if(out.length>=limit)break;
   }
   return out;
@@ -316,7 +330,7 @@ export function localStreetNetwork(w,envelopes) {
     for(let i=0;i<=aN;i++)for(let j=0;j<=bN;j++){
       const a=side*(2*i/aN-1),b=end*(2*j/bN-1);
       const u=x+c*a+s*b,v=z-s*a+c*b,h=w.bridgeHeight(u,v,y);
-      if((!door&&!paved(u,v))||Math.abs(h-y)>.48||w.ramp(u,v,h)||
+      if((!door&&!paved(u,v))||w.surfaceAt(u,v,h)==='grass'||Math.abs(h-y)>.48||w.ramp(u,v,h)||
          (w.lake(u,v)!=null&&w.deck(u,v,h)==null)||w.solid(u,v,door ? .14 : .62,false,h))return false;
     }
     return true;
