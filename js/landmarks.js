@@ -85,7 +85,7 @@ export function gateway(w) {
   const grilleFace=new T.PlaneGeometry();
   for (let s of [-1, 1]) {
     granite(g, s * 27, 7.55, 0, 14, 15.1, 6);
-    w.block(s * 27, 0, 14, 6);
+    w.block(s * 27, 0, 14, 6,15.1,-.5);
     for (let f of [-1, 1]) {
       for(let i=0;i<3;i++){
         const x=s*(23.3+i*3.6);
@@ -117,7 +117,7 @@ export function gateway(w) {
         for (let k = -2; k < 3; k++) box(g, metal, x + s * 1.1 + k * 0.4, h - 2.23, z, 0.085, 0.77, 0.15);
       }
       box(g, stone, x, h - 1, 0, 0.7, 0.7, 5.6);
-      w.block(x, 0, 0.9, 5);
+      w.block(x, 0, 0.9, 5,h,-.5);
     }
     for (let j = 0; j < 11; j++) {
       let x = s * (34.6 + j * 2.5),
@@ -126,10 +126,11 @@ export function gateway(w) {
       box(b, stone, 0, 2, 0, 2.6, 4, 0.95);
       box(b, trim, 0, 4, 0, 2.61, 0.2, 1.12);
       for (let y of [1.1, 2.2, 3.3]) box(b, metal, 0, y, -0.49, 0.5, 0.52, 0.06);
-      w.block(x, z, 2.55, 1.3);
+      w.block(x, z, 2.55, 1.3,4.1,-.5);
     }
     // Retractable lanes are managed by district.js.
   }
+  w.block(0,0,68.3,6.24,21.43,15.015);
   granite(g, 0, 18.2, 0, 68, 6.2, 6);
   box(g, trim, 0, 21.36, 0, 68.3, 0.14, 6.24);
   box(g, 0x848784, 0, 15.085, 0, 40, 0.14, 6.03);

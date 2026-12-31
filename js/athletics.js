@@ -284,7 +284,7 @@ function westStadium(w,q,g) {
   for(const [start,end,top] of [[-43,-42.1,5.19],[-42.1,-37.9,4.88],[-37.9,37.9,5.19],
     [37.9,42.1,4.88],[42.1,43,5.19]])
     w.block(q.x+front+.34,q.z+(start+end)*.5,.73,end-start,q.y+top,q.y-.4);
-  w.block(q.x+front+.34,q.z,.73,37.4,q.y+7.60,q.y+5.16);
+  w.block(q.x+front+.12,q.z,.31,37.4,q.y+7.60,q.y+5.16);
   w.stadiumEntry={x:q.x+front-.94,z:q.z,y:q.y,west:q.x+front-10.4};
   w.routes.push({name:'体育学院 · 主体育场西立面',x:q.x+front-5.8,z:q.z-4.1,y:q.y,yaw:Math.PI/2});
 }
@@ -571,6 +571,7 @@ function stadium(w,q,g) {
   });
   if(q.primary){
     mainStandCanopy(g);
+    w.standRoof={x:q.x-54.5,z:q.z,y:q.y+9.06};
     westStadium(w,q,g);
     westStadiumSeating(w,q,g);
     ceremonyDais(w,q,g);

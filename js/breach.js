@@ -35,9 +35,21 @@ export function masonry(w) {
     const xs=pts.map(p=>p[0]),zs=pts.map(p=>p[1]);
     const bounds=new T.Box3(new T.Vector3(Math.min(...xs)-2,(b.level??0)-2,Math.min(...zs)-2),
       new T.Vector3(Math.max(...xs)+2,(b.level??0)+(b.h||45)+8,Math.max(...zs)+2));
-    return {b,bounds,shape,loss:0};
+    return {b,bounds,shape,loss:0,drop:0};
   });
   const canvas=document.createElement('canvas'),ctx=canvas.getContext('2d',{willReadFrequently:true});
+  function footprint(x,z,pad=0){
+    ctx.setTransform(1,0,0,1,0,0);ctx.lineWidth=2*pad||1;
+    return buildings.find(({gone,bounds:{min,max},shape})=>!gone&&x>=min.x&&x<=max.x&&z>=min.z&&z<=max.z&&
+      (ctx.isPointInPath(shape,x,z)||(pad>0&&ctx.isPointInStroke(shape,x,z))));
+  }
+  const active=new Set();
+  function offset(x,z){
+    if(!active.size)return 0;
+    const i=Math.floor(x+ox)+Math.floor(z+oz)*W,n=mask[i];
+    return n>=9&&n<250?(n-9)*.25:falling.get(n-1)?.m.x||0;
+  }
+  const cutAt=(x,y,z)=>holes.length>0&&inHole(cut.set(x,y+offset(x,z),z));
   function structureAt(p){
     ctx.setTransform(1,0,0,1,0,0);ctx.lineWidth=3;
     return buildings.find(o=>!o.gone&&o.bounds.containsPoint(p)&&
@@ -62,8 +74,8 @@ export function masonry(w) {
     const pts=supports(o);
     if(pts.length<4)return;
     let broken=0;
-    for(const p of pts)if(inHole(p))broken++;
-    if(broken/pts.length>=.86)startFall(o);
+    for(const p of pts){p.y=(o.b.level??0)+1.15+o.drop;if(inHole(p))broken++;}
+    if(broken/pts.length>=.94&&broken>=4&&o.drop+1<(o.b.h||18))startFall(o);
   }
   const sections=Array.from({length:8},()=>new T.Vector4());
   const motion=Array.from({length:8},()=>new T.Vector4());
@@ -74,9 +86,12 @@ export function masonry(w) {
     o.queued=false;o.falling=true;
     const {min,max}=o.bounds,base=o.b.level??0,height=max.y-base;
     const m=motion[index],span=Math.max(1,max.x-min.x);
-    m.set(0,base,(min.x+max.x)*.5,0);
+    m.set(o.drop,base,(min.x+max.x)*.5,0);
     const story=Math.max(2.9,Math.min(5,(o.b.h||18)/(o.b.floors||5)));
     sections[index].set(story,min.x,min.z,Math.max(1,max.z-min.z));
+    active.add(o);
+    o.target=Math.min(60,Math.round(Math.min(o.b.h||18,o.drop+story)*4)/4);
+    if(o.target<=o.drop){o.falling=false;return;}
     stamp(o,index+1);
     for(const {m,box} of meshes)if(box.intersectsBox(o.bounds))coat(m);
     falling.set(index,{o,m,base,span,height,start:null});
@@ -86,10 +101,10 @@ export function masonry(w) {
     for(const [id,f] of falling){
       f.start??=t;
       const elapsed=Math.max(0,t-f.start),drop=4.9*elapsed*elapsed;
-      f.m.x=elapsed;
-      f.m.w=Math.min(.085,drop*.19/f.span);
-      if(4.9*Math.max(0,elapsed-.64)**2<f.height+f.span*.06)continue;
-      falling.delete(id);f.o.falling=false;collapse(f.o);w.mapChanged?.();
+      f.m.x=Math.min(f.o.target,f.o.drop+drop);
+      if(f.m.x<f.o.target)continue;
+      falling.delete(id);f.o.falling=false;f.o.drop=f.o.target;
+      stamp(f.o,9+4*f.o.drop);revision++;w.mapChanged?.();
       const next=buildings.find(o=>o.queued);
       if(next)startFall(next);
     }
@@ -144,13 +159,11 @@ export function masonry(w) {
         int slotKY=int(texture2D(kyRuins,(kyWorld.xz+vec2(1344.,512.))/vec2(3072.,2560.)).r*255.+.5);
         if(slotKY>0 && slotKY<=8){
           vec4 fallKY=kyFall[slotKY-1];
-          vec4 layoutKY=kySections[slotKY-1];
-          float storyKY=floor(max(0.,kyWorld.y-fallKY.y+.2)/layoutKY.x);
-          vec2 bayKY=floor((kyWorld.xz-layoutKY.yz)/vec2(8.,7.));
-          float lagKY=min(.36,storyKY*.051)+.19*fract(dot(bayKY,vec2(.31,.59)));
-          float ageKY=max(0.,fallKY.x-lagKY);
-          float dh=max(0.,4.9*ageKY*ageKY+fallKY.w*(kyWorld.x-fallKY.z));
+          float dh=fallKY.x;
           kyBuried=kyWorld.y-dh-fallKY.y;
+          transformed-=inverse(mat3(modelMatrix))*vec3(0.,dh,0.);
+        }else if(slotKY>=9&&slotKY<250){
+          float dh=float(slotKY-9)*.25;
           transformed-=inverse(mat3(modelMatrix))*vec3(0.,dh,0.);
         }
         #include <project_vertex>`);
@@ -219,6 +232,18 @@ export function masonry(w) {
     return .58*Math.max(Math.abs(x),Math.abs(y),Math.abs(z))+.42*Math.hypot(x,y,z)+r/h.r<.84+.20*jag+.115*chip;
   });
   function trace(ray,limit){
+    let hit=scan(ray,limit,0);
+    for(const dy of new Set(Array.from(active,o=>o.falling?offsetAtFall(o):o.drop))){
+      if(!dy)continue;
+      const moved=new T.Raycaster(ray.ray.origin.clone(),ray.ray.direction,ray.near,ray.far);
+      moved.ray.origin.y+=dy;
+      const other=scan(moved,hit?.distance??limit,dy);
+      if(other){other.point.y-=dy;hit=other;}
+    }
+    return hit;
+  }
+  function offsetAtFall(o){for(const f of falling.values())if(f.o===o)return f.m.x;return o.drop;}
+  function scan(ray,limit,dy){
     cache();
     const list=new Set(),end=ray.ray.at(limit,touch),origin=ray.ray.origin;
     for(let x=Math.floor(Math.min(origin.x,end.x)/cell);x<=Math.floor(Math.max(origin.x,end.x)/cell);x++)
@@ -231,7 +256,7 @@ export function masonry(w) {
         if(hit.distance>limit||hit.distance<.02||collapsed(hit.point.x,hit.point.z)||inHole(hit.point))continue;
         // Ground slabs stay walkable. Roof faces and vertical cladding can break.
         const p=hit.point;
-        if(p.y<w.land(p.x,p.z)+.16)continue;
+        if(offset(p.x,p.z)!==dy||p.y-dy<w.land(p.x,p.z)+.16)continue;
         limit=hit.distance;best=hit;break;
       }
     }
@@ -240,6 +265,7 @@ export function masonry(w) {
   function damage(point,spec){
     if(collapsed(point.x,point.z))return false;
     cache();
+    const dy=offset(point.x,point.z);point=point.clone();point.y+=dy;
     let mark=marks.find(a=>a.distanceToSquared(point)<1.2);
     if(!mark){mark=point.clone();mark.hp=1;marks.push(mark);if(marks.length>80)marks.shift();}
     mark.hp-=spec.power;
@@ -248,7 +274,7 @@ export function masonry(w) {
     const h=point.clone();h.r=spec.radius?Math.min(4.9,spec.radius):Math.min(2.25,1.14+spec.power*.29);
     applyHole(h);
     const site=structureAt(point);
-    if(site&&Math.abs(h.y-(site.b.level??0)-1.15)<h.r*1.6)check(site);
+    if(site&&Math.abs(h.y-dy-(site.b.level??0)-1.15)<h.r*1.6)check(site);
     return true;
   }
   function applyHole(h){
@@ -267,7 +293,7 @@ export function masonry(w) {
     return {
       holes:holes.map(h=>[h.x,h.y,h.z,h.r]),
       marks:marks.map(m=>[m.x,m.y,m.z,m.hp]),
-      losses:buildings.filter(o=>o.gone||o.falling||o.queued).map(o=>[key(o),10])
+      losses:buildings.filter(o=>o.gone||o.drop||o.falling).map(o=>[key(o),o.gone?10:-(o.falling?o.target:o.drop)])
     };
   }
   function restore(state){
@@ -277,14 +303,20 @@ export function masonry(w) {
     const losses=new Map(state.losses);
     for(const o of buildings){
       o.loss=losses.get(key(o))||0;
+      if(o.loss<0){
+        o.drop=Math.min(60,Math.round(-4*o.loss)/4);active.add(o);stamp(o,9+4*o.drop);
+        for(const {m,box} of meshes)if(box.intersectsBox(o.bounds))coat(m);
+      }
       if(o.loss>=10)collapse(o,true); // legacy completed ruins only
     }
   }
   function open(x,z,y,r){
     if(collapsed(x,z))return true;
+    const dy=offset(x,z);y+=dy;
+    if(dy&&y>=(footprint(x,z,1.5)?.bounds.max.y??Infinity)-8)return true;
     if(!holes.length||y< -60)return false;
     const margin=Math.min(.45,r);
     return inHole(cut.set(x,y+.18,z),margin)&&inHole(cut.set(x,y+1.51,z),margin);
   }
-  return {trace,snapshot,restore,damage,open,holes,collapsed,buildings,get revision(){return revision}};
+  return {cutAt,footprint,offset,trace,snapshot,restore,damage,open,holes,collapsed,buildings,get revision(){return revision}};
 }

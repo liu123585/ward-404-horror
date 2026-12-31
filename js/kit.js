@@ -199,6 +199,7 @@ export function sign(
       p.fillText(s, W / 2, H * 0.53, W * 0.96);
     });
     material = new T.MeshBasicMaterial({ map: tex, transparent: !bg, alphaTest: 0.1, depthWrite: !!bg });
+    material.userData.board=true;
     labels.set(id, material);
   }
   const m = put(g, flat, material, x, y, z, w, h);

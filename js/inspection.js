@@ -1,3 +1,4 @@
+import {masonry} from './breach.js';
 import { T, clamp } from './kit.js';
 
 // Match the playable rectangle in Campus.solid, with room for the player's radius.
@@ -105,12 +106,14 @@ export function inspection(world, fleet, P, camera, notify) {
     const open=(a,b,y)=>{
       if(outside(a,b))return true;
       if(y>world.land(a,b)+4){
-        return !world.buildings.some(q=>q.rect&&y<(q.level??world.land(a,b))+(q.h||12)+.6&&
-          a>q.rect[0]-1.7&&a<q.rect[2]+1.7&&b>q.rect[1]-1.7&&b<q.rect[3]+1.7&&!world.masonry?.collapsed(a,b));
+        const model=world.masonry??=masonry(world);
+        const site=model.footprint(a,b,1.15),q=site?.b;
+        return !q||y>=(q.level??world.land(a,b))+(q.h||12)+.6-model.offset(a,b)||model.open(a,b,y,1);
       }
       return !world.solid(a,b,1.85,false,y)&&!world.solid(a,b,1.85,false,y+2.3);
     };
     if(!P.heli||open(x,z,P.y)){P.x=x;P.z=z;}
+    else if(open(x,P.z,P.y))P.x=x;else if(open(P.x,z,P.y))P.z=z;
     const base=outside(P.x,P.z)?0:Math.max(world.land(P.x,P.z),world.lake(P.x,P.z)??-Infinity);
     const y=clamp(P.y+rise*dt*(P.heli?8:fast?160:25),base+(P.heli?.9:.6),P.heli?Infinity:2100);
     if(!P.heli||y>=P.y||open(P.x,P.z,y))P.y=y;

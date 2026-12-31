@@ -31,7 +31,25 @@ export function propSurface(w,x,z,feet,next,ground) {
     if(!d.car||Math.abs(d.leaves[0].rotation.z)>=1e-4)continue;
     probe(d,[d.cx,d.cz,d.width*.5,.0525,d.co,d.si],d.arm.position.y+1.03+(d.boomHalf??.070));
   }
-  return best;
+  const model=w.masonry,drop=model?.offset(x,z)||0;
+  const land=(key,y,tolerance=.015)=>{
+    if(y<=ground+.01||y>feet+tolerance||y<next-tolerance||best&&best.y>=y||model?.cutAt(x,y,z))return;
+    best={key,y};
+  };
+  const canopy=w.standRoof;
+  if(canopy&&Math.abs(x-canopy.x)<=10.3&&Math.abs(z-canopy.z)<19.85)
+    land(canopy,canopy.y+.32+(x-canopy.x)*Math.tan(.099),.12);
+  for(const b of w.cells?.get(Math.floor(x/24)+128*Math.floor(z/24))||[]){
+    const [l,f,r,d,poly,top,,o,panels]=b;
+    if(!Number.isFinite(top)||top-drop<next-.02||top-drop>feet+.02||x<l||x>r||z<f||z>d||panels||poly&&!o)continue;
+    if(o&&propGap([o.x,o.z,o.a,o.b,o.c,o.s],x,z)>.01)continue;
+    land(b,top-drop);
+  }
+  if(model&&feet>ground+1){
+    const site=model.footprint(x,z);
+    if(site?.b.h)land(site,(site.b.level??0)+site.b.h-drop,.08);
+  }
+  return best&&!model?.cutAt(x,best.y,z)?best:null;
 }
 export function blocksPlanterFoot(w,p,x,z,r) {
   for(const bed of w.planters??[]){
@@ -164,6 +182,7 @@ export function activity(w, P, models, notify) {
   function leap() {
     if (P.ride || P.board || P.air || P.windup > 0 || nearbyLift(w,P)?.inside(P)) return;
     if (P.swim) {
+      if(P.diveDepth>.12)return;
       let best;
       for (let j = 0; j < 24; j++) {
         let a = P.yaw + (j * Math.PI) / 12;
@@ -270,7 +289,7 @@ export function activity(w, P, models, notify) {
     moveLifts(w,P,dt);
     gates(w, P, dt, notify, fleet.active);
     let ground = floor(w, P, P.x, P.z),
-      water = !w.frozen && w.deck(P.x, P.z, P.y) == null ? w.lake(P.x, P.z) : null;
+      water = !w.frozen && (w.deck(P.x, P.z, P.y) == null || w.masonry?.cutAt(P.x,w.deck(P.x,P.z,P.y),P.z)) ? w.lake(P.x, P.z) : null;
     const car=P.ride&&(!P.passenger||fleet.active?.afloat)&&fleet.active;
     if(car && car.kind!=='skate'){
       const afloat=water!=null;
@@ -292,7 +311,7 @@ export function activity(w, P, models, notify) {
     const descending=!P.air||P.vy<=0;
     const lead=P.air?P.y+P.vy*dt-6.2*dt*dt:P.y;
     const track=onFoot&&leftProp?.key?.section&&!P.air&&railAt(w,P.x,P.z,P.y,.18);
-    const prop=track&&Math.abs(track.top-P.y)<.2?{key:track,y:track.top}:onFoot&&descending?propSurface(w,P.x,P.z,P.y,lead,ground):null;
+    const prop=track&&!w.masonry?.cutAt(P.x,track.top,P.z)&&Math.abs(track.top-P.y)<.2?{key:track,y:track.top}:onFoot&&descending?propSurface(w,P.x,P.z,P.y,lead,ground):null;
     P.propTop=null;
     if(prop)ground=prop.y;
     else if(onFoot&&leftProp&&P.y>ground+.025&&!P.air){P.air=true;P.vy=0;}
@@ -316,7 +335,8 @@ export function activity(w, P, models, notify) {
       P.swim = true;
       P.air = false;
       P.vy = 0;
-      P.y = T.MathUtils.damp(P.y, water - 0.85 + 0.045 * Math.sin(4 * t), 14, dt);
+      P.diveDepth=clamp((P.diveDepth||0)+(P.diveAxis||0)*dt*2.45,0,Math.max(0,water-ground-1.01));
+      P.y = T.MathUtils.damp(P.y, water - 0.85 - P.diveDepth + 0.045 * Math.sin(4 * t), 14, dt);
     } else if (!P.air && P.swim && water != null) {
       P.y = T.MathUtils.damp(P.y, water - 0.83, 14, dt);
     } else {
@@ -346,9 +366,10 @@ export function activity(w, P, models, notify) {
         P.vy = 0;
       }
     }
+    if(!P.swim)P.diveDepth=0;
     P.swimBlend = T.MathUtils.damp(P.swimBlend || 0, P.swim ? 1 : 0, 14, dt);
     updateSwing(t);
-    if (P.swim && t > next) {
+    if (P.swim && !P.diveDepth && t > next) {
       next = t + 0.21;
       let m = rings.shift();
       rings.push(m);

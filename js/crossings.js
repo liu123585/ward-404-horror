@@ -700,6 +700,7 @@ function stoneBanks(w){
     mesh.receiveShadow=true;
     let i=0;
     for(const [a,b,y,width,yaw] of stones){
+      w.oriented(a,b,yaw,width*1.28,.78,y+.326,y-.43);
       const tilt=rand()*.23-.115;
       for(const top of [false,true]){
         pose.position.set(a,y+(top?.18:-.11),b);

@@ -808,7 +808,19 @@ export function libraryInterior(w) {
     }
   });
 }
-export function floor(w, p, x, z) {
+export function floor(w,p,x,z){
+  const m=w.masonry,dy=m?.offset(x,z)||0;
+  let y=rawFloor(w,dy?{...p,y:p.y+dy}:p,x,z);
+  if(!m)return y;
+  const base=w.land(x,z);
+  if(dy&&y>base)y=Math.max(base,y-dy);
+  for(let i=0;i<12&&y>base+.025&&m.cutAt(x,y,z);i++){
+    const below=rawFloor(w,{...p,y:y+dy-3.05},x,z)-dy;
+    y=below<y-.35?Math.max(below,base):base;
+  }
+  return y;
+}
+function rawFloor(w, p, x, z) {
   if(w.frozen){
     const level=w.lake(x,z);
     if(level!=null&&w.deck(x,z,p.y)==null)return Math.max(level,w.land(x,z));

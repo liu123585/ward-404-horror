@@ -108,7 +108,7 @@ export function mapSaves(w,{gear,openPanel,option,notify,play}){
     });
     bank.slots.forEach((s,i)=>{
       const active=i===bank.active-1;
-      const summary=s?s.holes.length+' 处破口 · '+s.losses.filter(a=>a[1]>=10).length+' 栋坍塌 · '+s.fronts.length+' 件店面损伤'+(s.trees?.length?' · '+s.trees.length+' 株树受损':'')+(s.dents?.length?' · '+s.dents.length+' 处地坑':'')+(s.ground?.length?' · '+s.ground.length+' 处地痕':'')+(s.marks.length?' · 局部受损':''):'完整校园';
+      const summary=s?s.holes.length+' 处破口 · '+s.losses.filter(a=>a[1]!==0).length+' 栋沉降 · '+s.fronts.length+' 件店面损伤'+(s.trees?.length?' · '+s.trees.length+' 株树受损':'')+(s.dents?.length?' · '+s.dents.length+' 处地坑':'')+(s.ground?.length?' · '+s.ground.length+' 处地痕':'')+(s.marks.length?' · 局部受损':''):'完整校园';
       option((active?'继续':'载入')+' '+(i+1)+' 号 · '+summary,active?play:()=>select(i));
     });
     option('返回游戏',play);

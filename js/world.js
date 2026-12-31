@@ -375,7 +375,9 @@ export class Campus {
     this.tilt = tilt;
     waterEdges(this);
     terrain(this, dem);
+    const bridgeStart=this.scene.children.length;
     crossings(this);
+    const bridgeRoots=this.scene.children.slice(bridgeStart);
     this.water();
     const structureStart=this.scene.children.length;
     await stage(55, '正在构建校园建筑与连廊…');
@@ -415,7 +417,16 @@ export class Campus {
     vertical(this);
     await stage(71, '正在布置校园地标…');
     campusMonuments(this);
-    this.structureRoots=this.scene.children.slice(structureStart);
+    this.structureRoots=this.scene.children.slice(structureStart).concat(bridgeRoots);
+    for(const root of this.structureRoots){
+      root.traverse(m=>{
+        if(!m.isMesh||!m.material?.userData?.board)return;
+        m.updateWorldMatrix(true,false);
+        const a=m.matrixWorld.elements,x=a[12],y=a[13],z=a[14],width=Math.hypot(a[0],a[2]),h=Math.abs(a[5]);
+        if(width<1||h<.28||y-this.land(x,z)<2.4)return;
+        this.oriented(x,z,Math.atan2(-a[2],a[0]),width,.24,y+h/2,y-h/2);
+      });
+    }
     prepareRoadClearance(this);
     await stage(72, '正在铺设道路与林荫绿带…');
     streets(this);
@@ -491,6 +502,7 @@ export class Campus {
 
     if (x < -1030 || x > 900 || z < -303 || z > 1680) return true;
     if(this.masonry?.open(x,z,y,r))return false;
+    y+=this.masonry?.offset(x,z)??0;
     this.flushBlocks?.();
     for (const [a, b, c, d, p, top, bottom, oriented, panels] of this.cells && r <= 1
       ? this.cells.get(Math.floor(x / 24) + 128 * Math.floor(z / 24)) || []
@@ -640,7 +652,7 @@ export class Campus {
           // Clip each broad-phase bound but keep polygon tests in the side yards.
           this.blocks.push([l,f,cx-2.32,d,b.pts],[cx+2.32,f,r,d,b.pts],
             [cx-2.32,f,cx+2.32,d,b.pts,b.level+b.h,b.level+3.19]);
-        }else this.blocks.push([...bounds(b.pts),b.pts]);
+        }else this.blocks.push([...bounds(b.pts),b.pts,(b.level??0)+(b.h||12)]);
         farmShell(this,g,b);
         continue;
       }
@@ -663,7 +675,7 @@ export class Campus {
       else {
         shell(g, b);
         exterior(g, b);
-        this.blocks.push([...bounds(b.pts), b.pts]);
+        this.blocks.push([...bounds(b.pts),b.pts,(b.level??0)+(b.h||12)]);
       }
     }
     for (let [k, g] of groups) {
