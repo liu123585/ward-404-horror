@@ -703,14 +703,15 @@ export function animate(v, d) {
 }
 export function seated(a, v, t) {
   a.root.visible = true;
-  const passenger = v.passenger && a !== v.owner;
-  const seat=passenger?(v.seatIndex||2):1;
+  const passenger = a===v.guest||v.passenger && a !== v.owner;
+  const seat=a===v.guest?2:passenger?(v.seatIndex||2):1;
   let q = v.root,
     local = new T.Vector3(
       !v.open ? [0,.385,-.385,.434,-.434,0][seat] : 0,
       !v.open ? (v.kind === 'truck' ? 0.48 : v.kind === 'suv' ? -0.025 : v.roof ? (v.name.endsWith('Revuelto')?-.396:v.name.startsWith('兰')?-.356:-.255) : -0.205) : v.rig?.position.y || 0,
       !v.open ? (v.kind === 'truck' ? 1.96 : seat>=3?-.808:0.04) : v.kind === 'skate' ? 0 : v.kind === 'parcel' ? 0.01 : -0.215,
     );
+  if(a.look?.hero&&['ev','moto','cycle'].includes(v.kind)){local.y+=.16;local.z-=.09;}
   a.root.position.copy(local.applyQuaternion(q.quaternion).add(q.position));
   a.root.quaternion.copy(q.quaternion);
   a.pose(0, true, false, { vehicle: v, passenger }, t);

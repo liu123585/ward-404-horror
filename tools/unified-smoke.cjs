@@ -1,11 +1,21 @@
 const {chromium}=require('playwright');
 (async()=>{const b=await chromium.launch({executablePath:process.env.CHROME,args:['--enable-unsafe-swiftshader','--use-angle=swiftshader']});try{
 const p=await b.newPage({viewport:{width:900,height:540}});let errors=[];p.on('pageerror',e=>{console.error(e.message);errors.push(e.message)});p.setDefaultTimeout(130000);
-await p.route('**/js/main.js*',async r=>{let response=await r.fetch();await r.fulfill({response,body:await response.text()+'\nwindow.qa={traffic,jump,chase,follow,move,play,pause,P,world,action,advance,renderer,keys,camera,mode:()=>mode,orbit:()=>!!orbit};'})});
+await p.route('**/js/main.js*',async r=>{let response=await r.fetch();await r.fulfill({response,body:await response.text()+'\nwindow.qa={gear,companion,flight,traffic,jump,chase,follow,move,play,pause,P,world,action,advance,renderer,keys,camera,mode:()=>mode,orbit:()=>!!orbit};'})});
+await p.route('**/js/campus-action.js*',async r=>{const response=await r.fetch();await r.fulfill({response,body:(await response.text()).replace('return {groundMarks:', 'return {waterHit,splashes,impact,burst,waterTick,slots,groundMarks:')})});
 await p.goto(process.argv[2]||'http://127.0.0.1:44295/dist/index.html',{waitUntil:'commit'});
 await p.waitForFunction(()=>window.qa&&document.querySelector('#start:enabled'));
 await p.evaluate(()=>{qa.renderer.setPixelRatio(.5);qa.renderer.setSize(480,300,false);document.querySelector('#start').click()});
 console.log(await p.evaluate(()=>{const {traffic,world,jump,P,action,advance,keys}=qa;
+const {gear}=qa;
+const from=qa.camera.position.clone().set(10,15,12),dir=from.clone().set(0,-1,0);
+const hit=gear.waterHit({lake:()=>1.6},from,dir,22);
+if(!hit||Math.abs(hit.point.y-1.6)>.001)throw Error('water plane');
+const n=gear.groundMarks().length;
+gear.impact(world,hit,gear.slots[1],0);gear.burst(world,hit,gear.slots[8],0,P);gear.waterTick(.15);
+if(gear.splashes.length!==2||gear.groundMarks().length!==n)throw Error('water fx');
+const gate=world.blocks.find(a=>a[5]===21.43&&a[2]-a[0]>68);
+if(!gate||world.solid(0,0,.1,false,21.5))throw Error('gate roof');
 const cars=traffic.list.filter(v=>v.showCar).map(v=>[v.name,v.base]);
 const car=traffic.list.find(v=>v.showCar&&Math.abs(v.root.position.x+83)<1&&Math.abs(v.root.position.z-26)<1);
 const p=car.root.position;jump({x:p.x+1.39,y:p.y-.055,z:p.z,yaw:0});Object.assign(P,{x:p.x+1.39,z:p.z,y:p.y-.055,air:false,windup:0});action('KeyF');

@@ -434,6 +434,8 @@ export function fleet(w, P, models, notify, keyLabels=s=>s) {
     r.vehicles.push(v);
   };
   function recycle(v,retire=false){
+    if(v.guest){v.guest.root.visible=false;v.guest.root.removeFromParent();v.guest=null;}
+    v.hasGuest=undefined;
     const state=v.traffic??v.recoverTip?.route??v.wreckRoute;
     if(state)unlink(v,state.route);
     flowing.delete(v);v.traffic=null;v.recoverTip=null;v.localState=null;
@@ -663,6 +665,11 @@ export function fleet(w, P, models, notify, keyLabels=s=>s) {
     P.board = b;
     P.vx = P.vz = P.speed = 0;
     P.punch = 0;
+    if(!current&&v.traffic&&v.guest){
+      const right=b.passenger?b:startBoarding(P,v,false,w,true);
+      if(right)releaseDriver({...right,guest:true});
+      else {v.guest.root.visible=false;v.guest=null;v.hasGuest=false;}
+    }
     if (v.traffic && b.passenger) v.traffic.now = 0;
     if (v.traffic && !b.passenger) {
       const owner=driver(v);
@@ -685,12 +692,13 @@ export function fleet(w, P, models, notify, keyLabels=s=>s) {
       (w.lake(x,z)==null||w.deck(x,z,y)!=null)&&!findFootCar(list,x,z,y,.30,skip,x,z,false);
   }
   function releaseDriver(b) {
-    const v=b.v,a=v.owner;
+    const v=b.v,a=b.guest?v.guest:v.owner;
     if(!a||b.released)return;
     b.released=true;
     // Detach the person from the vehicle (and from its pooled rider slot).
     // Their exit is in world coordinates so the car can be driven away immediately.
-    v.owner=null;
+    if(b.guest){v.guest=null;v.hasGuest=false;}else v.owner=null;
+    a.owner??={name:b.guest?'乘客':'司机',dx:0,dz:0,k:v.driverIndex||0};
     const i=riders.indexOf(a);
     if(i>=0)riders.splice(i,1);
     a.riding=null;
@@ -714,6 +722,8 @@ export function fleet(w, P, models, notify, keyLabels=s=>s) {
   function stepDepartedDriver(d,dt,t) {
     const {a,entry,end,from,yaw}=d,p=a.root.position;
     d.age+=dt;
+    if(a.owner?.reaction){d.settled=true;d.quiet=false;reactionPose(w,a,P,t,dt);return;}
+    if(a.owner?.dead){a.root.visible=false;a.root.removeFromParent();departedDrivers.delete(d);return;}
     // Distance culling is reversible; seated/vehicle visibility can no longer hide this NPC.
     a.root.visible=Math.hypot(P.x-p.x,P.z-p.z)<90;
     if(!a.root.visible&&d.settled)return;
@@ -836,6 +846,7 @@ export function fleet(w, P, models, notify, keyLabels=s=>s) {
     for(let i=0;i<3&&!v.wrecked;i++)applyWear(v,0,1,30,0,()=>1);
     v.wrecked=true;v.recoil=null;v.tip=null;v.wreckFxDelay=0;
     if(v.owner)v.owner.root.visible=false;
+    if(v.guest)v.guest.root.visible=false;
     if(v.open){v.root.rotation.z=1.37;v.root.position.y+=.12;}
     if(!silent){burst.fire(v);vehicleCrash(1,false,0);w.mapChanged?.();}
     if(v===current)notify('车辆已报废 · 按 F 下车');
@@ -1404,7 +1415,7 @@ export function fleet(w, P, models, notify, keyLabels=s=>s) {
       let ok=true;
       for(let u=.36;u<=length+.2;u+=.40){
         const a=trafficOffsetPose(route,s+Math.min(length,u),pass),y=w.bridgeHeight(a.x,a.z);
-        if(a.turning||w.gates.some(([x,z])=>Math.hypot(x-a.x,z-a.z)<22)||!streets.clear(a,v.kind)||
+        if(a.turning||!clearOfBeds(w,a.x,a.z,a.yaw,shape[0]+.14,shape[1]+.2,y)||w.gates.some(([x,z])=>Math.hypot(x-a.x,z-a.z)<22)||!streets.clear(a,v.kind)||
           obstruction(v,a,y,pedestrians,false,true)){ok=false;break;}
       }
       if(ok)return pass;
@@ -1468,7 +1479,7 @@ export function fleet(w, P, models, notify, keyLabels=s=>s) {
       jam.hornAt=t+b.repeat;
     }
     if(jam.age<(block.kind==='vehicle'?1.05:b.act)||t<jam.attempt||nearGate||state.bypass)return;
-    jam.attempt=t+3.4+(state.variant??0)*.19;
+    jam.attempt=t+1.65+(state.variant??0)*.19;
     const request=()=>{
       if(block.kind==='foot')return urgeYield(v,block.object,t);
       return block.kind==='player'&&!P.ride&&!P.air&&!P.board&&!P.seat&&Math.hypot(P.vx??0,P.vz??0)<.24;
@@ -1477,7 +1488,7 @@ export function fleet(w, P, models, notify, keyLabels=s=>s) {
       state.yieldUntil=t+(block.kind==='player'?10.4:2.4);state.yieldKind=block.kind;
       return;
     }
-    const pass=chooseBypass(v,state,[b.side,-b.side],pedestrians,block);
+    const pass=chooseBypass(v,state,[-1],pedestrians,block);
     if(pass){
       state.bypass=pass;state.yieldUntil=0;
       clearJam(state);return;
@@ -1689,16 +1700,25 @@ export function fleet(w, P, models, notify, keyLabels=s=>s) {
         v.lead.visible = dist < 55;
         v.energy = Math.min(100, v.energy + dt * (v.electricCar ? 8 : 24));
       }
+      if(v.blastHop&&v!==current){
+        const h=v.blastHop,u=Math.min(1,(h.age+=dt)/.83);
+        v.root.position.y=h.y+4*h.height*u*(1-u);v.root.rotation.z=h.tilt+Math.sin(Math.PI*u)*.38;
+        if(u===1)delete v.blastHop;
+      }
       if (v.owner?.owner?.reaction && !reactionPose(w,v.owner,P,t,dt)) v.owner.root.visible = false;
       if (v.traffic) {
         if (dist < (v.open?110:52)) seated(driver(v), v, t);
         else if (v.owner) v.owner.root.visible = false;
+        if(!v.passenger&&!v.wrecked&&dist<52&&(v.kind==='sedan'||v.kind==='suv')&&(v.hasGuest??=Math.random()<.34)){
+          v.guest??=person(scene,models[((v.driverIndex||0)+1)%models.length]);
+          v.guest.riding=v;seated(v.guest,v,t);
+        }else if(v.guest)v.guest.root.visible=false;
       }
     }
     // Remove from the same live array used by traffic, weapons and walking collision.
     for(const v of expired)recycle(v,true);
     expired.length=0;
-    for(const d of departedDrivers)stepDepartedDriver(d,dt,t);
+    for(const d of departedDrivers){stepDepartedDriver(d,dt,t);if(d.a.root.visible&&!cast.includes(d.a))cast.push(d.a);}
     // The walking substeps run before traffic. Carry the exact panel contact
     // in vehicle-local coordinates once after its final traffic transform.
     let carried=null;

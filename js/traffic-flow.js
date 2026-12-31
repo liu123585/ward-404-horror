@@ -6,10 +6,10 @@ export function clearOfBeds(w,x,z,yaw,side,end,y=w.bridgeHeight(x,z)){
   if(!w.planters?.length)return true;
   let pose;
   for(const bed of w.planters){
-    if(bed.source?.visible===false||bed.top<=y+.075||bed.bottom>=y+1.9)continue;
-    const [u,v,a,b]=bed.pose, reach=a+b+side+end;
+    if(bed.source?.visible===false||bed.top<=y-.38||bed.bottom>=y+1.9)continue;
+    const [u,v,a,b]=bed.pose, reach=a+b+side+end+.6;
     if(Math.abs(x-u)>reach||Math.abs(z-v)>reach)continue;
-    pose??=[[x,z,side,end,Math.cos(yaw),Math.sin(yaw)]];
+    pose??=[[x,z,side+.27,end+.27,Math.cos(yaw),Math.sin(yaw)]];
     if(footprintGap(pose,[bed.pose])<=0)return false;
   }
   return true;
