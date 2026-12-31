@@ -347,7 +347,7 @@ function litStreets(scene) {
   scene.add(lamps);
   return lamps;
 }
-export function sky(scene, low) {
+export function sky(scene, low, quality=1) {
   scene.background = new T.Color(0xc1e2f5);
   scene.fog = new T.FogExp2(0xd1e6f2, 0.00295);
   const dome = new T.Mesh(
@@ -394,10 +394,16 @@ export function sky(scene, low) {
   scene.add(fill);
   const sun = new T.DirectionalLight(0xfff0cd, 2.04);
   sun.castShadow = !isIOS;
-  sun.shadow.mapSize.setScalar(low ? 1024 : 2048);
+  function setQuality(n){
+    const size=low?1024:[1024,1536,2048][n];
+    if(sun.shadow.mapSize.x===size)return;
+    sun.shadow.map?.dispose();sun.shadow.map=null;
+    sun.shadow.mapSize.setScalar(size);sun.shadow.needsUpdate=true;
+  }
+  setQuality(quality);
   scene.add(sun, sun.target);
   let lamps, lastNight;
-  return (pos, night = false) => {
+  const update = (pos, night = false) => {
     if (night !== lastNight) {
       lastNight = night;
       dome.material.uniforms.dusk.value = Number(night);
@@ -414,4 +420,5 @@ export function sky(scene, low) {
     dome.position.copy(pos);
     // The final shadow camera is fitted after weather, traffic and camera motion.
   };
+  update.setQuality=setQuality;return update;
 }

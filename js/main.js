@@ -72,7 +72,7 @@ camera.rotation.order = 'YXZ';
 import {optics} from './optics.js';
 const opticsKY=optics(renderer,scene,camera,mobile);
 const viewHands=firstPersonHands(scene,camera);
-const sun = sky(scene, mobile),
+const sun = sky(scene, mobile, opticsKY.preset),
   P = { y: 0, vy: 0, x: -8.5, z: -49, yaw: 0, speed: 0, ride: false },
   keys = new Set();
 let world,
@@ -795,7 +795,7 @@ function environmentMenu(){
     if(v==='sunset')lightOverride=false;
   });
   if(!mobile)row('画质',[[0,'流畅'],[1,'均衡'],[2,'精细']],opticsKY.preset,n=>{
-    opticsKY.select(n);ratio=opticsKY.cap();resize();
+    opticsKY.select(n);sun.setQuality(n);ratio=opticsKY.cap();resize();
   });
   row('时间',[[false,'白天'],[true,'夜晚']],lightOverride,v=>{
     lightOverride=v;
@@ -1889,11 +1889,11 @@ function frame(now) {
       progress.note('night');
     }
     if(mode==='play'&&!document.hidden&&dt<.16&&time>qualityCooldown){
-      quality=clamp(quality+(dt>.023?1:-.55),0,60);
-      steadyFrames=dt<.019?steadyFrames+1:0;
+      quality=clamp(quality+(dt>(opticsKY.preset===2?.023:.016)?1:-.55),0,60);
+      steadyFrames=dt<(opticsKY.preset===2?.019:.012)?steadyFrames+1:0;
       const cap=opticsKY.cap(),floor=Math.min(cap,Math.max(.45,cap*.72));
       if(quality>=34&&ratio>floor||steadyFrames>240&&ratio+.09<cap){
-        ratio=quality>=34?Math.max(floor,ratio-.16):Math.min(cap,ratio+.1);
+        ratio=quality>=34?Math.max(floor,ratio-.09):Math.min(cap,ratio+.1);
         resize();quality=steadyFrames=0;qualityCooldown=time+6;
       }
     }

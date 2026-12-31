@@ -6,7 +6,7 @@ import {iceCover,shaftsKY} from './campus-light.js';
 export function optics(renderer,scene,camera,mobile){
   T.ShaderChunk.fog_fragment=T.ShaderChunk.fog_fragment.replace("gl_FragColor.rgb = mix( gl_FragColor.rgb, fogColor, fogFactor );",`float hazeKY=smoothstep(55.,360.,vFogDepth)*.19;gl_FragColor.rgb=mix(gl_FragColor.rgb,vec3(dot(gl_FragColor.rgb,vec3(.2126,.7152,.0722)))*vec3(.89,.97,1.06),hazeKY);gl_FragColor.rgb=mix(gl_FragColor.rgb,fogColor,fogFactor);`);
   let preset=1;
-  try{const n=localStorage.getItem('kaiyuan.render.2');if(['0','1','2'].includes(n))preset=Number(n)}catch{}
+  try{const n=localStorage.getItem('kaiyuan.render.3');if(['0','1','2'].includes(n))preset=Number(n)}catch{}
   if(mobile)preset=0;
   const mirror=new T.PerspectiveCamera(),frustum=new T.Frustum(),vp=new T.Matrix4();
   const plane=new T.Plane(),dir=new T.Vector3(),at=new T.Vector3(),clip=new T.Vector4(),q=new T.Vector4();
@@ -41,7 +41,7 @@ export function optics(renderer,scene,camera,mobile){
     stress=T.MathUtils.clamp(stress+(dt>.029?1:-.35),0,45);
     shaftsKY.value=Number(playing&&preset===2&&stress<18);
     strength.value=0;
-    if(!playing||!preset||iceCover.value>.5||stress>28||camera.position.y>38)return;
+    if(!playing||preset!==2||iceCover.value>.5||stress>28||camera.position.y>38)return;
     camera.updateMatrixWorld();frustum.setFromProjectionMatrix(vp.multiplyMatrices(camera.projectionMatrix,camera.matrixWorldInverse));
     let best=null,distance=preset===2?90:48;
     for(const item of lakes){
@@ -105,8 +105,8 @@ export function optics(renderer,scene,camera,mobile){
     finally{renderer.setRenderTarget(null);target.dispose();mat.dispose();mesh.geometry.dispose()}
   }
   return {refresh,photo,register,get updates(){return updates},get preset(){return preset},
-    cap:()=>Math.min(devicePixelRatio,[1,1.35,1.65][preset],Math.sqrt([1560000,2200000,3650000][preset]/Math.max(1,innerWidth*innerHeight))),
+    cap:()=>Math.min(devicePixelRatio,[1,1.25,1.65][preset],Math.sqrt([1420000,1900000,3650000][preset]/Math.max(1,innerWidth*innerHeight))),
     select(n){shaftsKY.value=0;preset=n;last=-10;strength.value=0;mirrorMap.value=null;rt?.dispose();rt=null;
-      try{localStorage.setItem('kaiyuan.render.2',String(n))}catch{}}
+      try{localStorage.setItem('kaiyuan.render.3',String(n))}catch{}}
   };
 }
