@@ -6,7 +6,7 @@ import {iceCover,shaftsKY} from './campus-light.js';
 export function optics(renderer,scene,camera,mobile){
   T.ShaderChunk.fog_fragment=T.ShaderChunk.fog_fragment.replace("gl_FragColor.rgb = mix( gl_FragColor.rgb, fogColor, fogFactor );",`float hazeKY=smoothstep(55.,360.,vFogDepth)*.19;gl_FragColor.rgb=mix(gl_FragColor.rgb,vec3(dot(gl_FragColor.rgb,vec3(.2126,.7152,.0722)))*vec3(.89,.97,1.06),hazeKY);gl_FragColor.rgb=mix(gl_FragColor.rgb,fogColor,fogFactor);`);
   let preset=1;
-  try{const n=localStorage.getItem('kaiyuan.render.3');if(['0','1','2'].includes(n))preset=Number(n)}catch{}
+  try{const n=localStorage.getItem('kaiyuan.render.4');if(['0','1','2'].includes(n))preset=Number(n)}catch{}
   if(mobile)preset=0;
   const mirror=new T.PerspectiveCamera(),frustum=new T.Frustum(),vp=new T.Matrix4();
   const plane=new T.Plane(),dir=new T.Vector3(),at=new T.Vector3(),clip=new T.Vector4(),q=new T.Vector4();

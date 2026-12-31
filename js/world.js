@@ -813,7 +813,7 @@ export class Campus {
   update(x, z, t) {
     for (let fn of this.anim) fn(x, z, t);
     for (let [g, a, b, r] of this.chunks) {
-      const range = r + (r >= 280 ? this.surveyRange || 0 : 0);
+      const range = r >= 280 ? r*(this.detailScale||1)+(this.surveyRange||0) : r;
       g.visible =
         (g.userData.floor == null || Math.abs(g.userData.floor - this.eye) < (g.userData.range ?? 4.6)) &&
         Math.abs(a - x) < range && Math.abs(b - z) < range;

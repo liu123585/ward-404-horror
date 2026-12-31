@@ -58,7 +58,7 @@ document.body.classList.toggle('mobile', mobile);
 $('apple').hidden=true;
 const renderer = new T.WebGLRenderer({
   canvas,
-  antialias: !isIOS,
+  antialias: false,
   powerPreference: isIOS ? 'default' : 'high-performance',
 });
 // Keep bright stone and window highlights from clipping to flat white.
@@ -1796,11 +1796,11 @@ function ui(castNow) {
   drawMap($('mini'), P);
   updateConsole(P.ride?traffic.active:null,$('mini'),traffic.instrumentSpeed(),night);
 }
-let prev = 0,
+let lastShadow=-100,prev = 0,
   acc = 0;
 // Fixed substeps consume real elapsed time. Rendering remains on every native RAF.
 function advance(dt) {
-  const h = 1 / 240;
+  const h = P.ride||P.heli||P.air||P.flying||Math.abs(P.vy)>.1 ? 1/240 : 1/120;
   acc += dt;
   while (acc + 1e-10 >= h) {
     acc -= h;
@@ -1829,6 +1829,7 @@ function frame(now) {
     }
     const focus = mode === 'home' ? originView : P;
     world.eye = mode === 'home' ? camera.position.y : P.y;
+    world.detailScale=mode==='play'&&!P.heli&&!P.flying&&!sightActive()&&camera.position.y<30?[.72,.84,1][opticsKY.preset]:1;
     world.update(focus.x, focus.z, time);
     if(!$('wallClock').dataset.light)lighting();
     sun(camera.position, night);
@@ -1883,6 +1884,10 @@ function frame(now) {
     if(mode==='play')powers.paint(self,dt);
     relight(camera,night,weather.mode,mode==='play'&&P.ride?traffic.active:null);
     opticsKY.refresh(time,dt,mode==='play');
+    renderer.shadowMap.autoUpdate=opticsKY.preset===2;
+    if(!renderer.shadowMap.autoUpdate&&now-lastShadow>=(opticsKY.preset?65:100)){
+      renderer.shadowMap.needsUpdate=true;lastShadow=now;
+    }
     renderer.render(scene, camera);
     if (mode === 'play' && night && !nightSeen && typeof progress !== 'undefined' && progress) {
       nightSeen = true;
@@ -2029,6 +2034,20 @@ async function init() {
   world.releaseCompanion=a=>{if(companion.active?.actor===a)companion.clear();};
   hud.querySelector('.stunt-trigger')?.remove();
   if(!mobile)saves=mapSaves(world,{gear,openPanel,option,notify,play});
+  // Skip hidden subtrees only during the renderer's scene traversal.
+  // Explicit world updates for collision, attachment and posing still work.
+  const updateScene=scene.updateMatrixWorld;
+  let drawing=false;
+  scene.updateMatrixWorld=function(force){
+    drawing=true;
+    try{return updateScene.call(this,force)}finally{drawing=false}
+  };
+  function visibleUpdate(force){
+    if(!drawing||this.visible)T.Object3D.prototype.updateMatrixWorld.call(this,force);
+  }
+  scene.traverse(o=>{
+    if(o.children.length&&o.updateMatrixWorld===T.Object3D.prototype.updateMatrixWorld)o.updateMatrixWorld=visibleUpdate;
+  });
   prepareHome();
   await stage(97, '正在渲染校园全景…');
   frame(performance.now());
