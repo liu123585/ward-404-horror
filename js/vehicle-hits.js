@@ -156,12 +156,13 @@ export function hitSystem(w,scene,list,notify,stopDriver,destroy){
     }
   }
   function detonate(v){
-    if(v.wrecked)return;
+    if(v.tank||v.wrecked)return;
     shatter(v);burning.delete(v);
     if(v.fire)v.fire.visible=false;
     v.burnTime=0;destroy(v);shotSound(0);w.mapChanged?.();
   }
   function strike(hit,spec,t){
+    if(hit.car?.tank||hit.v?.tank)return;
     const {car:v,part,index}=hit;
     if(v.wrecked)return;
     w.mapChanged?.();
@@ -270,7 +271,7 @@ export function hitSystem(w,scene,list,notify,stopDriver,destroy){
   }
   function blast(point,radius,primary){
     for(const v of list){
-      if((v.wrecked&&v!==primary)||v.flying)continue;
+      if(v.tank||(v.wrecked&&v!==primary)||v.flying)continue;
       const p=v.root.position,dx=p.x-point.x,dz=p.z-point.z;
       const range=Math.hypot(dx,dz,Math.max(0,Math.abs(p.y+.65-point.y)-.65));
       if(range>radius+(v.open?.42:1))continue;
@@ -281,5 +282,5 @@ export function hitSystem(w,scene,list,notify,stopDriver,destroy){
       }
     }
   }
-  return {blast,snapshot,restore,tick,reset,forget,strike,trace:(source,limit,skip)=>traceVehicle(list,source,limit,skip)};
+  return {crush(v){if(!v.wrecked&&!v.tank){if(v.open)destroy(v);else detonate(v)}},blast,snapshot,restore,tick,reset,forget,strike,trace:(source,limit,skip)=>traceVehicle(list,source,limit,skip)};
 }

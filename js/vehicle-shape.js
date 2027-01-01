@@ -130,7 +130,7 @@ const bodies={
   parcel:[.635,1.44,1.33], cycle:[.348,1.083,1.18], ev:[.375,1.146,1.78],
   moto:[.345,1.105,1.18], skate:[.166,.458,.188],
 };
-const shape=v=>bodies[v.kind]||bodies.cycle, pad=.006;
+const shape=v=>v.tank?[1.19,2.71,1.3]:bodies[v.kind]||bodies.cycle, pad=.006;
 export function rolledBody(v,roll=(v.tip||v.fallen)?v.root.rotation.z:0){
   const [half,depth,height]=shape(v);
   const lift=Math.sin(roll),cosine=Math.abs(Math.cos(roll));
@@ -180,6 +180,7 @@ const roofPanel=(top,rear,r,len)=>[
   [.51,1.25,top,.98,.73,.858],
   [1.24,len/2,.985,.985,.91,.91],
 ];
+const tankDeck=[[-2.69,2.54,1.3,1.3,1.18,1.18],[-1.4,.9,2.09,2.09,.88,.88]];
 const roofModels={
   sedan:{panels:roofPanel(1.55,-1.55,-.96,4.48),hood:true},
   suv:{panels:roofPanel(1.8,-1.85,-1.53,4.62),hood:true},
@@ -215,7 +216,7 @@ export function carTopAt(w,vehicles,x,z,feet,attached=null){
     const matrix=roofMatrix(v);
     const [m00,m01,m02,m10,m11,m12,m20,m21,m22]=matrix;
     const max=feet+(v===attached?.30:.025);
-    for(const [rear,front,from,to,backW,frontW] of roofModels[v.kind].panels){
+    for(const [rear,front,from,to,backW,frontW] of v.tank?tankDeck:roofModels[v.kind].panels){
       const slope=(to-from)/(front-rear),base=from-slope*rear;
       const a=m02+m01*slope,b=m22+m21*slope, det=m00*b-m20*a;
       if(Math.abs(det)<.50)continue;
@@ -243,6 +244,7 @@ export function carRoofJump(w,vehicles,P){
   let rise,nearest=Infinity;
   for(const v of vehicles){
     const p=v.root.position;
+    if(v.tank&&Math.abs(P.y-p.y)<.35&&footGap(v,P.x,P.z)<1.1)return 6.65;
     if(!roofModels[v.kind]?.hood||Math.abs(p.x-P.x)>3.8||Math.abs(p.z-P.z)>3.8||
       Math.abs(P.y-p.y)>.43||!eligibleRoof(v,w))continue;
     const local=frame(v,P.x,P.z);

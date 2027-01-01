@@ -813,6 +813,11 @@ function toggleHeli(){
   flight.toggle(true);
   if(P.heli) { pitch=-.28;notify('阿帕奇 006 · WASD 平移，空格升，C 降，U 自动降落'); }
 }
+function fireTank(){
+  const v=traffic.active;
+  if(mode!=='play'||!P.ride||P.board||!v?.tank)return;
+  if(gear.cannon(v,time))P.speed-=1.2*Math.cos(v.tank.t.rotation.y);
+}
 function commandPanel() {
   openPanel('command', '输入指令');
   const field = document.createElement('input');
@@ -827,6 +832,7 @@ function commandPanel() {
     const value = field.value.trim().toUpperCase();
     field.value = '';
     play();
+    if(value==='PANZER')return traffic.summon(view);
     if(value==='HELI')return toggleHeli();
     if (value !== 'FLY') {
       if (value) notify('未识别的指令', 1.2);
@@ -1060,6 +1066,11 @@ window.addEventListener('keydown', (e) => {
     return;
   }
   if(mobile)return;
+  if(mode==='play'&&P.ride&&!P.board&&traffic.active?.tank){
+    if(['ControlLeft','ControlRight'].includes(e.code)){e.preventDefault();if(!e.repeat)fireTank();return}
+    if(['Numpad4','Numpad6','ArrowLeft','ArrowRight'].includes(e.code)){e.preventDefault();keys.add(e.code);return}
+    if(/^(Digit|Numpad)[1-5]$/.test(e.code))return;
+  }
   if(mode==='play'&&P.ride&&!P.board&&!traffic.active?.open&&!actWheel.visible&&!socialWheel&&!e.altKey&&!e.metaKey&&!e.shiftKey&&/^(Digit|Numpad)[1-5]$/.test(e.code)){
     e.preventDefault();if(!e.repeat)traffic.switchSeat(+e.code.at(-1),companion?.active?.seated===traffic.active);return;
   }
@@ -1222,6 +1233,7 @@ canvas.onpointerdown = (e) => {
       lock();return;
     }
     if(orbit)return;
+    if(P.ride&&traffic.active?.tank&&e.button===0){fireTank();lock();return}
     if(P.heli&&!flight.landing&&(e.button===0||e.button===2)){
       gear.airPress(world,time,P,e.button===0);lock();return;
     }
@@ -1385,7 +1397,16 @@ function move(dt, draw = true) {
     P.yaw += a;
     view += a;
     if (orbit) orbit.view += a;
-    if (!orbit && time - lastView > 1.35 && Math.abs(P.speed) > 0.2)
+    const turret=traffic.active.tank;
+    if(turret){
+      const turnGun=axis('Numpad4','Numpad6')||axis('ArrowLeft','ArrowRight');
+      if(!orbit)view+=turnGun*dt*1.9;
+      const angle=view-P.yaw-turret.t.rotation.y;
+      turret.t.rotation.y+=clamp(Math.atan2(Math.sin(angle),Math.cos(angle)),-dt*2.4,dt*2.4);
+      turret.gun.rotation.x=clamp(-pitch-.1,-.36,.19);
+      turret.kick*=Math.exp(-dt*8);turret.gun.position.z=.77-turret.kick;
+    }
+    if (!turret&&!orbit && time - lastView > 1.35 && Math.abs(P.speed) > 0.2)
       view += Math.atan2(Math.sin(P.yaw - view), Math.cos(P.yaw - view)) * Math.min(1, dt * 3.3);
     [dx,dz]=traffic.rideMotion(dt);
   } else {
@@ -1427,16 +1448,18 @@ function move(dt, draw = true) {
         break;
       }
       if ((len || P.yaw!==fromYaw) && traffic.blockPlanterMove(traffic.active, x, z, P.yaw, P.speed, i ? P.yaw : fromYaw)) {
-        traffic.clearRecoil();
         if (!i) { view += fromYaw - P.yaw; P.yaw = fromYaw; }
-        P.speed = 0;
         break;
       }
       if (!game.allowed(x, z, r, traffic.active)) {
         traffic.clearRecoil();
         traffic.hitBarrier(traffic.active,dx,dz,P.speed);
         sound.wallBump(P.speed);
-        P.speed = 0;
+        const blockX=!!dx&&!game.allowed(x,P.z,r,traffic.active),blockZ=!!dz&&!game.allowed(P.x,z,r,traffic.active);
+        const vx=dx/dt*(blockX||!blockZ?-.34:.84),vz=dz/dt*(blockZ||!blockX?-.34:.84);
+        const sx=Math.sin(P.yaw),sz=Math.cos(P.yaw);
+        P.speed=vx*sx+vz*sz;
+        traffic.active.recoil={x:vx-P.speed*sx,z:vz-P.speed*sz,time:.52};
         break;
       }
       if (traffic.blockVehicleMove(traffic.active, x, z, P.yaw, P.speed, i ? P.yaw : fromYaw)) {
@@ -1515,6 +1538,19 @@ function move(dt, draw = true) {
 function follow(ground, blend, v) {
   finiteView();
   if (!Number.isFinite(ground)) ground = P.y;
+  if(v?.tank){
+    const a=v.tank,inside=firstPerson&&P.ride&&!P.board&&!orbit;
+    a.hull.visible=a.gun.visible=a.lid.visible=!inside;
+    a.t.children[1].visible=!inside;
+    a.cab.visible=inside;
+    if(inside){
+      self.root.visible=false;viewHands.hide();
+      a.cab.getWorldPosition(camera.position);
+      a.cab.getWorldQuaternion(camera.quaternion);
+      camera.rotateY(Math.PI);camera.rotateX(-a.gun.rotation.x);
+      return;
+    }
+  }
   const seatedView=!!P.seat&&P.seat.kind!=='monitor';
   if(P.heli){viewHands.hide();return flight.follow(view,pitch,firstPerson);}
   const duet=companion?.active?.kind==='dance'&&stunts.active;
@@ -1792,6 +1828,7 @@ function ui(castNow) {
       Math.hypot(q.x-P.x,q.z-P.z)<10&&Math.abs((q.y??world.bridgeHeight(q.x,q.z))-P.y)<2);
     if(route)$('prompt').textContent=route.name+' · '+Math.ceil(distance(route))+' 米';
   }
+  if(P.ride&&!P.board&&traffic.active?.tank)controlText='WASD 驾驶　鼠标 / 小键盘4、6 转炮塔　左键 / Ctrl 开炮　V 视角　空格 制动　F 下车';
   paintControls('↑ / 中键 手机　'+keyLabels(controlText));
   drawMap($('mini'), P);
   updateConsole(P.ride?traffic.active:null,$('mini'),traffic.instrumentSpeed(),night);

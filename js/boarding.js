@@ -13,6 +13,7 @@ export function passengerSide(P, v) {
   return !!v.passengerDoor && (P.x - q.x) * Math.cos(yaw) - (P.z - q.z) * Math.sin(yaw) < -0.16;
 }
 export function startBoarding(P, v, exit, w, passenger = exit ? !!P.passenger : passengerSide(P, v)) {
+  if(v.tank)passenger=false;
   const q=v.root.position,yaw=v.root.rotation.y,c=Math.cos(yaw),s=Math.sin(yaw);
   const truck=v.kind==='truck',gap=boardingSpace(v),side=passenger?-1:1;
   const from={x:P.x,y:P.y,z:P.z,yaw:P.yaw};
@@ -66,7 +67,7 @@ export function startBoarding(P, v, exit, w, passenger = exit ? !!P.passenger : 
   let foot,path,finalSide=side,hinge;
   const footZ=truck?1.72:v.open?-.24:-.16,footX=Math.max(gap.side,truck?1.69:v.open ? .61:1.42);
   const candidates=[[side*footX,footZ,side]];
-  if(v.open||exit)candidates.push([-side*footX,footZ,-side]);
+  if(v.open||exit||v.tank)candidates.push([-side*footX,footZ,-side]);
   if(v.open)candidates.push([0,gap.end,side],[0,-gap.end,side]);
   for(const [x,z,direction] of candidates){
     const p=convert(x,z);
@@ -86,7 +87,7 @@ export function startBoarding(P, v, exit, w, passenger = exit ? !!P.passenger : 
     total+=path[i].len;
   }
   return {v,passenger,side:finalSide,hinge,exit,from,foot,path,dist:total,yaw,age:0,
-    approach:exit?0:Math.max(.11,total/5.6),duration:v.open?(exit ? .55 : .445):.82,
+    approach:exit?0:Math.max(.11,total/5.6),duration:v.tank?1.72:v.open?(exit ? .55 : .445):.82,
     seat:exit?1:0,walk:0,door:0};
 }
 export function advanceBoarding(P, b, dt) {
@@ -123,6 +124,18 @@ export function advanceBoarding(P, b, dt) {
   P.x = mix(mix(p.x, n.x, f), q.x, seat);
   P.z = mix(mix(p.z, n.z, f), q.z, seat);
   P.y = mix(mix(p.y, n.y, f), q.y - 0.055, seat);
+  if(v.tank){
+    const c=Math.cos(yaw),s=Math.sin(yaw),climb=ease(phase/.55),cross=ease((phase-.18)/.47),sink=ease((phase-.64)/.36);
+    const lateral=b.side*(1.69-1.69*cross),along=1.72;
+    const edge=u<1?0:1;
+    if(edge){
+      P.x=mix(q.x+c*lateral+s*along,q.x,sink);
+      P.z=mix(q.z-s*lateral+c*along,q.z,sink);
+      P.y=mix(foot.y,q.y+1.31,climb)-sink*1.365;
+    }
+    b.seat=sink;b.swing=Math.sin(Math.PI*climb);b.bend=.72*b.swing;
+    v.tank.lid.rotation.x=-1.32*ease((phase-.24)/.29)*(1-ease((phase-.84)/.16));
+  }
   const walkYaw = Math.atan2(n.x - p.x, n.z - p.z);
   const entryYaw = yaw - b.side * (v.open ? 0.24 : 1.27) * (1 - seat);
   const goal = angle(walkYaw, entryYaw, ease((u - 0.68) / 0.32));
@@ -135,6 +148,13 @@ export function advanceBoarding(P, b, dt) {
 }
 export function boardingPose(actor, P, b, t) {
   const { v, seat, swing } = b;
+  if(v.tank){
+    actor.root.visible=seat<.85;
+    actor.root.position.set(P.x,P.y,P.z);
+    actor.root.rotation.set(-.25*swing,P.yaw,0,'YXZ');
+    actor.pose(b.stride+7*swing,seat>.35,b.walk>.01||swing>.01,{boarding:b,vehicle:seat>.35?v:null},t);
+    return;
+  }
   const x = v.open ? 0 : b.side * 0.385,
     z = v.open ? (v.kind==='skate'?0:v.kind === 'parcel' ? 0.01 : -0.215) : v.kind === 'truck' ? 1.96 : 0.04;
   const y = v.open ? 0 : v.kind === 'truck' ? 0.48 : v.kind === 'suv' ? -0.025 : -0.205;

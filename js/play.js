@@ -13,6 +13,7 @@ import { carBlockedByFoot, vehicleHulls } from './vehicle-shape.js';
 import { target, react, damageActor } from './reactions.js';
 
 const propGap=([u,v,a,b,c,s],x,z)=>Math.max(Math.abs((x-u)*c-(z-v)*s)-a,Math.abs((x-u)*s+(z-v)*c)-b);
+import {suspension} from "./armor.js";
 export function propSurface(w,x,z,feet,next,ground) {
   let best;
   const rail=railAt(w,x,z,feet);
@@ -306,6 +307,7 @@ export function activity(w, P, models, notify) {
         P.vy=0;
       }
     }
+    if(car) suspension(P,car,ground,dt);
     const leftProp=P.propTop;
     const onFoot=!P.ride&&!P.board&&!P.swim&&!P.climb&&!P.flying;
     const descending=!P.air||P.vy<=0;

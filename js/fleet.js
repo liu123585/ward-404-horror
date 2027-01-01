@@ -1,3 +1,4 @@
+import {armor} from './armor.js';
 import {registerPlate} from './vehicles.js';
 import {hitSystem} from './vehicle-hits.js';
 import { garageChargeBay } from './parking.js';
@@ -607,12 +608,33 @@ export function fleet(w, P, models, notify, keyLabels=s=>s) {
     sign(notice, msg, 0, 2.01 - i * 0.52, -0.105, 4.24, 0.46, 'white', '#145799');
   bake(notice);
   w.block(-13.8, -39, 4.55, 0.18);
+  let tank;
+  function summon(yaw){
+    if(P.ride||P.air||P.seat||P.board||P.flying||P.swim||P.carTop||P.climb||P.chargeUse||tank?.drop>0)return notify('请先在开阔地面站稳');
+    const s=Math.sin(yaw),c=Math.cos(yaw);
+    for(const d of [5.4,7,9,11]) for(const side of [0,3,-3]){
+      const x=P.x+d*s+side*c,z=P.z+d*c-side*s,h=w.bridgeHeight(x,z,P.y);
+      if(Math.abs(h-P.y)>1||!spaceFor('truck',x,z,yaw))continue;
+      const pose=vehiclePose({kind:'truck'},x,z,yaw);
+      if(list.some(b=>b!==tank&&Math.abs(b.root.position.y-h)<3&&Math.hypot(b.root.position.x-x,b.root.position.z-z)<7&&
+        footprintGap(pose,vehiclePose(b,b.root.position.x,b.root.position.z,b.root.rotation.y))<.5))continue;
+      if(actors.some(a=>a.root.visible&&a.root.position.distanceToSquared(new T.Vector3(x,h,z))<12))continue;
+      if([-2,0,2].some(k=>!dry(x+s*k,z+c*k)||w.solid(x+s*k,z+c*k,1.2,true,h)||w.solid(x+s*k,z+c*k,1.2,true,h+2)||Math.abs(w.bridgeHeight(x+s*k,z+c*k,h)-h)>.32))continue;
+      if(!tank||!list.includes(tank)){tank=add('truck',x,z,yaw);armor(tank)}
+      const v=tank;
+      v.root.visible=true;v.root.position.set(x,h+2.055,z);v.root.rotation.set(0,yaw,0,'YXZ');
+      v.tank.t.rotation.y=v.tank.gun.rotation.x=0;
+      v.drop=2;v.dropV=0;v.floorY=h+.055;v.spawn.set(x,v.floorY,z);v.homeYaw=yaw;
+      return notify('砺石 T-27 · 靠近侧面按 F 登车',3);
+    }
+    notify('前方空间不足，请面向空地重试');
+  }
   function nearest() {
     if (P.flying || P.board || P.ride || P.chargeUse || P.swim || P.air || P.carTop || P.windup > 0) return null;
     let best = null,
       r = 3.5;
     for (let v of list) {
-      if (!v.root.visible || v.flying || v.returning) continue;
+      if (v.drop>0 || !v.root.visible || v.flying || v.returning) continue;
       let q = v.root.position,
         d = Math.hypot(P.x - q.x, P.y + 0.055 - q.y, P.z - q.z);
       if (d <= r && Math.abs(P.y + 0.055 - q.y) < 1.35) {
@@ -915,7 +937,7 @@ export function fleet(w, P, models, notify, keyLabels=s=>s) {
     const shift=body?.shift||0;
     let candidate, previous;
     for (const other of list) {
-      if(other===v || other===skip || other.flying || v.overBikes?.has(other)) continue;
+      if((v.tank&&other.wrecked)||other===v || other===skip || other.flying || v.overBikes?.has(other)) continue;
       const q=other.root.position, dy=Math.abs(q.y-y);
       if(dy>(other.kind==='truck'||v.kind==='truck'?1.75:1.3) || Math.abs(q.x-x)>6.5 || Math.abs(q.z-z)>6.5) continue;
       const angle=other.root.rotation.y, k=Math.cos(angle), t=Math.sin(angle), target=hulls[other.kind]||hulls.cycle;
@@ -970,6 +992,7 @@ export function fleet(w, P, models, notify, keyLabels=s=>s) {
     if(v===current)notify('车辆已报废 · 按 F 下车');
   });
   function damage(v,x,z,weight,yaw) {
+    if(v.tank)return;
     // One impact can touch a wall, a planter and a car in the same substep.
     if((v.wearHitAt??-Infinity)+.45>lastTick)return;
     const hit=applyWear(v,x,z,weight,yaw);
@@ -1187,13 +1210,12 @@ export function fleet(w, P, models, notify, keyLabels=s=>s) {
     if(len>.001){hit.nx=(c*u+s*f)/len;hit.nz=(c*f-s*u)/len;}
     const closing=planterImpact(hit,speed,yaw);
     hitPlanter(v,hit,speed,yaw);
-    P.speed=0;
     if(!v.wrecked&&closing>.85){
       const push=Math.min(8,closing*.42);
       v.recoil={x:hit.nx*push+.56*(speed*s+closing*hit.nx),
         z:hit.nz*push+.56*(speed*c+closing*hit.nz),time:.65};
-      v.recoilAt=lastTick;
-    }
+      resolveBounce(v,v.recoil,yaw);
+    }else P.speed*=-.16;
     return true;
   }
   function blockPlanterMove(v,x,z,yaw,speed,previousYaw=v?.root.rotation.y) {
@@ -1203,9 +1225,17 @@ export function fleet(w, P, models, notify, keyLabels=s=>s) {
     const planter=planterContact(w.planters,v,x,z,y,yaw,ours?P.x:q.x,ours?P.z:q.z,previousYaw);
     if(!planter)return false;
     hitPlanter(v,planter,speed,yaw);
+    if(ours)resolveBounce(v,vehicleRebound(planter,speed,yaw,0,0),yaw);
     return true;
   }
 
+  function resolveBounce(v,k,yaw){
+    if(!k||v.wrecked){if(!v.recoil)P.speed*=-.17;return}
+    const s=Math.sin(yaw),c=Math.cos(yaw);
+    P.speed=k.x*s+k.z*c;
+    v.recoil={x:k.x-P.speed*s,z:k.z-P.speed*c,time:.6};
+    v.recoilAt=lastTick;
+  }
   function overrun(v,b,speed){
     return v===current&&!P.passenger&&!v.wrecked&&['sedan','suv','truck'].includes(v.kind)&&
       tippingKinds.has(b.kind)&&!b.charging&&b!==P.board?.v&&Math.abs(speed)>=8;
@@ -1221,6 +1251,10 @@ export function fleet(w, P, models, notify, keyLabels=s=>s) {
     }
     const hit=separation(v,x,z,y,yaw,null,px,pz,previousYaw);
     if(!hit) return false;
+    if(ours&&v.tank&&!hit.tank&&Math.abs(speed)>.1){
+      w.vehicleHits.crush(hit);v.crossedAt=lastTick;P.speed*=.94;
+      return !!separation(v,x,z,y,yaw,null,px,pz,previousYaw);
+    }
     const ay=hit.root.rotation.y, p=hit.root.position;
     const normal=vehicleContactNormal(x,z,yaw,hulls[v.kind]||hulls.cycle,p.x,p.z,ay,hulls[hit.kind]||hulls.cycle);
     const recoil=vehicleRebound(normal,speed,yaw,hit.traffic?.now??0,ay);
@@ -1237,7 +1271,7 @@ export function fleet(w, P, models, notify, keyLabels=s=>s) {
         // Project retained tangential motion onto the drive axis. The rest
         // slides sideways and recoils independently of throttle.
         const sx=Math.sin(yaw),sz=Math.cos(yaw),n=normal.nx*sx+normal.nz*sz;
-        P.speed=speed*.88*Math.max(0,1-n*n);
+        P.speed=recoil.x*sx+recoil.z*sz;
         v.recoilAt=lastTick;
         v.recoil={x:recoil.x-P.speed*sx,z:recoil.z-P.speed*sz,time:.74};
       }else if(!v.recoil){P.speed=0;}
@@ -1335,6 +1369,7 @@ export function fleet(w, P, models, notify, keyLabels=s=>s) {
 
   function drive(dt, forward = 0, turn = 0, fast = false, stop = false) {
     if (!current || !Number.isFinite(dt) || dt <= 0) return 0;
+    if(P.air&&!current.afloat&&!current.wrecked)return 0;
     if(current.wrecked){P.speed=0;P.braking=false;return 0;}
     driveDefaults(current);
     if (!Number.isFinite(P.speed)) P.speed = 0;
@@ -1415,7 +1450,7 @@ export function fleet(w, P, models, notify, keyLabels=s=>s) {
       twoWheels ? (turn ? 6.7 : 11) : v.response,
       dt,
     );
-    const omega = (P.speed * Math.tan(v.steer)) / v.base;
+    const omega = v.tank ? -turn*(1.16-Math.min(.59,Math.abs(P.speed)*.032)) : (P.speed * Math.tan(v.steer)) / v.base;
     v.lean = T.MathUtils.damp(
       v.lean,
       twoWheels && turn ? -clamp(Math.atan((P.speed * omega) / 9.81) * .14, -.105, .105) : 0,
@@ -1456,13 +1491,13 @@ export function fleet(w, P, models, notify, keyLabels=s=>s) {
       const pitch = v.afloat ? -.034*Math.min(1,P.speed/12) : clamp(Math.atan2(h(P.x - sx, P.z - sz) - h(P.x + sx, P.z + sz), v.base), -0.26, 0.26);
       const crossed=lastTick-(v.crossedAt??-Infinity);
       const bump=crossed<.38?.076*Math.sin(Math.PI*crossed/.38)**2:0;
-      v.root.position.set(P.x, P.y + 0.055+bump, P.z);
+      v.root.position.set(P.x, P.y + 0.055+bump-(v.compression||0), P.z);
       if (w.lake(P.x, P.z) == null && !w.ramp(P.x, P.z, P.y)) {
         v.bank ??= new T.Vector3();
         v.bank.copy(v.root.position);
         v.bankYaw = P.yaw;
       }
-      v.root.rotation.set(pitch, P.yaw, v.lean+(v.bodyBounce||0), 'YXZ');
+      v.root.rotation.set(P.air?clamp(-Math.atan2(P.vy*Math.sign(P.speed),Math.max(1,Math.abs(P.speed))),-.4,.4):pitch, P.yaw, v.lean+(v.bodyBounce||0), 'YXZ');
     }
   }
   function horn(t) {
@@ -1810,6 +1845,10 @@ export function fleet(w, P, models, notify, keyLabels=s=>s) {
     let motorDistance=48,motorSpeed=0;
     for (let v of list) {
       const q = v.root.position;
+      if(v.drop>0&&allow){
+        v.dropV+=12.4*dt;v.drop=Math.max(0,v.drop-v.dropV*dt);q.y=v.floorY+v.drop;
+        if(!v.drop){vehicleCrash(.5,false,5);v.bodyBounce=.036;}
+      }
       animateCrash(v,dt);
       if(v.wear&&stepWear(v,dt)&&Math.hypot(P.x-q.x,P.z-q.z)<85){
         burst.fire(v);
@@ -1913,7 +1952,7 @@ export function fleet(w, P, models, notify, keyLabels=s=>s) {
     },
     list, riders, trafficLanes, extra, passengerView, blockPostMove, blockPlanterMove, blockVehicleMove, hitBarrier, trick,
     chargeTransition, cancelChargeUse,
-    nearest,
+    summon,nearest,
     toggle,
     transition,
     drive,

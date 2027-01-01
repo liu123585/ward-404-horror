@@ -735,6 +735,7 @@ export function animateRoof(v,dt){
   if(u===goal)v.roofPhase=goal;
 }
 export function animate(v, d) {
+  if(v.tank){for(const wheel of v.tank.wheels)wheel.rotation.x+=d/.357;return}
   v.angle += d / v.r;
   for (let m of v.turn) m.rotation.y = v.steer;
   if(v.steeringWheel)v.steeringWheel.children[0].rotation.z=-v.steer*1.12;
@@ -751,6 +752,7 @@ export function animate(v, d) {
   if (v.crank) v.crank.rotation.x = v.angle * 0.405;
 }
 export function seated(a, v, t) {
+  if(v.tank){a.root.visible=false;return}
   a.root.visible = true;
   const passenger = a===v.guest||v.passenger && a !== v.owner;
   const seat=a===v.guest?2:passenger?(v.seatIndex||2):1;

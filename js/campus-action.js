@@ -1029,5 +1029,15 @@ export function campusAction(scene,camera,hud,notify){
   return {groundMarks:()=>scars.map(m=>[m.position.x,m.position.y-.028,m.position.z,m.scale.x]),
     restoreMarks(rows){for(const [x,h,z,sizeOnGround] of rows)scar({x,z},h,{sizeOnGround});},
     hookOrigin(out){return models[7].localToWorld(out.set(0,0,-.327));},get optic(){return optics[slot]||0;},count:slots.length,get slot(){return slot;},select,wheel,refill,tick,pose,
+    cannon(v,t){
+      const a=v.tank;
+      if(a.next>t||v.wrecked)return;
+      a.next=t+1.03;a.kick=.24;
+      a.gun.updateWorldMatrix(true,false);
+      ray.ray.origin.set(0,0,2.9).applyMatrix4(a.gun.matrixWorld);
+      ray.ray.direction.set(0,0,1).transformDirection(a.gun.matrixWorld);
+      launch({...slots[8],speed:92,radius:6.8});shotSound('missile');
+      return true;
+    },
     press(w,t){held=true;trigger(w,t);},airPress,release(){held=airHeld=false;}};
 }
